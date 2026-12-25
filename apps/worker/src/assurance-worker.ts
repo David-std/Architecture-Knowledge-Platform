@@ -422,26 +422,20 @@ async function collectDetectorFindings(
         pagedScope,
       );
 
-      const communities = await queryDetector<{
+      // Themes detected from an entity graph that a newer build replaced:
+      // overview answers refuse them until detection catches up.
+      const themes = await queryDetector<{
         id: string;
-        community_revision: string;
         graph_revision: string;
         current_graph_revision: string;
       }>(
-        `select r.id::text,r.community_revision,r.graph_revision,
-                i.graph_revision current_graph_revision
-           from community_index_revisions r
-           join vault_index_revisions i
-             on i.space_id=r.space_id and i.vault_id=r.vault_id
-          where r.space_id=$1 and r.vault_id=$2
-            and r.status in ('ACTIVE','STALE')
-            and i.graph_revision is not null
-            and (
-              r.stale=true
-              or r.status='STALE'
-              or r.graph_revision<>i.graph_revision
-            )
-          order by r.updated_at desc
+        `select t.vault_id::text id,t.graph_revision,
+                g.graph_revision current_graph_revision
+           from knowledge_theme_builds t
+           join knowledge_entity_graph_builds g on g.vault_id=t.vault_id
+          where t.space_id=$1 and t.vault_id=$2
+            and g.graph_revision<>t.graph_revision
+          order by t.detected_at desc
           limit $3 offset $4`,
         pagedScope,
       );
@@ -545,24 +539,23 @@ async function collectDetectorFindings(
             },
           ),
         ),
-        ...communities.rows.map((row) =>
+        ...themes.rows.map((row) =>
           findingForScope(
             run.vaultId,
             detector,
-            "HIGH",
-            "COMMUNITY_BEHIND_GRAPH_REVISION",
-            "community_index_revision",
+            "MEDIUM",
+            "THEMES_BEHIND_ENTITY_GRAPH",
+            "entity_theme_build",
             row.id,
-            "A community summary revision is stale against the active graph revision.",
+            "The themes of this knowledge base were detected from an older entity graph; overview answers are unavailable until they are detected again.",
             {
-              communityRevision: row.community_revision,
-              communityGraphRevision: row.graph_revision,
+              themeGraphRevision: row.graph_revision,
               activeGraphRevision: row.current_graph_revision,
             },
             [],
             [],
             {
-              community: row.community_revision,
+              themes: row.graph_revision,
               graph: row.current_graph_revision,
             },
           ),
@@ -1541,22 +1534,33 @@ async function collectDetectorFindings(
       ];
     }
     case "SYNTHESIS_CANDIDATE": {
+      // A broad entity theme that facts from at least three approved
+      // documents support may deserve a synthesis document. The theme is
+      // derived and never cited; a person decides.
       const rows = await queryDetector<{
-        revision_id: string;
-        community_key: string;
-        member_count: number;
-        community_revision: string;
+        theme_key: string;
         graph_revision: string;
-        support_set: Record<string, unknown>;
+        entity_count: number;
+        document_count: number;
       }>(
-        `select c.revision_id::text,c.community_key,c.member_count,
-                r.community_revision,r.graph_revision,c.support_set
-           from community_index_communities c
-           join community_index_revisions r on r.id=c.revision_id
-          where r.space_id=$1 and r.vault_id=$2
-            and r.status='ACTIVE' and r.stale=false
-            and c.member_count>=3
-          order by c.member_count desc,c.community_key
+        `select t.theme_key,t.graph_revision,
+                cardinality(t.entity_keys) entity_count,
+                count(distinct f.document_id)::int document_count
+           from knowledge_entity_themes t
+           join knowledge_entity_graph_builds g
+             on g.vault_id=t.vault_id and g.graph_revision=t.graph_revision
+           join knowledge_entities s
+             on s.vault_id=t.vault_id and s.graph_revision=t.graph_revision
+            and s.entity_key=any(t.entity_keys)
+           join knowledge_entity_facts f on f.subject_entity_id=s.id
+           join knowledge_entities o on o.id=f.object_entity_id
+            and o.entity_key=any(t.entity_keys)
+           join knowledge_documents d on d.id=f.document_id
+            and d.lifecycle='ACTIVE'
+          where t.space_id=$1 and t.vault_id=$2 and t.level='BROAD'
+          group by t.theme_key,t.graph_revision,t.entity_keys
+         having count(distinct f.document_id)>=3
+          order by document_count desc,t.theme_key
           limit 200`,
         scope,
       );
@@ -1566,20 +1570,18 @@ async function collectDetectorFindings(
           detector,
           "INFO",
           "SYNTHESIS_CANDIDATE",
-          "community",
-          `${row.revision_id}:${row.community_key}`,
-          "An active derived community has enough approved members to warrant human review for a synthesis document.",
+          "entity_theme",
+          `${row.graph_revision}:${row.theme_key}`,
+          "A broad theme of the entity graph is supported by facts from at least three approved documents and may warrant a synthesis document.",
           {
-            communityKey: row.community_key,
-            memberCount: row.member_count,
+            themeKey: row.theme_key,
+            entityCount: row.entity_count,
+            documentCount: row.document_count,
             summaryAuthority: "DERIVED_INDEX_NON_CITABLE",
           },
           [],
           [],
-          {
-            community: row.community_revision,
-            graph: row.graph_revision,
-          },
+          { graph: row.graph_revision },
         ),
       );
     }

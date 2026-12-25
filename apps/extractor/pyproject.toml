@@ -10,8 +10,6 @@ dependencies = [
   "beautifulsoup4>=4.12,<5",
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
-  # Marker-PDF currently requires Pillow <11; keep the shared runtime range
-  # compatible so the opt-in provider extra remains installable.
   "pillow>=10.1,<11",
   "pydantic>=2.9,<3",
   "pypdf>=5.0,<7",
@@ -24,12 +22,34 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy providers are intentionally opt-in. The deterministic adapter remains
 # the only default path; installing an extra does not select that provider.
+# On Linux the plain `docling` extra resolves PyTorch from PyPI, which pulls
+# NVIDIA's proprietary CUDA wheels. Use `docling-cpu` for any image or
+# environment that is distributed or used for benchmarks.
 docling = ["docling>=2.0,<3"]
-marker = ["marker-pdf>=2.0,<3"]
-chunkr = ["chunkr-ai>=0.3,<1"]
+# CPU provider profile keeps the same PyTorch/TorchVision versions.
+docling-cpu = [
+  "docling>=2.0,<3",
+  "torch==2.13.0",
+  "torchvision==0.28.0",
+  "docling-core==2.92.0; sys_platform != 'darwin'",
+]
+# Visual page retrieval (ADR 0008): renders PDF pages and embeds pages,
+# figures and images with a SigLIP-family encoder. CPU PyTorch, as above.
+visual = [
+  "torch==2.13.0",
+  "transformers>=5.0,<6",
+  "pypdfium2>=4.30,<6",
+  "sentencepiece>=0.2,<1",
+  "protobuf>=5,<7",
+]
 
 [dependency-groups]
 dev = ["pytest>=8.3,<9", "ruff>=0.8,<1", "mypy>=1.13,<2"]
+
+[[tool.mypy.overrides]]
+# Optional "visual" extra: absent from the default install that CI checks.
+module = ["torch", "torch.*", "transformers", "transformers.*", "pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -53,3 +73,26 @@ ignore = ["EXE002"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
+
+[tool.uv]
+# Retain the existing macOS provider lock while adding an accelerator fork.
+constraint-dependencies = [
+  "docling==2.99.0; sys_platform == 'darwin'",
+  "docling-core==2.78.0; sys_platform == 'darwin'",
+]
+conflicts = [
+  [{ extra = "docling-cpu" }, { extra = "docling" }],
+  [{ extra = "visual" }, { extra = "docling" }],
+]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", extra = "docling-cpu", marker = "sys_platform != 'darwin'" },
+  { index = "pytorch-cpu", extra = "visual", marker = "sys_platform != 'darwin'" },
+]
+torchvision = [{ index = "pytorch-cpu", extra = "docling-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

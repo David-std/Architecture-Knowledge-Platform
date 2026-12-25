@@ -6,14 +6,19 @@ It never serializes the document to Markdown/text and then reparses it.
 
 from __future__ import annotations
 
+import unicodedata
+import zipfile
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from ..models import (
     ArtifactItem,
     BoundingBox,
     DocumentArtifact,
+    DocumentItemKind,
     PageArtifact,
+    PageBox,
     StructuralLocator,
     TableArtifact,
 )
@@ -26,6 +31,11 @@ from ..ports import (
     DocumentIntelligencePort,
 )
 from .base import infer_media_type, sha256_path
+
+try:
+    from docx.opc.exceptions import PackageNotFoundError
+except ImportError:  # pragma: no cover - python-docx is a base dependency
+    PackageNotFoundError = OSError  # type: ignore[misc,assignment]
 
 
 def _enum_value(value: Any) -> str:
@@ -105,6 +115,49 @@ def _bbox(provenance: Any) -> tuple[BoundingBox | None, dict[str, Any]]:
     }
 
 
+def _page_box(
+    region: BoundingBox, origin: str | None, size: tuple[float, float] | None
+) -> PageBox | None:
+    """Docling's point box as a fraction of its page, from the top-left corner."""
+
+    if size is None:
+        return None
+    width, height = size
+    top = region.y
+    if str(origin or "").upper().endswith("BOTTOMLEFT"):
+        top = height - (region.y + region.height)
+    return PageBox.from_edges(
+        region.x,
+        top,
+        region.x + region.width,
+        top + region.height,
+        page_width=width,
+        page_height=height,
+    )
+
+
+def _page_sizes(document: Any) -> dict[int, tuple[float, float]]:
+    pages = getattr(document, "pages", {}) or {}
+    sizes: dict[int, tuple[float, float]] = {}
+    if not isinstance(pages, dict):
+        return sizes
+    for raw_number, page in pages.items():
+        size = getattr(page, "size", None)
+        if size is None and isinstance(page, dict):
+            size = page.get("size")
+        raw_width: Any = getattr(size, "width", None)
+        raw_height: Any = getattr(size, "height", None)
+        if isinstance(size, dict):
+            raw_width, raw_height = size.get("width"), size.get("height")
+        try:
+            number, width, height = int(raw_number), float(raw_width), float(raw_height)
+        except (TypeError, ValueError):
+            continue
+        if number > 0 and width > 0 and height > 0:
+            sizes[number] = (width, height)
+    return sizes
+
+
 def _first_provenance(item: Any) -> Any | None:
     value = getattr(item, "prov", None)
     if value is None and isinstance(item, dict):
@@ -121,12 +174,14 @@ def _locator(
     source_ref: str,
     kind: str,
     heading_path: list[str] | None = None,
+    page_sizes: dict[int, tuple[float, float]] | None = None,
 ) -> tuple[StructuralLocator, dict[str, Any]]:
     provenance = _first_provenance(item)
     page: int | None = None
     start_char: int | None = None
     end_char: int | None = None
     region: BoundingBox | None = None
+    page_boxes: list[PageBox] = []
     metadata: dict[str, Any] = {}
 
     if provenance is not None:
@@ -145,6 +200,14 @@ def _locator(
                 end_char = charspan[1]
         region, bbox_meta = _bbox(provenance)
         metadata.update({key: value for key, value in bbox_meta.items() if value is not None})
+        if region is not None and page is not None:
+            box = _page_box(
+                region,
+                bbox_meta.get("coordinate_origin"),
+                (page_sizes or {}).get(page),
+            )
+            if box is not None:
+                page_boxes = [box]
 
     values: dict[str, Any] = {
         "kind": kind,
@@ -155,6 +218,7 @@ def _locator(
         "end_char": end_char,
         "heading_path": heading_path or [],
         "region": region,
+        "page_boxes": page_boxes or None,
     }
     locator = StructuralLocator.model_validate(
         {key: value for key, value in values.items() if value is not None}
@@ -212,7 +276,7 @@ def _label(item: Any) -> str:
     return _enum_value(value).lower().replace("-", "_")
 
 
-def _kind(label: str) -> str:
+def _kind(label: str) -> DocumentItemKind:
     if label in {"title", "section_header", "field_heading"}:
         return "heading"
     if label in {"list_item"}:
@@ -249,13 +313,14 @@ def _table_data(item: Any) -> tuple[list[str], list[list[str]], dict[str, Any]]:
         payload = (
             cell.model_dump(mode="json", by_alias=True, exclude_none=True)
             if hasattr(cell, "model_dump")
-            else dict(cell) if isinstance(cell, dict) else {}
+            else dict(cell)
+            if isinstance(cell, dict)
+            else {}
         )
         row_span = payload.get("row_span")
         row_fallback = row_span[0] if isinstance(row_span, list) and row_span else 0
         row_start = int(
-            payload.get("start_row_offset_idx", payload.get("start_row_offset", row_fallback))
-            or 0
+            payload.get("start_row_offset_idx", payload.get("start_row_offset", row_fallback)) or 0
         )
         row_end = int(
             payload.get(
@@ -267,8 +332,7 @@ def _table_data(item: Any) -> tuple[list[str], list[list[str]], dict[str, Any]]:
         col_span = payload.get("col_span")
         col_fallback = col_span[0] if isinstance(col_span, list) and col_span else 0
         col_start = int(
-            payload.get("start_col_offset_idx", payload.get("start_col_offset", col_fallback))
-            or 0
+            payload.get("start_col_offset_idx", payload.get("start_col_offset", col_fallback)) or 0
         )
         col_end = int(
             payload.get(
@@ -318,9 +382,7 @@ def _table_data(item: Any) -> tuple[list[str], list[list[str]], dict[str, Any]]:
     return headers, rows, {"docling_table_cells": normalized}
 
 
-def _page_artifacts(
-    document: Any, *, source_hash: str, source_ref: str
-) -> list[PageArtifact]:
+def _page_artifacts(document: Any, *, source_hash: str, source_ref: str) -> list[PageArtifact]:
     pages = getattr(document, "pages", {}) or {}
     if not isinstance(pages, dict):
         return []
@@ -355,6 +417,109 @@ def _page_artifacts(
     return result
 
 
+# A source python-docx cannot read keeps Docling's output without coordinates.
+_DOCX_READ_ERRORS = (
+    OSError,
+    ValueError,
+    KeyError,
+    SyntaxError,
+    zipfile.BadZipFile,
+    PackageNotFoundError,
+)
+_DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _normalized(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).split())
+
+
+class _DocxBodyLocator:
+    """Derive the deterministic DOCX coordinates for Docling items.
+
+    Docling's Word backend emits no provenance (no page, span or region), so a
+    DOCX item would otherwise carry only the source path. Word has no pages;
+    the citation coordinate is the 1-based body paragraph or table ordinal in
+    body order, exactly as the deterministic python-docx path numbers it
+    (``docx-paragraph``/``paragraph`` and ``docx-table``/``table``/``row``).
+    Docling skips empty paragraphs and may split one paragraph into an inline
+    group of fragments, so items are aligned to the body in reading order by
+    normalized text. An item that cannot be aligned keeps no coordinate rather
+    than receiving a guessed one.
+    """
+
+    def __init__(self, body: list[tuple[str, int, str]]) -> None:
+        # Entries are ("paragraph", number, normalized text) or ("table", number, "").
+        self._body = body
+        self._cursor = 0
+        self._fragment_parent: str | None = None
+        self._fragment_index = 0
+        self._labels: dict[str, str] = {}
+        self._tables: dict[str, int] = {}
+
+    @classmethod
+    def from_source(cls, path: Path) -> _DocxBodyLocator:
+        from docx import Document
+        from docx.table import Table
+
+        body: list[tuple[str, int, str]] = []
+        paragraph_number = 0
+        table_number = 0
+        for block in Document(str(path)).iter_inner_content():
+            if isinstance(block, Table):
+                table_number += 1
+                body.append(("table", table_number, ""))
+                continue
+            paragraph_number += 1
+            text = _normalized(block.text)
+            if text:
+                body.append(("paragraph", paragraph_number, text))
+        return cls(body)
+
+    def locate(
+        self,
+        *,
+        ref: str,
+        label: str,
+        parent: str | None,
+        text: str | None,
+        content_layer: str | None,
+    ) -> dict[str, Any] | None:
+        self._labels[ref] = label
+        if parent is not None and parent in self._tables:
+            # Cell content and nested tables belong to the enclosing body table.
+            self._tables[ref] = self._tables[parent]
+            return {"kind": "docx-table", "table": self._tables[parent], "row": 1}
+        if content_layer and content_layer != "body":
+            return None
+        if self._fragment_parent is not None and parent != self._fragment_parent:
+            self._cursor = self._fragment_index + 1
+            self._fragment_parent = None
+        if label == "table":
+            for index in range(self._cursor, len(self._body)):
+                entry_kind, number, _ = self._body[index]
+                if entry_kind == "table":
+                    self._cursor = index + 1
+                    self._tables[ref] = number
+                    return {"kind": "docx-table", "table": number, "row": 1}
+            return None
+        wanted = _normalized(text or "")
+        if not wanted:
+            return None
+        for index in range(self._cursor, len(self._body)):
+            entry_kind, number, paragraph_text = self._body[index]
+            if entry_kind != "paragraph" or wanted not in paragraph_text:
+                continue
+            if parent is not None and self._labels.get(parent) == "inline":
+                # Further fragments of the same Word paragraph may follow.
+                self._fragment_parent = parent
+                self._fragment_index = index
+                self._cursor = index
+            else:
+                self._cursor = index + 1
+            return {"kind": "docx-paragraph", "paragraph": number}
+        return None
+
+
 def map_docling_document(
     document: Any,
     request: DocumentExtractionRequest,
@@ -377,12 +542,20 @@ def map_docling_document(
     ]
     bounding_boxes: list[BoundingBox] = []
     heading_stack: list[str] = []
+    warnings: list[str] = []
+    docx_body: _DocxBodyLocator | None = None
+    if infer_media_type(request.source_path, request.media_type) == _DOCX_MEDIA_TYPE:
+        try:
+            docx_body = _DocxBodyLocator.from_source(request.source_path)
+        except _DOCX_READ_ERRORS:
+            warnings.append("DOCLING_DOCX_STRUCTURAL_LOCATORS_UNAVAILABLE")
 
     iterator = getattr(document, "iterate_items", None)
     if not callable(iterator):
         raise DocumentIntelligenceError("DoclingDocument does not expose iterate_items()")
 
     seen: set[str] = set()
+    page_sizes = _page_sizes(document)
     try:
         entries: Iterable[tuple[Any, int]] = iterator(
             with_groups=True,
@@ -408,7 +581,24 @@ def map_docling_document(
                 source_ref=source_ref,
                 kind=kind,
                 heading_path=heading_stack,
+                page_sizes=page_sizes,
             )
+            content_layer = getattr(item, "content_layer", None)
+            if docx_body is not None and locator.page is None:
+                coordinates = docx_body.locate(
+                    ref=ref,
+                    label=label,
+                    parent=_parent(item),
+                    text=text,
+                    content_layer=_enum_value(content_layer) if content_layer is not None else None,
+                )
+                if coordinates is not None:
+                    locator = StructuralLocator.model_validate(
+                        {
+                            **locator.model_dump(exclude_none=True),
+                            **coordinates,
+                        }
+                    )
             if locator.region:
                 bounding_boxes.append(locator.region)
             metadata: dict[str, Any] = {
@@ -423,7 +613,6 @@ def map_docling_document(
                 "footnotes": _refs(item, "footnotes"),
                 **provenance_meta,
             }
-            content_layer = getattr(item, "content_layer", None)
             if content_layer is not None:
                 metadata["content_layer"] = _enum_value(content_layer)
             raw_meta = getattr(item, "meta", None)
@@ -482,7 +671,6 @@ def map_docling_document(
     pages = _page_artifacts(document, source_hash=source_hash, source_ref=source_ref)
     locators.extend(page.locator for page in pages)
     doc_version = getattr(document, "version", None)
-    warnings: list[str] = []
     if not blocks:
         warnings.append("DOCLING_NO_STRUCTURED_ITEMS")
 
@@ -522,6 +710,26 @@ def map_docling_document(
     )
 
 
+def document_from_docling_conversion(conversion: Any) -> Any:
+    """Never expose incomplete provider output as a complete artifact.
+
+    Docling returns a ConversionResult even when only some pages converted.
+    Direct DoclingDocument inputs remain supported by the native mapper. Error
+    messages are provider-controlled and must not expose paths or source bytes.
+    """
+    if hasattr(conversion, "status"):
+        status = conversion.status
+        # The installed Docling version may encode ConversionStatus as a
+        # numeric Enum rather than a string Enum. Compare its symbolic name
+        # before the value, while rejecting unknown/partial statuses.
+        status_label = getattr(status, "name", None)
+        if status_label is None:
+            status_label = getattr(status, "value", status)
+        if str(status_label).strip().lower() != "success" or getattr(conversion, "errors", []):
+            raise DocumentIntelligenceError("DOCLING_CONVERSION_INCOMPLETE")
+    return getattr(conversion, "document", conversion)
+
+
 class DoclingAdapter(DocumentIntelligencePort):
     name = "docling"
     version = "optional"
@@ -546,9 +754,7 @@ class DoclingAdapter(DocumentIntelligencePort):
                 else CapabilityStatus.CAPABILITY_NOT_CONFIGURED
             ),
             reason=(
-                "python-package-installed"
-                if available
-                else "DEPENDENCY_NOT_INSTALLED:docling"
+                "python-package-installed" if available else "DEPENDENCY_NOT_INSTALLED:docling"
             ),
             media=["pdf", "docx", "pptx", "xlsx", "html", "image"],
             complexities=["simple", "digital", "complex", "scanned", "formula", "table-heavy"],
@@ -569,9 +775,9 @@ class DoclingAdapter(DocumentIntelligencePort):
             raise CapabilityNotConfigured("Docling converter API is unavailable") from error
         try:
             conversion = DocumentConverter().convert(str(request.source_path))
-            document = getattr(conversion, "document", conversion)
+            document = document_from_docling_conversion(conversion)
             return map_docling_document(document, request)
         except DocumentIntelligenceError:
             raise
         except Exception as error:
-            raise DocumentIntelligenceError(f"Docling extraction failed: {error}") from error
+            raise DocumentIntelligenceError("DOCLING_EXTRACTION_FAILED") from error

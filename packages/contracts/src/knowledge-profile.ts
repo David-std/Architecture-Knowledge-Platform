@@ -182,6 +182,11 @@ export type ArtifactContractDefinition = z.infer<
 
 export const KnowledgeKindDefinition = z
   .object({
+    /**
+     * What a document of this kind is, in the team's words. Optional; when
+     * present, document classification shows it to the classifier.
+     */
+    description: z.string().min(1).max(1_000).optional(),
     fields: z.record(z.string(), KnowledgeFieldDefinition).default({}),
     lifecycle: SemanticName,
     evidencePolicy: SemanticName,

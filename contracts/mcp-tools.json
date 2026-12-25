@@ -1,8 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "architecture-knowledge-platform",
-  "version": "0.2.0",
+  "version": "0.11.0",
   "transports": ["stdio", "streamable-http"],
+  "x-akp-authentication": "MCP clients authenticate with an API token or an agent-process principal token. Neither can open a Web session (POST /v1/auth/session answers 410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED) nor, by default, run a governance action with a person's API token (403 PERSON_TOKEN_GOVERNANCE_DENIED) unless every space the token reaches allows the team policy PERSON_TOKEN_GOVERNANCE; a person runs those after signing in to the Web console with a local password or OIDC.",
   "definitions": {
     "ScopedSearch": {
       "type": "object",
@@ -69,6 +70,26 @@
             "IMPACT_ANALYSIS",
             "NO_RETRIEVAL_REQUIRED"
           ]
+        },
+        "lexicalRanking": {
+          "type": "string",
+          "enum": ["BM25", "ALL_TERMS"],
+          "description": "Lexical ranking: BM25 for partial word overlap, ALL_TERMS for whole-query matches. Omitted: deployment default."
+        },
+        "decidedKinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "Only hits from documents whose evidence comes from a source a reviewer classified, for its current revision, as one of these kinds. Machine proposals never count; the filter only narrows the authorized scope."
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
@@ -144,154 +165,22 @@
             "PROJECT_CODE"
           ],
           "default": "SOURCE_BACKED"
+        },
+        "flaggedSources": {
+          "type": "string",
+          "enum": ["WARN", "EXCLUDE"],
+          "description": "Documents the source screening flagged: WARN keeps them with their screening on each section, EXCLUDE leaves them out, as in search. An agent principal always gets at least its knowledge base's floor (EXCLUDE unless the knowledge base allows them)."
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
         }
       }
     },
-    "CodeSymbolSelector": {
+    "CitedAnswer": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repository"],
-      "properties": {
-        "repository": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2048
-        },
-        "commitSha": {
-          "type": "string",
-          "pattern": "^[a-fA-F0-9]{40}$"
-        },
-        "path": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
-        },
-        "qualifiedName": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2048
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 1024
-        },
-        "kind": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 120
-        },
-        "signature": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096
-        }
-      },
-      "anyOf": [
-        {
-          "required": ["path"]
-        },
-        {
-          "required": ["qualifiedName"]
-        },
-        {
-          "required": ["name"]
-        },
-        {
-          "required": ["signature"]
-        }
-      ]
-    },
-    "CodePathOptions": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "relationTypes": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
-          }
-        },
-        "maxHops": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 16
-        },
-        "maxFanout": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000
-        },
-        "maxCandidates": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
-        },
-        "timeBudgetMs": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 60000
-        }
-      }
-    },
-    "CodeImpactOptions": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "relationTypes": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
-          }
-        },
-        "maxHops": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 16
-        },
-        "maxFanout": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 1000
-        },
-        "maxCandidates": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
-        },
-        "timeBudgetMs": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 60000
-        },
-        "direction": {
-          "type": "string",
-          "enum": ["outgoing", "incoming", "both"]
-        },
-        "includeTests": {
-          "type": "boolean"
-        },
-        "includeCatalogBridges": {
-          "type": "boolean"
-        },
-        "includeRulesDecisions": {
-          "type": "boolean"
-        },
-        "includeRuntimeObservations": {
-          "type": "boolean"
-        }
-      }
-    },
-    "CodeScopedSelector": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["spaceId", "selector"],
+      "required": ["spaceId", "query", "language"],
       "properties": {
         "spaceId": {
           "type": "string",
@@ -303,156 +192,61 @@
         },
         "vaultIds": {
           "type": "array",
-          "maxItems": 100,
+          "maxItems": 20,
           "items": {
             "type": "string",
             "format": "uuid"
-          }
+          },
+          "default": []
         },
         "federated": {
           "type": "boolean",
           "default": false
         },
-        "freshnessPolicy": {
-          "type": "string",
-          "enum": ["FRESH_ONLY", "ALLOW_STALE"],
-          "default": "FRESH_ONLY"
-        },
-        "selector": {
-          "$ref": "#/definitions/CodeSymbolSelector"
-        }
-      }
-    },
-    "CodeScopedPath": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["spaceId", "source", "target"],
-      "properties": {
-        "spaceId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultIds": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "federated": {
-          "type": "boolean",
-          "default": false
-        },
-        "freshnessPolicy": {
-          "type": "string",
-          "enum": ["FRESH_ONLY", "ALLOW_STALE"],
-          "default": "FRESH_ONLY"
-        },
-        "source": {
-          "$ref": "#/definitions/CodeSymbolSelector"
-        },
-        "target": {
-          "$ref": "#/definitions/CodeSymbolSelector"
-        },
-        "options": {
-          "$ref": "#/definitions/CodePathOptions"
-        }
-      }
-    },
-    "CodeScopedImpact": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["spaceId", "selector"],
-      "properties": {
-        "spaceId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultIds": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "federated": {
-          "type": "boolean",
-          "default": false
-        },
-        "freshnessPolicy": {
-          "type": "string",
-          "enum": ["FRESH_ONLY", "ALLOW_STALE"],
-          "default": "FRESH_ONLY"
-        },
-        "selector": {
-          "$ref": "#/definitions/CodeSymbolSelector"
-        },
-        "options": {
-          "$ref": "#/definitions/CodeImpactOptions"
-        }
-      }
-    },
-    "CodeScopedChangeImpact": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["spaceId", "repository", "commitSha", "changedPaths"],
-      "properties": {
-        "spaceId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "vaultIds": {
-          "type": "array",
-          "maxItems": 100,
-          "items": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "federated": {
-          "type": "boolean",
-          "default": false
-        },
-        "freshnessPolicy": {
-          "type": "string",
-          "enum": ["FRESH_ONLY", "ALLOW_STALE"],
-          "default": "FRESH_ONLY"
-        },
-        "repository": {
+        "query": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 2048
+          "maxLength": 2000
         },
-        "commitSha": {
+        "language": {
           "type": "string",
-          "pattern": "^[a-fA-F0-9]{40}$"
+          "enum": ["en", "es"]
         },
-        "changedPaths": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 500,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
+        "minimumTrust": {
+          "type": "string",
+          "enum": [
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED"
+          ],
+          "default": "HUMAN_REVIEWED",
+          "description": "Agents act on answers, so only reviewed knowledge by default."
         },
-        "options": {
-          "$ref": "#/definitions/CodeImpactOptions"
+        "flaggedSources": {
+          "type": "string",
+          "enum": ["WARN", "EXCLUDE"],
+          "default": "EXCLUDE",
+          "description": "Agents act on answers, so documents the source screening flagged are kept out by default."
+        },
+        "lexicalRanking": {
+          "type": "string",
+          "enum": ["BM25", "ALL_TERMS"]
+        },
+        "asOf": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["STANDARD", "OVERVIEW"],
+          "default": "STANDARD",
+          "description": "STANDARD (default) answers from the top-ranked passages. OVERVIEW (beta) answers a broad question from the passages behind the knowledge base's theme reports and lists the themes it covered; it needs one knowledge base with overview answers turned on, and when it cannot run it says why (status OVERVIEW_UNAVAILABLE) instead of answering another way."
+        },
+        "questionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The questionId of an earlier answer or of akp_list_questions: brings that answer instead of writing another. status RUNNING means it is still being written."
         }
       }
     }
@@ -477,7 +271,6 @@
               "SEARCH",
               "EXPLAIN",
               "IMPACT",
-              "CODE",
               "TEMPORAL",
               "GLOBAL",
               "VERIFY",
@@ -565,55 +358,6 @@
             "type": "string",
             "minLength": 8,
             "maxLength": 200
-          },
-          "codeOperation": {
-            "type": "string",
-            "enum": [
-              "SYMBOL",
-              "CALLERS",
-              "CALLEES",
-              "PATH",
-              "IMPACT",
-              "CHANGE_IMPACT",
-              "TESTS",
-              "EXPLAIN_PATH"
-            ],
-            "default": "SYMBOL"
-          },
-          "selector": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "sourceSelector": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "targetSelector": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "repository": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
-          },
-          "commitSha": {
-            "type": "string",
-            "pattern": "^[a-fA-F0-9]{40}$"
-          },
-          "changedPaths": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 500,
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096
-            }
-          },
-          "codeOptions": {
-            "type": "object",
-            "additionalProperties": true
           },
           "temporal": {
             "type": "object",
@@ -813,7 +557,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge.",
+      "description": "List external work/ticket references linked to one authorized workspace session. Returned objects remain coordination references rather than approved AKP knowledge. References whose provider projection is withheld or tombstoned are not listed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -916,7 +660,7 @@
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "List active Jira/Linear objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
+      "description": "List active Jira/Linear/GitHub objects synchronized through authenticated read-only provider adapters for one authorized workspace session.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -945,7 +689,7 @@
       "permission": "knowledge:propose",
       "mutates": true,
       "requiresIdempotencyKey": true,
-      "description": "Link an authenticated Jira/Linear provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
+      "description": "Link an authenticated Jira/Linear/GitHub provider projection into a workspace session. Provider authority, source revision, URL and metadata are derived by AKP rather than accepted from the caller.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1018,6 +762,11 @@
             "type": "string",
             "default": "COMPACT_AGENT_PACKET",
             "enum": ["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"]
+          },
+          "view": {
+            "type": "string",
+            "default": "BRIEF",
+            "enum": ["FULL", "BRIEF"]
           }
         }
       },
@@ -1237,7 +986,7 @@
               "maxLength": 1000
             }
           },
-          "questions": {
+          "testOutcomes": {
             "type": "array",
             "maxItems": 50,
             "items": {
@@ -1246,10 +995,14 @@
               "maxLength": 2000
             }
           },
-          "note": {
-            "type": "string",
-            "maxLength": 2048,
-            "description": "Legacy compatibility note; prefer structured handoff fields."
+          "questions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
           },
           "idempotencyKey": {
             "type": "string",
@@ -1386,6 +1139,54 @@
       }
     },
     {
+      "name": "akp_answer",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "$ref": "#/definitions/CitedAnswer"
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/answer"
+      }
+    },
+    {
+      "name": "akp_list_questions",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "words": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Words the question has, in any order."
+          },
+          "by": {
+            "type": "string",
+            "enum": ["PERSON", "AGENT"]
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/questions"
+      }
+    },
+    {
       "name": "akp_search",
       "version": "1.0.0",
       "permission": "knowledge:read",
@@ -1423,6 +1224,16 @@
       }
     },
     {
+      "name": "akp_read_passage",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/documents/{id}/units/{unitId}/window"
+      }
+    },
+    {
       "name": "akp_get_source_evidence",
       "version": "1.0.0",
       "permission": "source:read",
@@ -1430,6 +1241,16 @@
       "http": {
         "method": "GET",
         "path": "/v1/documents/{id}/evidence"
+      }
+    },
+    {
+      "name": "akp_view_source_page",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": false,
+      "http": {
+        "method": "GET",
+        "path": "/v1/sources/{id}/pages/{page}/image"
       }
     },
     {
@@ -1499,115 +1320,48 @@
       }
     },
     {
-      "name": "akp_find_code_symbol",
+      "name": "akp_code_map",
       "version": "1.0.0",
       "permission": "knowledge:read",
       "mutates": false,
-      "description": "Resolve code symbols in the authorized revisioned Code Graph.",
+      "description": "Ask the map of a repository: where its code is, who uses it and what a change reaches.",
       "inputSchema": {
-        "$ref": "#/definitions/CodeScopedSelector"
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question"],
+        "properties": {
+          "question": {
+            "type": "string",
+            "enum": [
+              "overview",
+              "find",
+              "symbol",
+              "file",
+              "impact",
+              "path",
+              "classes",
+              "changes",
+              "purposes"
+            ]
+          },
+          "about": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1500
+            },
+            "default": []
+          },
+          "project": {
+            "type": "string"
+          }
+        }
       },
       "http": {
-        "method": "POST",
-        "path": "/v1/code/symbol"
-      }
-    },
-    {
-      "name": "akp_find_code_callers",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Find authorized direct callers of one uniquely resolved code symbol.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedSelector"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/callers"
-      }
-    },
-    {
-      "name": "akp_find_code_callees",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Find authorized direct callees of one uniquely resolved code symbol.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedSelector"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/callees"
-      }
-    },
-    {
-      "name": "akp_find_code_path",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Find bounded authorized dependency paths between two code symbols.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedPath"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/path"
-      }
-    },
-    {
-      "name": "akp_analyze_code_impact",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Traverse bounded code impact with optional governed cross-graph bridges.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedImpact"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/impact"
-      }
-    },
-    {
-      "name": "akp_analyze_code_change_impact",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Analyze bounded impact for changed repository paths at an immutable commit.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedChangeImpact"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/change-impact"
-      }
-    },
-    {
-      "name": "akp_find_code_tests",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Find tests linked to one uniquely resolved code symbol.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedSelector"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/tests"
-      }
-    },
-    {
-      "name": "akp_explain_code_path",
-      "version": "1.0.0",
-      "permission": "knowledge:read",
-      "mutates": false,
-      "description": "Explain bounded authorized dependency paths with edge provenance.",
-      "inputSchema": {
-        "$ref": "#/definitions/CodeScopedPath"
-      },
-      "http": {
-        "method": "POST",
-        "path": "/v1/code/explain"
+        "method": "GET",
+        "path": "/v1/projects/{project}/map"
       }
     },
     {
@@ -1997,6 +1751,760 @@
       "http": {
         "method": "GET",
         "path": "/v1/audit/export/{vaultId}/metadata"
+      }
+    },
+    {
+      "name": "akp_list_ticket_write_intents",
+      "version": "1.0.0",
+      "permission": "admin",
+      "mutates": false,
+      "description": "List governed Jira/Linear/GitHub ticket write intents for one vault with policy decision, approval, conflict check, provider request (no credentials) and outcome.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["spaceId", "vaultId"],
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "enum": [
+                "PENDING_APPROVAL",
+                "READY",
+                "EXECUTING",
+                "SUCCEEDED",
+                "SKIPPED",
+                "CONFLICT",
+                "FAILED",
+                "DRY_RUN",
+                "DENIED",
+                "REJECTED"
+              ]
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/ticket-write-back/intents"
+      }
+    },
+    {
+      "name": "akp_decide_ticket_write_intent",
+      "version": "2.0.0",
+      "permission": "admin",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "description": "Approve or reject a pending ticket write intent. Depends on the team policy: usable only with a person's API token with admin over the whole vault while every space it reaches allows PERSON_TOKEN_GOVERNANCE (off by default); agent principals are always refused.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["intentId", "decision", "reason", "idempotencyKey"],
+        "properties": {
+          "intentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["APPROVE", "REJECT"]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/ticket-write-back/intents/{id}/decision"
+      }
+    },
+    {
+      "name": "akp_request_ticket_action",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "description": "Request a governed ticket action: create an issue or, on a linked GitHub pull request, request reviewers, merge or close it. The team policy for the principal allows it, holds it for a person (default) or denies it (default for merge). An agent principal needs the tickets:write action.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId", "connectorId", "action", "idempotencyKey"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATE_ISSUE",
+              "REQUEST_REVIEWERS",
+              "MERGE_PULL_REQUEST",
+              "CLOSE_PULL_REQUEST"
+            ]
+          },
+          "externalRefId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "reviewers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 15,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            }
+          },
+          "expectedHeadSha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/sessions/{id}/ticket-actions"
+      }
+    },
+    {
+      "name": "akp_find_graph_nodes",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "description": "Beta. Find entity and concept nodes of one vault's entity graph by name. The graph is a derived index for navigation; it is not evidence.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId", "query"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/entity-graph/nodes"
+      }
+    },
+    {
+      "name": "akp_list_themes",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "description": "Beta. List the themes of one vault's entity graph with the statements of their reports that you may read; each statement names the passages that support it, and a title appears only when no statement was withheld. Themes are a derived index for orientation, not evidence: read and cite the passages.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/themes"
+      }
+    },
+    {
+      "name": "akp_get_graph_node",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "description": "Beta. Read one entity or concept node: its kind, a definition quote located in a source passage, neighbours by relation and the passages that mention it, within the caller's vault and path scope. Cite the source passage, never the node.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId", "nodeId"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nodeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "neighbours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "passages": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/entity-graph/nodes/{nodeId}"
+      }
+    },
+    {
+      "name": "akp_list_documents",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vaultId"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/vaults/{vaultId}/documents"
+      }
+    },
+    {
+      "name": "akp_add_source",
+      "version": "1.0.0",
+      "permission": "source:write",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["spaceId", "vaultId", "fileName", "idempotencyKey"],
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000000
+          },
+          "contentBase64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000000
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "modelResidency": {
+            "type": "string",
+            "enum": ["LOCAL_ONLY", "ORG_APPROVED", "EXTERNAL_ALLOWED"]
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/ingest/upload"
+      }
+    },
+    {
+      "name": "akp_list_decisions",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/sessions/{id}/decisions"
+      }
+    },
+    {
+      "name": "akp_get_decision",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId", "decisionId"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decisionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/sessions/{id}/decisions/{decisionId}"
+      }
+    },
+    {
+      "name": "akp_open_decision",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "decisionAuthorityPrincipalId",
+          "title",
+          "problem",
+          "context",
+          "drivers",
+          "qualityAttributes",
+          "evidenceRefs",
+          "verificationPlan",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decisionAuthorityPrincipalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "drivers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "qualityAttributes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "verificationPlan": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/sessions/{id}/decisions"
+      }
+    },
+    {
+      "name": "akp_add_decision_option",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionId",
+          "decisionId",
+          "title",
+          "description",
+          "tradeoffs",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "tradeoffs": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/sessions/{id}/decisions/{decisionId}/alternatives"
+      }
+    },
+    {
+      "name": "akp_object_to_decision",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sessionId", "decisionId", "statement", "idempotencyKey"],
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "alternativeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/sessions/{id}/decisions/{decisionId}/objections"
+      }
+    },
+    {
+      "name": "akp_find_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "search": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 15
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/{operation}"
+      }
+    },
+    {
+      "name": "akp_read_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation"],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "default": {}
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/{operation}"
+      }
+    },
+    {
+      "name": "akp_run_operation",
+      "version": "1.0.0",
+      "permission": "that of the operation",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["operation", "idempotencyKey"],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true,
+            "default": {}
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/{operation}"
+      }
+    },
+    {
+      "name": "akp_next_model_task",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idempotencyKey"],
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/model-tasks/next"
+      }
+    },
+    {
+      "name": "akp_answer_model_task",
+      "version": "1.0.0",
+      "permission": "source:read",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["taskId", "answer", "idempotencyKey"],
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/model-tasks/{id}/answer"
       }
     }
   ]

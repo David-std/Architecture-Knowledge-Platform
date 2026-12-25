@@ -2,17 +2,14 @@ import "dotenv/config";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { CodeGraphArtifact } from "../packages/contracts/src/index.js";
+import { gzipSync } from "node:zlib";
+import type { CodeMap } from "../packages/code-map/src/server.js";
+import { projectCodeGraphIdentity } from "../packages/contracts/src/index.js";
 import {
   assertSyntheticFixtureDatabaseSafety,
   Postgres,
-  PostgresFederatedGraphStore,
+  saveCodeMap,
 } from "../packages/postgres/src/index.js";
-import {
-  planCodeGraphProjection,
-  projectCodeGraphIdentity,
-} from "../packages/project-adapter/src/index.js";
-
 type RegisteredDocument = {
   id: string;
   title: string;
@@ -51,8 +48,6 @@ const PROJECT_CODE_FIXTURE = {
   vaultId: VAULT_IDS["product-operations"]!,
   slug: "runtime-health",
   commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  configurationHash:
-    "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
 } as const;
 
 function sha256(value: string): string {
@@ -61,51 +56,18 @@ function sha256(value: string): string {
 
 async function provisionProjectCodeFixture(db: Postgres): Promise<void> {
   const fixture = PROJECT_CODE_FIXTURE;
-  const identity = projectCodeGraphIdentity(fixture.vaultId, fixture.slug);
   const snapshotPath = `projects/${fixture.slug}/snapshot.md`;
   const snapshotBody = [
     "# Runtime health code fixture",
     "",
-    "The project fixture exposes deterministic Code Graph relationships only.",
-    "healthLiveness calls apiProcessAlive.",
-    "healthReadiness calls requiredRuntimeDependencies.",
+    "The project fixture exposes what its code map says only.",
+    "`healthLiveness` calls `apiProcessAlive`.",
+    "`healthReadiness` calls `requiredRuntimeDependencies`.",
   ].join("\n");
-  const metadata = {
-    commit: fixture.commit,
-    snapshot: {
-      files: [{ path: "src/health.ts" }],
-      symbols: [
-        { name: "healthLiveness", locator: { path: "src/health.ts" } },
-        { name: "apiProcessAlive", locator: { path: "src/health.ts" } },
-        { name: "healthReadiness", locator: { path: "src/health.ts" } },
-        {
-          name: "requiredRuntimeDependencies",
-          locator: { path: "src/health.ts" },
-        },
-      ],
-    },
-    codeGraph: {
-      repository: identity.repository,
-      scopeId: identity.scopeId,
-      sourceRevision: fixture.commit,
-      status: "ACTIVE",
-    },
-  };
-
   await db.pool.query(
-    `insert into projects(id,space_id,vault_id,slug,root_path,metadata)
-     values($1,$2,$3,$4,$5,$6::jsonb)
-     on conflict(id) do update set
-       root_path=excluded.root_path,
-       metadata=excluded.metadata`,
-    [
-      fixture.id,
-      SPACE_ID,
-      fixture.vaultId,
-      fixture.slug,
-      `benchmark/agent-ab/${fixture.slug}`,
-      JSON.stringify(metadata),
-    ],
+    `insert into projects(id,space_id,vault_id,slug,metadata)
+     values($1,$2,$3,$4,'{}'::jsonb) on conflict(id) do nothing`,
+    [fixture.id, SPACE_ID, fixture.vaultId, fixture.slug],
   );
 
   const documentId = randomUUID();
@@ -159,81 +121,85 @@ async function provisionProjectCodeFixture(db: Postgres): Promise<void> {
     ],
   );
 
-  const artifact: CodeGraphArtifact = {
-    schemaVersion: 1,
-    repository: identity.repository,
-    commitSha: fixture.commit,
-    provider: "agent-ab-deterministic-fixture",
-    providerVersion: "1",
-    configurationHash: fixture.configurationHash,
-    generatedAt: "2026-09-28T00:00:00.000Z",
-    languages: ["TypeScript"],
-    nodes: [
+  const file = "src/health.ts";
+  const functions: Array<[name: string, line: number]> = [
+    ["healthLiveness", 1],
+    ["apiProcessAlive", 2],
+    ["healthReadiness", 4],
+    ["requiredRuntimeDependencies", 5],
+  ];
+  const map: CodeMap = {
+    version: 1,
+    repository: fixture.slug,
+    commit: fixture.commit,
+    dirty: false,
+    languages: [{ name: "TypeScript", files: 1, lines: 5, reading: "types" }],
+    technologies: [],
+    modules: [
       {
-        id: "function:healthLiveness",
-        kind: "FUNCTION",
-        name: "healthLiveness",
-        qualifiedName: "healthLiveness",
-        path: "src/health.ts",
-        lineStart: 1,
-        lineEnd: 1,
-      },
-      {
-        id: "function:apiProcessAlive",
-        kind: "FUNCTION",
-        name: "apiProcessAlive",
-        qualifiedName: "apiProcessAlive",
-        path: "src/health.ts",
-        lineStart: 2,
-        lineEnd: 2,
-      },
-      {
-        id: "function:healthReadiness",
-        kind: "FUNCTION",
-        name: "healthReadiness",
-        qualifiedName: "healthReadiness",
-        path: "src/health.ts",
-        lineStart: 4,
-        lineEnd: 4,
-      },
-      {
-        id: "function:requiredRuntimeDependencies",
-        kind: "FUNCTION",
-        name: "requiredRuntimeDependencies",
-        qualifiedName: "requiredRuntimeDependencies",
-        path: "src/health.ts",
-        lineStart: 5,
-        lineEnd: 5,
+        id: ".",
+        name: fixture.slug,
+        kind: "folder",
+        files: 1,
+        lines: 5,
+        languages: ["TypeScript"],
+        technologies: [],
+        dependsOn: [],
       },
     ],
+    files: [
+      {
+        path: file,
+        module: ".",
+        language: "TypeScript",
+        lines: 5,
+        test: false,
+        hash: sha256(file),
+        libraries: [],
+        rank: 1,
+      },
+    ],
+    symbols: functions.map(([name, line]) => ({
+      id: `${file}#${name}`,
+      file,
+      name,
+      kind: "function",
+      line,
+      end: line,
+      exported: true,
+      hash: sha256(name),
+      rank: 1,
+    })),
     edges: [
       {
-        id: "edge:healthLiveness-apiProcessAlive",
-        sourceId: "function:healthLiveness",
-        targetId: "function:apiProcessAlive",
-        relation: "CALLS",
-        derivation: "STATICALLY_RESOLVED",
+        from: `${file}#healthLiveness`,
+        to: `${file}#apiProcessAlive`,
+        kind: "calls",
+        lines: [1],
       },
       {
-        id: "edge:healthReadiness-requiredRuntimeDependencies",
-        sourceId: "function:healthReadiness",
-        targetId: "function:requiredRuntimeDependencies",
-        relation: "CALLS",
-        derivation: "STATICALLY_RESOLVED",
+        from: `${file}#healthReadiness`,
+        to: `${file}#requiredRuntimeDependencies`,
+        kind: "calls",
+        lines: [4],
       },
     ],
-    warnings: [],
+    gaps: [],
   };
-
-  await new PostgresFederatedGraphStore(db).build(
-    planCodeGraphProjection({
-      artifact,
-      spaceId: SPACE_ID,
-      vaultId: fixture.vaultId,
-      scopeId: identity.scopeId,
-      authorizationPathPrefix: identity.authorizationPathPrefix,
-    }).projection,
-  );
+  const content = JSON.stringify(map);
+  await saveCodeMap(db, {
+    spaceId: SPACE_ID,
+    vaultId: fixture.vaultId,
+    slug: fixture.slug,
+    commit: map.commit,
+    dirty: false,
+    contentHash: sha256(content),
+    content: gzipSync(content),
+    files: map.files.length,
+    symbols: map.symbols.length,
+    principalId: null,
+    graph: projectCodeGraphIdentity(fixture.vaultId, fixture.slug),
+  });
 }
 
 async function main(): Promise<void> {

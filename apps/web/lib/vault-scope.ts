@@ -1,4 +1,6 @@
+import type { BaseCover } from "./reading-room";
 export interface VaultOption {
+  cover?: BaseCover | null;
   id: string;
   space_id: string;
   name: string;

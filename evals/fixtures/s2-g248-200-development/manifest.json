@@ -1,0 +1,16 @@
+{
+  "schema": "akp.s2.g248.200-authored-synthetic-dev-manifest.v1",
+  "cohortSha256": "462bbab043c8e49482b0427e24578acd9668bfe187ac574a8421a375f63cbef9",
+  "questionCount": 200,
+  "sourceCount": 40,
+  "groupCount": 10,
+  "positive": 120,
+  "negative": 80,
+  "requiredActorVaults": ["A", "B"],
+  "limitations": [
+    "synthetic author gold",
+    "not blind",
+    "not independent",
+    "no model metrics from generation alone"
+  ]
+}

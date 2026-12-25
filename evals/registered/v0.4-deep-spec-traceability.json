@@ -51,13 +51,13 @@
     },
     {
       "id": "P4",
-      "title": "Code context and Graphify hardening",
+      "title": "Code context and its map",
       "capabilityIds": ["code-context"],
       "runtimeEvidence": ["test:code-context-runtime"],
       "negativeEvidence": ["failure:code-graph-validator"],
-      "integrationEvidence": ["integration:graphify-live"],
+      "integrationEvidence": ["integration:code-map"],
       "sameShaWorkflowEvidence": ["remote:ci"],
-      "artifactEvidence": ["benchmark:graphify-incremental-equivalence"]
+      "artifactEvidence": ["benchmark:code-quality-metrics"]
     },
     {
       "id": "P5",

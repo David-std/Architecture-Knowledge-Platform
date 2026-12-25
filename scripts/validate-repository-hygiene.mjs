@@ -29,6 +29,7 @@ const allowedRootFiles = new Set([
   "CONTRIBUTING.md",
   "LICENSE",
   "LICENSE.md",
+  "THIRD_PARTY_NOTICES.md",
   "README.md",
   ".dockerignore",
   "Dockerfile",
@@ -48,8 +49,10 @@ const allowedRootDirectories = new Set([
   "db",
   "docs",
   "evals",
+  "examples",
   "ops",
   "packages",
+  "patches",
   "policies",
   "reports",
   "scripts",
@@ -96,14 +99,20 @@ function classify(file) {
   ) {
     return ["PRODUCT_TEST", "executable product test"];
   }
+  if (/^patches\/[A-Za-z0-9._@-]+\.patch$/.test(file)) {
+    return ["PRODUCT_CONTRACT", "versioned patched dependency contract"];
+  }
   if (/^contracts\//.test(file) || file === "pnpm-lock.yaml") {
     return ["PRODUCT_CONTRACT", "versioned interface or dependency contract"];
+  }
+  if (/^examples\//.test(file)) {
+    return ["PRODUCT_DOCUMENTATION", "reference client example"];
   }
   if (/^reports\//.test(file)) {
     return ["GENERATED_CANONICAL", "reproducible product report"];
   }
   if (
-    /^(?:docs\/|README\.md$|AGENTS\.md$|ARCHITECTURE\.md$|CONTRIBUTING\.md$|CHANGELOG\.md$)/.test(
+    /^(?:docs\/|README\.md$|AGENTS\.md$|ARCHITECTURE\.md$|CONTRIBUTING\.md$|CHANGELOG\.md$|THIRD_PARTY_NOTICES\.md$)/.test(
       file,
     )
   ) {
@@ -149,12 +158,47 @@ const constructionDocumentName =
 const phasePathToken = /(?:^|[\/_.-])p\d+(?=$|[\/_.-])/i;
 const phaseLabel =
   /\bP(?:[0-9]|1[0-2])(?:\.\d+)?\b|(?:^|[^A-Za-z0-9])p(?:[0-9]|1[0-2])[-_:]/;
+// Delivery-stage codes (S2, G25, W3...) describe when work happened, not what
+// a module does. Existing ones are frozen in a baseline that may only shrink.
+const stageCodedPathToken = /(?:^|[\/_.-])(?:s\d|g\d{2,3}|w\d)(?=$|[\/_.-])/i;
+const stageCodedExport =
+  /\bexport\s+(?:async\s+)?(?:function|const|let|type|interface|class|enum)\s+[A-Za-z]*(?:S\d|G\d{2,3})(?=[A-Z_])/;
+const stageBaselinePath = "policies/stage-coded-path-baseline.json";
+// Evaluation labels (S2, G36, run numbers) inside product code: schema ids,
+// writer and transformer ids, signature domains, flags and error codes. Old
+// identifiers are renamed through a versioned migration, never aliased. S3
+// is left out of the identifier forms because it also names object storage.
+const evaluationLabelInProductCode = [
+  /\bakp\.[sgw]\d+\./i,
+  /\bAKP:[SGW]\d+:/i,
+  /["'`](?:s(?!3)\d|g\d{2,3})[:-](?!\/\/)/i,
+  /\bAKP_(?:S\d|G\d{2,3})_/,
+  /[a-z](?:S(?!3)\d|G\d{2,3})(?=[A-Z_])/,
+  /\b(?:S(?!3)\d|G\d{2,3})_[A-Z]/,
+  /\bG\d{2,3}\b/,
+];
+// Exact, time-bounded exceptions: start-up refuses these retired flag names.
+const evaluationLabelExceptions = new Map([
+  [
+    "apps/api/src/runtime-config.ts",
+    /\bAKP_S2_BGE_RERANK_(?:ENABLED|MAX_CANDIDATES)\b/g,
+  ],
+]);
+function isProductCode(file) {
+  return (
+    /^(?:apps|packages)\/[^/]+\/src\//.test(file) ||
+    file.startsWith("apps/extractor/app/") ||
+    file.startsWith("contracts/")
+  );
+}
 const dateCodedPath = /(?:^|[\/_.-])20\d{2}(?:[-_.]?\d{2}){2}(?=$|[\/_.-])/;
 const smokeToken = /\bsmoke\b/i;
 const constructionMarker = /\b(?:TODO|FIXME|HACK)\b/;
 const constructionNarrative =
   /\b(?:later|next)\s+(?:[A-Za-z-]+\s+){0,2}phase\b|\bin this phase\b/i;
 const assistantToolResidue = /\b(?:ChatGPT|Codex|Claude)\b/i;
+// The page that tells a person how to connect their assistant has to name it.
+const namesAssistants = new Set(["apps/web/lib/assistants.ts"]);
 const legacyVerificationToken =
   /\b(?:final-proof|recovery-proof|federation-proof|two-node-proof)\b/i;
 const legacyProofCommand =
@@ -212,6 +256,11 @@ const entries = files.map((file) => {
   return { path: file, category, reason };
 });
 const failures = [];
+const stageBaseline = new Set(
+  existsSync(path.join(root, stageBaselinePath))
+    ? JSON.parse(readFileSync(path.join(root, stageBaselinePath), "utf8")).paths
+    : [],
+);
 
 for (const entry of entries) {
   if (!categories.has(entry.category) || entry.category === "UNKNOWN")
@@ -240,6 +289,8 @@ for (const entry of entries) {
     failures.push(`ASSURANCE_LAYOUT_NOT_RELEASE_ORIENTED ${entry.path}`);
   if (phasePathToken.test(entry.path))
     failures.push(`PHASE_CODED_PATH ${entry.path}`);
+  if (stageCodedPathToken.test(entry.path) && !stageBaseline.has(entry.path))
+    failures.push(`STAGE_CODED_PATH ${entry.path}`);
   if (dateCodedPath.test(entry.path))
     failures.push(`DATE_CODED_PATH ${entry.path}`);
   if (smokeToken.test(entry.path))
@@ -268,6 +319,19 @@ for (const entry of entries) {
     /^evals\/fixtures\//.test(entry.path) ||
     /^test\/fixtures\//.test(entry.path);
 
+  if (
+    /^(?:apps|packages)\/[^/]+\/src\//.test(entry.path) &&
+    stageCodedExport.test(content)
+  )
+    failures.push(`STAGE_CODED_IDENTIFIER ${entry.path}`);
+
+  if (isProductCode(entry.path)) {
+    const exception = evaluationLabelExceptions.get(entry.path);
+    const scanned = exception ? content.replace(exception, "") : content;
+    if (evaluationLabelInProductCode.some((pattern) => pattern.test(scanned)))
+      failures.push(`EVALUATION_LABEL_IN_PRODUCT_CODE ${entry.path}`);
+  }
+
   if (!constructionScanExcluded) {
     const registeredWorkstreamIds =
       entry.path === "evals/registered/v0.4-deep-spec-traceability.json" ||
@@ -280,7 +344,7 @@ for (const entry of entries) {
       failures.push(`CONSTRUCTION_MARKER ${entry.path}`);
     if (constructionNarrative.test(content))
       failures.push(`CONSTRUCTION_NARRATIVE ${entry.path}`);
-    if (assistantToolResidue.test(content))
+    if (assistantToolResidue.test(content) && !namesAssistants.has(entry.path))
       failures.push(`ASSISTANT_TOOL_RESIDUE ${entry.path}`);
     if (legacyVerificationToken.test(content))
       failures.push(`LEGACY_VERIFICATION_TERMINOLOGY ${entry.path}`);
@@ -288,6 +352,23 @@ for (const entry of entries) {
       failures.push(`LEGACY_PROOF_COMMAND ${entry.path}`);
     if (labResidue.test(content)) failures.push(`LAB_RESIDUE ${entry.path}`);
   }
+}
+
+const trackedPaths = new Set(entries.map((entry) => entry.path));
+for (const baselinePath of stageBaseline) {
+  if (!trackedPaths.has(baselinePath))
+    failures.push(`STAGE_BASELINE_STALE ${baselinePath}`);
+}
+
+// The Team Node image installs dependencies from the workspace manifests it
+// copies before the source; a package left out builds without its libraries.
+const dockerfile = readFileSync(path.join(root, "Dockerfile"), "utf8");
+for (const manifest of files.filter((candidate) =>
+  /^(?:apps|packages)\/[^/]+\/package\.json$/.test(candidate),
+)) {
+  const directory = path.posix.dirname(manifest);
+  if (!dockerfile.includes(`COPY ${manifest} ${directory}/`))
+    failures.push(`IMAGE_MANIFEST_MISSING ${manifest}`);
 }
 
 const fixedUuidPattern =

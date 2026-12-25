@@ -1,0 +1,107 @@
+import type { Postgres } from "@akp/postgres";
+import { buildEmbeddingIndex } from "./embedding-index.js";
+import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
+
+interface VaultScope {
+  spaceId: string;
+  vaultId: string;
+}
+
+/**
+ * Every publication projects the vault again under its new revision, and the
+ * vectors in use keep the previous copy alive until theirs are ready. Once the
+ * current revision answers on its own, older copies have no reader (a query
+ * about a past date reads Git), so they go. Units that a reviewed proposition
+ * cites stay.
+ */
+export async function removeSupersededUnits(
+  db: Postgres,
+  { spaceId, vaultId }: VaultScope,
+): Promise<number> {
+  const removed = await db.pool.query(
+    `delete from knowledge_units u
+      using vault_index_revisions i
+      where i.space_id=$1 and i.vault_id=$2
+        and u.space_id=i.space_id and u.vault_id=i.vault_id
+        and i.lexical_revision=i.corpus_revision
+        and u.corpus_revision<>i.corpus_revision
+        and not exists (
+          select 1 from embedding_generations g
+           where g.vault_id=u.vault_id and g.status='ACTIVE'
+             and g.corpus_revision=u.corpus_revision)
+        and not exists (
+          select 1 from reviewed_source_propositions p where p.unit_id=u.id)`,
+    [spaceId, vaultId],
+  );
+  return removed.rowCount ?? 0;
+}
+
+export interface VectorBuildStep extends VaultScope {
+  corpusRevision: string;
+  finished: boolean;
+}
+
+/**
+ * Continue the vectors of one vault for at most `sliceMs`. What is published
+ * is found by its words at once; its vectors follow here, a slice at a time,
+ * so that a large vault never holds back ingestion or other publications.
+ * Returns null when no vault waits for vectors.
+ */
+export async function resumeVectorBuild(
+  db: Postgres,
+  options: { sliceMs: number; provider?: typeof vaultEmbeddingProvider },
+): Promise<VectorBuildStep | null> {
+  const waiting = await db.pool.query<{
+    space_id: string;
+    vault_id: string;
+    corpus_revision: string;
+  }>(
+    `select space_id,vault_id,corpus_revision from vault_index_revisions
+      where warnings ? 'VECTOR_BUILD_PENDING'
+      order by updated_at limit 1`,
+  );
+  const row = waiting.rows[0];
+  if (!row) return null;
+  const step = {
+    spaceId: row.space_id,
+    vaultId: row.vault_id,
+    corpusRevision: row.corpus_revision,
+  };
+  const mark = (warning: string) =>
+    db.pool.query(
+      // The next vault waiting takes the next turn.
+      `update vault_index_revisions
+          set warnings=(select coalesce(jsonb_agg(value),'[]'::jsonb)
+                          from jsonb_array_elements_text(warnings) value
+                         where value<>'VECTOR_BUILD_PENDING') || to_jsonb($4::text),
+              updated_at=now()
+        where space_id=$1 and vault_id=$2 and corpus_revision=$3`,
+      [step.spaceId, step.vaultId, step.corpusRevision, warning],
+    );
+  let warning = "VECTOR_PROVIDER_CONFIGURATION_INVALID";
+  try {
+    const provider = await (options.provider ?? vaultEmbeddingProvider)(
+      db,
+      step.vaultId,
+    );
+    if (!provider) {
+      await mark("VECTOR_PROVIDER_NOT_CONFIGURED");
+      return { ...step, finished: true };
+    }
+    warning = "VECTOR_BUILD_FAILED";
+    const built = await buildEmbeddingIndex(db, {
+      ...step,
+      provider,
+      activate: true,
+      sliceMs: options.sliceMs,
+    });
+    if (built.activated) await removeSupersededUnits(db, step);
+    else await mark("VECTOR_BUILD_PENDING");
+    return { ...step, finished: built.activated };
+  } catch {
+    // As for a build that follows a publication: the vectors in use stay, and
+    // the marker says that the new ones failed.
+    await mark(warning);
+    return { ...step, finished: true };
+  }
+}

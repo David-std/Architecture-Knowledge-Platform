@@ -13,7 +13,7 @@ coverage/
 *.log
 backups/
 reports/**/*.json
-reports/ci/
+**/reports/ci/
 reports/migration/
 reports-vault-stat-*.txt
 apps/extractor/.venv/
@@ -23,3 +23,7 @@ apps/extractor/__pycache__/
 **/__pycache__/
 *.py[cod]
 *.egg-info/
+
+# Disposable authenticated benchmarks, original corpora and local credentials
+reports/local/
+.env.public

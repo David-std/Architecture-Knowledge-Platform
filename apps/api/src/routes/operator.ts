@@ -1,9 +1,31 @@
-import type { FastifyInstance } from "fastify";
-import { getOpenTelemetryStatus } from "@akp/observability";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
+  getOpenTelemetryStatus,
+  providerActivationSnapshot,
+} from "@akp/observability";
+import {
+  readExtractionProviderActivation,
+  readAgentProcessCredential,
+  readApiTokenScopes,
+  countGraphs,
+  readGraphElement,
+  readWholeGraph,
+  type ElementSource,
+  readOperatorHealthRecords,
+  readOperatorJob,
+  readOperatorJobEvents,
+  readOperatorSource,
+  readOperatorSourceLineage,
+  readOperatorTeamRecords,
+  removeVaultMember,
+  setVaultMemberAccess,
+  readOperatorWorkspaceRecords,
   resolveAuthorizedVaultScope,
+  revokeApiToken,
+  readVaultSpaceId,
   revokeAgentProcessPrincipalInVaultScope,
   type Postgres,
+  type VaultMemberAccessChange,
 } from "@akp/postgres";
 import {
   actorOf,
@@ -33,6 +55,9 @@ function sanitizeOperationalValue(value: unknown): unknown {
   );
 }
 
+const elementId = (source: ElementSource, id: string) =>
+  `${source.toLowerCase()}:${id}`;
+
 interface OperatorScope {
   spaces: string[];
   vaultIds: string[];
@@ -42,6 +67,32 @@ interface TeamCredentialScope {
   spaceId: string;
   pathPrefix: string | null;
   permissions: string[];
+}
+
+/** Roles an administrator may give a member on a vault from the team page. */
+const TEAM_ASSIGNABLE_VAULT_ROLES = new Set([
+  "VIEWER",
+  "CONTRIBUTOR",
+  "CURATOR",
+  "REVIEWER",
+  "ARCHITECT",
+  "ADMIN",
+]);
+
+function memberAccessResponse(change: VaultMemberAccessChange) {
+  return {
+    userId: change.userId,
+    vaultId: change.vaultId,
+    role: change.role,
+    enabled: change.enabled,
+    permissions: change.permissions,
+    revokedAgents: change.revokedAgents.map((agent) => ({
+      id: agent.id,
+      displayName: agent.displayName,
+      state: agent.state,
+      revokedAt: agent.revokedAt,
+    })),
+  };
 }
 
 const OPERATOR_UUID_PATTERN =
@@ -96,16 +147,6 @@ async function operatorScope(
     }
   }
   return { spaces, vaultIds: [...vaultIds] };
-}
-
-function boundedLimit(
-  value: unknown,
-  fallback: number,
-  maximum: number,
-): number {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.max(1, Math.min(maximum, Math.trunc(parsed)));
 }
 
 async function probeJson(
@@ -166,81 +207,18 @@ export function registerOperatorRoutes(
       if (!scope.spaces.length) {
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
-      const [spaces, vaults, memberships, principals, apiTokens, credentials] =
-        await Promise.all([
-          db.pool.query(
-            `select id,organization_id,slug,name,visibility,model_residency,
-                    created_at
-               from spaces
-              where id=any($1::uuid[])
-              order by name,id`,
-            [scope.spaces],
-          ),
-          db.pool.query(
-            `select id,space_id,vault_key,name,visibility,enabled,
-                    current_revision,created_at
-               from vaults
-              where id=any($1::uuid[])
-              order by name,id`,
-            [scope.vaultIds],
-          ),
-          db.pool.query(
-            `select m.id,m.user_id,m.space_id,m.role,m.path_prefix,
-                    u.email,u.display_name
-               from memberships m
-               join users u on u.id=m.user_id
-              where m.space_id=any($1::uuid[])
-              order by u.display_name,m.space_id,m.role,m.path_prefix nulls first`,
-            [scope.spaces],
-          ),
-          db.pool.query(
-            `select distinct p.id,p.kind,p.user_id,p.parent_principal_id,
-                    p.session_id,p.vault_id,p.display_name,p.allowed_actions,
-                    p.policy_revision,p.state,p.created_at,p.revoked_at
-               from principals p
-               left join agent_sessions s on s.id=p.session_id
-              where (
-                p.user_id in (
-                  select m.user_id from memberships m
-                   where m.space_id=any($1::uuid[])
-                )
-              ) or p.vault_id=any($2::uuid[])
-                 or (
-                   s.space_id=any($1::uuid[])
-                   and s.vault_id=any($2::uuid[])
-                 )
-              order by p.kind,p.display_name,p.id`,
-            [scope.spaces, scope.vaultIds],
-          ),
-          db.pool.query(
-            `select t.id,t.user_id,t.label,t.scopes,t.expires_at,t.revoked_at,
-                    t.created_at,u.email,u.display_name
-               from api_tokens t
-               join users u on u.id=t.user_id
-              where exists(
-                select 1 from memberships m
-                 where m.user_id=t.user_id
-                   and m.space_id=any($1::uuid[])
-              )
-              order by t.created_at desc,t.id`,
-            [scope.spaces],
-          ),
-          db.pool.query(
-            `select c.id,c.principal_id,c.user_id,c.label,c.scopes,
-                    c.allowed_actions,c.policy_revision,c.expires_at,
-                    c.revoked_at,c.created_at,p.kind principal_kind,
-                    p.vault_id,p.session_id,p.display_name principal_name,
-                    p.state principal_state
-               from principal_credentials c
-               join principals p on p.id=c.principal_id
-              where p.vault_id=any($1::uuid[])
-              order by c.created_at desc,c.id`,
-            [scope.vaultIds],
-          ),
-        ]);
+      const {
+        spaces,
+        vaults,
+        memberships,
+        vaultMemberships,
+        principals,
+        apiTokens,
+        credentials,
+      } = await readOperatorTeamRecords(db, scope);
 
       const authorizedSpaces = new Set(scope.spaces);
-      const apiCredentials = apiTokens.rows.flatMap((row) => {
+      const apiCredentials = apiTokens.flatMap((row) => {
         const declared = teamCredentialScopes(row.scopes);
         const visible = declared.filter((entry) =>
           authorizedSpaces.has(entry.spaceId),
@@ -266,7 +244,7 @@ export function registerOperatorRoutes(
           },
         ];
       });
-      const principalCredentials = credentials.rows.map((row) => {
+      const principalCredentials = credentials.map((row) => {
         const declared = teamCredentialScopes(row.scopes);
         const visible = declared.filter((entry) =>
           authorizedSpaces.has(entry.spaceId),
@@ -283,6 +261,9 @@ export function registerOperatorRoutes(
           principalKind: row.principal_kind,
           principalName: row.principal_name,
           principalState: row.principal_state,
+          ownerUserId: row.owner_user_id,
+          ownerEmail: row.owner_email,
+          ownerDisplayName: row.owner_display_name,
           vaultId: row.vault_id,
           sessionId: row.session_id,
           label: row.label,
@@ -300,10 +281,11 @@ export function registerOperatorRoutes(
       return sanitizeOperationalValue({
         generatedAt: new Date().toISOString(),
         scope,
-        spaces: spaces.rows,
-        vaults: vaults.rows,
-        memberships: memberships.rows,
-        principals: principals.rows,
+        spaces: spaces,
+        vaults: vaults,
+        memberships: memberships,
+        vaultMemberships: vaultMemberships,
+        principals: principals,
         apiCredentials,
         principalCredentials,
       });
@@ -330,17 +312,7 @@ export function registerOperatorRoutes(
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
       if (kind === "API_TOKEN") {
-        const token = await db.pool.query<{
-          id: string;
-          scopes: unknown;
-          revoked_at: Date | null;
-        }>(
-          `select id,scopes,revoked_at
-             from api_tokens
-            where id=$1`,
-          [credentialId],
-        );
-        const row = token.rows[0];
+        const row = await readApiTokenScopes(db, credentialId);
         if (!row) return reply.code(404).send({ code: "CREDENTIAL_NOT_FOUND" });
         const declared = teamCredentialScopes(row.scopes);
         const declaredSpaceIds = [
@@ -359,12 +331,7 @@ export function registerOperatorRoutes(
             .code(409)
             .send({ code: "CREDENTIAL_CROSS_SCOPE_REVOKE_DENIED" });
         }
-        await db.pool.query(
-          `update api_tokens
-              set revoked_at=coalesce(revoked_at,now())
-            where id=$1`,
-          [credentialId],
-        );
+        await revokeApiToken(db, credentialId);
         await audit(
           db,
           request,
@@ -377,23 +344,10 @@ export function registerOperatorRoutes(
         return { id: credentialId, kind, revoked: true };
       }
 
-      const credential = await db.pool.query<{
-        principal_id: string;
-        vault_id: string;
-        space_id: string;
-        scopes: unknown;
-      }>(
-        `select c.principal_id,c.scopes,p.vault_id,v.space_id
-           from principal_credentials c
-           join principals p on p.id=c.principal_id
-           join vaults v on v.id=p.vault_id
-          where c.id=$1
-            and p.kind='AGENT_PROCESS'
-            and p.vault_id=any($2::uuid[])
-          limit 1`,
-        [credentialId, scope.vaultIds],
-      );
-      const row = credential.rows[0];
+      const row = await readAgentProcessCredential(db, {
+        credentialId,
+        vaultIds: scope.vaultIds,
+      });
       if (!row) return reply.code(404).send({ code: "CREDENTIAL_NOT_FOUND" });
       const declared = teamCredentialScopes(row.scopes);
       const declaredSpaceIds = [
@@ -434,6 +388,97 @@ export function registerOperatorRoutes(
     },
   );
 
+  // An administrator changes or removes a member's access to a vault they
+  // administer. The member's agents follow at once: a narrower role narrows
+  // them on their next request, and losing read access revokes them.
+  app.post<{
+    Params: { vaultId: string; userId: string };
+    Body: { role?: string };
+  }>(
+    "/v1/operator/team/vaults/:vaultId/members/:userId/access",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const target = await teamMemberTarget(request, reply);
+      if (!target) return;
+      const role = request.body?.role?.trim().toUpperCase() ?? "";
+      if (!TEAM_ASSIGNABLE_VAULT_ROLES.has(role)) {
+        return reply.code(400).send({ code: "INVALID_VAULT_ROLE" });
+      }
+      const change = await setVaultMemberAccess(db, { ...target, role });
+      await auditMemberAccessChange(
+        request,
+        "team.vault_member.access",
+        change,
+      );
+      return memberAccessResponse(change);
+    },
+  );
+
+  app.post<{ Params: { vaultId: string; userId: string } }>(
+    "/v1/operator/team/vaults/:vaultId/members/:userId/remove",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const target = await teamMemberTarget(request, reply);
+      if (!target) return;
+      const change = await removeVaultMember(db, target);
+      await auditMemberAccessChange(
+        request,
+        "team.vault_member.remove",
+        change,
+      );
+      return memberAccessResponse(change);
+    },
+  );
+
+  async function teamMemberTarget(
+    request: FastifyRequest<{ Params: { vaultId: string; userId: string } }>,
+    reply: FastifyReply,
+  ): Promise<{ vaultId: string; userId: string } | null> {
+    const { vaultId, userId } = request.params;
+    if (
+      !OPERATOR_UUID_PATTERN.test(vaultId) ||
+      !OPERATOR_UUID_PATTERN.test(userId)
+    ) {
+      await reply.code(404).send({ code: "VAULT_MEMBER_NOT_FOUND" });
+      return null;
+    }
+    const actor = actorOf(request);
+    const scope = await operatorScope(db, actor, "admin");
+    if (!scope.vaultIds.includes(vaultId)) {
+      await reply.code(404).send({ code: "VAULT_MEMBER_NOT_FOUND" });
+      return null;
+    }
+    // An administrator cannot lock themselves out of the vault they manage.
+    if (actor?.id === userId) {
+      await reply.code(409).send({ code: "VAULT_MEMBER_SELF_CHANGE_DENIED" });
+      return null;
+    }
+    return { vaultId, userId };
+  }
+
+  async function auditMemberAccessChange(
+    request: FastifyRequest,
+    action: string,
+    change: VaultMemberAccessChange,
+  ): Promise<void> {
+    const spaceId = await readVaultSpaceId(db, change.vaultId);
+    await audit(
+      db,
+      request,
+      action,
+      "vault_member",
+      change.userId,
+      {
+        vaultId: change.vaultId,
+        role: change.role,
+        enabled: change.enabled,
+        permissions: change.permissions,
+        revokedAgentIds: change.revokedAgents.map((agent) => agent.id),
+      },
+      spaceId ?? undefined,
+    );
+  }
+
   app.get(
     "/v1/operator/workspace-home",
     { preHandler: requirePermission("knowledge:read") },
@@ -443,7 +488,7 @@ export function registerOperatorRoutes(
         return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       }
 
-      const [
+      const {
         projects,
         workObjects,
         reviews,
@@ -454,149 +499,10 @@ export function registerOperatorRoutes(
         indexes,
         connectors,
         federation,
-      ] = await Promise.all([
-        db.pool.query(
-          `select id,space_id,vault_id,slug,
-                  metadata-'rootPath'-'repositoryPath'-'localPath' metadata,
-                  created_at
-             from projects
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-            order by created_at desc
-            limit 20`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select id,space_id,vault_id,provider,object_type,external_id,title,
-                  authority,source_revision,work_object_class,metadata,
-                  observed_at,updated_at
-             from external_object_refs
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-              and work_object_class is not null
-            order by updated_at desc,id
-            limit 80`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select id,space_id,vault_id,status,base_commit,head_commit,
-                  decision_at,decision_reason,created_at,updated_at
-             from reviews
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-              and status in ('PENDING','CHANGES_REQUESTED')
-            order by created_at desc
-            limit 30`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select id,space_id,vault_id,severity,category,detector,code,summary,
-                  status,proposed_action,target_ids,last_seen_at
-             from assurance_findings
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-              and status in ('OPEN','ACKNOWLEDGED')
-            order by
-              case severity
-                when 'CRITICAL' then 1
-                when 'HIGH' then 2
-                when 'MEDIUM' then 3
-                when 'LOW' then 4
-                else 5
-              end,
-              last_seen_at desc
-            limit 30`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select s.id,s.space_id,s.vault_id,s.project_id,s.purpose,s.state,
-                  s.created_at,s.updated_at,
-                  r.revision_set_hash,r.pinned_at,
-                  count(p.user_id) filter (
-                    where p.left_at is null
-                      and (
-                        p.presence_expires_at is null
-                        or p.presence_expires_at>now()
-                      )
-                  )::int active_participants
-             from agent_sessions s
-             left join workspace_context_revision_sets r on r.session_id=s.id
-             left join workspace_session_participants p on p.session_id=s.id
-            where s.space_id=any($1::uuid[]) and s.vault_id=any($2::uuid[])
-              and coalesce(s.state->>'workStatus','OPEN') not in (
-                'COMPLETED','ABANDONED'
-              )
-            group by s.id,r.revision_set_hash,r.pinned_at
-            order by s.updated_at desc
-            limit 30`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select c.id,c.session_id,c.work_key,c.status,c.fencing_token,
-                  c.lease_expires_at,c.updated_at,s.space_id,s.vault_id,
-                  p.kind owner_principal_kind,p.display_name owner_principal_label
-             from workspace_claims c
-             join agent_sessions s on s.id=c.session_id
-             join principals p on p.id=c.owner_principal_id
-            where s.space_id=any($1::uuid[]) and s.vault_id=any($2::uuid[])
-              and c.status='ACTIVE'
-            order by c.lease_expires_at,c.updated_at desc
-            limit 40`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select e.id,e.session_id,e.space_id,e.vault_id,e.claim_id,e.payload,
-                  e.created_at
-             from workspace_events e
-            where e.space_id=any($1::uuid[]) and e.vault_id=any($2::uuid[])
-              and e.event_type='CLAIM_HANDOFF'
-            order by e.created_at desc,e.id desc
-            limit 20`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select vault_id,corpus_revision,lexical_revision,vector_revision,
-                  graph_revision,context_pack_revision,status,warnings,
-                  updated_at
-             from vault_index_revisions
-            where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-            order by vault_id`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select r.vault_id,r.state,count(*)::int count,
-                  count(*) filter (
-                    where exists (
-                      select 1
-                        from source_connector_events e
-                       where e.connector_id=r.id
-                         and e.status in ('PENDING','REJECTED')
-                    )
-                  )::int attention
-             from source_connector_registrations r
-            where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])
-            group by r.vault_id,r.state
-            order by r.vault_id,r.state`,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `select space_id,trust_state,discovery_mode,count(*)::int count,
-                  max(last_seen_at) last_seen_at,
-                  count(*) filter(where failure_count>0)::int degraded,
-                  count(*) filter(
-                    where circuit_open_until is not null
-                      and circuit_open_until>now()
-                  )::int circuit_open,
-                  array_remove(
-                    array_agg(distinct last_failure_code order by last_failure_code),
-                    null
-                  ) failure_codes
-             from context_fabric_peers
-            where space_id=any($1::uuid[])
-            group by space_id,trust_state,discovery_mode
-            order by space_id,trust_state,discovery_mode`,
-          [scope.spaces],
-        ),
-      ]);
+      } = await readOperatorWorkspaceRecords(db, scope);
 
       const workByClass = new Map<string, unknown[]>();
-      for (const row of workObjects.rows) {
+      for (const row of workObjects) {
         const key = String(row.work_object_class);
         const values = workByClass.get(key) ?? [];
         values.push(row);
@@ -623,7 +529,7 @@ export function registerOperatorRoutes(
           spaces: scope.spaces,
           vaultIds: scope.vaultIds,
         },
-        projects: projects.rows,
+        projects: projects,
         goals: currentWork(["GOAL", "PROJECT"], 20),
         workItems: currentWork(["WORK_ITEM"], 30),
         pullRequests: currentWork(["PULL_REQUEST", "CODE_REVIEW"], 20),
@@ -631,304 +537,165 @@ export function registerOperatorRoutes(
           ["INCIDENT", "DEPLOYMENT", "CHANGE", "BUILD", "TEST_RUN"],
           30,
         ),
-        pendingReviews: reviews.rows,
-        assuranceFindings: findings.rows,
-        activeSessions: sessions.rows,
-        activeClaims: claims.rows,
-        recentHandoffs: handoffs.rows,
-        freshness: indexes.rows,
-        connectors: connectors.rows,
-        federation: federation.rows,
+        pendingReviews: reviews,
+        assuranceFindings: findings,
+        activeSessions: sessions,
+        activeClaims: claims,
+        recentHandoffs: handoffs,
+        freshness: indexes,
+        connectors: connectors,
+        federation: federation,
       });
     },
   );
 
-  app.get<{
-    Querystring: { limit?: string; vaultId?: string; asOf?: string };
-  }>(
+  /** What a question about relations is about, or why it is not answered. */
+  async function graphScope(
+    request: FastifyRequest<{
+      Querystring: { vaultId?: string; asOf?: string };
+    }>,
+    reply: FastifyReply,
+  ) {
+    const scope = await operatorScope(db, actorOf(request), "knowledge:read");
+    if (!scope.vaultIds.length) {
+      await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+      return null;
+    }
+    const wanted = request.query.vaultId?.trim();
+    if (wanted && !scope.vaultIds.includes(wanted)) {
+      await reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      return null;
+    }
+    const asked = request.query.asOf?.trim();
+    const date = asked ? new Date(asked) : null;
+    if (date && Number.isNaN(date.getTime())) {
+      await reply.code(400).send({ code: "INVALID_GRAPH_AS_OF" });
+      return null;
+    }
+    return {
+      spaces: scope.spaces,
+      vaultIds: wanted ? [wanted] : scope.vaultIds,
+      asOf: date?.toISOString() ?? null,
+    };
+  }
+
+  /**
+   * The whole graph, in few bytes: words that repeat are listed once in
+   * `terms` and named by their place, and relations name their two elements
+   * by theirs. A base with a big repository has tens of thousands of both.
+   */
+  app.get<{ Querystring: { vaultId?: string; asOf?: string } }>(
     "/v1/operator/graph",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
-      const scope = await operatorScope(db, actorOf(request), "knowledge:read");
-      if (!scope.vaultIds.length) {
-        return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
-      }
-      const requestedVault = request.query.vaultId?.trim();
-      const vaultIds = requestedVault
-        ? scope.vaultIds.includes(requestedVault)
-          ? [requestedVault]
-          : []
-        : scope.vaultIds;
-      if (!vaultIds.length) {
-        return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
-      }
-      const limit = boundedLimit(request.query.limit, 120, 1000);
-      const asOfRaw = request.query.asOf?.trim();
-      const asOfDate = asOfRaw ? new Date(asOfRaw) : null;
-      if (asOfDate && Number.isNaN(asOfDate.getTime())) {
-        return reply.code(400).send({ code: "INVALID_GRAPH_AS_OF" });
-      }
-      const asOf = asOfDate?.toISOString() ?? null;
-
-      const [knowledgeNodesResult, federatedNodesResult] = await Promise.all([
-        db.pool.query(
-          `
-          select id,space_id,vault_id,external_id,path,title,type,layer,lifecycle,
-                 trust_tier,refresh_status,current_revision,updated_at
-            from knowledge_documents
-           where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-             and lifecycle <> 'DELETED_TOMBSTONE'
-           order by updated_at desc,id
-           limit $3
-          `,
-          [scope.spaces, vaultIds, limit],
-        ),
-        db.pool.query(
-          `
-          select distinct
-                 n.id,n.space_id,n.vault_id,n.graph_domain,n.scope_id,n.kind,
-                 n.canonical_key,n.revision,n.authorization_path,n.payload,
-                 p.lifecycle projection_lifecycle,p.freshness,
-                 p.updated_at projection_updated_at
-            from federated_graph_projection_revisions p
-            join federated_graph_projection_nodes pn
-              on pn.projection_revision_id=p.id
-            join federated_graph_nodes n on n.id=pn.node_id
-           where p.space_id=any($1::uuid[])
-             and p.vault_id=any($2::uuid[])
-             and n.vault_id=any($2::uuid[])
-             and p.lifecycle='ACTIVE'
-           order by p.updated_at desc,n.id
-           limit $3
-          `,
-          [scope.spaces, vaultIds, limit],
-        ),
-      ]);
-
-      const knowledgeNodes = knowledgeNodesResult.rows.map((row) => ({
-        id: `knowledge:${String(row.id)}`,
-        entityId: String(row.id),
-        nodeSource: "KNOWLEDGE",
-        graph_domain: "EPISTEMIC",
-        scope_id: `vault:${String(row.vault_id)}`,
-        kind: String(row.type),
-        canonical_key: String(row.external_id ?? row.path ?? row.id),
-        vault_id: row.vault_id,
-        external_id: row.external_id,
-        path: row.path,
-        title: row.title,
-        type: row.type,
-        layer: row.layer ?? "EPISTEMIC",
-        lifecycle: row.lifecycle,
-        trust_tier: row.trust_tier,
-        refresh_status: row.refresh_status,
-        current_revision: row.current_revision,
-        updated_at: row.updated_at,
-        payload: {
-          documentId: row.id,
-          externalId: row.external_id,
-          path: row.path,
-          title: row.title,
-        },
-      }));
-      const federatedNodes = federatedNodesResult.rows.map((row) => {
-        const payload =
-          row.payload && typeof row.payload === "object"
-            ? (row.payload as Record<string, unknown>)
-            : {};
-        return {
-          id: `federated:${String(row.id)}`,
-          entityId: String(row.id),
-          nodeSource: "FEDERATED",
-          graph_domain: String(row.graph_domain),
-          scope_id: String(row.scope_id),
-          kind: String(row.kind),
-          canonical_key: String(row.canonical_key),
-          vault_id: row.vault_id,
-          external_id: row.canonical_key,
-          path: row.authorization_path ?? null,
-          title: String(
-            payload.title ??
-              payload.name ??
-              payload.qualifiedName ??
-              row.canonical_key,
-          ),
-          type: row.kind,
-          layer: row.graph_domain,
-          lifecycle: row.projection_lifecycle,
-          trust_tier: String(
-            payload.trustTier ?? payload.trust_tier ?? "DERIVED",
-          ),
-          refresh_status: row.freshness,
-          current_revision: row.revision,
-          updated_at: row.projection_updated_at,
-          payload,
-        };
+      const scope = await graphScope(request, reply);
+      if (!scope) return reply;
+      const { elements, relations } = await readWholeGraph(db, scope);
+      const lists = new Map<string, Map<string, number>>();
+      const term = (list: string, word: string): number => {
+        const words = lists.get(list) ?? new Map<string, number>();
+        lists.set(list, words);
+        const place = words.get(word) ?? words.size;
+        words.set(word, place);
+        return place;
+      };
+      const visible = (text: string) =>
+        text.replaceAll(ABSOLUTE_OPERATIONAL_PATH, "[REDACTED_PATH]");
+      const places = new Map<string, number>();
+      const nodes = elements.map((one, place) => {
+        const id = elementId(one.source, one.id);
+        places.set(id, place);
+        return [
+          id,
+          visible(one.title),
+          one.path === null ? null : visible(one.path),
+          term("source", one.source),
+          term("domain", one.domain),
+          term("kind", one.kind),
+          term("lifecycle", one.lifecycle),
+          term("trust", one.trust),
+          term("freshness", one.freshness),
+        ];
       });
-
-      const nodes = [...knowledgeNodes, ...federatedNodes]
-        .sort(
-          (left, right) =>
-            new Date(String(right.updated_at ?? 0)).getTime() -
-            new Date(String(left.updated_at ?? 0)).getTime(),
-        )
-        .slice(0, limit);
-      const knowledgeIds = nodes
-        .filter((node) => node.nodeSource === "KNOWLEDGE")
-        .map((node) => node.entityId);
-      const federatedIds = nodes
-        .filter((node) => node.nodeSource === "FEDERATED")
-        .map((node) => node.entityId);
-
-      const [knowledgeEdgesResult, federatedEdgesResult] = await Promise.all([
-        knowledgeIds.length === 0
-          ? Promise.resolve({ rows: [] as Record<string, unknown>[] })
-          : db.pool.query(
-              `
-              select r.id,r.from_document_id "from",r.to_document_id "to",
-                     r.relation_type "type",r.weight,r.provenance
-                from knowledge_relations r
-                join knowledge_documents source on source.id=r.from_document_id
-                join knowledge_documents target on target.id=r.to_document_id
-               where r.space_id=any($2::uuid[])
-                 and source.vault_id=any($3::uuid[])
-                 and target.vault_id=source.vault_id
-                 and r.from_document_id=any($1::uuid[])
-                 and r.to_document_id=any($1::uuid[])
-               order by r.relation_type,r.from_document_id,r.to_document_id
-              `,
-              [knowledgeIds, scope.spaces, vaultIds],
-            ),
-        federatedIds.length === 0
-          ? Promise.resolve({ rows: [] as Record<string, unknown>[] })
-          : db.pool.query(
-              `
-              select distinct
-                     e.id,a.from_node_id "from",a.to_node_id "to",
-                     a.relation_type "type",a.owner_graph_domain,
-                     a.derivation,a.confidence,a.source_ids,a.evidence_ids,
-                     a.locator_refs,a.provenance_revision,a.support_set_id,
-                     a.valid_from,a.valid_to,a.recorded_at,
-                     a.lifecycle assertion_lifecycle
-                from federated_graph_projection_revisions p
-                join federated_graph_projection_edges pe
-                  on pe.projection_revision_id=p.id
-                join federated_graph_edges e on e.id=pe.edge_id
-                join federated_graph_relationship_assertions a
-                  on a.id=e.assertion_id and a.space_id=e.space_id
-               where p.space_id=any($2::uuid[])
-                 and p.vault_id=any($3::uuid[])
-                 and p.lifecycle='ACTIVE'
-                 and a.from_node_id=any($1::uuid[])
-                 and a.to_node_id=any($1::uuid[])
-                 and (
-                   (
-                     $4::timestamptz is null
-                     and a.lifecycle in ('ACTIVE','DISPUTED')
-                     and (a.valid_from is null or a.valid_from<=now())
-                     and (a.valid_to is null or a.valid_to>now())
-                   )
-                   or (
-                     $4::timestamptz is not null
-                     and (a.valid_from is null or a.valid_from<=$4::timestamptz)
-                     and (a.valid_to is null or a.valid_to>$4::timestamptz)
-                   )
-                 )
-               order by a.owner_graph_domain,a.relation_type,e.id
-              `,
-              [federatedIds, scope.spaces, vaultIds, asOf],
-            ),
-      ]);
-
-      const edges = [
-        ...knowledgeEdgesResult.rows.map((row) => ({
-          id: `knowledge-edge:${String(row.id)}`,
-          entityId: String(row.id),
-          edgeSource: "KNOWLEDGE",
-          from: `knowledge:${String(row.from)}`,
-          to: `knowledge:${String(row.to)}`,
-          type: row.type,
-          weight: row.weight,
-          owner_graph_domain: "EPISTEMIC",
-          derivation: null,
-          confidence: null,
-          provenance: row.provenance,
-          provenance_revision: null,
-          source_ids: [],
-          evidence_ids: [],
-          locator_refs: [],
-          support_set_id: null,
-          valid_from: null,
-          valid_to: null,
-          recorded_at: null,
-          assertion_lifecycle: null,
-          temporal_state: asOf ? "HISTORICAL" : "CURRENT",
-        })),
-        ...federatedEdgesResult.rows.map((row) => ({
-          id: `federated-edge:${String(row.id)}`,
-          entityId: String(row.id),
-          edgeSource: "FEDERATED",
-          from: `federated:${String(row.from)}`,
-          to: `federated:${String(row.to)}`,
-          type: row.type,
-          weight: null,
-          owner_graph_domain: row.owner_graph_domain,
-          derivation: row.derivation,
-          confidence: row.confidence,
-          provenance: {
-            sourceIds: row.source_ids,
-            evidenceIds: row.evidence_ids,
-            locatorRefs: row.locator_refs,
-          },
-          provenance_revision: row.provenance_revision,
-          source_ids: row.source_ids,
-          evidence_ids: row.evidence_ids,
-          locator_refs: row.locator_refs,
-          support_set_id: row.support_set_id,
-          valid_from: row.valid_from,
-          valid_to: row.valid_to,
-          recorded_at: row.recorded_at,
-          assertion_lifecycle: row.assertion_lifecycle,
-          temporal_state:
-            row.assertion_lifecycle === "SUPERSEDED" ||
-            row.assertion_lifecycle === "RETIRED"
-              ? row.assertion_lifecycle
-              : asOf
-                ? "HISTORICAL"
-                : "CURRENT",
-        })),
-      ];
-
-      const byRelationType = new Map<string, number>();
-      const byLayer = new Map<string, number>();
-      const connected = new Set<string>();
-      for (const node of nodes) {
-        const layer = String(node.graph_domain);
-        byLayer.set(layer, (byLayer.get(layer) ?? 0) + 1);
-      }
-      for (const edge of edges) {
-        const type = String(edge.type);
-        byRelationType.set(type, (byRelationType.get(type) ?? 0) + 1);
-        connected.add(String(edge.from));
-        connected.add(String(edge.to));
-      }
-
-      return sanitizeOperationalValue({
-        scope: { vaultIds },
-        asOf,
-        truncated:
-          knowledgeNodesResult.rowCount === limit ||
-          federatedNodesResult.rowCount === limit ||
-          nodes.length === limit,
+      const edges = relations.flatMap((one) => {
+        const from = places.get(elementId(one.from_source, one.from));
+        const to = places.get(elementId(one.source, one.to));
+        return from === undefined || to === undefined
+          ? []
+          : [
+              [
+                from,
+                to,
+                term("relation", one.type),
+                term("derivation", one.derivation ?? ""),
+              ],
+            ];
+      });
+      return {
+        vaultIds: scope.vaultIds,
+        asOf: scope.asOf,
+        terms: Object.fromEntries(
+          [...lists].map(([list, words]) => [list, [...words.keys()]]),
+        ),
         nodes,
         edges,
-        byLayer: [...byLayer.entries()]
-          .map(([graph_domain, count]) => ({ graph_domain, nodes: count }))
-          .sort((left, right) => right.nodes - left.nodes),
-        byRelationType: [...byRelationType.entries()]
-          .map(([relation_type, count]) => ({ relation_type, edges: count }))
-          .sort((left, right) => right.edges - left.edges),
-        orphanDocuments: nodes.filter((node) => !connected.has(node.id)).length,
+      };
+    },
+  );
+
+  app.get(
+    "/v1/operator/graph/counts",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const scope = await operatorScope(db, actorOf(request), "knowledge:read");
+      if (!scope.vaultIds.length)
+        return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+      return { vaults: await countGraphs(db, scope) };
+    },
+  );
+
+  /** One element with every relation it has and where each one is from. */
+  app.get<{
+    Params: { elementId: string };
+    Querystring: { vaultId?: string; asOf?: string };
+  }>(
+    "/v1/operator/graph/elements/:elementId",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const scope = await graphScope(request, reply);
+      if (!scope) return reply;
+      const asked =
+        /^(knowledge|entity|federated):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/iu.exec(
+          request.params.elementId,
+        );
+      const found = asked
+        ? await readGraphElement(db, {
+            ...scope,
+            source: asked[1]!.toUpperCase() as ElementSource,
+            id: asked[2]!,
+          })
+        : null;
+      if (!found)
+        return reply.code(404).send({ code: "GRAPH_ELEMENT_NOT_FOUND" });
+      const { element, relations } = found;
+      return sanitizeOperationalValue({
+        asOf: scope.asOf,
+        element: { ...element, id: elementId(element.source, element.id) },
+        relations: relations.map((one) => {
+          const source = one.source as ElementSource;
+          return {
+            ...one,
+            id: `${source.toLowerCase()}-edge:${String(one.id)}`,
+            // What names something in a text is the document.
+            from: elementId(
+              one.type === "mentions" && source === "ENTITY"
+                ? "KNOWLEDGE"
+                : source,
+              String(one.from),
+            ),
+            to: elementId(source, String(one.to)),
+          };
+        }),
       });
     },
   );
@@ -941,81 +708,25 @@ export function registerOperatorRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       }
-      const source = await db.pool.query(
-        `
-        select id,space_id,vault_id,title,media_type,sha256,byte_size,status,
-               metadata,created_at
-          from sources
-         where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const row = source.rows[0];
+      const row = await readOperatorSource(db, {
+        sourceId: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
       if (!row) return reply.code(404).send({ code: "SOURCE_NOT_FOUND" });
-      const [artifacts, evidence, descendants, reviews] = await Promise.all([
-        db.pool.query(
-          `
-          select id,kind,source_hash,extractor,extractor_version,quality,metadata,
-                 document_artifact,artifact_schema_version,structured_content_hash,created_at
-            from source_artifacts
-           where source_id=$1
-           order by created_at desc
-           limit 20
-          `,
-          [request.params.id],
-        ),
-        db.pool.query(
-          `
-          select id,locator,content_hash,excerpt,review_status,created_at
-            from evidence
-           where source_id=$1 and space_id=$2 and vault_id=$3
-           order by created_at desc
-           limit 50
-          `,
-          [request.params.id, row.space_id, row.vault_id],
-        ),
-        db.pool.query(
-          `
-          select id,external_id,path,title,type,lifecycle,trust_tier,current_revision,
-                 refresh_status,updated_at
-            from knowledge_documents
-           where space_id=$2 and vault_id=$3
-             and (
-               frontmatter->>'source_id'=$1
-               or frontmatter->>'source_sha256'=$4
-             )
-           order by updated_at desc
-           limit 100
-          `,
-          [request.params.id, row.space_id, row.vault_id, row.sha256],
-        ),
-        db.pool.query(
-          `
-          select r.id,r.status,r.base_commit,r.head_commit,r.merged_commit,
-                 r.impact_manifest,r.validation_report,r.created_at,r.updated_at
-            from reviews r
-           where r.space_id=$2 and r.vault_id=$3
-             and (
-               r.impact_manifest->>'sourceId'=$1
-               or exists (
-                 select 1 from ingest_jobs j
-                  where j.id::text=r.impact_manifest->>'jobId'
-                    and j.space_id=$2 and j.vault_id=$3
-                    and j.stage_outputs->>'sourceId'=$1
-               )
-             )
-           order by r.created_at desc
-           limit 50
-          `,
-          [request.params.id, row.space_id, row.vault_id],
-        ),
-      ]);
+      const { artifacts, evidence, descendants, reviews } =
+        await readOperatorSourceLineage(db, {
+          sourceId: request.params.id,
+          spaceId: row.space_id,
+          vaultId: row.vault_id,
+          sha256: row.sha256,
+        });
       return sanitizeOperationalValue({
         source: row,
-        artifacts: artifacts.rows,
-        evidence: evidence.rows,
-        descendants: descendants.rows,
-        reviews: reviews.rows,
+        artifacts: artifacts,
+        evidence: evidence,
+        descendants: descendants,
+        reviews: reviews,
       });
     },
   );
@@ -1028,65 +739,21 @@ export function registerOperatorRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       }
-      const job = await db.pool.query(
-        `
-        select id,space_id,vault_id,state,result,error,attempts,max_attempts,
-               stage_outputs,lease_owner,lease_expires_at,heartbeat_at,cancelled_at,
-               next_attempt_at,created_at,updated_at
-          from ingest_jobs
-         where id=$1 and space_id=any($2::uuid[]) and vault_id=any($3::uuid[])
-        `,
-        [request.params.id, scope.spaces, scope.vaultIds],
-      );
-      const row = job.rows[0];
+      const row = await readOperatorJob(db, {
+        jobId: request.params.id,
+        spaces: scope.spaces,
+        vaultIds: scope.vaultIds,
+      });
       if (!row) return reply.code(404).send({ code: "JOB_NOT_FOUND" });
-      const [events, outbox] = await Promise.all([
-        db.pool.query(
-          `
-          select id,state,event_type,payload,created_at
-            from ingest_job_events
-           where job_id=$1
-           order by id
-          `,
-          [request.params.id],
-        ),
-        db.pool.query(
-          `
-          select e.event_id,e.event_type,e.resource_id,e.correlation_id,e.causation_id,
-                 e.occurred_at,e.payload,
-                 coalesce(
-                   jsonb_agg(
-                     jsonb_build_object(
-                       'consumer',d.consumer_name,
-                       'status',d.status,
-                       'attempts',d.attempts,
-                       'nextAttemptAt',d.next_attempt_at,
-                       'leaseExpiresAt',d.lease_expires_at,
-                       'heartbeatAt',d.heartbeat_at,
-                       'lastError',d.last_error,
-                       'completedAt',d.completed_at
-                     ) order by d.consumer_name
-                   ) filter (where d.consumer_name is not null),
-                   '[]'::jsonb
-                 ) deliveries
-            from event_outbox e
-            left join event_deliveries d on d.event_id=e.event_id
-           where e.space_id=$2 and e.vault_id=$3
-             and (e.resource_id=$1 or e.correlation_id=$1)
-           group by e.event_id
-           order by e.occurred_at,e.event_id
-           limit 100
-          `,
-          [request.params.id, row.space_id, row.vault_id],
-        ),
-      ]);
+      const { events, outbox } = await readOperatorJobEvents(db, {
+        jobId: request.params.id,
+        spaceId: row.space_id,
+        vaultId: row.vault_id,
+      });
       return sanitizeOperationalValue({
         job: row,
-        providerTasks:
-          (row.stage_outputs as Record<string, unknown> | null)
-            ?.providerTasks ?? {},
-        events: events.rows,
-        outbox: outbox.rows,
+        events: events,
+        outbox: outbox,
       });
     },
   );
@@ -1108,12 +775,8 @@ export function registerOperatorRoutes(
         rawStore,
         extractor,
         providerCapabilities,
-        indexes,
-        outbox,
-        stuck,
-        assuranceRuns,
-        assuranceFindings,
-        connectorStates,
+        health,
+        extractionActivation,
       ] = await Promise.all([
         db.health().catch(() => false),
         probeJson(`${rawEndpoint}/minio/health/live`),
@@ -1125,152 +788,12 @@ export function registerOperatorRoutes(
               "local-extractor-development-token",
           },
         }),
-        db.pool.query(
-          `
-            select vault_id,corpus_revision,lexical_revision,vector_revision,
-                   graph_revision,context_pack_revision,status,warnings,
-                   retrieval_configuration_version
-              from vault_index_revisions
-             where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-             order by vault_id
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `
-            select d.status,count(*)::int count
-              from event_deliveries d
-              join event_outbox e on e.event_id=d.event_id
-             where e.space_id=any($1::uuid[]) and e.vault_id=any($2::uuid[])
-             group by d.status
-             order by d.status
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `
-            select id,vault_id,state,attempts,max_attempts,lease_owner,
-                   lease_expires_at,heartbeat_at,next_attempt_at,updated_at,error
-              from ingest_jobs
-             where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-               and state not in ('COMPLETED','CANCELLED','NO_MATERIAL')
-               and (
-                 (lease_expires_at is not null and lease_expires_at < now())
-                 or updated_at < now()-interval '15 minutes'
-               )
-             order by updated_at
-             limit 50
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `
-            select id,space_id,vault_id,trigger,detectors,status,cursor,
-                   attempts,max_attempts,next_attempt_at,completed_at,
-                   result_summary,created_at,updated_at
-              from assurance_runs
-             where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-             order by created_at desc
-             limit 50
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `
-            select id,run_id,space_id,vault_id,detector,detector_version,
-                   severity,category,scope_id,target_ids,
-                   evidence_refs evidence_ids,support_set_ids,code,summary,
-                   status,proposed_action,revision_set,first_seen_at,last_seen_at
-              from assurance_findings
-             where space_id=any($1::uuid[]) and vault_id=any($2::uuid[])
-               and status='OPEN'
-             order by
-               case severity
-                 when 'CRITICAL' then 1
-                 when 'HIGH' then 2
-                 when 'MEDIUM' then 3
-                 when 'LOW' then 4
-                 else 5
-               end,
-               last_seen_at desc
-             limit 100
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
-        db.pool.query(
-          `
-            select r.id,r.space_id,r.vault_id,r.connector_key,r.source_system,
-                   r.state,r.descriptor,r.last_event_at,r.connector_mode,
-                   c.applied_sequence,c.updated_at checkpoint_updated_at,
-                   c.provider_checkpoint_kind,c.provider_checkpoint_value,
-                   c.provider_health,c.provider_last_success_at,
-                   c.provider_last_error_code,
-                   case
-                     when r.state<>'ACTIVE' then 'DISABLED'
-                     when r.descriptor#>>'{incremental,webhook}'='true'
-                       then 'ENABLED'
-                     else 'NOT_CONFIGURED'
-                   end webhook_status,
-                   (
-                     select count(*)::int
-                       from source_connector_events e
-                      where e.connector_id=r.id and e.status='PENDING'
-                   ) pending_events,
-                   (
-                     select count(*)::int
-                       from source_connector_events e
-                      where e.connector_id=r.id and e.status='PENDING'
-                        and e.sequence>c.applied_sequence+1
-                   ) gap_events,
-                   (
-                     select count(*)::int
-                       from source_connector_events e
-                      where e.connector_id=r.id and e.status='PENDING'
-                        and e.sequence=c.applied_sequence+1
-                        and e.next_attempt_at>now()
-                   ) retry_events,
-                   (
-                     select count(*)::int
-                       from source_connector_events e
-                      where e.connector_id=r.id and e.status='REJECTED'
-                   ) rejected_events,
-                   (
-                     select coalesce(sum(e.apply_attempts),0)::int
-                       from source_connector_events e
-                      where e.connector_id=r.id
-                   ) total_apply_attempts,
-                   (
-                     select e.error_code
-                       from source_connector_events e
-                      where e.connector_id=r.id and e.error_code is not null
-                      order by e.last_error_at desc nulls last,e.received_at desc
-                      limit 1
-                   ) last_error_code,
-                   (
-                     select count(*)::int
-                       from source_connector_objects o
-                      where o.connector_id=r.id and o.lifecycle='ACTIVE'
-                   ) active_objects,
-                   (
-                     select count(*)::int
-                       from source_connector_objects o
-                      where o.connector_id=r.id and o.lifecycle='ACTIVE'
-                        and o.permission_uncertain
-                   ) uncertain_acl_objects,
-                   (
-                     select count(*)::int
-                       from source_connector_objects o
-                      where o.connector_id=r.id
-                        and o.lifecycle='DELETED_TOMBSTONE'
-                   ) tombstones
-              from source_connector_registrations r
-              join source_connector_checkpoints c on c.connector_id=r.id
-             where r.space_id=any($1::uuid[]) and r.vault_id=any($2::uuid[])
-             order by r.updated_at desc,r.id
-             limit 100
-            `,
-          [scope.spaces, scope.vaultIds],
-        ),
+        readOperatorHealthRecords(db, scope),
+        // Diagnostic counts must not take the health view down with them.
+        readExtractionProviderActivation(db, {
+          spaceIds: scope.spaces,
+          vaultIds: scope.vaultIds,
+        }).catch(() => null),
       ]);
       const telemetry = getOpenTelemetryStatus();
       const status =
@@ -1295,14 +818,19 @@ export function registerOperatorRoutes(
           logs: telemetry.logs,
           lastError: telemetry.lastError,
         },
-        indexes: indexes.rows,
-        outbox: outbox.rows,
-        stuckJobs: stuck.rows,
+        indexes: health.indexes,
+        outbox: health.outbox,
+        stuckJobs: health.stuck,
         assurance: {
-          runs: assuranceRuns.rows,
-          openFindings: assuranceFindings.rows,
+          runs: health.assuranceRuns,
+          openFindings: health.assuranceFindings,
         },
-        connectors: connectorStates.rows,
+        connectors: health.connectorStates,
+        // Counts only: provider class, provider name, outcome and media type.
+        providerActivation: {
+          api: providerActivationSnapshot(),
+          extraction: extractionActivation,
+        },
       });
     },
   );

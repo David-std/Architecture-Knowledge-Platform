@@ -1,33 +1,30 @@
 import { createServer } from "node:http";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createMcpServer } from "./server.js";
+import { createAkpApi } from "./api.js";
+import { createMcpHttpHandler } from "./http-handler.js";
+import { serverForPeople } from "./people.js";
 import { loadMcpRuntimeConfig } from "./runtime-config.js";
+import { createMcpServer } from "./server.js";
 
-const { port } = loadMcpRuntimeConfig();
-const expectedToken = process.env.AKP_API_TOKEN;
-if (!expectedToken) throw new Error("AKP_API_TOKEN is required for HTTP MCP.");
+const { port, host, allowedOrigins } = loadMcpRuntimeConfig();
+const base = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
+const token = process.env.AKP_API_TOKEN;
 
-const http = createServer(async (request, response) => {
-  if (request.url !== "/mcp" || request.method !== "POST") {
-    response.writeHead(405, { "content-type": "application/json" });
-    response.end(JSON.stringify({ code: "METHOD_NOT_ALLOWED" }));
-    return;
-  }
-  if (request.headers.authorization !== `Bearer ${expectedToken}`) {
-    response.writeHead(401, { "content-type": "application/json" });
-    response.end(JSON.stringify({ code: "AUTHENTICATION_REQUIRED" }));
-    return;
-  }
-  const server = createMcpServer();
-  const transport = new StreamableHTTPServerTransport();
-  await server.connect(transport as never);
-  await transport.handleRequest(request, response);
-  response.on("close", () => {
-    void transport.close();
-    void server.close();
-  });
+const handle = createMcpHttpHandler({
+  serverFor: serverForPeople({
+    base,
+    shared: token
+      ? {
+          token,
+          server: () => createMcpServer({ api: createAkpApi({ base, token }) }),
+        }
+      : undefined,
+  }),
+  allowedOrigins,
+});
+const http = createServer((request, response) => {
+  void handle(request, response);
 });
 
-http.listen(port, "127.0.0.1", () => {
+http.listen(port, host, () => {
   console.log(JSON.stringify({ service: "akp-mcp-http", status: "UP", port }));
 });

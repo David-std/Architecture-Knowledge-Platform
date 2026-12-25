@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { EmbeddingProvider } from "../src/embeddings.js";
 import {
   EmbeddingProviderUnavailableError,
+  cachedEmbeddingProviderResolver,
   QueryEmbeddingService,
+  withEmbeddingPassageContext,
   assertEmbeddingDescriptorCompatible,
   createConfiguredEmbeddingProvider,
   createEmbeddingProviderForGeneration,
@@ -66,6 +68,76 @@ describe("embedding provider registry", () => {
         },
       ),
     ).toThrow(EmbeddingProviderUnavailableError);
+  });
+
+  it("requires an explicit contextual recipe and resolves it from the active generation", async () => {
+    const plain = createConfiguredEmbeddingProvider({
+      AKP_EMBEDDING_PROVIDER: "deterministic-test",
+      NODE_ENV: "test",
+    })!;
+    const contextual = createConfiguredEmbeddingProvider({
+      AKP_EMBEDDING_PROVIDER: "deterministic-test",
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "title-heading-v1",
+      NODE_ENV: "test",
+    })!;
+    expect(contextual.descriptor.inputStrategy).toBe(
+      `${plain.descriptor.inputStrategy}+title-heading-v1`,
+    );
+    expect(contextual.descriptor.configurationHash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(withEmbeddingPassageContext(contextual, "title-heading-v1")).toBe(
+      contextual,
+    );
+    expect(() =>
+      assertEmbeddingDescriptorCompatible(
+        contextual.descriptor,
+        plain.descriptor,
+      ),
+    ).toThrow(/inputStrategy/);
+    const current = { ...generation, ...contextual.descriptor };
+    const resolved = createEmbeddingProviderForGeneration(current, {
+      NODE_ENV: "test",
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "body-v1",
+    });
+    expect(resolved.descriptor).toEqual(contextual.descriptor);
+    // Metadata assembly changes passages, never query role/prefix or query bytes.
+    await expect(resolved.embed(["inspection"], "query")).resolves.toEqual(
+      await plain.embed(["inspection"], "query"),
+    );
+    expect(() =>
+      createConfiguredEmbeddingProvider({
+        AKP_EMBEDDING_PROVIDER: "local-multilingual-e5",
+        AKP_EMBEDDING_PASSAGE_CONTEXT: "unknown",
+      }),
+    ).toThrow(/PASSAGE_CONTEXT/);
+  });
+
+  it("resolves the document-context recipe as its own generation", () => {
+    const env = {
+      AKP_EMBEDDING_PROVIDER: "deterministic-test",
+      NODE_ENV: "test",
+    };
+    const titleHeading = createConfiguredEmbeddingProvider({
+      ...env,
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "title-heading-v1",
+    })!;
+    const documentContext = createConfiguredEmbeddingProvider({
+      ...env,
+      AKP_EMBEDDING_PASSAGE_CONTEXT: "document-context-v1",
+    })!;
+    expect(documentContext.descriptor.inputStrategy).toBe(
+      "deterministic-token-hash-v1+document-context-v1",
+    );
+    expect(documentContext.descriptor.configurationHash).not.toBe(
+      titleHeading.descriptor.configurationHash,
+    );
+    expect(() =>
+      withEmbeddingPassageContext(titleHeading, "document-context-v1"),
+    ).toThrow(EmbeddingProviderUnavailableError);
+    const resolved = createEmbeddingProviderForGeneration(
+      { ...generation, ...documentContext.descriptor },
+      { NODE_ENV: "test" },
+    );
+    expect(resolved.descriptor).toEqual(documentContext.descriptor);
   });
 
   it("compares runtime objects canonically and rejects incompatible generations", () => {
@@ -139,5 +211,39 @@ describe("embedding provider registry", () => {
         generation,
       ),
     ).rejects.toThrow("EMBEDDING_QUERY_NORMALIZATION_MISMATCH");
+  });
+
+  it("loads one provider per embedding configuration, not per query or revision", async () => {
+    let created = 0;
+    let failNext = false;
+    const resolver = cachedEmbeddingProviderResolver(async (descriptor) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error("load failed");
+      }
+      created += 1;
+      return {
+        descriptor,
+        embed: async () => [[1, 0, 0]],
+      } satisfies EmbeddingProvider;
+    }, 2);
+    const service = new QueryEmbeddingService(resolver);
+    await service.embedQuery("uno", generation);
+    await service.embedQuery("dos", {
+      ...generation,
+      generationId: "another-generation",
+      corpusRevision: "another-revision",
+    });
+    expect(created).toBe(1);
+    const otherModel = { ...generation, modelRevision: "other-revision" };
+    failNext = true;
+    await expect(resolver(otherModel)).rejects.toThrow("load failed");
+    await resolver(otherModel);
+    expect(created).toBe(2);
+    await resolver({ ...generation, model: "third-model" });
+    expect(created).toBe(3);
+    // Least recently used configuration was dropped beyond two entries.
+    await resolver(generation);
+    expect(created).toBe(4);
   });
 });

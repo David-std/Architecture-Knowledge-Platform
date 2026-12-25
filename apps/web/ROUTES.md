@@ -19,12 +19,14 @@
 /services/:id           semantic Service page alias backed by the work-object renderer
 /knowledge/:id          approved document view
 /graph                   typed graph
+/code                    map of the repositories: places, classes and impact
 /evals                   retrieval and grounding scorecards
 /admin/team              scopes, memberships, principals, credential lifecycle and governance overview
 /admin/spaces            space and RBAC
 /admin/profiles          active/pending KnowledgeProfile governance
 /admin/health            jobs, index parity and backups
 /admin/audit             scoped audit-event viewer
+/admin/ticket-write-back Jira/Linear write intents: approval queue (approve/reject) and outcome history
 /login                   token-to-HttpOnly-session exchange
 ```
 

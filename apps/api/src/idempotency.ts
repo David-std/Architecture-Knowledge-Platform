@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Postgres } from "@akp/postgres";
-import { actorOf } from "./auth.js";
+import { actorOf, isPublicSignInRoute } from "./auth.js";
 
 interface IdempotencyContext {
   actorId: string;
@@ -48,16 +48,20 @@ export function registerWriteIdempotency(
 ): void {
   app.addHook("preHandler", async (request, reply) => {
     if (request.method !== "POST" || !request.url.startsWith("/v1/")) return;
-    // Session exchange returns one-time bearer material in Set-Cookie. The
-    // platform intentionally does not persist raw session/CSRF secrets merely
-    // to replay them, so this credential-issuance endpoint is excluded from
+    // Sign-in returns one-time bearer material in Set-Cookie. The platform
+    // intentionally does not persist raw session/CSRF secrets merely to
+    // replay them, so the credential-issuing sign-in routes are excluded from
     // generic idempotent replay. All knowledge/source mutations remain scoped.
     const requestPath = request.url.split("?")[0] ?? request.url;
-    if (requestPath === "/v1/auth/session") return;
+    if (isPublicSignInRoute(request.method, requestPath)) return;
     // Agent-process issuance returns a one-time bearer secret. Persisting that
     // response in the generic idempotency journal would turn the journal into a
     // credential store, so this endpoint is deliberately excluded as well.
     if (/^\/v1\/sessions\/[^/]+\/agent-processes$/.test(requestPath)) return;
+    // The same for the link of an invitation, which is only in its answer.
+    if (requestPath === "/v1/invitations") return;
+    // And for connecting an application, which hands out codes and tokens.
+    if (requestPath.startsWith("/v1/connections/")) return;
     const keyHeader = request.headers["idempotency-key"];
     const bodyKey =
       request.url.split("?")[0] === "/v1/ingest" &&

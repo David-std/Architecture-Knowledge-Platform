@@ -1,3 +1,4 @@
+import { staleApiOperations } from "./api-operations.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
@@ -107,6 +108,30 @@ for (const required of requiredPaths) {
   if (!openapi?.paths?.[required])
     failures.push(`contracts/openapi.yaml: missing ${required}`);
 }
+// A comma inside a YAML flow mapping ({ description: a, b }) silently turns
+// the rest of the sentence into an extra key; only known keys are allowed.
+const RESPONSE_KEYS = new Set([
+  "description",
+  "content",
+  "headers",
+  "links",
+  "$ref",
+]);
+for (const [route, operations] of Object.entries(openapi?.paths ?? {}))
+  for (const [method, operation] of Object.entries(operations ?? {}))
+    for (const [status, response] of Object.entries(
+      operation?.responses ?? {},
+    )) {
+      const unknown = Object.keys(response ?? {}).filter(
+        (key) => !RESPONSE_KEYS.has(key),
+      );
+      if (unknown.length)
+        failures.push(
+          `contracts/openapi.yaml: ${method.toUpperCase()} ${route} ${status} has unexpected keys ${unknown.join(", ")} (a comma inside a flow-mapping description?)`,
+        );
+    }
+
+failures.push(...(await staleApiOperations()));
 
 const workspaceCoordinationPaths = {
   "/v1/sessions": { get: "workspace:read", post: "workspace:create" },
@@ -120,6 +145,7 @@ const workspaceCoordinationPaths = {
   "/v1/sessions/{id}/claims/handoff": { post: "workspace:handoff" },
   "/v1/sessions/{id}/events": { post: "workspace:event:append" },
   "/v1/sessions/{id}/agent-processes": { post: "workspace:manage-agents" },
+  "/v1/agent-processes": { get: "workspace:manage-agents" },
   "/v1/agent-processes/{id}/revoke": { post: "workspace:manage-agents" },
 };
 for (const [route, methods] of Object.entries(workspaceCoordinationPaths)) {
@@ -540,23 +566,23 @@ if (!dryRun?.responses?.["409"]) {
     "contracts/openapi.yaml: schema dry-run must declare revision-conflict response",
   );
 }
-for (const field of ["spaceId", "vaultId"]) {
+for (const field of ["spaceId", "vaultId", "profile"]) {
   if (!dryRunRequired.has(field)) {
     failures.push(
       `contracts/openapi.yaml: schema dry-run missing required ${field}`,
     );
   }
 }
-const dryRunAlternatives = Array.isArray(dryRunSchema.anyOf)
-  ? dryRunSchema.anyOf.map(requiredSet)
-  : [];
-if (
-  !dryRunAlternatives.some((required) => required.has("candidateVersion")) ||
-  !dryRunAlternatives.some((required) => required.has("profile"))
-) {
-  failures.push(
-    "contracts/openapi.yaml: schema dry-run must accept legacy candidateVersion and KnowledgeProfile profile modes",
-  );
+for (const field of [
+  "candidateVersion",
+  "requiredFrontmatterFields",
+  "allowedTypes",
+]) {
+  if (dryRunSchema?.properties?.[field] !== undefined) {
+    failures.push(
+      `contracts/openapi.yaml: schema dry-run must not accept the removed candidate-schema field ${field}`,
+    );
+  }
 }
 if (
   dryRunSchema?.properties?.profile?.$ref !== "./knowledge-profile.schema.json"

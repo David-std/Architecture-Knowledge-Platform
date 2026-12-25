@@ -1,5 +1,10 @@
 import type { Postgres } from "@akp/postgres";
-import type { EmbeddingProvider } from "@akp/retrieval";
+import {
+  embeddingPassageContext,
+  embeddingPassageInputHash,
+  embeddingPassageText,
+  type EmbeddingProvider,
+} from "@akp/retrieval";
 import {
   EmbeddingGenerationManager,
   configurationHashForDescriptor,
@@ -12,11 +17,15 @@ interface EmbeddableUnitRow {
   id: string;
   content_hash: string;
   body: string;
+  title: string;
+  heading_path: string[];
+  locator: unknown;
+  document_lead: string;
 }
 
-interface CachedEmbeddingRow {
-  content_hash: string;
-  embedding: string;
+interface PreparedEmbeddingUnit extends EmbeddableUnitRow {
+  input_hash: string;
+  input_text: string;
 }
 
 interface GenerationCoverageRow {
@@ -33,6 +42,11 @@ export interface BuildEmbeddingIndexOptions {
   /** Explicit runtime activation; omitted/false leaves a complete READY generation. */
   activate?: boolean;
   batchSize?: number;
+  /**
+   * Stop after this long and leave the generation BUILDING, so that a caller
+   * with other work continues it later. Omitted: build to the end.
+   */
+  sliceMs?: number;
 }
 
 export interface BuildEmbeddingIndexResult {
@@ -41,6 +55,8 @@ export interface BuildEmbeddingIndexResult {
   embeddingsReused: number;
   embeddingsCreated: number;
   activated: boolean;
+  /** False when the slice ended first; what was written is kept. */
+  finished: boolean;
 }
 
 function descriptorForProvider(
@@ -83,8 +99,8 @@ async function generationCoverage(
           join knowledge_documents d on d.id=u.document_id
          where u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) expected,
       (
@@ -93,13 +109,15 @@ async function generationCoverage(
           join embedding_generations g on g.id=e.generation_id
           join knowledge_units u
             on u.id=e.unit_id and u.content_hash=e.content_hash
+
           join knowledge_documents d on d.id=u.document_id
          where e.generation_id=$1 and u.space_id=$2 and u.vault_id=$3
            and u.corpus_revision=$4
            and e.embedding_dimensions=g.dimensions
+           and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
            and u.embedding_eligible=true
-           and u.lifecycle in ('ACTIVE','DISPUTED')
-           and d.lifecycle in ('ACTIVE','DISPUTED')
+           and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+           and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
       ) matching,
       (
@@ -125,13 +143,15 @@ async function deleteInvalidGenerationEmbeddings(
            from embedding_generations g
            join knowledge_units u
              on u.id=e.unit_id and u.content_hash=e.content_hash
+
            join knowledge_documents d on d.id=u.document_id
           where g.id=e.generation_id
             and u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
             and e.embedding_dimensions=g.dimensions
+            and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
             and u.embedding_eligible=true
-            and u.lifecycle in ('ACTIVE','DISPUTED')
-            and d.lifecycle in ('ACTIVE','DISPUTED')
+            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
        )
     `,
@@ -229,20 +249,44 @@ export async function buildEmbeddingIndex(
   const configurationHash = configurationHashForDescriptor(descriptor);
   const manager = new EmbeddingGenerationManager(db);
 
-  const units = await db.pool.query<EmbeddableUnitRow>(
+  const rawUnits = await db.pool.query<EmbeddableUnitRow>(
     `
-    select u.id,u.content_hash,u.body
+    select u.id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
+           case when $4 then akp_embedding_document_lead(u.id) else '' end document_lead
       from knowledge_units u
       join knowledge_documents d on d.id=u.document_id
      where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
        and u.embedding_eligible=true
-       and u.lifecycle in ('ACTIVE','DISPUTED')
-       and d.lifecycle in ('ACTIVE','DISPUTED')
+       and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
+       and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
      order by u.document_id,u.structural_order,u.id
     `,
-    [options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      embeddingPassageContext(descriptor.inputStrategy) ===
+        "document-context-v1",
+    ],
   );
+
+  const units = {
+    rows: rawUnits.rows.map((unit): PreparedEmbeddingUnit => {
+      const input = {
+        body: unit.body,
+        title: unit.title,
+        headingPath: unit.heading_path,
+        locator: unit.locator,
+        documentLead: unit.document_lead,
+      };
+      return {
+        ...unit,
+        input_hash: embeddingPassageInputHash(input, descriptor.inputStrategy),
+        input_text: embeddingPassageText(input, descriptor.inputStrategy),
+      };
+    }),
+  };
 
   let generation = await manager.request({
     spaceId: options.spaceId,
@@ -277,6 +321,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused: units.rows.length,
       embeddingsCreated: 0,
       activated: activated?.status === "ACTIVE",
+      finished: true,
     };
   }
   if (
@@ -298,6 +343,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused: units.rows.length,
       embeddingsCreated: 0,
       activated: generation.status === "ACTIVE",
+      finished: true,
     };
   }
 
@@ -327,8 +373,11 @@ export async function buildEmbeddingIndex(
         from unit_embeddings e
         join knowledge_units u
           on u.id=e.unit_id and u.content_hash=e.content_hash
+        join knowledge_documents d on d.id=u.document_id
+        join embedding_generations g on g.id=e.generation_id
        where e.generation_id=$1
          and u.space_id=$2 and u.vault_id=$3 and u.corpus_revision=$4
+         and e.input_hash=akp_embedding_unit_input_hash(g.input_strategy,u.id,d.title,u.heading_path,u.body,u.locator)
       `,
       [
         generation.generationId,
@@ -345,66 +394,78 @@ export async function buildEmbeddingIndex(
     const missingUnits = units.rows.filter(
       (unit) => !completedUnitIds.has(unit.id),
     );
-    const contentHashes = [
-      ...new Set(missingUnits.map((unit) => unit.content_hash)),
-    ];
-    const cached =
-      contentHashes.length === 0
-        ? { rows: [] as CachedEmbeddingRow[] }
-        : await db.pool.query<CachedEmbeddingRow>(
-            `
-            select distinct on (e.content_hash)
-                   e.content_hash,e.embedding::text embedding
-              from unit_embeddings e
-              join embedding_generations g on g.id=e.generation_id
-             where g.space_id=$1 and g.vault_id=$2
-               and g.provider=$3 and g.model=$4 and g.model_revision=$5
-               and g.dimensions=$6 and g.normalization=$7
-               and g.input_strategy=$8 and g.configuration_version=$9
-               and g.runtime=$10 and g.configuration_hash=$11
-               and e.embedding_dimensions=$6
-               and e.content_hash=any($12::text[])
-               and g.id<>$13
-             order by e.content_hash,g.created_at desc
-            `,
-            [
-              options.spaceId,
-              options.vaultId,
-              descriptor.provider,
-              descriptor.model,
-              descriptor.modelRevision,
-              descriptor.dimensions,
-              descriptor.normalization,
-              descriptor.inputStrategy,
-              descriptor.configurationVersion,
-              serializeEmbeddingRuntime(descriptor.runtime),
-              configurationHash,
-              contentHashes,
-              generation.generationId,
-            ],
-          );
-    const cachedByHash = new Map(
-      cached.rows.map((row) => [row.content_hash, row.embedding]),
+    // One statement copies what an earlier generation of the same model and
+    // settings already computed for the same input: a publication changes a
+    // few units, and the rest of a large vault must not cost a round trip each.
+    const reused = missingUnits.length
+      ? await db.pool.query<{ unit_id: string }>(
+          `
+          insert into unit_embeddings(
+            unit_id,generation_id,content_hash,embedding,embedding_dimensions,
+            input_hash
+          )
+          select n.unit_id,$13,n.content_hash,c.embedding,$6,n.input_hash
+            from unnest($12::uuid[],$14::text[],$15::text[])
+                   n(unit_id,content_hash,input_hash)
+            join (
+              select distinct on (e.input_hash) e.input_hash,e.embedding
+                from unit_embeddings e
+                join embedding_generations g on g.id=e.generation_id
+               where g.space_id=$1 and g.vault_id=$2
+                 and g.provider=$3 and g.model=$4 and g.model_revision=$5
+                 and g.dimensions=$6 and g.normalization=$7
+                 and g.input_strategy=$8 and g.configuration_version=$9
+                 and g.runtime=$10 and g.configuration_hash=$11
+                 and e.embedding_dimensions=$6
+                 and e.input_hash=any($15::text[])
+                 and g.id<>$13
+               order by e.input_hash,g.created_at desc
+            ) c on c.input_hash=n.input_hash
+          on conflict(unit_id,generation_id) do nothing
+          returning unit_id
+          `,
+          [
+            options.spaceId,
+            options.vaultId,
+            descriptor.provider,
+            descriptor.model,
+            descriptor.modelRevision,
+            descriptor.dimensions,
+            descriptor.normalization,
+            descriptor.inputStrategy,
+            descriptor.configurationVersion,
+            serializeEmbeddingRuntime(descriptor.runtime),
+            configurationHash,
+            missingUnits.map((unit) => unit.id),
+            generation.generationId,
+            missingUnits.map((unit) => unit.content_hash),
+            missingUnits.map((unit) => unit.input_hash),
+          ],
+        )
+      : { rows: [] };
+    const reusedUnitIds = new Set(
+      reused.rows.map((row) => String(row.unit_id)),
     );
-    const needsInference: EmbeddableUnitRow[] = [];
-    for (const unit of missingUnits) {
-      const embedding = cachedByHash.get(unit.content_hash);
-      if (!embedding) {
-        needsInference.push(unit);
-        continue;
-      }
-      await manager.writeEmbedding({
-        generationId: generation.generationId,
-        unitId: unit.id,
-        contentHash: unit.content_hash,
-        embedding,
-      });
-      embeddingsReused += 1;
-    }
+    embeddingsReused += reusedUnitIds.size;
+    const needsInference = missingUnits.filter(
+      (unit) => !reusedUnitIds.has(unit.id),
+    );
+    const stopAt =
+      options.sliceMs === undefined ? Infinity : Date.now() + options.sliceMs;
     for (let start = 0; start < needsInference.length; start += batchSize) {
+      // Always one batch, so that even the shortest slice moves forward.
+      if (start > 0 && Date.now() >= stopAt)
+        return {
+          generation,
+          unitCount: units.rows.length,
+          embeddingsReused,
+          embeddingsCreated,
+          activated: false,
+          finished: false,
+        };
       const batch = needsInference.slice(start, start + batchSize);
       const vectors = await options.provider.embed(
-        batch.map((unit) => unit.body),
+        batch.map((unit) => unit.input_text),
         "passage",
       );
       if (vectors.length !== batch.length) {
@@ -417,6 +478,7 @@ export async function buildEmbeddingIndex(
           generationId: generation.generationId,
           unitId: unit.id,
           contentHash: unit.content_hash,
+          inputHash: unit.input_hash,
           embedding: vector,
         });
         embeddingsCreated += 1;
@@ -446,6 +508,7 @@ export async function buildEmbeddingIndex(
       embeddingsReused,
       embeddingsCreated,
       activated: generation.status === "ACTIVE",
+      finished: true,
     };
   } catch (error) {
     await manager

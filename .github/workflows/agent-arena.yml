@@ -50,8 +50,11 @@ jobs:
           node-version: 24.20.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
-      - name: Build Agent arena contract dependency
-        run: pnpm --filter @akp/contracts build
+      - name: Build Agent arena workspace dependencies
+        run: |
+          pnpm --filter @akp/contracts build
+          # @akp/evaluation imports the answer Writer contract from @akp/retrieval.
+          pnpm --filter "@akp/retrieval..." build
       - name: Prepare Agent arena evidence directory
         run: mkdir -p reports/ci
       - name: Start Postgres with bounded registry retry
@@ -71,13 +74,15 @@ jobs:
             fi
           done
           exit 1
-      - run: pnpm db:migrate
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
+      - run: pnpm akp-operator db migrate
       - name: Provision registered public product corpus and least-privilege token
         shell: bash
         run: |
           pnpm exec tsx scripts/provision-agent-ab-fixture.ts \
             2>&1 | tee reports/ci/agent-arena-fixture.log
-          pnpm auth:provision \
+          pnpm akp-operator token provision \
             2>&1 | tee reports/ci/agent-arena-auth.log
       - name: Start isolated AKP API
         shell: bash

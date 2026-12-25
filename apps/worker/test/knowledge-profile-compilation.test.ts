@@ -15,6 +15,7 @@ import {
 } from "@akp/contracts/knowledge-profile";
 import type { Postgres } from "@akp/postgres";
 import { buildCompilationStage } from "../src/compilation-stage.js";
+import { buildFaithfulSourceMarkdown } from "../src/document-artifact.js";
 
 const SPACE_ID = "11111111-1111-4111-8111-111111111111";
 const VAULT_ID = "22222222-2222-4222-8222-222222222222";
@@ -59,6 +60,7 @@ function artifact() {
 }
 
 function stageInput() {
+  const sourceArtifact = artifact();
   return {
     spaceId: SPACE_ID,
     vaultId: VAULT_ID,
@@ -70,7 +72,8 @@ function stageInput() {
     mediaType: "text/markdown",
     extractor: "fixture",
     extractorVersion: "1",
-    artifact: artifact(),
+    artifact: sourceArtifact,
+    sourceMarkdown: buildFaithfulSourceMarkdown(sourceArtifact),
     vectorEnabled: false,
   };
 }
@@ -88,19 +91,33 @@ function neutralProfileRow(revisionId = PROFILE_REVISION_ID) {
   };
 }
 
-function dbWithNeutralProfile(postCompileRevisionId = PROFILE_REVISION_ID) {
+function residencyRow() {
+  return {
+    rows: [
+      {
+        organization_model_residency: "EXTERNAL_ALLOWED",
+        space_model_residency: "EXTERNAL_ALLOWED",
+        source_model_residency: "EXTERNAL_ALLOWED",
+      },
+    ],
+  };
+}
+
+function decisionRows(decidedKinds: string[] | null) {
+  return { rows: decidedKinds === null ? [] : [{ kinds: decidedKinds }] };
+}
+
+function dbWithNeutralProfile(
+  postCompileRevisionId = PROFILE_REVISION_ID,
+  decidedKinds: string[] | null = null,
+) {
   const query = vi
     .fn()
+    // No relation extraction model is assigned.
+    .mockResolvedValue({ rows: [] })
     .mockResolvedValueOnce({ rows: [neutralProfileRow()] })
-    .mockResolvedValueOnce({
-      rows: [
-        {
-          organization_model_residency: "EXTERNAL_ALLOWED",
-          space_model_residency: "EXTERNAL_ALLOWED",
-          source_model_residency: "EXTERNAL_ALLOWED",
-        },
-      ],
-    })
+    .mockResolvedValueOnce(residencyRow())
+    .mockResolvedValueOnce(decisionRows(decidedKinds))
     .mockResolvedValueOnce({
       rows: [
         {
@@ -229,6 +246,11 @@ describe("active profile compiler integration", () => {
     const output = await buildCompilationStage(db, stageInput(), [candidate]);
 
     expect(output.plan.disposition).toBe("NEW");
+    expect(output.metadata).toMatchObject({
+      mode: "GENERATIVE",
+      sourceMarkdownHash: stageInput().sourceMarkdown.sha256,
+      sourceMarkdownRendererVersion: "1.0",
+    });
     expect(compile).toHaveBeenCalledOnce();
     expect(compile.mock.calls[0]?.[0]).toMatchObject({
       knowledgeProfile: {
@@ -275,6 +297,108 @@ describe("active profile compiler integration", () => {
 
     await expect(pending).rejects.toThrow("CONTEXT_REVISION_CHANGED");
     expect(compile).toHaveBeenCalledOnce();
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(6);
   });
+});
+
+describe("reviewer-decided kinds narrow the compiler's allowed kinds", () => {
+  function sqlOf(query: ReturnType<typeof vi.fn>): string[] {
+    return query.mock.calls.map((call) => String(call[0]));
+  }
+
+  it("reads only the reviewer's decision for the compiled revision, never a machine proposal", async () => {
+    const { db, query } = dbWithNeutralProfile();
+    const { candidate, compile } = configuredCompiler("note");
+
+    const output = await buildCompilationStage(db, stageInput(), [candidate]);
+
+    const decisionCall = query.mock.calls.find((call) =>
+      String(call[0]).includes("source_classification_decisions"),
+    );
+    expect(decisionCall?.[1]).toEqual([SOURCE_ID, SOURCE_HASH, SPACE_ID]);
+    expect(
+      sqlOf(query).some((sql) => /from\s+source_classifications\b/.test(sql)),
+    ).toBe(false);
+    expect(output.metadata.classification).toBeUndefined();
+    expect(compile.mock.calls[0]?.[0]).toMatchObject({
+      policy: { allowedKnowledgeKinds: ["note", "procedure"] },
+    });
+  });
+
+  it("restricts the provider to the decided kinds", async () => {
+    const { db } = dbWithNeutralProfile(PROFILE_REVISION_ID, ["note"]);
+    const { candidate, compile } = configuredCompiler("note");
+
+    const output = await buildCompilationStage(db, stageInput(), [candidate]);
+
+    expect(compile.mock.calls[0]?.[0]).toMatchObject({
+      policy: { allowedKnowledgeKinds: ["note"] },
+    });
+    expect(output.metadata).toMatchObject({
+      mode: "GENERATIVE",
+      classification: {
+        decidedKinds: ["note"],
+        allowedKnowledgeKinds: ["note"],
+      },
+    });
+  });
+
+  it("rejects a profile kind the reviewer did not decide", async () => {
+    const { db } = dbWithNeutralProfile(PROFILE_REVISION_ID, ["procedure"]);
+    const { candidate, compile } = configuredCompiler("note");
+
+    await expect(
+      buildCompilationStage(db, stageInput(), [candidate]),
+    ).rejects.toThrow(/COMPILER_KIND_NOT_ALLOWED:note/);
+    expect(compile.mock.calls[0]?.[0]).toMatchObject({
+      policy: { allowedKnowledgeKinds: ["procedure"] },
+    });
+  });
+
+  it("never widens the profile with a decided kind it no longer declares", async () => {
+    const { db } = dbWithNeutralProfile(PROFILE_REVISION_ID, ["note", "rule"]);
+    const { candidate, compile } = configuredCompiler("note");
+
+    const output = await buildCompilationStage(db, stageInput(), [candidate]);
+
+    expect(compile.mock.calls[0]?.[0]).toMatchObject({
+      policy: { allowedKnowledgeKinds: ["note"] },
+    });
+    expect(output.metadata.classification).toEqual({
+      decidedKinds: ["note", "rule"],
+      allowedKnowledgeKinds: ["note"],
+    });
+  });
+
+  it.each([
+    ["no kind", []],
+    ["only undeclared kinds", ["rule"]],
+  ])(
+    "keeps a provenance draft without calling the provider when the decision allows %s",
+    async (_label, decidedKinds) => {
+      const query = vi
+        .fn()
+        // No relation extraction model is assigned.
+        .mockResolvedValue({ rows: [] })
+        .mockResolvedValueOnce({ rows: [neutralProfileRow()] })
+        .mockResolvedValueOnce(residencyRow())
+        .mockResolvedValueOnce(decisionRows(decidedKinds))
+        .mockResolvedValueOnce({ rows: [] });
+      const db = { pool: { query } } as unknown as Postgres;
+      const { candidate, compile } = configuredCompiler("note");
+
+      const output = await buildCompilationStage(db, stageInput(), [candidate]);
+
+      expect(compile).not.toHaveBeenCalled();
+      expect(output.metadata).toMatchObject({
+        mode: "SOURCE_SUMMARY_FALLBACK",
+        reason: "CLASSIFICATION_DECISION_ALLOWS_NO_PROFILE_KIND",
+        classification: { decidedKinds, allowedKnowledgeKinds: [] },
+      });
+      expect(output.plan.summary).toContain("no semantic compilation occurred");
+      expect(sqlOf(query).some((sql) => sql.includes("from evidence"))).toBe(
+        false,
+      );
+    },
+  );
 });

@@ -34,7 +34,7 @@ claims / rules / decisions in Git
 
 Use the coordination plane when multiple participants can touch related work, when a task may be resumed later, when a fresh agent must continue from a handoff, or when concurrent writers need explicit ownership of a bounded scope.
 
-Do not use it as a substitute for Git permissions, canonical publication, issue-tracker lifecycle or durable approved knowledge.
+Do not use it as a substitute for Git permissions, canonical publication, issue-tracker lifecycle or durable approved knowledge. When an operator enables [governed ticket write-back](connector-contract.md#governed-ticket-write-back) for a Jira or Linear connector, a claim, a structured handoff and a completed work context on provider-linked work plan ticket writes; these remain policy-decided, approval-gated intents, and the tracker stays the system of record.
 
 ## Configuration
 
@@ -42,7 +42,7 @@ A coordination session belongs to an authorized space/vault and pins a `ContextR
 
 Claims identify a bounded resource pattern, purpose, lease expiry and fencing generation. Presence/heartbeat extends live ownership only within policy. Handoffs carry bounded structured state such as summary, completed and remaining work, blockers, changed resources, evidence references and questions.
 
-Agent-process credentials are scoped and independently revocable. Claim ownership does not widen their repository, vault or publication permissions.
+Agent-process credentials are scoped and independently revocable. Claim ownership does not widen their repository, vault or publication permissions. Each agent belongs to the member who issued it and never exceeds that member's current vault permissions; agents of different members can claim, hand off and complete work in one session, and every claim, handoff and event names the agent and its owner (see [per-member agents](agent-integration.md#per-member-agents-on-a-shared-vault)).
 
 ## Normal workflow
 

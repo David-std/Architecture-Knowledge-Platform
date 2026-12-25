@@ -27,7 +27,6 @@ function revisions(
         vectorRevision: "corpus-1",
         graphRevision: "corpus-1",
         contextPackRevision: "corpus-1",
-        communityRevision: "community-1",
       },
     ],
     retrievalConfigurationVersion: "rrf-v1",
@@ -62,17 +61,11 @@ function validPlan() {
         },
       },
       {
-        id: "evidence",
-        dependsOn: ["traverse"],
-        operator: "JOIN_EVIDENCE" as const,
-        args: { inputStepId: "traverse", minimumSupport: 1 },
-      },
-      {
         id: "verify",
-        dependsOn: ["evidence"],
+        dependsOn: ["traverse"],
         operator: "VERIFY_SUPPORT" as const,
         args: {
-          inputStepId: "evidence",
+          inputStepId: "traverse",
           minimumTrust: "MACHINE_SUPPORTED" as const,
           requireCitation: true,
         },
@@ -208,7 +201,6 @@ describe("safe reasoning plan schema and validation", () => {
       expect(result.plan.steps.map((step) => step.operator)).toEqual([
         "RESOLVE_ENTITY",
         "TRAVERSE_TYPED",
-        "JOIN_EVIDENCE",
         "VERIFY_SUPPORT",
         "BUILD_CONTEXT",
       ]);
@@ -314,20 +306,21 @@ describe("safe reasoning plan schema and validation", () => {
         args: { query: "latency", limit: 10 },
       },
       {
-        id: "aggregate",
+        id: "compare",
         dependsOn: ["search"],
-        operator: "AGGREGATE",
+        operator: "COMPARE",
         args: {
-          inputStepId: "search",
-          operation: "COUNT",
+          leftStepId: "search",
+          rightStepId: "search",
+          fields: [],
         },
       },
       {
         id: "traverse",
-        dependsOn: ["aggregate"],
+        dependsOn: ["compare"],
         operator: "TRAVERSE_TYPED",
         args: {
-          seedStepId: "aggregate",
+          seedStepId: "compare",
           relationTypes: [],
           direction: "both",
           maxHops: 1,
@@ -479,21 +472,11 @@ describe("safe reasoning plan schema and validation", () => {
         },
       },
       {
-        id: "filter",
-        dependsOn: ["search"],
-        operator: "FILTER_SCOPE",
-        args: {
-          inputStepId: "search",
-          vaultIds: [VAULT_ID],
-          pathPrefixes: ["secret/"],
-        },
-      },
-      {
         id: "raw",
-        dependsOn: ["filter"],
+        dependsOn: ["search"],
         operator: "LOAD_RAW",
         args: {
-          inputStepId: "filter",
+          inputStepId: "search",
           sourceIds: [],
           maxBytes: 1_000,
         },
@@ -504,7 +487,6 @@ describe("safe reasoning plan schema and validation", () => {
     if (!scopedResult.ok) {
       const codes = scopedResult.issues.map((entry) => entry.code);
       expect(codes).toContain("REASONING_PLAN_PROJECT_DENIED");
-      expect(codes).toContain("REASONING_PLAN_PATH_SCOPE_DENIED");
       expect(codes).toContain("REASONING_PLAN_RAW_DENIED");
     }
   });

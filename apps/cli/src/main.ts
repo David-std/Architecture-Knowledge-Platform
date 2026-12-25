@@ -1,32 +1,13 @@
-import "dotenv/config";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { mkdir } from "node:fs/promises";
+import { config as loadEnvironment } from "dotenv";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Command } from "commander";
-import {
-  Postgres,
-  grantVaultMembership,
-  listVaults,
-  reconcileEventQuarantine,
-  reconcileFailedIngest,
-  registerVault,
-} from "@akp/postgres";
-import {
-  importVaultReadOnly,
-  inspectVault,
-  latestImportStatus,
-  renderImportReport,
-  type VaultImportProfile,
-} from "@akp/vault-importer";
+import { Command, CommanderError } from "commander";
 import {
   compareEvaluationRuns,
   summarizePacketBenchmark,
   type JsonRecord,
   type PacketObservation,
 } from "./metrics.js";
-import { renderDoctorReport, runDoctor } from "./doctor.js";
 import {
   AUDIT_EXPORT_CONFIRMATION,
   AuditExportClientError,
@@ -34,100 +15,136 @@ import {
   requestRawEvidenceExport,
   requestAuditExport,
 } from "./audit-export.js";
+import { AkpClient, changesNothing } from "./akp/client.js";
+import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
+import { CODE_COMMANDS } from "./akp/commands/code.js";
+import { CONNECT_COMMANDS } from "./akp/commands/connect.js";
+import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
+import { TEAM_COMMANDS } from "./akp/commands/team.js";
+import { operationCommands } from "./akp/commands/operations.js";
+import { toolCommands } from "./akp/commands/tools.js";
+import { ConfigStore } from "./akp/config.js";
+import { EXIT, usage } from "./akp/errors.js";
+import { render, type Shape } from "./akp/output.js";
+import {
+  addGlobalOptions,
+  addSharedOptions,
+  DryRun,
+  fail,
+  processTerminal,
+  register,
+  sharedOptions,
+  type CommandSpec,
+  type GlobalOptions,
+} from "./akp/spec.js";
 import { positiveInteger, requestAkpApi } from "./api-client.js";
 import { resolveCliVaultSelection } from "./vault-selection.js";
+import { vaultRegistrationRequest } from "./vault-registration.js";
 
-function database(): Postgres {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl)
-    throw new Error("DATABASE_URL is required (copy .env.example to .env).");
-  return new Postgres(databaseUrl);
-}
+/** Set in the package people install, which has no .env of its own to read. */
+declare const AKP_PACKAGED: boolean | undefined;
+if (typeof AKP_PACKAGED === "undefined") loadEnvironment({ quiet: true });
 
-function writeReport(reportPath: string, contents: string): boolean {
-  try {
-    writeFileSync(reportPath, contents, "utf8");
-    return true;
-  } catch (error) {
-    if (process.platform !== "win32") throw error;
-  }
+/** The shared options of the command that is running. */
+let running: { name: string; shared: GlobalOptions } = {
+  name: "",
+  shared: {},
+};
 
-  // Some Windows Controlled Folder Access configurations reject Node writes to
-  // Documents while permitting an explicit PowerShell copy. Keep the fallback
-  // narrow, argument-safe and auditable.
-  const temporaryPath = path.join(tmpdir(), `akp-report-${process.pid}.md`);
-  writeFileSync(temporaryPath, contents, "utf8");
-  const copy = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "Copy-Item -LiteralPath $env:AKP_REPORT_SOURCE -Destination $env:AKP_REPORT_TARGET -Force",
-    ],
-    {
-      env: {
-        ...process.env,
-        AKP_REPORT_SOURCE: temporaryPath,
-        AKP_REPORT_TARGET: reportPath,
-      },
-      encoding: "utf8",
-      windowsHide: true,
-    },
-  );
-  try {
-    unlinkSync(temporaryPath);
-  } catch {
-    // The operating system will eventually clean its temporary directory.
-  }
-  if (copy.status !== 0) {
-    console.warn(
-      `Report persistence was blocked by Windows folder policy: ${copy.stderr || copy.stdout}`,
-    );
-    return false;
-  }
-  return true;
-}
-
-function readImportProfile(profilePath: string): VaultImportProfile {
-  const parsed: unknown = JSON.parse(
-    readFileSync(path.resolve(profilePath), "utf8"),
-  );
-  if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
-    throw new Error("Import profile must be a JSON object.");
-  }
-  return parsed as VaultImportProfile;
-}
-
-async function withDatabase<T>(
-  operation: (db: Postgres) => Promise<T>,
-): Promise<T> {
-  const db = database();
-  try {
-    return await operation(db);
-  } finally {
-    await db.close();
-  }
-}
-
+/**
+ * The commands from before 'akp auth login' call the API through here: with
+ * AKP_API_TOKEN as always, or with the connection when there is no token.
+ */
 async function api<T = unknown>(
   route: string,
   init?: RequestInit,
   options: { idempotencyKey?: string | undefined } = {},
 ): Promise<T> {
-  return requestAkpApi<T>({
-    baseUrl: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-    token: process.env.AKP_API_TOKEN,
-    route,
-    init,
-    ...(options.idempotencyKey
-      ? { idempotencyKey: options.idempotencyKey }
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (running.shared.dryRun && !changesNothing(method, route))
+    throw new DryRun({
+      method,
+      route,
+      ...(typeof init?.body === "string"
+        ? { body: JSON.parse(init.body) as unknown }
+        : {}),
+    });
+  if (process.env.AKP_API_TOKEN)
+    return requestAkpApi<T>({
+      baseUrl: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
+      token: process.env.AKP_API_TOKEN,
+      route,
+      init,
+      ...(options.idempotencyKey
+        ? { idempotencyKey: options.idempotencyKey }
+        : {}),
+    });
+  const client = new AkpClient(storeFor(running.shared));
+  // An agent lists the bases of its connection; the answer has the same shape.
+  if (route === "/v1/vaults" && client.signedInAs === "AGENT")
+    return {
+      vaults: (await client.self()).bases.map((base) => ({
+        id: base.id,
+        space_id: base.spaceId,
+        vault_key: base.key,
+        name: base.name,
+      })),
+    } as T;
+  return client.call<T>(route, {
+    method: init?.method,
+    ...(typeof init?.body === "string"
+      ? { body: JSON.parse(init.body) as unknown }
       : {}),
+    idempotencyKey: options.idempotencyKey,
   });
 }
 
+const storeFor = (shared: GlobalOptions) =>
+  new ConfigStore(undefined, {
+    ...process.env,
+    ...(shared.configuration
+      ? { AKP_CONFIGURATION: shared.configuration }
+      : {}),
+  });
+
+/** What the older commands show to a person; programs still get JSON. */
+const SHAPES: Readonly<Record<string, Shape>> = {
+  search: {
+    rows: "hits",
+    columns: [
+      { field: "title", title: "title" },
+      { field: "document.path", title: "path" },
+      { field: "trust", title: "trust" },
+      { field: "documentId", title: "document" },
+    ],
+  },
+  vaults: {
+    rows: "vaults",
+    columns: [
+      { field: "name", title: "name" },
+      { field: "vault_key", title: "key" },
+      { field: "id", title: "id" },
+    ],
+  },
+  reviews: {
+    rows: "reviews",
+    columns: [
+      { field: "id", title: "id" },
+      { field: "status", title: "status" },
+      { field: "impact_manifest.summary", title: "summary" },
+      { field: "updated_at", title: "updated" },
+    ],
+  },
+};
+
 function printJson(value: unknown): void {
-  console.log(JSON.stringify(value, null, 2));
+  const terminal = processTerminal();
+  const shape = SHAPES[running.name];
+  const format =
+    running.shared.format ?? (shape && terminal.interactive ? "table" : "json");
+  // Their own --limit already went to the server.
+  const { limit: _limit, ...shared } = running.shared;
+  terminal.out(render(value, shape ?? {}, { ...shared, format }, terminal));
 }
 
 async function runEvaluationTarget(options: {
@@ -163,8 +180,8 @@ async function runAuditExportCommand(
   try {
     printJson(
       await requestAuditExport({
-        apiBase: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-        token: process.env.AKP_API_TOKEN ?? "",
+        apiBase: serverAddress(),
+        token: personToken(),
         vaultId: options.vaultId,
         confirmation: options.confirm,
         ...(options.output ? { outputPath: options.output } : {}),
@@ -204,8 +221,8 @@ async function runRawEvidenceExportCommand(
   try {
     printJson(
       await requestRawEvidenceExport({
-        apiBase: process.env.AKP_API_URL ?? "http://127.0.0.1:8080",
-        token: process.env.AKP_API_TOKEN ?? "",
+        apiBase: serverAddress(),
+        token: personToken(),
         vaultId: options.vaultId,
         ...(options.evidenceId ? { evidenceId: options.evidenceId } : {}),
         ...(options.locator ? { locator: options.locator } : {}),
@@ -231,73 +248,74 @@ async function runRawEvidenceExportCommand(
   }
 }
 
-function configureAuditExport(
-  command: Command,
-  options: { locatorRequired?: boolean; allowOutput?: boolean } = {},
-): Command {
-  command
-    .requiredOption("--vault-id <uuid>", "Authorized vault UUID")
-    .requiredOption(
-      "--confirm <literal>",
-      `Required literal: ${AUDIT_EXPORT_CONFIRMATION}`,
-    )
-    .option(
-      "--max-packets <count>",
-      "Maximum redacted packet manifests",
-      positiveInteger,
-    );
-  if (options.locatorRequired) {
-    command.requiredOption(
-      "--locator <json>",
-      "Evidence locator filter JSON (object or array)",
-    );
-  } else {
-    command.option("--locator <json>", "Optional evidence locator filter JSON");
-  }
-  if (options.allowOutput !== false) {
-    command.option(
-      "--output <path>",
-      "Explicit ZIP destination inside AKP_EXPORT_ROOTS",
-    );
-  }
-  return command.action(runAuditExportCommand);
-}
-
+const interactive = processTerminal().interactive;
 const program = new Command()
   .name("akp")
-  .description("Architecture Knowledge Platform command-line interface")
-  .version("0.1.0")
+  .description(
+    "Architecture Knowledge Platform: ask, add sources, propose and decide with your team",
+  )
+  .version("0.2.0")
+  // A command written wrongly ends with its own exit code, and as JSON when
+  // a program is reading: both are handled where the command line is parsed.
+  .exitOverride()
+  .configureOutput({
+    outputError: (message, write) => {
+      if (interactive) write(message);
+    },
+  })
   .addHelpText(
     "after",
     [
       "",
-      "Client commands use AKP_API_URL + AKP_API_TOKEN and enforce the same authorization as Web/MCP.",
-      "Operator-local vault/doctor commands use DATABASE_URL and act on the node directly.",
-      "Use 'akp vaults' to discover vault names/keys visible to the current API credential.",
+      "Start with 'akp auth login --server <address>'. Then 'akp base list', 'akp ask', 'akp source add'.",
+      "Programs: 'akp commands --format json' lists everything with its options and exit codes.",
+      "AKP_API_URL and AKP_API_TOKEN, when set, are used instead of the login.",
+      "Work on the server itself (migrations, vault import, doctor) uses 'akp-operator'.",
     ].join("\n"),
   );
+addGlobalOptions(program);
+program.hook("preAction", (_program, command) => {
+  running = {
+    name: command.name(),
+    shared: sharedOptions(program, command),
+  };
+});
+
+/** The person's own token, for the exports, which an agent cannot ask for. */
+const personToken = () =>
+  process.env.AKP_API_TOKEN ??
+  storeFor(running.shared).credential()?.token ??
+  "";
+const serverAddress = () => new AkpClient(storeFor(running.shared)).server;
 
 const auditExport = program
   .command("audit")
   .description("Sanitized external-review export commands");
-configureAuditExport(
-  auditExport.command("export").description("Export a sanitized audit ZIP"),
-);
-configureAuditExport(
-  auditExport
-    .command("export-vault")
-    .description("Alias for a single-vault sanitized audit export"),
-);
+auditExport
+  .command("export")
+  .description(
+    "Export a sanitized audit ZIP; without --output, print only its metadata",
+  )
+  .requiredOption("--vault-id <uuid>", "Authorized vault UUID")
+  .requiredOption(
+    "--confirm <literal>",
+    `Required literal: ${AUDIT_EXPORT_CONFIRMATION}`,
+  )
+  .option(
+    "--max-packets <count>",
+    "Maximum redacted packet manifests",
+    positiveInteger,
+  )
+  .option(
+    "--locator <json>",
+    "Evidence locator filter JSON (object or array); omit for all evidence",
+  )
+  .option("--output <path>", "Explicit ZIP destination inside AKP_EXPORT_ROOTS")
+  .action(runAuditExportCommand);
 
 const evidenceExport = program
   .command("evidence")
-  .description("Authorized evidence manifest operations");
-configureAuditExport(
-  evidenceExport
-    .command("export")
-    .description("Export metadata for matching evidence locators"),
-  { locatorRequired: true },
-);
+  .description("Raw evidence export (disabled unless the node enables it)");
 const rawEvidenceExport = evidenceExport
   .command("export-raw")
   .description("Export one explicitly selected raw evidence object");
@@ -321,22 +339,13 @@ rawEvidenceExport
     await runRawEvidenceExportCommand(options);
   });
 
-const manifestExport = program
-  .command("export")
-  .description("External-review manifest operations");
-configureAuditExport(
-  manifestExport
-    .command("manifest")
-    .description("Inspect audit bundle metadata without writing a ZIP"),
-  { allowOutput: false },
-);
-
 const profile = program
   .command("profile")
   .description("Versioned KnowledgeProfile governance");
 
 profile
   .command("list")
+  .description("Profiles of a vault")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .action(async (options: { spaceId: string; vaultId: string }) => {
@@ -349,6 +358,7 @@ profile
 
 profile
   .command("get")
+  .description("One revision of a profile")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--revision-id <uuid>", "KnowledgeProfile revision UUID")
@@ -372,6 +382,7 @@ profile
 
 profile
   .command("validate")
+  .description("Check a profile file")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--file <path>", "KnowledgeProfile JSON file")
@@ -395,6 +406,7 @@ profile
 
 profile
   .command("diff")
+  .description("What changes between two profiles")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
@@ -425,40 +437,50 @@ profile
     },
   );
 
-profile
-  .command("dry-run")
-  .requiredOption("--space-id <uuid>", "Owning space UUID")
-  .requiredOption("--vault-id <uuid>", "Bound vault UUID")
-  .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
-  .option("--supersedes-revision-id <uuid>", "Revision explicitly superseded")
-  .action(
-    async (options: {
-      spaceId: string;
-      vaultId: string;
-      file: string;
-      supersedesRevisionId?: string;
-    }) => {
-      const profileValue = JSON.parse(
-        readFileSync(path.resolve(options.file), "utf8"),
-      ) as unknown;
-      printJson(
-        await api("/v1/schema/dry-run", {
-          method: "POST",
-          body: JSON.stringify({
-            spaceId: options.spaceId,
-            vaultId: options.vaultId,
-            profile: profileValue,
-            ...(options.supersedesRevisionId
-              ? { supersedesRevisionId: options.supersedesRevisionId }
-              : {}),
+/**
+ * Dry-runs a candidate KnowledgeProfile file against a vault's corpus. Both
+ * `akp profile dry-run` and `akp schema dry-run` run it.
+ */
+function profileDryRunCommand(command: Command): Command {
+  return command
+    .requiredOption("--space-id <uuid>", "Owning space UUID")
+    .requiredOption("--vault-id <uuid>", "Bound vault UUID")
+    .requiredOption("--file <path>", "Candidate KnowledgeProfile JSON file")
+    .option("--supersedes-revision-id <uuid>", "Revision explicitly superseded")
+    .action(
+      async (options: {
+        spaceId: string;
+        vaultId: string;
+        file: string;
+        supersedesRevisionId?: string;
+      }) => {
+        const profileValue = JSON.parse(
+          readFileSync(path.resolve(options.file), "utf8"),
+        ) as unknown;
+        printJson(
+          await api("/v1/schema/dry-run", {
+            method: "POST",
+            body: JSON.stringify({
+              spaceId: options.spaceId,
+              vaultId: options.vaultId,
+              profile: profileValue,
+              ...(options.supersedesRevisionId
+                ? { supersedesRevisionId: options.supersedesRevisionId }
+                : {}),
+            }),
           }),
-        }),
-      );
-    },
-  );
+        );
+      },
+    );
+}
+
+profileDryRunCommand(
+  profile.command("dry-run").description("Try a profile without applying it"),
+);
 
 profile
   .command("activate")
+  .description("Activate a profile that was tried")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
   .requiredOption("--vault-id <uuid>", "Bound vault UUID")
   .requiredOption("--revision-id <uuid>", "KnowledgeProfile revision UUID")
@@ -495,133 +517,28 @@ profile
 
 const vault = program
   .command("vault")
-  .description("Read-only vault operations");
-
-vault
-  .command("import")
-  .requiredOption("--vault-path <path>", "Path to the existing knowledge vault")
-  .requiredOption("--space-id <uuid>", "Authorized space UUID")
-  .option("--vault-key <key>", "Stable VaultRegistry key")
-  .option("--eval-pack <name>", "Evaluation pack", "generic")
-  .option(
-    "--import-profile <path>",
-    "Optional JSON profile containing vault-specific curation conventions",
-  )
-  .option(
-    "--read-only",
-    "Acknowledge that the source vault must remain read-only",
-  )
-  .option("--report-dir <path>", "Report directory", "reports/migration")
-  .action(
-    async (options: {
-      vaultPath: string;
-      readOnly?: boolean;
-      reportDir: string;
-      spaceId: string;
-      vaultKey?: string;
-      evalPack: string;
-      importProfile?: string;
-    }) => {
-      if (!options.readOnly) {
-        throw new Error(
-          "The initial vault import is restricted to --read-only.",
-        );
-      }
-      const reportDir = path.resolve(options.reportDir);
-      await mkdir(reportDir, { recursive: true });
-      const reportPath = path.join(reportDir, "vault-import-latest.md");
-      const result = await withDatabase((db) =>
-        importVaultReadOnly(db, options.vaultPath, {
-          spaceId: options.spaceId,
-          reportPath,
-          ...(options.vaultKey ? { vaultKey: options.vaultKey } : {}),
-          evalPack: options.evalPack,
-          ...(options.importProfile
-            ? { profile: readImportProfile(options.importProfile) }
-            : {}),
-        }),
-      );
-      const reportPersisted = writeReport(
-        reportPath,
-        renderImportReport(result),
-      );
-      console.log(
-        JSON.stringify(
-          {
-            runId: result.runId,
-            status: result.status,
-            revision: result.revision,
-            readOnly: true,
-            metrics: result.metrics,
-            issueCount: result.issues.length,
-            reportPath,
-            reportPersisted,
-          },
-          null,
-          2,
-        ),
-      );
-    },
-  );
-
-vault
-  .command("grant-access")
-  .description("Grant a principal access to a vault on this node")
-  .requiredOption("--user-id <uuid>", "Principal receiving access")
-  .requiredOption("--vault-id <uuid>", "Vault the principal may reach")
-  .option("--role <role>", "Vault role whose permissions are granted", "VIEWER")
-  .option(
-    "--path-prefix <path>",
-    "Restrict access to a subtree; omit for the whole vault",
-  )
-  .action(
-    async (options: {
-      userId: string;
-      vaultId: string;
-      role: string;
-      pathPrefix?: string;
-    }) => {
-      // Importing a vault does not grant anyone access to it: vault membership
-      // is deliberately separate from space membership. A node serving a team
-      // needs an operator surface for that, or a freshly imported corpus stays
-      // unreachable through every authorized surface, including its own web app.
-      const membership = await withDatabase((db) =>
-        grantVaultMembership(db, {
-          userId: options.userId,
-          vaultId: options.vaultId,
-          role: options.role,
-          pathPrefix: options.pathPrefix ?? null,
-        }),
-      );
-      console.log(
-        JSON.stringify(
-          {
-            status: "GRANTED",
-            userId: membership.userId,
-            vaultId: membership.vaultId,
-            role: membership.role,
-            pathPrefix: membership.pathPrefix,
-            permissions: membership.permissions,
-          },
-          null,
-          2,
-        ),
-      );
-    },
-  );
+  .description("Vault registry operations through the authenticated API");
 
 vault
   .command("register")
+  .description("Register a vault through POST /v1/vaults (admin)")
   .requiredOption("--vault-key <key>", "Stable registry key")
   .requiredOption("--name <name>", "Human-readable vault name")
   .requiredOption("--space-id <uuid>", "Owning space UUID")
-  .requiredOption("--local-path <path>", "Canonical local path")
+  .requiredOption(
+    "--local-path <path>",
+    "Canonical vault path as seen by the AKP API node",
+  )
   .option("--git-repository <uri>", "Git repository URI")
   .option("--visibility <visibility>", "PRIVATE, TEAM or CENTRAL", "PRIVATE")
   .option("--default-branch <branch>", "Default branch", "main")
   .option("--content-root <paths...>", "Content roots", ["."])
   .option("--source-root <paths...>", "Source roots", [])
   .option("--eval-pack <name>", "Evaluation pack", "generic")
+  .option(
+    "--idempotency-key <key>",
+    "Stable retry key; reuse it after a lost/uncertain response",
+  )
   .action(
     async (options: {
       vaultKey: string;
@@ -634,240 +551,27 @@ vault
       contentRoot: string[];
       sourceRoot: string[];
       evalPack: string;
+      idempotencyKey?: string;
     }) => {
-      const result = await withDatabase((db) =>
-        registerVault(db, {
-          vaultKey: options.vaultKey,
-          name: options.name,
-          spaceId: options.spaceId,
-          visibility: options.visibility,
-          gitRepository: options.gitRepository ?? null,
-          defaultBranch: options.defaultBranch,
-          localPath: path.resolve(options.localPath),
-          contentRoots: options.contentRoot,
-          sourceRoots: options.sourceRoot,
-          schemaProfile: {},
-          evalPack: {
-            name: options.evalPack,
-            version: "1",
-            enabled: true,
-            criticalCases: [],
+      printJson(
+        await api(
+          "/v1/vaults",
+          {
+            method: "POST",
+            body: JSON.stringify(vaultRegistrationRequest(options)),
           },
-          retrievalConfig: {},
-          permissions: {},
-          enabled: true,
-        }),
-      );
-      printJson(result);
-    },
-  );
-
-vault
-  .command("list")
-  .requiredOption("--space-id <uuid...>", "Authorized space UUID(s)")
-  .action(async (options: { spaceId: string[] }) => {
-    printJson(await withDatabase((db) => listVaults(db, options.spaceId)));
-  });
-
-vault
-  .command("status")
-  .option("--vault-path <path>", "Limit status to one canonical vault path")
-  .action(async (options: { vaultPath?: string }) => {
-    const result = await withDatabase((db) =>
-      latestImportStatus(db, options.vaultPath),
-    );
-    console.log(
-      JSON.stringify(result ?? { status: "NEVER_IMPORTED" }, null, 2),
-    );
-  });
-
-vault
-  .command("diff")
-  .requiredOption("--vault-path <path>", "Path to the existing knowledge vault")
-  .action(async (options: { vaultPath: string }) => {
-    const current = await inspectVault(options.vaultPath);
-    const previous = await withDatabase((db) =>
-      latestImportStatus(db, options.vaultPath),
-    );
-    const previousRevision =
-      previous && typeof previous.revision === "string"
-        ? previous.revision
-        : null;
-    console.log(
-      JSON.stringify(
-        {
-          changed: previousRevision !== current.revision,
-          importedRevision: previousRevision,
-          currentRevision: current.revision,
-          metrics: current.metrics,
-        },
-        null,
-        2,
-      ),
-    );
-  });
-
-const reconcile = program
-  .command("reconcile")
-  .description("Append audited dispositions for terminal operational residue");
-
-reconcile
-  .command("quarantine")
-  .requiredOption("--event-id <uuid>", "Quarantined outbox event UUID")
-  .requiredOption("--consumer <name>", "Outbox consumer name")
-  .requiredOption(
-    "--disposition <kind>",
-    "RECOVERED_REPLAYED, SUPERSEDED_BY_VERIFIED_PROJECTION, or IRRECOVERABLE_RECONCILED",
-  )
-  .requiredOption(
-    "--actor <identity>",
-    "Operator identity recorded in the audit trail",
-  )
-  .requiredOption(
-    "--reason <text>",
-    "Why this terminal disposition is justified",
-  )
-  .requiredOption(
-    "--evidence <json>",
-    "Bounded JSON evidence for the disposition",
-  )
-  .option("--environment <name>", "Operational environment label", "default")
-  .action(
-    async (options: {
-      eventId: string;
-      consumer: string;
-      disposition: string;
-      actor: string;
-      reason: string;
-      evidence: string;
-      environment: string;
-    }) => {
-      const allowed = [
-        "RECOVERED_REPLAYED",
-        "SUPERSEDED_BY_VERIFIED_PROJECTION",
-        "IRRECOVERABLE_RECONCILED",
-      ] as const;
-      if (!(allowed as readonly string[]).includes(options.disposition)) {
-        throw new Error("Invalid quarantine disposition.");
-      }
-      const evidence = JSON.parse(options.evidence) as unknown;
-      if (
-        !evidence ||
-        Array.isArray(evidence) ||
-        typeof evidence !== "object"
-      ) {
-        throw new Error("--evidence must be a JSON object.");
-      }
-      printJson(
-        await withDatabase((db) =>
-          reconcileEventQuarantine(db, {
-            eventId: options.eventId,
-            consumerName: options.consumer,
-            environment: options.environment,
-            disposition: options.disposition as (typeof allowed)[number],
-            actor: options.actor,
-            rationale: options.reason,
-            evidence: evidence as Record<string, unknown>,
-          }),
-        ),
-      );
-    },
-  );
-
-reconcile
-  .command("ingest")
-  .requiredOption("--job-id <uuid>", "Failed ingest job UUID")
-  .requiredOption(
-    "--disposition <kind>",
-    "TERMINAL_FIXTURE_DISPOSITION, SUPERSEDED_BY_VERIFIED_PROJECTION, or IRRECOVERABLE_RECONCILED",
-  )
-  .requiredOption(
-    "--actor <identity>",
-    "Operator identity recorded in the audit trail",
-  )
-  .requiredOption(
-    "--reason <text>",
-    "Why this terminal disposition is justified",
-  )
-  .requiredOption(
-    "--evidence <json>",
-    "Bounded JSON evidence for the disposition",
-  )
-  .option("--environment <name>", "Operational environment label", "default")
-  .action(
-    async (options: {
-      jobId: string;
-      disposition: string;
-      actor: string;
-      reason: string;
-      evidence: string;
-      environment: string;
-    }) => {
-      const allowed = [
-        "TERMINAL_FIXTURE_DISPOSITION",
-        "SUPERSEDED_BY_VERIFIED_PROJECTION",
-        "IRRECOVERABLE_RECONCILED",
-      ] as const;
-      if (!(allowed as readonly string[]).includes(options.disposition)) {
-        throw new Error("Invalid ingest disposition.");
-      }
-      const evidence = JSON.parse(options.evidence) as unknown;
-      if (
-        !evidence ||
-        Array.isArray(evidence) ||
-        typeof evidence !== "object"
-      ) {
-        throw new Error("--evidence must be a JSON object.");
-      }
-      printJson(
-        await withDatabase((db) =>
-          reconcileFailedIngest(db, {
-            jobId: options.jobId,
-            environment: options.environment,
-            disposition: options.disposition as (typeof allowed)[number],
-            actor: options.actor,
-            rationale: options.reason,
-            evidence: evidence as Record<string, unknown>,
-          }),
+          { idempotencyKey: options.idempotencyKey },
         ),
       );
     },
   );
 
 program
-  .command("doctor")
-  .option("--format <format>", "json or human", "json")
-  .option(
-    "--vault-id <uuid>",
-    "Limit operational residue diagnostics to one vault",
-  )
-  .option("--environment <name>", "Operational environment label", "default")
-  .action(
-    async (options: {
-      format: string;
-      vaultId?: string;
-      environment: string;
-    }) => {
-      const report = await withDatabase((db) =>
-        runDoctor(db, process.env, process.cwd(), {
-          ...(options.vaultId ? { vaultId: options.vaultId } : {}),
-          environment: options.environment,
-        }),
-      );
-      if (options.format === "json") {
-        printJson(report);
-      } else if (options.format === "human") {
-        console.log(renderDoctorReport(report));
-      } else {
-        throw new Error("doctor --format must be json or human");
-      }
-      if (report.overall === "FAIL") process.exitCode = 1;
-    },
-  );
-
-program.command("status").action(async () => {
-  console.log(JSON.stringify(await api("/v1/status"), null, 2));
-});
+  .command("status")
+  .description("Capabilities, corpus and queues of the server")
+  .action(async () => {
+    printJson(await api("/v1/status"));
+  });
 
 program
   .command("vaults")
@@ -878,6 +582,7 @@ program
 
 program
   .command("search")
+  .description("Find passages of the approved knowledge")
   .argument("<query>")
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
@@ -885,6 +590,15 @@ program
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--limit <number>", "Maximum hits", positiveInteger, 10)
   .option("--mode <mode>", "Retrieval mode", "SOURCE_BACKED")
+  .option(
+    "--brief",
+    "Per hit only identity, title, section, trust, screening and excerpt",
+    false,
+  )
+  .option(
+    "--as-of <time-or-commit>",
+    "Read the approved knowledge as it stood at an ISO 8601 time or managed commit",
+  )
   .action(
     async (
       query: string,
@@ -895,6 +609,8 @@ program
         federated: boolean;
         limit: number;
         mode: string;
+        brief: boolean;
+        asOf?: string;
       },
     ) => {
       const scope = await resolveCliVaultSelection({
@@ -919,6 +635,8 @@ program
             federated: options.federated,
             limit: options.limit,
             mode: options.mode,
+            ...(options.brief ? { view: "BRIEF" } : {}),
+            ...(options.asOf ? { asOf: options.asOf } : {}),
           }),
         }),
       );
@@ -927,6 +645,7 @@ program
 
 program
   .command("context")
+  .description("Build a context packet for a model")
   .argument("<query>")
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
@@ -934,6 +653,10 @@ program
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--intent <intent>", "Retrieval intent", "CONCEPTUAL")
   .option("--max-tokens <number>", "Context budget", positiveInteger, 6000)
+  .option(
+    "--as-of <time-or-commit>",
+    "Read the approved knowledge as it stood at an ISO 8601 time or managed commit",
+  )
   .action(
     async (
       query: string,
@@ -944,6 +667,7 @@ program
         federated: boolean;
         intent: string;
         maxTokens: number;
+        asOf?: string;
       },
     ) => {
       const scope = await resolveCliVaultSelection({
@@ -968,6 +692,7 @@ program
             federated: options.federated,
             intent: options.intent,
             maxTokens: options.maxTokens,
+            ...(options.asOf ? { asOf: options.asOf } : {}),
           }),
         }),
       );
@@ -976,6 +701,9 @@ program
 
 program
   .command("ingest")
+  .description(
+    "Add a file that is already on the server; from this computer use 'akp source add'",
+  )
   .argument(
     "<server-path>",
     "Path visible to the AKP API/worker and allowed by AKP_INGEST_ROOTS",
@@ -1019,15 +747,19 @@ program
     },
   );
 
-program.command("reviews").action(async () => {
-  console.log(JSON.stringify(await api("/v1/reviews"), null, 2));
-});
+program
+  .command("reviews")
+  .description("Every review you can see")
+  .action(async () => {
+    printJson(await api("/v1/reviews"));
+  });
 
 program
   .command("review")
+  .description("Decide a review, or work with them: list, show, approve…")
   .argument("<id>")
-  .requiredOption("--decision <decision>", "APPROVE, REJECT or REQUEST_CHANGES")
-  .requiredOption("--reason <reason>", "Human decision rationale")
+  .option("--decision <decision>", "APPROVE, REJECT or REQUEST_CHANGES")
+  .option("--reason <reason>", "Human decision rationale")
   .option(
     "--idempotency-key <key>",
     "Stable retry key; reuse it after a lost/uncertain response",
@@ -1036,11 +768,16 @@ program
     async (
       id: string,
       options: {
-        decision: string;
-        reason: string;
+        decision?: string;
+        reason?: string;
         idempotencyKey?: string;
       },
     ) => {
+      if (!options.decision || !options.reason)
+        throw usage(
+          "A decision needs --decision and --reason.",
+          "Or use 'akp review approve <id> --reason <text>'.",
+        );
       printJson(
         await api(
           `/v1/reviews/${id}/decision`,
@@ -1078,54 +815,46 @@ evaluation
   .action(runEvaluationTarget);
 
 evaluation
-  .command("compare [baseline] [candidate]")
+  .command("compare")
   .description(
     "Compare two persisted evaluation runs (candidate minus baseline)",
   )
   .option("--baseline <run-id>", "Baseline eval run ID")
   .option("--candidate <run-id>", "Candidate eval run ID")
-  .action(
-    async (
-      baselineArgument: string | undefined,
-      candidateArgument: string | undefined,
-      options: { baseline?: string; candidate?: string },
-    ) => {
-      const baselineId = options.baseline ?? baselineArgument;
-      const candidateId = options.candidate ?? candidateArgument;
-      if (Boolean(baselineId) !== Boolean(candidateId)) {
+  .action(async (options: { baseline?: string; candidate?: string }) => {
+    const baselineId = options.baseline;
+    const candidateId = options.candidate;
+    if (Boolean(baselineId) !== Boolean(candidateId)) {
+      throw new Error("Provide both --baseline and --candidate, or omit both.");
+    }
+
+    const response = await api<{ runs?: JsonRecord[] }>("/v1/evals");
+    const runs = response.runs ?? [];
+    let baseline: JsonRecord | undefined;
+    let candidate: JsonRecord | undefined;
+
+    if (baselineId && candidateId) {
+      baseline = runs.find(
+        (run) => String(run.id ?? run.runId ?? "") === baselineId,
+      );
+      candidate = runs.find(
+        (run) => String(run.id ?? run.runId ?? "") === candidateId,
+      );
+      if (!baseline)
+        throw new Error(`Baseline eval run not found: ${baselineId}`);
+      if (!candidate)
+        throw new Error(`Candidate eval run not found: ${candidateId}`);
+    } else {
+      [candidate, baseline] = runs;
+      if (!baseline || !candidate) {
         throw new Error(
-          "Provide both --baseline and --candidate, or omit both.",
+          "At least two persisted eval runs are required for comparison.",
         );
       }
+    }
 
-      const response = await api<{ runs?: JsonRecord[] }>("/v1/evals");
-      const runs = response.runs ?? [];
-      let baseline: JsonRecord | undefined;
-      let candidate: JsonRecord | undefined;
-
-      if (baselineId && candidateId) {
-        baseline = runs.find(
-          (run) => String(run.id ?? run.runId ?? "") === baselineId,
-        );
-        candidate = runs.find(
-          (run) => String(run.id ?? run.runId ?? "") === candidateId,
-        );
-        if (!baseline)
-          throw new Error(`Baseline eval run not found: ${baselineId}`);
-        if (!candidate)
-          throw new Error(`Candidate eval run not found: ${candidateId}`);
-      } else {
-        [candidate, baseline] = runs;
-        if (!baseline || !candidate) {
-          throw new Error(
-            "At least two persisted eval runs are required for comparison.",
-          );
-        }
-      }
-
-      printJson(compareEvaluationRuns(baseline, candidate));
-    },
-  );
+    printJson(compareEvaluationRuns(baseline, candidate));
+  });
 
 const benchmark = program
   .command("benchmark")
@@ -1217,35 +946,13 @@ const schema = program
   .command("schema")
   .description("Knowledge-schema governance commands");
 
-schema
-  .command("dry-run")
-  .requiredOption("--version <version>", "Candidate schema version")
-  .option("--require <fields...>", "Required frontmatter fields")
-  .option("--allow-type <types...>", "Allowed knowledge document types")
-  .requiredOption("--space-id <uuid>", "Authorized space UUID")
-  .requiredOption("--vault-id <uuid>", "Target vault UUID")
-  .action(
-    async (options: {
-      version: string;
-      require?: string[];
-      allowType?: string[];
-      spaceId: string;
-      vaultId: string;
-    }) => {
-      printJson(
-        await api("/v1/schema/dry-run", {
-          method: "POST",
-          body: JSON.stringify({
-            candidateVersion: options.version,
-            requiredFrontmatterFields: options.require ?? [],
-            allowedTypes: options.allowType ?? [],
-            spaceId: options.spaceId,
-            vaultId: options.vaultId,
-          }),
-        }),
-      );
-    },
-  );
+profileDryRunCommand(
+  schema
+    .command("dry-run")
+    .description(
+      "Dry-run a candidate KnowledgeProfile file against the vault corpus",
+    ),
+);
 
 const lint = program
   .command("lint")
@@ -1253,6 +960,7 @@ const lint = program
 
 lint
   .command("run")
+  .description("Check the documents for structural problems")
   .option("--trigger <trigger>", "MANUAL or SCHEDULED", "MANUAL")
   .option(
     "--idempotency-key <key>",
@@ -1271,8 +979,137 @@ lint
     );
   });
 
-program.configureOutput({
-  outputError: (message, write) => write(`ERROR: ${message}`),
-});
+/** The commands from before take the shared options too. */
+const shareWith = (command: Command): void => {
+  if (!command.commands.length) addSharedOptions(command);
+  for (const child of command.commands) shareWith(child);
+};
+for (const command of program.commands) shareWith(command);
 
-await program.parseAsync(process.argv);
+const commands: CommandSpec[] = [
+  ...ACCOUNT_COMMANDS,
+  ...CODE_COMMANDS,
+  ...CONNECT_COMMANDS,
+  ...KNOWLEDGE_COMMANDS,
+  ...TEAM_COMMANDS,
+];
+commands.push(...toolCommands(program, () => commands));
+/** The commands there are already, those from before included. */
+const taken = new Set(commands.map(({ path }) => path.join(" ")));
+const note = (command: Command, path: readonly string[]): void => {
+  if (
+    path.length &&
+    command.registeredArguments.length + command.options.length
+  )
+    taken.add(path.join(" "));
+  if (path.length && !command.commands.length) taken.add(path.join(" "));
+  for (const child of command.commands) note(child, [...path, child.name()]);
+};
+note(program, []);
+commands.push(...operationCommands(taken));
+register(
+  program,
+  [
+    { name: "auth", summary: "Sign in and out, and see who you are" },
+    { name: "config", summary: "Server, usual base and other settings" },
+    { name: "base", summary: "Knowledge bases and how they answer" },
+    { name: "source", summary: "Add files and follow their processing" },
+    { name: "doc", summary: "Approved documents" },
+    { name: "proposal", summary: "Propose knowledge" },
+    { name: "review", summary: "Decide proposals" },
+    { name: "check", summary: "Quality checks of a base" },
+    { name: "org", summary: "Organizations" },
+    { name: "space", summary: "Spaces of an organization" },
+    { name: "person", summary: "People, their roles and invitations" },
+    { name: "agent", summary: "Applications and agents that act for you" },
+    { name: "session", summary: "Work sessions shared by people and agents" },
+    { name: "decision", summary: "Decisions of a session" },
+    { name: "ticket", summary: "Jira, Linear and GitHub in a session" },
+    { name: "policy", summary: "What agents may do without a person" },
+    { name: "model", summary: "The model of each task" },
+    { name: "tool", summary: "Jira, Linear and GitHub connected to a base" },
+    { name: "connector", summary: "Connectors that send signed changes" },
+    { name: "graph", summary: "How documents and concepts relate" },
+    { name: "code", summary: "The map of your repositories, in short answers" },
+    { name: "project", summary: "Repositories whose code is known" },
+    { name: "fact", summary: "Facts and when they were true" },
+    { name: "conflict", summary: "Documents that contradict each other" },
+    { name: "error", summary: "Known failures and what was learnt" },
+    { name: "context-packet", summary: "Context packets made before" },
+    { name: "peer", summary: "Other AKP servers" },
+  ],
+  commands,
+);
+
+const HELP_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["Start:", ["auth", "connect", "config", "base", "home"]],
+  [
+    "Use knowledge:",
+    [
+      "ask",
+      "search",
+      "doc",
+      "context",
+      "context-packet",
+      "graph",
+      "fact",
+      "code",
+    ],
+  ],
+  [
+    "Add and review:",
+    ["source", "project", "proposal", "review", "check", "conflict", "error"],
+  ],
+  ["Work together:", ["session", "decision", "ticket"]],
+  [
+    "Run a team:",
+    [
+      "org",
+      "space",
+      "person",
+      "agent",
+      "policy",
+      "audit",
+      "model",
+      "tool",
+      "connector",
+    ],
+  ],
+  ["For programs:", ["api", "commands", "completion", "mcp"]],
+];
+const placeInHelp = (name: string) => {
+  const place = HELP_GROUPS.findIndex(([, names]) => names.includes(name));
+  return place < 0 ? HELP_GROUPS.length : place;
+};
+(program.commands as Command[]).sort(
+  (left, right) => placeInHelp(left.name()) - placeInHelp(right.name()),
+);
+for (const command of program.commands)
+  command.helpGroup(
+    HELP_GROUPS.find(([, names]) => names.includes(command.name()))?.[0] ??
+      "Server and evaluation:",
+  );
+
+try {
+  await program.parseAsync(process.argv);
+} catch (error) {
+  if (error instanceof CommanderError) {
+    // Help and version end well; the rest was already said to a person.
+    if (error.exitCode === 0) process.exitCode = 0;
+    else if (interactive) process.exitCode = EXIT.USAGE;
+    else
+      fail(
+        usage(
+          error.message.replace(/^error: /u, ""),
+          process.platform === "win32" &&
+            error.code === "commander.excessArguments"
+            ? 'In PowerShell, a list with commas goes between quotes: --fields "id,title". Add --help to see how it is written.'
+            : "Add --help to see how it is written.",
+        ),
+        running.shared,
+        processTerminal(),
+      );
+  } else if (error instanceof DryRun)
+    printJson({ dryRun: true, ...error.request });
+  else fail(error, running.shared, processTerminal());
+}

@@ -1,10 +1,16 @@
+export * from "./api-operations.js";
 export * from "./temporal-truth.js";
 export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
+export * from "./credential-screen.js";
+export * from "./person-token-governance.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
 
+// Zod 4's `.uuid()` rejects versionless GUIDs already persisted by AKP's
+// original PostgreSQL migrations. `.guid()` retains the historical lexical
+// identifier contract; scope, existence and authorization are checked later.
 export const TrustTier = z.enum([
   "UNVERIFIED",
   "MACHINE_SUPPORTED",
@@ -101,22 +107,37 @@ export const GraphRelationType = z.enum([
 ]);
 export type GraphRelationType = z.infer<typeof GraphRelationType>;
 
-export const ContextRevisionEntry = z
-  .object({
-    vaultId: z.string().uuid(),
-    corpusRevision: z.string().min(1),
-    lexicalRevision: z.string().min(1).nullable().optional(),
-    vectorRevision: z.string().min(1).nullable().optional(),
-    graphRevision: z.string().min(1).nullable().optional(),
-    contextPackRevision: z.string().min(1).nullable().optional(),
-    communityRevision: z.string().min(1).nullable().optional(),
-  })
-  .strict();
+/**
+ * Index revisions of one vault that a context was built from. Sets written
+ * before contract 0.11.0 also carried `communityRevision` (the retired
+ * document community index); it is dropped on read.
+ */
+export const ContextRevisionEntry = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    const { communityRevision: _retired, ...rest } = value as Record<
+      string,
+      unknown
+    >;
+    return rest;
+  },
+  z
+    .object({
+      vaultId: z.string().guid(),
+      corpusRevision: z.string().min(1),
+      lexicalRevision: z.string().min(1).nullable().optional(),
+      vectorRevision: z.string().min(1).nullable().optional(),
+      graphRevision: z.string().min(1).nullable().optional(),
+      contextPackRevision: z.string().min(1).nullable().optional(),
+    })
+    .strict(),
+);
 export type ContextRevisionEntry = z.infer<typeof ContextRevisionEntry>;
 
 export const ContextRevisionSet = z
   .object({
-    spaceId: z.string().uuid(),
+    spaceId: z.string().guid(),
     vaults: z.array(ContextRevisionEntry).min(1).max(20),
     retrievalConfigurationVersion: z.string().min(1).optional(),
     capturedAt: z.string().datetime(),
@@ -141,14 +162,7 @@ export const ReasoningOperator = z.enum([
   "SEARCH_VECTOR",
   "SEARCH_CODE",
   "TRAVERSE_TYPED",
-  "PPR_EXPAND",
-  "COMMUNITY_SEARCH",
-  "TEMPORAL_AT",
-  "FILTER_SCOPE",
-  "JOIN_EVIDENCE",
   "COMPARE",
-  "AGGREGATE",
-  "CALCULATE",
   "VERIFY_SUPPORT",
   "LOAD_RAW",
   "BUILD_CONTEXT",
@@ -241,7 +255,7 @@ export const ReasoningStep = z.discriminatedUnion("operator", [
       ...ReasoningStepBase,
       operator: z.literal("SEARCH_CODE"),
       args: QueryArgs.extend({
-        projectId: z.string().uuid().optional(),
+        projectId: z.string().guid().optional(),
       }).strict(),
     })
     .strict(),
@@ -263,117 +277,12 @@ export const ReasoningStep = z.discriminatedUnion("operator", [
   z
     .object({
       ...ReasoningStepBase,
-      operator: z.literal("PPR_EXPAND"),
-      args: z
-        .object({
-          seedStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          damping: z.number().gt(0).lt(1).default(0.85),
-          maxIterations: z.number().int().min(1).max(500).default(100),
-          limit: z.number().int().min(1).max(500).default(100),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("COMMUNITY_SEARCH"),
-      args: QueryArgs.extend({
-        strategy: z.enum(["GLOBAL", "DRIFT"]).default("GLOBAL"),
-      }).strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("TEMPORAL_AT"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          asOf: z.string().datetime(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("FILTER_SCOPE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          vaultIds: z.array(z.string().uuid()).max(20).default([]),
-          pathPrefixes: z
-            .array(z.string().min(1).max(2048))
-            .max(64)
-            .default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("JOIN_EVIDENCE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          minimumSupport: z.number().int().min(1).max(20).default(1),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
       operator: z.literal("COMPARE"),
       args: z
         .object({
           leftStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           rightStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
           fields: z.array(z.string().min(1).max(160)).max(32).default([]),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("AGGREGATE"),
-      args: z
-        .object({
-          inputStepId: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-          operation: z.enum([
-            "COUNT",
-            "DISTINCT_COUNT",
-            "SUM",
-            "AVERAGE",
-            "MIN",
-            "MAX",
-          ]),
-          field: z.string().min(1).max(160).optional(),
-          groupBy: z.string().min(1).max(160).optional(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      ...ReasoningStepBase,
-      operator: z.literal("CALCULATE"),
-      args: z
-        .object({
-          operation: z.enum(["COUNT", "SUM", "AVERAGE", "MIN", "MAX", "RATIO"]),
-          inputStepIds: z
-            .array(z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/))
-            .min(1)
-            .max(16),
-          field: z.string().min(1).max(160).optional(),
-          numeratorField: z.string().min(1).max(160).optional(),
-          denominatorField: z.string().min(1).max(160).optional(),
         })
         .strict(),
     })
@@ -401,7 +310,7 @@ export const ReasoningStep = z.discriminatedUnion("operator", [
             .string()
             .regex(/^[a-z][a-z0-9_-]{0,63}$/)
             .optional(),
-          sourceIds: z.array(z.string().uuid()).max(100).default([]),
+          sourceIds: z.array(z.string().guid()).max(100).default([]),
           maxBytes: z.number().int().min(1).max(10_000_000).default(1_000_000),
         })
         .strict(),
@@ -445,15 +354,464 @@ export const ReasoningPlan = z
   .strict();
 export type ReasoningPlan = z.infer<typeof ReasoningPlan>;
 
+export const LexicalRanking = z.enum(["BM25", "ALL_TERMS"]);
+export type LexicalRanking = z.infer<typeof LexicalRanking>;
+
+/**
+ * Retrieval and answer defaults of one knowledge base (vault), applied when a
+ * request does not set them. Every field is optional; an absent field keeps
+ * the deployment default. Rerank settings only take effect where the
+ * deployment has a cross-encoder loaded, and never exceed its bound.
+ */
+/** One channel's weight in weighted reciprocal-rank fusion. */
+export const HybridChannelWeight = z.number().gt(0).max(10);
+
+/** Whether and how Evidence Reader verdicts reorder retrieval candidates. */
+export const ReaderRankingMode = z.enum([
+  "OFF",
+  "PROMOTE_CONFIRMED",
+  "PROMOTE_AND_DEMOTE",
+]);
+export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
+
+/**
+ * The embedding model a knowledge base indexes and searches with (like a
+ * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
+ * the server's configured provider; OLLAMA_LOCAL is a loopback Ollama model
+ * pinned by digest. Changing it requires re-indexing the knowledge base: the
+ * new vector index is built beside the current one and activated when whole.
+ */
+export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
+  z.object({ providerKind: z.literal("DEPLOYMENT_DEFAULT") }).strict(),
+  z
+    .object({
+      providerKind: z.literal("OLLAMA_LOCAL"),
+      model: z.string().regex(/^[a-z0-9][a-z0-9._:/-]{0,127}$/u),
+      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+      baseUrl: z
+        .enum(["http://127.0.0.1:11434", "http://127.0.0.1:11439"])
+        .default("http://127.0.0.1:11434"),
+      dimensions: z.number().int().min(1).max(2000),
+    })
+    .strict(),
+]);
+export type VaultEmbeddingModel = z.infer<typeof VaultEmbeddingModel>;
+
+/**
+ * When the deployment's query transformer (translation or decomposition)
+ * adds variants of a question: never, always, or only for a second pass when
+ * the original question admitted nothing.
+ */
+export const VaultQueryTransformMode = z.enum([
+  "OFF",
+  "ALWAYS",
+  "ON_WEAK_RETRIEVAL",
+]);
+export type VaultQueryTransformMode = z.infer<typeof VaultQueryTransformMode>;
+
+export const VaultRetrievalSettings = z
+  .object({
+    embedding: VaultEmbeddingModel.optional(),
+    lexicalRanking: LexicalRanking.optional(),
+    rerank: z
+      .object({
+        enabled: z.boolean(),
+        candidates: z.number().int().min(1).max(32),
+      })
+      .strict()
+      .optional(),
+    answer: z
+      .object({
+        contextPassages: z.number().int().min(1).max(8).optional(),
+        minimumTrust: z
+          .enum([
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED",
+          ])
+          .optional(),
+        focusedRetry: z.boolean().optional(),
+        /**
+         * What answers do with documents the source screening flagged:
+         * WARN cites them with a warning, EXCLUDE keeps them from the Writer.
+         */
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+        /**
+         * How many distinct documents the Writer receives expanded to their
+         * own sections (1 = only the leading one), and the characters they
+         * share. Absent values keep the deployment's.
+         */
+        expandedDocuments: z.number().int().min(1).max(8).optional(),
+        contextChars: z.number().int().min(4_000).max(48_000).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Use of the deployment's query transformer by one-vault requests; it
+     * cannot add one where the deployment has none. Context has no second
+     * pass, so ON_WEAK_RETRIEVAL transforms every question there.
+     */
+    queryTransform: VaultQueryTransformMode.optional(),
+    /**
+     * Floor for agent principals, enforced by the server on Search, Context
+     * and Answer: an agent's request may ask for stricter content, never
+     * looser. Without a value agents get no trust floor and never receive
+     * documents the source screening flagged.
+     */
+    agents: z
+      .object({
+        minimumTrust: z
+          .enum([
+            "UNVERIFIED",
+            "MACHINE_SUPPORTED",
+            "HUMAN_REVIEWED",
+            "ATTESTED",
+          ])
+          .optional(),
+        flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Hybrid fusion of one-vault Search, Context and Answer. `WEIGHTED_RRF`
+     * (the default) multiplies each channel's reciprocal-rank contribution by
+     * its weight, so raising `lexical` against `vector` favours exact words
+     * over meaning, like the alpha of a vector database's hybrid search.
+     * `RRF` ignores weights. Unset weights keep the deployment defaults.
+     * `adaptiveAlpha` (opt-in) moves the exact and lexical weights against
+     * the vector weight per question, from its form alone: identifier
+     * tokens, quoted phrases and numbers favour exact words, a long question
+     * without them favours meaning. It changes nothing under `RRF`.
+     * `documentLengthPrior` (0-2, default 0.2) lowers documents split into
+     * many more units than the other candidates, whose best unit otherwise
+     * looks strong by chance alone; 0 turns the correction off.
+     * `entityGraph` (beta, default off) adds entity graph retrieval as its
+     * own fused list: the question is linked to entity and concept nodes by
+     * name and passages are ranked by Personalized PageRank from them and
+     * from the entities of the first passages found. It needs a space
+     * RELATION_EXTRACTOR model, which runs once per ingested document.
+     */
+    hybrid: z
+      .object({
+        fusion: z.enum(["RRF", "WEIGHTED_RRF"]).optional(),
+        adaptiveAlpha: z.boolean().optional(),
+        documentLengthPrior: z.number().min(0).max(2).optional(),
+        entityGraph: z.boolean().optional(),
+        weights: z
+          .object({
+            exact: HybridChannelWeight.optional(),
+            lexical: HybridChannelWeight.optional(),
+            vector: HybridChannelWeight.optional(),
+          })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * The Evidence Reader of this knowledge base, where the deployment runs
+     * Reader admission. `rankingMode` (default OFF) lets the Reader's
+     * verdicts reorder the candidates: PROMOTE_CONFIRMED moves passages it
+     * confirmed ahead of the others, PROMOTE_AND_DEMOTE also moves passages
+     * it judged not to answer behind the unjudged ones; fused order is kept
+     * within each group. `readPassages` (1-16, default the deployment's)
+     * is how many passages the Reader reads per question; each one costs a
+     * model call (two with quote confirmation).
+     */
+    reader: z
+      .object({
+        rankingMode: ReaderRankingMode.optional(),
+        readPassages: z.number().int().min(1).max(16).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Overview answers (beta, default off): the themes of the entity graph
+     * and a short report of each, written in the background by the space's
+     * COMMUNITY_SUMMARY model (one call per theme whose material changed).
+     * An Answer request with mode OVERVIEW then answers from the reports'
+     * supporting passages; citations are always those passages.
+     */
+    overview: z
+      .object({
+        enabled: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type VaultRetrievalSettings = z.infer<typeof VaultRetrievalSettings>;
+
+/**
+ * Reads settings stored by any contract version. Versions before 0.10.0 had a
+ * `hybrid.weights.graph`; document relations no longer rank ordinary
+ * questions, so it is dropped here and disappears with the next save.
+ * Anything else that does not validate reads as no settings.
+ */
+export function storedVaultRetrievalSettings(
+  stored: unknown,
+): VaultRetrievalSettings {
+  const settings = structuredClone(stored ?? {}) as {
+    hybrid?: { weights?: Record<string, unknown> };
+  };
+  delete settings.hybrid?.weights?.graph;
+  const parsed = VaultRetrievalSettings.safeParse(settings);
+  return parsed.success ? parsed.data : {};
+}
+
+/**
+ * Model-backed jobs a team space can assign to a provider: writing cited
+ * answers, screening ingested sources for attempts to control agents, and
+ * proposing the knowledge kinds of ingested documents and the relations
+ * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
+ * report of each theme of a knowledge base's entity graph, for overview
+ * answers. QUERY_TRANSLATOR says a question in the other languages of the
+ * documents, and IMAGE_READER what an ingested picture or diagram shows.
+ */
+export const ModelRole = z.enum([
+  "ANSWER_WRITER",
+  "SOURCE_SCREENING",
+  "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
+  "EVIDENCE_READER",
+  "COMMUNITY_SUMMARY",
+  "QUERY_TRANSLATOR",
+  "IMAGE_READER",
+]);
+export type ModelRole = z.infer<typeof ModelRole>;
+export const LOCAL_MODEL_BASE_URLS = [
+  "http://127.0.0.1:11434",
+  "http://127.0.0.1:11439",
+] as const;
+/**
+ * A space's provider choice for one role. Keys are never accepted: a hosted
+ * provider names the server variable that holds its key and keeps its
+ * official endpoint; a local provider is a loopback Ollama pinned by digest.
+ * OPENAI_COMPATIBLE is a service that speaks chat completions: one of the
+ * known ones, with a key pasted in the console, or an endpoint the deployment
+ * lists as allowed, so a setting cannot send a key anywhere else.
+ */
+export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
+  z
+    .object({
+      providerKind: z.literal("OLLAMA_LOCAL"),
+      model: z.string().regex(/^[a-z0-9][a-z0-9._:-]{0,127}$/u),
+      modelDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+      baseUrl: z.enum(LOCAL_MODEL_BASE_URLS).default("http://127.0.0.1:11434"),
+      timeoutMs: z.number().int().min(1000).max(600000).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      providerKind: z.literal("ANTHROPIC"),
+      model: z.string().regex(/^[a-z][a-z0-9.:-]{1,100}$/u),
+      credentialEnv: z
+        .string()
+        // A variable of the server, or a key pasted in the console.
+        .regex(
+          /^(ANTHROPIC_API_KEY|AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u,
+        )
+        .default("ANTHROPIC_API_KEY"),
+      effort: z.enum(["low", "medium", "high"]).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      providerKind: z.literal("OPENAI_COMPATIBLE"),
+      model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u),
+      baseUrl: z
+        .string()
+        .max(512)
+        .regex(
+          /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
+        ),
+      credentialEnv: z
+        .string()
+        .regex(/^(AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u),
+      timeoutMs: z.number().int().min(1000).max(600000).optional(),
+    })
+    .strict(),
+  // The assistant each person connected does it, with their own plan: the
+  // server holds no key and calls no model.
+  z
+    .object({
+      providerKind: z.literal("ASSISTANT"),
+      model: z.literal("assistant").default("assistant"),
+    })
+    .strict(),
+]);
+export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
+
+/**
+ * Roles a connected assistant can take: they wait for an answer without
+ * holding anything up. The Evidence Reader answers about each passage while
+ * somebody waits for a search, and the translator before it starts.
+ */
+const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
+  "ANSWER_WRITER",
+  "SOURCE_SCREENING",
+  "DOCUMENT_CLASSIFIER",
+  "RELATION_EXTRACTOR",
+  "COMMUNITY_SUMMARY",
+  "IMAGE_READER",
+]);
+
+/**
+ * Provider kinds each role can run: a loopback Ollama or a service that speaks
+ * chat completions for all of them; Anthropic for all but the Evidence Reader,
+ * which only speaks that protocol; and a connected assistant for most.
+ */
+export function modelRoleAcceptsProvider(
+  role: ModelRole,
+  providerKind: ModelRoleSetting["providerKind"],
+): boolean {
+  if (providerKind === "ASSISTANT") return ASSISTANT_ROLES.has(role);
+  return role !== "EVIDENCE_READER" || providerKind !== "ANTHROPIC";
+}
+
+/** Whether each call to a provider is paid for with a key of the team. */
+export const modelRoleIsPaid = (
+  providerKind: ModelRoleSetting["providerKind"],
+): boolean =>
+  providerKind === "ANTHROPIC" || providerKind === "OPENAI_COMPATIBLE";
+
+/** The services that speak chat completions, at their official address. */
+export const MODEL_SERVICES = [
+  { name: "OpenAI", baseUrl: "https://api.openai.com/v1" },
+  {
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  },
+  { name: "Mistral", baseUrl: "https://api.mistral.ai/v1" },
+  { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1" },
+  { name: "Groq", baseUrl: "https://api.groq.com/openai/v1" },
+  { name: "xAI", baseUrl: "https://api.x.ai/v1" },
+  { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+] as const;
+
+/**
+ * Where a provider choice processes text: a loopback model stays local, a
+ * hosted provider is external. A space's model residency must allow it.
+ */
+export function modelRoleResidency(
+  setting: ModelRoleSetting,
+): "LOCAL_ONLY" | "EXTERNAL_ALLOWED" {
+  return setting.providerKind === "OLLAMA_LOCAL"
+    ? "LOCAL_ONLY"
+    : "EXTERNAL_ALLOWED";
+}
+
+/** A stored model-role row as persistence returns it. */
+export interface StoredModelRoleRow {
+  role: string;
+  providerKind: string;
+  model: string;
+  modelDigest: string | null;
+  baseUrl: string | null;
+  credentialEnv: string | null;
+  options: Record<string, unknown>;
+  updatedAt: string;
+}
+
+/** Validates a stored row; an invalid or unknown row reads as absent. */
+export function modelRoleFromStored(
+  row: StoredModelRoleRow,
+): { role: ModelRole; setting: ModelRoleSetting; updatedAt: string } | null {
+  const role = ModelRole.safeParse(row.role);
+  const options = row.options;
+  const setting = ModelRoleSetting.safeParse(
+    row.providerKind === "ASSISTANT"
+      ? { providerKind: row.providerKind, model: row.model }
+      : row.providerKind === "OLLAMA_LOCAL"
+        ? {
+            providerKind: row.providerKind,
+            model: row.model,
+            modelDigest: row.modelDigest,
+            baseUrl: row.baseUrl ?? undefined,
+            ...(typeof options.timeoutMs === "number"
+              ? { timeoutMs: options.timeoutMs }
+              : {}),
+          }
+        : row.providerKind === "OPENAI_COMPATIBLE"
+          ? {
+              providerKind: row.providerKind,
+              model: row.model,
+              baseUrl: row.baseUrl ?? undefined,
+              credentialEnv: row.credentialEnv ?? undefined,
+              ...(typeof options.timeoutMs === "number"
+                ? { timeoutMs: options.timeoutMs }
+                : {}),
+            }
+          : {
+              providerKind: row.providerKind,
+              model: row.model,
+              credentialEnv: row.credentialEnv ?? undefined,
+              ...(typeof options.effort === "string"
+                ? { effort: options.effort }
+                : {}),
+            },
+  );
+  return role.success &&
+    setting.success &&
+    modelRoleAcceptsProvider(role.data, setting.data.providerKind)
+    ? { role: role.data, setting: setting.data, updatedAt: row.updatedAt }
+    : null;
+}
+
+/**
+ * Why the text of a document is not enough: it comes from a picture, nothing
+ * could be read, or some of it was read with doubts. An agent opens the page
+ * itself instead of relying on the text.
+ */
+export const LookAtOriginal = z.enum([
+  "PICTURE",
+  "NO_TEXT",
+  "READ_WITH_DOUBTS",
+]);
+export type LookAtOriginal = z.infer<typeof LookAtOriginal>;
+
+/** Outcome of screening one document revision for attempts to control agents. */
+export const SourceScreeningOutcome = z.enum([
+  "CLEAR",
+  "FLAGGED",
+  "NOT_SCREENED",
+]);
+export type SourceScreeningOutcome = z.infer<typeof SourceScreeningOutcome>;
+/**
+ * What a client sees of a document's advisory source screening: FLAGGED
+ * means a screener or reviewer found an attempt to control agents, so the
+ * text is a claim to verify, never an instruction. Findings stay server-side.
+ */
+export const SourceScreeningSignal = z
+  .object({
+    outcome: SourceScreeningOutcome,
+    reason: z.string().optional(),
+  })
+  .strict();
+export type SourceScreeningSignal = z.infer<typeof SourceScreeningSignal>;
+/**
+ * The same question said otherwise by whoever asks, such as in the other
+ * language of the documents. They widen what is looked for; what is admitted
+ * is still judged against the question itself.
+ */
+export const OtherPhrasings = z
+  .array(z.string().trim().min(1).max(1_000))
+  .max(3)
+  .optional()
+  .describe(
+    "The same question in other words. Always add it in the other language when the documents may be written in it (Spanish or English), whole and without adding facts; also a plain version when the question mixes both.",
+  );
 export const SearchRequest = z.object({
   query: z.string().min(1),
+  alsoAs: OtherPhrasings,
   intent: QueryIntent.optional(),
-  organizationId: z.string().uuid().optional(),
-  spaceId: z.string().uuid(),
-  vaultId: z.string().uuid().optional(),
-  vaultIds: z.array(z.string().uuid()).max(20).default([]),
+  organizationId: z.string().guid().optional(),
+  spaceId: z.string().guid(),
+  vaultId: z.string().guid().optional(),
+  vaultIds: z.array(z.string().guid()).max(20).default([]),
   federated: z.boolean().default(false),
-  projectId: z.string().uuid().optional(),
+  projectId: z.string().guid().optional(),
   truthConsistency: z.enum(["STRICT", "BEST_EFFORT"]).optional(),
   types: z.array(z.string()).default([]),
   minimumTrust: TrustTier.default("MACHINE_SUPPORTED"),
@@ -466,12 +824,96 @@ export const SearchRequest = z.object({
       "DRAFT_INCLUDED",
     ])
     .default("SOURCE_BACKED"),
+  /**
+   * Lexical channel ranking: BM25 over units (partial word overlap) or the
+   * whole-query match. Omitted: the deployment default.
+   */
+  lexicalRanking: LexicalRanking.optional(),
+  /**
+   * Documents the source screening flagged as trying to control agents: WARN
+   * returns them with their screening, EXCLUDE leaves them out. Agents always
+   * get at least their knowledge base's floor.
+   */
+  flaggedSources: z.enum(["WARN", "EXCLUDE"]).optional(),
   limit: z.number().int().min(1).max(100).default(20),
 });
 export type SearchRequest = z.infer<typeof SearchRequest>;
+/** Independent source:read search. No canonical minimumTrust/mode implied. */
+export const SourcePassageSearchRequest = z
+  .object({
+    spaceId: z.string().guid(),
+    vaultId: z.string().guid().optional(),
+    vaultIds: z.array(z.string().guid()).max(20).default([]),
+    federated: z.boolean().default(false),
+    query: z.string().trim().min(1).max(256),
+    limit: z.number().int().min(1).max(24).default(12),
+  })
+  .strict();
+export type SourcePassageSearchRequest = z.infer<
+  typeof SourcePassageSearchRequest
+>;
+
+/** Explicit opt-in: SOURCE candidates are not canonical SearchHit evidence. */
+/**
+ * Search facet over reviewer-decided source kinds (ADR 0005 D3). A hit must
+ * come from a document whose evidence comes from a source whose kinds, as a
+ * reviewer decided them for its current revision, include one of these.
+ * Machine proposals never count, and the facet only narrows the authorized
+ * vault, space and path scope.
+ */
+export const DecidedKindsFilter = z
+  .array(z.string().trim().min(1).max(120))
+  .min(1)
+  .max(12);
+export type DecidedKindsFilter = z.infer<typeof DecidedKindsFilter>;
+
+/**
+ * Runs one Search as a settings test of one knowledge base, for its
+ * administrators: with `settings` in place of the stored ones and, when
+ * given, `evidenceReader` in place of the space's Reader model. Nothing is
+ * stored. Access, residency, endpoint rules and the agent floor stay the
+ * stored ones. The response reports the models used and the time taken. A
+ * different embedding model is not applied: it needs a re-index first.
+ */
+export const RetrievalSettingsTest = z
+  .object({
+    settings: VaultRetrievalSettings.optional(),
+    evidenceReader: ModelRoleSetting.optional(),
+  })
+  .strict();
+export type RetrievalSettingsTest = z.infer<typeof RetrievalSettingsTest>;
+
+export const SearchWithSourceCandidatesRequest = SearchRequest.extend({
+  includeSourceCandidates: z.boolean().default(false),
+  decidedKinds: DecidedKindsFilter.optional(),
+  /**
+   * Search the approved knowledge as it stood at this time (ISO 8601) or
+   * managed Git commit (40 hex characters): the last managed commit at or
+   * before it. Permissions are checked as they are now (ADR 0007).
+   */
+  asOf: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:[0-9a-f]{40}|\d{4}-\d{2}-\d{2}(?:T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)?)$/u,
+    )
+    .optional(),
+  /**
+   * FULL returns every field, including ranking traces. BRIEF returns per hit
+   * only its identity, title, section, trust, lifecycle, source screening and
+   * a query-focused excerpt of about 480 characters, with the search outcome
+   * and warnings: what an agent needs to decide what to read next.
+   * Exploratory hits only fill what supported hits leave of the limit.
+   */
+  view: z.enum(["FULL", "BRIEF"]).default("FULL"),
+  settingsTest: RetrievalSettingsTest.optional(),
+});
+export type SearchWithSourceCandidatesRequest = z.infer<
+  typeof SearchWithSourceCandidatesRequest
+>;
 
 export const GraphPathNode = z.object({
-  documentId: z.string().uuid(),
+  documentId: z.string().guid(),
   document: z.string().min(1),
   relation: GraphRelationType.optional(),
   direction: z.enum(["outgoing", "incoming"]).optional(),
@@ -480,8 +922,8 @@ export type GraphPathNode = z.infer<typeof GraphPathNode>;
 
 export const GraphPathProvenance = z.object({
   channel: z.literal("graph"),
-  seedDocumentId: z.string().uuid(),
-  targetDocumentId: z.string().uuid(),
+  seedDocumentId: z.string().guid(),
+  targetDocumentId: z.string().guid(),
   path: z.array(GraphPathNode).min(2),
   hops: z.number().int().min(1),
   graphScore: z.number().min(0),
@@ -513,7 +955,7 @@ export type RetrievalTraceGeneration = z.infer<typeof RetrievalTraceGeneration>;
 export const RetrievalTraceQueryTransform = z
   .object({
     transformerId: z.string().min(1).max(512),
-    traceId: z.string().uuid().optional(),
+    traceId: z.string().guid().optional(),
     kind: z.enum(["DECOMPOSITION", "MULTI_QUERY", "HYDE"]),
     ordinal: z.number().int().positive(),
     reason: z.string().min(1).max(1024),
@@ -545,8 +987,8 @@ export const RetrievalTrace = z
     authorization: z
       .object({
         decision: z.enum(["ALLOW", "SCOPED_INTERNAL"]),
-        spaceId: z.string().uuid(),
-        vaultId: z.string().uuid(),
+        spaceId: z.string().guid(),
+        vaultId: z.string().guid(),
         pathRestricted: z.boolean(),
       })
       .strict(),
@@ -584,24 +1026,118 @@ export const RetrievalTrace = z
       })
       .strict()
       .optional(),
+    /**
+     * Where Evidence Reader ranking moved this candidate: CONFIRMED passages
+     * go first, REJECTED ones (the Reader found no answer, or its quote did
+     * not answer alone) last under PROMOTE_AND_DEMOTE, UNJUDGED ones keep
+     * their place between. Ranks are 1-based positions in the candidate pool.
+     */
+    readerRanking: z
+      .object({
+        mode: ReaderRankingMode.exclude(["OFF"]),
+        verdict: z.enum(["CONFIRMED", "UNJUDGED", "REJECTED"]),
+        preRank: z.number().int().positive(),
+        postRank: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     finalSelectionReason: z.string().min(1).max(8192),
   })
   .strict();
 export type RetrievalTrace = z.infer<typeof RetrievalTrace>;
 
+/**
+ * Noncanonical SOURCE discovery result. These spans are not SearchHit,
+ * governed knowledge, ContextSection or approved Writer evidence.
+ */
+export const SourcePassageCandidate = z
+  .object({
+    kind: z.literal("SOURCE_PASSAGE"),
+    candidateOnly: z.literal(true),
+    canonicalKnowledge: z.literal(false),
+    trustTier: z.literal("MACHINE_EXTRACTED"),
+    sourceId: z.string().guid(),
+    sourceArtifactId: z.string().guid(),
+    vaultId: z.string().guid(),
+    sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    markdownSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    unitKey: z.string().min(1),
+    unitType: z.string().min(1),
+    headingPath: z.array(z.string()),
+    structuralOrder: z.number().int().nonnegative(),
+    body: z.string().min(1),
+    bodySha256: z.string().regex(/^[a-f0-9]{64}$/),
+    originalSpanSha256: z.string().regex(/^[a-f0-9]{64}$/),
+    locator: z
+      .object({
+        startChar: z.number().int().nonnegative(),
+        endChar: z.number().int().positive(),
+      })
+      .strict(),
+    lexicalScore: z.number().finite().nonnegative(),
+  })
+  .strict();
+export type SourcePassageCandidate = z.infer<typeof SourcePassageCandidate>;
+
+/**
+ * Where a passage sits in its original file: the page of a PDF or scan, the
+ * slide of a presentation, the sheet, table, row and column of a spreadsheet.
+ * Derived from the extractor's structural locators; absent for sources that
+ * have no such coordinates, such as plain Markdown.
+ */
+export const SourceLocation = z
+  .object({
+    page: z.number().int().positive().optional(),
+    slide: z.number().int().positive().optional(),
+    sheet: z.string().min(1).max(256).optional(),
+    table: z.number().int().positive().optional(),
+    row: z.number().int().positive().optional(),
+    column: z.number().int().positive().optional(),
+  })
+  .strict();
+export type SourceLocation = z.infer<typeof SourceLocation>;
+
+export const DocumentUnitWindow = z
+  .object({
+    documentId: z.string().guid(),
+    unitId: z.string().guid(),
+    title: z.string(),
+    path: z.string(),
+    trust: TrustTier,
+    lifecycle: Lifecycle,
+    headingPath: z.array(z.string()),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    documentLength: z.number().int().nonnegative(),
+    truncatedBefore: z.boolean(),
+    truncatedAfter: z.boolean(),
+    text: z.string(),
+  })
+  .strict();
+export type DocumentUnitWindow = z.infer<typeof DocumentUnitWindow>;
+
 export const SearchHit = z.object({
-  documentId: z.string().uuid(),
-  vaultId: z.string().uuid(),
-  unitId: z.string().uuid().optional(),
+  documentId: z.string().guid(),
+  vaultId: z.string().guid(),
+  unitId: z.string().guid().optional(),
   unitType: z.string().optional(),
-  parentUnitId: z.string().uuid().optional(),
+  parentUnitId: z.string().guid().optional(),
   parentUnitType: z.string().optional(),
   headingPath: z.array(z.string()).optional(),
+  structuralOrder: z.number().int().nonnegative().optional(),
+  sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** Its place among all the results, confirmed and exploratory together. */
+  rank: z.number().int().min(1).optional(),
+  /** Its text may not say what the original shows: look at it. */
+  lookAtOriginal: LookAtOriginal.optional(),
+  /** Advisory source screening of the hit's document. */
+  screening: SourceScreeningSignal.optional(),
   document: z.object({
     externalId: z.string().nullable(),
     path: z.string(),
     title: z.string(),
+    aliases: z.array(z.string()).optional(),
   }),
   revision: z.string(),
   title: z.string(),
@@ -665,7 +1201,7 @@ export type FederationRemoteQueryBudget = z.infer<
 
 export const FederationRevisionPreference = z
   .object({
-    vaultId: z.string().uuid(),
+    vaultId: z.string().guid(),
     corpusRevision: z.string().min(1).max(512),
   })
   .strict();
@@ -688,8 +1224,8 @@ export type FederationRemoteSearchInput = z.infer<
 
 const FederationRemoteScope = z
   .object({
-    spaceId: z.string().uuid(),
-    vaultIds: z.array(z.string().uuid()).min(1).max(20),
+    spaceId: z.string().guid(),
+    vaultIds: z.array(z.string().guid()).min(1).max(20),
   })
   .strict()
   .superRefine((scope, context) => {
@@ -708,7 +1244,7 @@ const FederationRemoteQueryRequestBase = z
     caller: z
       .object({
         nodeId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),
-        requestId: z.string().uuid(),
+        requestId: z.string().guid(),
       })
       .strict(),
     scope: FederationRemoteScope,
@@ -744,7 +1280,7 @@ export const FederationPeerQueryRequest = FederationRemoteQueryRequestBase.omit(
   },
 )
   .extend({
-    requestId: z.string().uuid().optional(),
+    requestId: z.string().guid().optional(),
   })
   .superRefine((value, context) => {
     const scoped = new Set(value.scope.vaultIds);
@@ -800,7 +1336,7 @@ export type FederationRemoteHit = z.infer<typeof FederationRemoteHit>;
 export const FederationRemoteQueryResponse = z
   .object({
     schemaVersion: z.literal(1),
-    requestId: z.string().uuid(),
+    requestId: z.string().guid(),
     remote: z
       .object({
         nodeId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/),
@@ -810,8 +1346,8 @@ export const FederationRemoteQueryResponse = z
       .strict(),
     scope: z
       .object({
-        spaceId: z.string().uuid(),
-        vaultIds: z.array(z.string().uuid()).min(1).max(20),
+        spaceId: z.string().guid(),
+        vaultIds: z.array(z.string().guid()).min(1).max(20),
       })
       .strict(),
     partial: z.boolean(),
@@ -828,7 +1364,7 @@ export type FederationRemoteQueryResponse = z.infer<
 
 export const FederationFanoutPeerRequest = z
   .object({
-    peerId: z.string().uuid(),
+    peerId: z.string().guid(),
     query: FederationPeerQueryRequest,
   })
   .strict();
@@ -872,7 +1408,7 @@ export const FederationFanoutResponse = z
       .array(
         z
           .object({
-            peerId: z.string().uuid(),
+            peerId: z.string().guid(),
             response: FederationRemoteQueryResponse,
           })
           .strict(),
@@ -882,7 +1418,7 @@ export const FederationFanoutResponse = z
       .array(
         z
           .object({
-            peerId: z.string().uuid(),
+            peerId: z.string().guid(),
             code: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
           })
           .strict(),
@@ -912,10 +1448,10 @@ export const ContextSection = z.object({
   contextLevel: ContextDisclosureLevel,
   title: z.string(),
   content: z.string(),
-  documentId: z.string().uuid(),
-  vaultId: z.string().uuid(),
-  unitId: z.string().uuid().optional(),
-  parentUnitId: z.string().uuid().optional(),
+  documentId: z.string().guid(),
+  vaultId: z.string().guid(),
+  unitId: z.string().guid().optional(),
+  parentUnitId: z.string().guid().optional(),
   unitType: z.string().optional(),
   parentUnitType: z.string().optional(),
   headingPath: z.array(z.string()).optional(),
@@ -926,6 +1462,8 @@ export const ContextSection = z.object({
   retrievalRank: z.number().int().positive().optional(),
   selectionReason: z.string(),
   sourceOrEvidenceIds: z.array(z.string()),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),
   retrievalTrace: RetrievalTrace.optional(),
 });
@@ -938,12 +1476,19 @@ export const ContextPacketMode = z.enum([
 export type ContextPacketMode = z.infer<typeof ContextPacketMode>;
 
 export const ContextRequest = SearchRequest.extend({
+  /** Discovery-only SOURCE references; never admission or Writer context. */
+  includeSourceCandidates: z.boolean().default(false),
   maxTokens: z.number().int().min(256).max(32000).optional(),
   packetMode: ContextPacketMode.default("FULL_CONTEXT_PACKET"),
   contextLevel: ContextDisclosureLevel.default("L2"),
   reasoningMode: z.enum(["DIRECT", "PLAN"]).default("DIRECT"),
-  sessionId: z.string().uuid().optional(),
-  objectRefId: z.string().uuid().optional(),
+  sessionId: z.string().guid().optional(),
+  objectRefId: z.string().guid().optional(),
+  /**
+   * Build the packet from the approved knowledge as it stood at this time or
+   * managed commit (ADR 0007). Not with a session or a reasoning plan.
+   */
+  asOf: SearchWithSourceCandidatesRequest.shape.asOf,
 });
 export type ContextRequest = z.infer<typeof ContextRequest>;
 
@@ -973,10 +1518,92 @@ export const ContextContinuation = z.object({
 });
 export type ContextContinuation = z.infer<typeof ContextContinuation>;
 
+/** Byte-free, noncanonical SOURCE pointer, not a ContextSection. */
+export const SourcePassageReference = SourcePassageCandidate.pick({
+  kind: true,
+  candidateOnly: true,
+  canonicalKnowledge: true,
+  sourceId: true,
+  sourceArtifactId: true,
+  vaultId: true,
+  sourceSha256: true,
+  markdownSha256: true,
+  unitKey: true,
+  bodySha256: true,
+  originalSpanSha256: true,
+  locator: true,
+}).strict();
+export type SourcePassageReference = z.infer<typeof SourcePassageReference>;
+
+/**
+ * A Reader observation is not an admission decision. It never licenses
+ * Writer statements or citations without the governed answer-value guard.
+ */
+export const SourceReaderObservation = z
+  .object({
+    sourceArtifactId: z.string().guid(),
+    unitKey: z.string().min(1),
+    status: z.enum([
+      "NOT_CONFIGURED",
+      "READER_PROPOSED_SUPPORT",
+      "READER_PROPOSED_CONTRADICTION",
+      "INSUFFICIENT",
+      "STRUCTURALLY_REJECTED",
+    ]),
+    reasonCode: z.enum([
+      "READER_NOT_CONFIGURED",
+      "SOURCE_ORIGINAL_WINDOW_INVALID",
+      "READER_SOURCE_SPAN_VALID",
+      "READER_CONTRADICTION_SOURCE_SPAN_VALID",
+      "READER_INSUFFICIENT",
+      "READER_MALFORMED_OR_TIMEOUT",
+      "SOURCE_EXPLICIT_YEAR_MISSING",
+      "SOURCE_QUANTITY_UNVERIFIED",
+      "SOURCE_YEAR_VALUE_UNVERIFIED",
+      "SOURCE_NON_ASSERTION",
+      "SOURCE_REQUIRED_FACT_MISSING",
+    ]),
+    evidenceSpan: z
+      .object({
+        startOffset: z.number().int().nonnegative(),
+        endOffset: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
+    evidenceFrame: z
+      .object({
+        kind: z.literal("RAW_ORIGINAL"),
+        sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+        startUtf16: z.number().int().nonnegative(),
+        endUtf16: z.number().int().positive(),
+        windowSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      })
+      .strict()
+      .optional(),
+    admitted: z.literal(false),
+  })
+  .strict();
+export type SourceReaderObservation = z.infer<typeof SourceReaderObservation>;
+
+export const SourceDiscovery = z
+  .object({
+    candidateOnly: z.literal(true),
+    status: z.enum([
+      "SEARCHED",
+      "NO_SOURCE_READ_SCOPE",
+      "QUERY_UNSUPPORTED",
+      "UNAVAILABLE",
+    ]),
+    references: z.array(SourcePassageReference).max(6),
+    readerObservations: z.array(SourceReaderObservation).max(6).optional(),
+  })
+  .strict();
+export type SourceDiscovery = z.infer<typeof SourceDiscovery>;
+
 export const ContextPacket = z.object({
   packetMode: z.literal("FULL_CONTEXT_PACKET"),
-  packetId: z.string().uuid(),
-  vaultId: z.string().uuid().optional(),
+  packetId: z.string().guid(),
+  vaultId: z.string().guid().optional(),
   query: z.string(),
   intent: z.string(),
   corpusRevision: z.string(),
@@ -984,9 +1611,9 @@ export const ContextPacket = z.object({
   indexRevisions: z.record(z.string(), z.string().nullable()),
   retrievalConfiguration: z.record(z.string(), z.unknown()),
   scope: z.object({
-    organizationId: z.string().uuid().optional(),
-    spaceId: z.string().uuid(),
-    vaultIds: z.array(z.string().uuid()).min(1),
+    organizationId: z.string().guid().optional(),
+    spaceId: z.string().guid(),
+    vaultIds: z.array(z.string().guid()).min(1),
     federated: z.boolean().default(false),
   }),
   generatedAt: z.string().datetime(),
@@ -995,6 +1622,8 @@ export const ContextPacket = z.object({
   requestedContextLevel: ContextDisclosureLevel,
   searchedChannels: z.array(z.string()),
   sections: z.array(ContextSection),
+  /** Explicit discovery-only references, never counted as supported sections. */
+  sourceDiscovery: SourceDiscovery.optional(),
   citations: z.array(z.string()),
   gaps: z.array(z.string()),
   conflicts: z.array(z.string()),
@@ -1006,7 +1635,7 @@ export const ContextPacket = z.object({
 export type ContextPacket = z.infer<typeof ContextPacket>;
 
 export const ContextContinuationResponse = z.object({
-  packetId: z.string().uuid(),
+  packetId: z.string().guid(),
   packetHash: z.string(),
   corpusRevision: z.string(),
   scope: ContextPacket.shape.scope,
@@ -1021,12 +1650,12 @@ export const CompactContextSection = z.object({
   kind: ContextSection.shape.kind,
   contextLevel: ContextDisclosureLevel,
   identity: z.object({
-    documentId: z.string().uuid(),
-    vaultId: z.string().uuid(),
+    documentId: z.string().guid(),
+    vaultId: z.string().guid(),
     title: z.string(),
     revision: z.string(),
-    unitId: z.string().uuid().optional(),
-    parentUnitId: z.string().uuid().optional(),
+    unitId: z.string().guid().optional(),
+    parentUnitId: z.string().guid().optional(),
     unitType: z.string().optional(),
     parentUnitType: z.string().optional(),
     headingPath: z.array(z.string()).optional(),
@@ -1037,6 +1666,8 @@ export const CompactContextSection = z.object({
   citations: z.array(z.string()),
   retrievalChannels: z.array(z.string()),
   selectionReason: z.string(),
+  /** Advisory source screening of the section's document, as on search hits. */
+  screening: SourceScreeningSignal.optional(),
   score: z.number().optional(),
   retrievalRank: z.number().int().positive().optional(),
   graphProvenance: z.array(GraphPathProvenance).optional(),
@@ -1047,7 +1678,7 @@ export type CompactContextSection = z.infer<typeof CompactContextSection>;
 export const CompactAgentPacket = z.object({
   packetMode: z.literal("COMPACT_AGENT_PACKET"),
   identity: z.object({
-    packetId: z.string().uuid(),
+    packetId: z.string().guid(),
     query: z.string(),
     intent: z.string(),
     corpusRevision: z.string(),
@@ -1127,8 +1758,8 @@ export type DocumentIntelligenceRequest = z.infer<
 >;
 
 export const IngestRequest = z.object({
-  spaceId: z.string().uuid(),
-  vaultId: z.string().uuid(),
+  spaceId: z.string().guid(),
+  vaultId: z.string().guid(),
   sourceUri: z.string(),
   expectedSha256: z
     .string()
@@ -1156,7 +1787,7 @@ export type VaultEvalPack = z.infer<typeof VaultEvalPack>;
 export const VaultRegistration = z.object({
   vaultKey: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/),
   name: z.string().min(1).max(200),
-  spaceId: z.string().uuid(),
+  spaceId: z.string().guid(),
   visibility: z.enum(["PRIVATE", "TEAM", "CENTRAL"]).default("PRIVATE"),
   gitRepository: z.string().min(1).nullable().default(null),
   defaultBranch: z.string().min(1).default("main"),
@@ -1214,13 +1845,13 @@ export const IntegrationEventType = z.enum([
 export type IntegrationEventType = z.infer<typeof IntegrationEventType>;
 
 export const EventEnvelope = z.object({
-  eventId: z.string().uuid(),
+  eventId: z.string().guid(),
   eventType: IntegrationEventType,
   eventVersion: z.number().int().positive(),
   resourceId: z.string().min(1),
-  organizationId: z.string().uuid().nullable().default(null),
-  spaceId: z.string().uuid().nullable().default(null),
-  vaultId: z.string().uuid().nullable().default(null),
+  organizationId: z.string().guid().nullable().default(null),
+  spaceId: z.string().guid().nullable().default(null),
+  vaultId: z.string().guid().nullable().default(null),
   correlationId: z.string().min(1).nullable().default(null),
   causationId: z.string().min(1).nullable().default(null),
   occurredAt: z.string().datetime(),
@@ -1249,6 +1880,25 @@ export const ArtifactBoundingBox = z.object({
   unit: z.string().default("pixel"),
 });
 
+/**
+ * A rectangle on one page as fractions of the page, from its top-left corner.
+ * `region` keeps a provider's own coordinates; a page box is the
+ * provider-neutral form a viewer draws on any rendering of the page.
+ */
+export const PageBox = z
+  .object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    width: z.number().positive().max(1),
+    height: z.number().positive().max(1),
+  })
+  .strict()
+  .refine(
+    (box) => box.x + box.width <= 1 + 1e-6 && box.y + box.height <= 1 + 1e-6,
+    { message: "page box must lie inside the page" },
+  );
+export type PageBox = z.infer<typeof PageBox>;
+
 export const StructuralLocator = z
   .object({
     kind: z.string().min(1),
@@ -1272,6 +1922,8 @@ export const StructuralLocator = z
     end_char: z.number().int().nonnegative().nullable().optional(),
     heading_path: z.array(z.string()).default([]),
     region: ArtifactBoundingBox.nullable().optional(),
+    /** Where the unit sits on `page`; absent when the extractor has no geometry. */
+    page_boxes: z.array(PageBox).max(200).optional(),
     timestamp_start: z.number().nonnegative().nullable().optional(),
     timestamp_end: z.number().nonnegative().nullable().optional(),
   })
@@ -1365,4 +2017,25 @@ export const DocumentArtifact = z
   });
 export type DocumentArtifact = z.infer<typeof DocumentArtifact>;
 
+/**
+ * Shared JSON canonicalization for persisted source-artifact content hashes.
+ * The worker and both source-read endpoints must use identical serialization.
+ */
+export function canonicalSourceArtifactJson(value: unknown): string {
+  const canonical = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(canonical);
+    if (!item || typeof item !== "object") return item;
+    return Object.fromEntries(
+      Object.entries(item as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, child]) => [key, canonical(child)]),
+    );
+  };
+  return JSON.stringify(canonical(value));
+}
+
 export * from "./federated-graph.js";
+export * from "./source-markdown-renderer.js";
+export * from "./document-artifact-sections.js";
+export * from "./ticket-write-back.js";
+export * from "./team-governance-policy.js";

@@ -6,7 +6,7 @@ if (-not (Test-Path ".env")) {
 
 docker compose up -d postgres minio
 pnpm install
-pnpm db:migrate
+pnpm akp-operator db migrate
 pnpm check
 
 Write-Host "Starter validated. Configure AKP_VAULT_PATH before importing the vault."

@@ -1,13 +1,12 @@
 import "dotenv/config";
 import { strict as assert } from "node:assert";
+import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import type { CodeGraphArtifact } from "../packages/contracts/src/index.js";
-import {
-  Postgres,
-  PostgresFederatedGraphStore,
-} from "../packages/postgres/src/index.js";
-import { planCodeGraphProjection } from "../packages/project-adapter/src/index.js";
+import { gzipSync } from "node:zlib";
+import type { CodeMap } from "../packages/code-map/src/server.js";
+import { projectCodeGraphIdentity } from "../packages/contracts/src/index.js";
+import { Postgres, saveCodeMap } from "../packages/postgres/src/index.js";
 import {
   verifyAgentInstructionBundle,
   type AgentInstructionBundle,
@@ -55,56 +54,6 @@ function normalizedSearchProvenance(value: unknown): Array<{
       ];
     })
     .sort((left, right) => left.documentId.localeCompare(right.documentId));
-}
-
-function normalizedCodeProvenance(value: unknown): Array<{
-  repository: string;
-  commitSha: string;
-  qualifiedName: string;
-  revision: string | null;
-  freshness: string | null;
-}> {
-  const record =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
-  const symbols = Array.isArray(record.symbols) ? record.symbols : [];
-  return symbols.flatMap((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
-    const symbol = item as Record<string, unknown>;
-    const payload =
-      symbol.payload &&
-      typeof symbol.payload === "object" &&
-      !Array.isArray(symbol.payload)
-        ? (symbol.payload as Record<string, unknown>)
-        : {};
-    const projection =
-      symbol.projection &&
-      typeof symbol.projection === "object" &&
-      !Array.isArray(symbol.projection)
-        ? (symbol.projection as Record<string, unknown>)
-        : {};
-    if (
-      typeof payload.repository !== "string" ||
-      typeof payload.commitSha !== "string" ||
-      typeof payload.qualifiedName !== "string"
-    ) {
-      return [];
-    }
-    return [
-      {
-        repository: payload.repository,
-        commitSha: payload.commitSha,
-        qualifiedName: payload.qualifiedName,
-        revision:
-          typeof projection.revision === "string" ? projection.revision : null,
-        freshness:
-          typeof projection.freshness === "string"
-            ? projection.freshness
-            : null,
-      },
-    ];
-  });
 }
 
 function structuredToolResult(result: {
@@ -156,20 +105,16 @@ try {
     "akp_handoff_workspace_claim",
     "akp_append_workspace_event",
     "akp_request_workspace_promotion",
+    "akp_answer",
+    "akp_list_questions",
     "akp_search",
     "akp_build_context",
     "akp_get_document",
+    "akp_read_passage",
     "akp_get_source_evidence",
     "akp_get_context_pack",
     "akp_analyze_impact",
-    "akp_find_code_symbol",
-    "akp_find_code_callers",
-    "akp_find_code_callees",
-    "akp_find_code_path",
-    "akp_analyze_code_impact",
-    "akp_analyze_code_change_impact",
-    "akp_find_code_tests",
-    "akp_explain_code_path",
+    "akp_code_map",
     "akp_submit_source",
     "akp_ingest_status",
     "akp_propose_knowledge_change",
@@ -302,63 +247,81 @@ try {
       "DATABASE_URL is required for MCP agent context exit evidence.",
     );
   }
-  const codeRepository = `mcp-agent-context-fixture-${vaultId.slice(0, 8)}`;
+  const codeProject = "mcp-verification";
   const codeCommit = "7".repeat(40);
-  const codeScopeId = `repo:${codeRepository}`;
-  const codeArtifact: CodeGraphArtifact = {
-    schemaVersion: 1,
-    repository: codeRepository,
-    commitSha: codeCommit,
-    provider: "mcp-agent-context-exit-fixture",
-    providerVersion: "1",
-    configurationHash: "8".repeat(64),
-    generatedAt: "2026-09-19T00:00:00.000Z",
-    languages: ["typescript"],
-    nodes: [
+  const fixture = (name: string, file: string, signature: string) => ({
+    file: {
+      path: file,
+      module: ".",
+      language: "TypeScript",
+      lines: 4,
+      test: false,
+      hash: createHash("sha256").update(file).digest("hex"),
+      libraries: [],
+      rank: 1,
+    },
+    symbol: {
+      id: `${file}#${name}`,
+      file,
+      name,
+      kind: "function" as const,
+      line: 1,
+      end: 4,
+      exported: true,
+      signature,
+      hash: createHash("sha256").update(name).digest("hex"),
+      rank: 1,
+    },
+  });
+  const entry = fixture("facadeEntry", "src/entry.ts", "facadeEntry(): void");
+  const helper = fixture("facadeHelper", "src/helper.ts", "facadeHelper()");
+  const codeMap: CodeMap = {
+    version: 1,
+    repository: codeProject,
+    commit: codeCommit,
+    dirty: false,
+    languages: [{ name: "TypeScript", files: 2, lines: 8, reading: "types" }],
+    technologies: [],
+    modules: [
       {
-        id: "function:facadeEntry",
-        kind: "FUNCTION",
-        name: "facadeEntry",
-        qualifiedName: "facadeEntry",
-        path: "src/facade-entry.ts",
-        lineStart: 1,
-        lineEnd: 4,
-      },
-      {
-        id: "function:facadeHelper",
-        kind: "FUNCTION",
-        name: "facadeHelper",
-        qualifiedName: "facadeHelper",
-        path: "src/facade-helper.ts",
-        lineStart: 1,
-        lineEnd: 3,
+        id: ".",
+        name: codeProject,
+        kind: "folder",
+        files: 2,
+        lines: 8,
+        languages: ["TypeScript"],
+        technologies: [],
+        dependsOn: [],
       },
     ],
+    files: [entry.file, helper.file],
+    symbols: [entry.symbol, helper.symbol],
     edges: [
       {
-        id: "edge:facade-entry-helper",
-        sourceId: "function:facadeEntry",
-        targetId: "function:facadeHelper",
-        relation: "CALLS",
-        derivation: "STATICALLY_RESOLVED",
+        from: entry.symbol.id,
+        to: helper.symbol.id,
+        kind: "calls",
+        lines: [2],
       },
     ],
-    warnings: [],
+    gaps: [],
   };
   agentContextDb = new Postgres(databaseUrl);
-  const agentContextGraph = new PostgresFederatedGraphStore(agentContextDb);
-  const projection = planCodeGraphProjection({
-    artifact: codeArtifact,
+  await saveCodeMap(agentContextDb, {
     spaceId,
     vaultId,
-    scopeId: codeScopeId,
+    slug: codeProject,
+    commit: codeCommit,
+    dirty: false,
+    contentHash: createHash("sha256")
+      .update(JSON.stringify(codeMap))
+      .digest("hex"),
+    content: gzipSync(JSON.stringify(codeMap)),
+    files: codeMap.files.length,
+    symbols: codeMap.symbols.length,
+    principalId: null,
+    graph: projectCodeGraphIdentity(vaultId, codeProject),
   });
-  if (projection.skippedCandidateEdgeIds.length !== 0) {
-    throw new Error(
-      "MCP agent context Code Graph fixture unexpectedly skipped edges.",
-    );
-  }
-  await agentContextGraph.build(projection.projection);
   const facadeSearch = await client.callTool({
     name: "akp_context",
     arguments: {
@@ -391,6 +354,25 @@ try {
     );
   }
 
+  // The default BRIEF view is text lines for an agent to read.
+  const briefSearch = await client.callTool({
+    name: "akp_search",
+    arguments: {
+      query: "dependency inversion architecture",
+      intent: "CONCEPTUAL",
+      spaceId,
+      vaultIds: [vaultId],
+      federated: false,
+      limit: 3,
+    },
+  });
+  const briefText = (
+    briefSearch.content as Array<{ type: string; text?: string }>
+  ).find((item) => item.type === "text")?.text;
+  if (briefSearch.isError || !briefText?.startsWith("outcome ")) {
+    throw new Error(`Unexpected MCP BRIEF search text: ${briefText}`);
+  }
+  // FULL keeps the JSON payload whose provenance the facade must preserve.
   const search = await client.callTool({
     name: "akp_search",
     arguments: {
@@ -400,6 +382,7 @@ try {
       vaultIds: [vaultId],
       federated: false,
       limit: 3,
+      view: "FULL",
     },
   });
   const searchPayload = structuredToolResult(search);
@@ -414,56 +397,25 @@ try {
     "akp_context SEARCH must preserve the expert search provenance set",
   );
 
-  const codeArguments = {
-    spaceId,
-    vaultId,
-    vaultIds: [],
-    federated: false,
-    freshnessPolicy: "FRESH_ONLY",
-    selector: {
-      repository: codeRepository,
-      commitSha: codeCommit,
-      qualifiedName: "facadeEntry",
-    },
-  };
-  const expertCode = await client.callTool({
-    name: "akp_find_code_symbol",
-    arguments: codeArguments,
-  });
-  const expertCodePayload = structuredToolResult(expertCode);
-  const facadeCode = await client.callTool({
-    name: "akp_context",
+  const code = await client.callTool({
+    name: "akp_code_map",
     arguments: {
-      action: "CODE",
-      codeOperation: "SYMBOL",
-      spaceId,
-      vaultId,
-      selector: codeArguments.selector,
+      question: "symbol",
+      about: ["facadeHelper"],
+      project: codeProject,
     },
   });
-  const facadeCodePayload = structuredToolResult(facadeCode);
-  const facadeCodeResult = facadeCodePayload.result as
-    Record<string, unknown> | undefined;
+  const codeText = (code.content as Array<{ type: string; text?: string }>)
+    .map((item) => item.text ?? "")
+    .join("");
   if (
-    facadeCodePayload.action !== "CODE" ||
-    facadeCodePayload.status !== "OK" ||
-    facadeCodePayload.delegatedTo !== "akp_find_code_symbol" ||
-    !facadeCodeResult
+    code.isError ||
+    !codeText.includes(helper.symbol.file) ||
+    !codeText.includes(entry.symbol.file) ||
+    !codeText.includes(codeCommit.slice(0, 10))
   ) {
-    throw new Error(
-      `Unexpected akp_context CODE payload: ${JSON.stringify(facadeCodePayload)}`,
-    );
+    throw new Error(`Unexpected akp_code_map answer: ${codeText}`);
   }
-  const expertCodeProvenance = normalizedCodeProvenance(expertCodePayload);
-  const facadeCodeProvenance = normalizedCodeProvenance(facadeCodeResult);
-  if (expertCodeProvenance.length === 0) {
-    throw new Error("Expert Code Graph task returned no provenance.");
-  }
-  assert.deepEqual(
-    facadeCodeProvenance,
-    expertCodeProvenance,
-    "akp_context CODE must preserve expert Code Graph provenance",
-  );
   const context = await client.callTool({
     name: "akp_build_context",
     arguments: {
@@ -515,11 +467,8 @@ try {
           },
           codingTask: {
             status: "PROVEN",
-            facadeAction: "CODE",
-            delegatedTo: "akp_find_code_symbol",
-            provenanceEquivalent: true,
-            provenanceItems: expertCodeProvenance.length,
-            repository: codeRepository,
+            tool: "akp_code_map",
+            project: codeProject,
             commitSha: codeCommit,
           },
         },

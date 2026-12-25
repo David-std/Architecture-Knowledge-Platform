@@ -6,9 +6,8 @@ import {
   PostgresFederatedGraphStore,
   rebuildLegacyEpistemicGraphProjection,
 } from "@akp/postgres";
-import { rebuildCommunityIndex } from "@akp/indexing";
 import { planQuery } from "@akp/retrieval";
-import { queryKnowledge } from "../src/routes/search.js";
+import { queryKnowledge } from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -158,73 +157,6 @@ async function seedGraph(db: Postgres, fixture: GraphFixture): Promise<void> {
       ],
     );
   }
-
-  await rebuildCommunityIndex(db, {
-    spaceId: fixture.spaceId,
-    vaultId: fixture.vaultId,
-    graphRevision: fixture.corpusRevision,
-    resolution: 0.5,
-    randomSeed: 7,
-  });
-  await rebuildCommunityIndex(db, {
-    spaceId: fixture.spaceId,
-    vaultId: fixture.foreignVaultId,
-    graphRevision: fixture.corpusRevision,
-    resolution: 0.5,
-    randomSeed: 7,
-  });
-  const controlledRevisionId = randomUUID();
-  await db.pool.query(
-    `insert into community_index_revisions(
-       id,space_id,vault_id,scope_id,community_revision,graph_revision,
-       algorithm,algorithm_version,objective,resolution,random_seed,quality,
-       hierarchy,lifecycle,status,stale,activated_at,error
-     ) values(
-       $1,$2,$3,'boundary-probe',$4,$5,
-       'TEST_CONTROLLED','1','CPM',1,7,1,
-       '{}'::jsonb,'DERIVED_INDEX','ACTIVE',false,now(),null
-     )`,
-    [
-      controlledRevisionId,
-      fixture.spaceId,
-      fixture.vaultId,
-      `${fixture.corpusRevision}:boundary-probe`,
-      fixture.corpusRevision,
-    ],
-  );
-  await db.pool.query(
-    `insert into community_index_communities(
-       revision_id,community_key,ordinal,member_count,summary,
-       summary_lifecycle,citable,support_set,hierarchy
-     ) values(
-       $1,'boundary-probe',0,3,
-       'Controlled non-citable community for boundary verification.',
-       'DERIVED_INDEX',false,$2::jsonb,'{}'::jsonb
-     )`,
-    [
-      controlledRevisionId,
-      JSON.stringify({
-        documentIds: [
-          fixture.documents.A,
-          fixture.documents.B,
-          fixture.documents.S,
-        ],
-        relationKeys: [],
-      }),
-    ],
-  );
-  for (const documentId of [
-    fixture.documents.A,
-    fixture.documents.B,
-    fixture.documents.S,
-  ]) {
-    await db.pool.query(
-      `insert into community_index_memberships(
-         revision_id,document_id,community_key,hierarchy
-       ) values($1,$2,'boundary-probe','{}'::jsonb)`,
-      [controlledRevisionId, documentId],
-    );
-  }
 }
 
 async function cleanupGraph(
@@ -238,10 +170,6 @@ async function cleanupGraph(
   await db.pool.query("delete from knowledge_relations where space_id=$1", [
     fixture.spaceId,
   ]);
-  await db.pool.query(
-    "delete from community_index_revisions where space_id=$1",
-    [fixture.spaceId],
-  );
   await db.pool.query("delete from knowledge_documents where space_id=$1", [
     fixture.spaceId,
   ]);
@@ -369,241 +297,65 @@ describe("recursive graph retrieval PostgreSQL integration", () => {
         ]);
         expect(threeHopD?.graphProvenance?.[0]?.graphScore).toBeCloseTo(0.125);
         expect(threeHopD?.graphProvenance).toHaveLength(2);
-        expect(
-          threeHop.some((hit) =>
-            (hit.fusionContributions ?? []).some(
-              (contribution) => contribution.channel === "graph-ppr",
-            ),
-          ),
-        ).toBe(false);
-
-        const associative = await queryKnowledge(db, searchRequest(fixture), {
-          vaultIds: [fixture.vaultId],
-          channels: ["exact", "graph"],
-          plan: planQuery("GRAPH-A", "IMPACT_ANALYSIS", {
-            graphConsistent: true,
-          }),
-          graphPolicy: { maxHops: 3, directionPolicy: "outgoing" },
-          graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: "allowed" }],
-          retrievalPolicy: {
-            graphMode: "ASSOCIATIVE",
-            channels: {
-              GRAPH_PPR: { enabled: true, weight: 1.1 },
-            },
-          },
-          pprPolicy: {
-            restartProbability: 0.2,
-            maxIterations: 100,
-            maxNodes: 100,
-            minimumScore: 0,
-            perScopeCap: 20,
-          },
-        });
-        const pprHits = associative.filter((hit) =>
-          (hit.fusionContributions ?? []).some(
-            (contribution) => contribution.channel === "graph-ppr",
-          ),
-        );
-        expect(pprHits.length).toBeGreaterThan(0);
-        expect(
-          pprHits.every((hit) => (hit.graphProvenance?.length ?? 0) > 0),
-        ).toBe(true);
-        expect(pprHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.S,
-        );
-        expect(pprHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.T,
-        );
-        expect(pprHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.X,
-        );
-        expect(pprHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.Y,
-        );
-        for (const hit of pprHits) {
-          const contribution = hit.fusionContributions?.find(
-            (item) => item.channel === "graph-ppr",
-          );
-          expect(contribution?.rawScore).toBeGreaterThan(0);
-          expect(contribution?.candidateRevision).toBe(fixture.corpusRevision);
-        }
-
-        const driftWithoutOptIn = await queryKnowledge(
-          db,
-          { ...searchRequest(fixture), query: "GRAPH-A" },
-          {
-            vaultIds: [fixture.vaultId],
-            plan: planQuery("GRAPH-A", "CONCEPTUAL", {
-              graphConsistent: true,
-              communityAvailable: true,
-            }),
-            graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: "allowed" }],
-          },
-        );
-        expect(
-          driftWithoutOptIn.some((hit) =>
-            (hit.fusionContributions ?? []).some(
-              (contribution) => contribution.channel === "community",
-            ),
-          ),
-        ).toBe(false);
-
-        const drift = await queryKnowledge(
-          db,
-          { ...searchRequest(fixture), query: "GRAPH-A" },
-          {
-            vaultIds: [fixture.vaultId],
-            plan: planQuery("GRAPH-A", "CONCEPTUAL", {
-              graphConsistent: true,
-              communityAvailable: true,
-            }),
-            graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: "allowed" }],
-            retrievalPolicy: {
-              channels: {
-                COMMUNITY: { enabled: true, weight: 1.1 },
-              },
-            },
-          },
-        );
-        const driftCommunityHits = drift.filter((hit) =>
-          (hit.fusionContributions ?? []).some(
-            (contribution) => contribution.channel === "community",
-          ),
-        );
-        expect(driftCommunityHits.length).toBeGreaterThan(0);
-        // Access-boundary regression: a community built over the full vault must not surface
-        // members hidden by the active path scope.
-        expect(driftCommunityHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.S,
-        );
-        expect(driftCommunityHits.map((hit) => hit.documentId)).not.toContain(
-          fixture.documents.A,
-        );
-        expect(
-          driftCommunityHits.every((hit) =>
-            hit.reasons.includes("community:drift-routing"),
-          ),
-        ).toBe(true);
-        expect(
-          driftCommunityHits.every(
-            (hit) =>
-              !hit.citations.some((citation) =>
-                citation.toLowerCase().includes("community"),
-              ) &&
-              !hit.excerpt
-                .toLowerCase()
-                .includes("derived community containing"),
-          ),
-        ).toBe(true);
-
-        const driftWithoutSeed = await queryKnowledge(
-          db,
-          { ...searchRequest(fixture), query: "no-local-seed-token" },
-          {
-            vaultIds: [fixture.vaultId],
-            plan: planQuery("no-local-seed-token", "CONCEPTUAL", {
-              graphConsistent: true,
-              communityAvailable: true,
-            }),
-            graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: "allowed" }],
-            retrievalPolicy: {
-              channels: {
-                COMMUNITY: { enabled: true, weight: 1.1 },
-              },
-            },
-          },
-        );
-        expect(
-          driftWithoutSeed.some((hit) =>
-            (hit.fusionContributions ?? []).some(
-              (contribution) => contribution.channel === "community",
-            ),
-          ),
-        ).toBe(false);
-
-        const global = await queryKnowledge(
-          db,
-          { ...searchRequest(fixture), query: "whole corpus panorama" },
-          {
-            vaultIds: [fixture.vaultId],
-            plan: planQuery("whole corpus panorama", "GLOBAL_SYNTHESIS", {
-              vectorAvailable: false,
-              graphConsistent: true,
-              communityAvailable: true,
-            }),
-            graphScopes: [{ vaultId: fixture.vaultId, pathPrefix: "allowed" }],
-            retrievalPolicy: {
-              channels: {
-                COMMUNITY: { enabled: true, weight: 1.1 },
-              },
-            },
-          },
-        );
-        expect(
-          global.some((hit) =>
-            (hit.fusionContributions ?? []).some(
-              (contribution) => contribution.channel === "community",
-            ),
-          ),
-        ).toBe(true);
-        expect(
-          global
-            .filter((hit) =>
-              (hit.fusionContributions ?? []).some(
-                (contribution) => contribution.channel === "community",
-              ),
-            )
-            .map((hit) => hit.documentId),
-        ).not.toContain(fixture.documents.S);
-        expect(
-          global.every((hit) =>
-            hit.citations.every(
-              (citation) => !citation.toLowerCase().includes("community"),
-            ),
-          ),
-        ).toBe(true);
-
-        await db.pool.query(
-          `update community_index_revisions
-              set status='STALE',stale=true
-            where space_id=$1 and vault_id=$2 and status='ACTIVE'`,
-          [fixture.spaceId, fixture.vaultId],
-        );
-        try {
-          const staleCommunity = await queryKnowledge(
-            db,
-            { ...searchRequest(fixture), query: "GRAPH-A" },
-            {
-              vaultIds: [fixture.vaultId],
-              plan: planQuery("GRAPH-A", "CONCEPTUAL", {
-                graphConsistent: true,
-                communityAvailable: true,
-              }),
-              graphScopes: [
-                { vaultId: fixture.vaultId, pathPrefix: "allowed" },
-              ],
-              retrievalPolicy: {
-                channels: {
-                  COMMUNITY: { enabled: true, weight: 1.1 },
+        // Ordinary questions never traverse document relations: the same
+        // question ranks the same whether or not the vault has any.
+        const ordinaryIntents = [
+          "EXACT_LOOKUP",
+          "CONCEPTUAL",
+          "SOURCE_VERIFICATION",
+          "PROJECT_CODE",
+          "GLOBAL_SYNTHESIS",
+        ] as const;
+        const ordinary = async () =>
+          Promise.all(
+            ordinaryIntents.map(async (intent) => {
+              const hits = await queryKnowledge(
+                db,
+                { ...searchRequest(fixture), query: "integration node" },
+                {
+                  vaultIds: [fixture.vaultId],
+                  plan: planQuery("integration node", intent, {
+                    graphConsistent: true,
+                  }),
                 },
-              },
-            },
+              );
+              expect(
+                hits.some((hit) => (hit.graphProvenance?.length ?? 0) > 0),
+                intent,
+              ).toBe(false);
+              return hits.map((hit) => [hit.documentId, hit.score]);
+            }),
           );
-          expect(
-            staleCommunity.some((hit) =>
-              (hit.fusionContributions ?? []).some(
-                (contribution) => contribution.channel === "community",
-              ),
-            ),
-          ).toBe(false);
+        const withRelations = await ordinary();
+        expect(withRelations[0]!.length).toBeGreaterThan(1);
+        const impactSeeds = async () =>
+          (
+            await queryKnowledge(db, searchRequest(fixture), {
+              vaultIds: [fixture.vaultId],
+              plan: planQuery("GRAPH-A", "IMPACT_ANALYSIS", {
+                graphConsistent: true,
+              }),
+            })
+          ).filter((hit) => (hit.graphProvenance?.length ?? 0) > 0).length;
+        expect(await impactSeeds()).toBeGreaterThan(0);
+        const client = await db.pool.connect();
+        try {
+          await client.query(
+            "create temporary table saved_relations as select * from knowledge_relations where space_id=$1",
+            [fixture.spaceId],
+          );
+          await client.query(
+            "delete from knowledge_relations where space_id=$1",
+            [fixture.spaceId],
+          );
+          expect(await ordinary()).toEqual(withRelations);
+          expect(await impactSeeds()).toBe(0);
         } finally {
-          await db.pool.query(
-            `update community_index_revisions
-                set status='ACTIVE',stale=false
-              where space_id=$1 and vault_id=$2
-                and graph_revision=$3`,
-            [fixture.spaceId, fixture.vaultId, fixture.corpusRevision],
+          await client.query(
+            "insert into knowledge_relations select * from saved_relations",
           );
+          await client.query("drop table saved_relations");
+          client.release();
         }
 
         const weighted = await queryKnowledge(db, searchRequest(fixture), {

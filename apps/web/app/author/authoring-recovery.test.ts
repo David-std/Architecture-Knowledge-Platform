@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTHOR_RECOVERY_STORAGE_KEY,
   parseAuthorRecovery,
+  parseSavedDraft,
   serializeAuthorRecovery,
 } from "./authoring-recovery";
 
@@ -42,5 +43,28 @@ describe("authoring recovery boundary", () => {
         }),
       ),
     ).toBeNull();
+  });
+});
+
+describe("a saved draft that was not sent", () => {
+  const draft = {
+    spaceId: "s",
+    vaultId: "v",
+    summary: "Resumen",
+    path: "a.md",
+    reason: "Motivo",
+    content: "Texto",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  it("is found again after a reload, only when it is whole", () => {
+    expect(parseSavedDraft(JSON.stringify({ reviewId: "r", draft }))).toEqual({
+      reviewId: "r",
+      draft,
+    });
+    expect(parseSavedDraft(JSON.stringify({ draft }))).toBeNull();
+    expect(parseSavedDraft(JSON.stringify({ reviewId: "r" }))).toBeNull();
+    expect(parseSavedDraft("{")).toBeNull();
+    expect(parseSavedDraft(null)).toBeNull();
   });
 });

@@ -22,7 +22,6 @@ jobs:
       AKP_API_URL: http://127.0.0.1:8080
       PORT: 8080
       AKP_INGEST_ROOTS: ${{ github.workspace }}/test/fixtures
-      AKP_PROJECT_ROOTS: ${{ github.workspace }}
       AKP_MANAGED_REPO: /tmp/akp-managed-resilience
       AKP_EXTRACTOR_URL: http://127.0.0.1:8090
       AKP_EXTRACTOR_TOKEN: akp-ci-extractor-token-not-for-production
@@ -46,11 +45,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/extractor/uv.lock
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
-      - name: Install pinned Graphify for recovery rebuild
-        shell: bash
-        run: |
-          uv tool install graphifyy==0.9.63
-          echo "AKP_GRAPHIFY_EXECUTABLE=$(uv tool dir --bin)/graphify" >> "$GITHUB_ENV"
       - run: pnpm build
       - run: docker compose up -d --wait postgres minio extractor
       - run: |
@@ -81,8 +75,8 @@ jobs:
           EOF
           git -C "$AKP_MANAGED_REPO" add --all
           git -C "$AKP_MANAGED_REPO" commit -m "test: initialize resilience repository"
-      - run: pnpm db:migrate
-      - run: pnpm auth:provision
+      - run: pnpm akp-operator db migrate
+      - run: pnpm akp-operator token provision
       - name: Validate durable leasing, fencing, retry and quarantine
         run: |
           pnpm --filter @akp/postgres exec vitest run test/outbox.integration.test.ts
@@ -108,8 +102,8 @@ jobs:
           pnpm --filter @akp/postgres exec vitest run \
             test/federated-graph.integration.test.ts \
             test/knowledge-profile-activation.integration.test.ts
-          pnpm --filter @akp/indexing exec vitest run \
-            test/community-index.integration.test.ts
+          pnpm --filter @akp/worker exec vitest run \
+            test/theme-reports.integration.test.ts
           pnpm --filter @akp/retrieval exec vitest run test/ppr.test.ts
           pnpm --filter @akp/worker exec vitest run \
             test/compilation-stage.test.ts \
@@ -123,7 +117,7 @@ jobs:
       - name: Validate graph mismatch degradation
         run: |
           pnpm --filter @akp/retrieval exec vitest run test/query-planner.test.ts
-          pnpm --filter @akp/api exec vitest run test/retrieval-capabilities.test.ts
+          pnpm --filter @akp/retrieval-engine exec vitest run test/retrieval-capabilities.test.ts
       - name: Validate publication compensation and recovery
         run: >-
           pnpm --filter @akp/api exec vitest run
@@ -131,8 +125,7 @@ jobs:
           test/publication-recovery.integration.test.ts
       - name: Validate semantic provider degradation preserves the active generation
         run: >-
-          pnpm --filter @akp/api exec vitest run
-          --config vitest.integration.config.ts
+          pnpm --filter @akp/indexing exec vitest run
           test/projection-vector-preservation.integration.test.ts
       - name: Validate unavailable document-intelligence provider fails closed
         working-directory: apps/extractor

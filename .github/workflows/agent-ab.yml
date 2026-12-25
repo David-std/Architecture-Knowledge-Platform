@@ -81,7 +81,8 @@ jobs:
       - name: Build fixture workspace dependencies
         run: |
           pnpm --filter @akp/contracts build
-          pnpm --filter @akp/project-adapter build
+          # @akp/evaluation imports the answer Writer contract from @akp/retrieval.
+          pnpm --filter "@akp/retrieval..." build
       - name: Prepare shard evidence directory
         run: mkdir -p reports/ci
       - name: Start Postgres with bounded registry retry
@@ -99,13 +100,15 @@ jobs:
             if [ "${attempt}" -lt 3 ]; then sleep $((attempt * 5)); fi
           done
           exit 1
-      - run: pnpm db:migrate
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
+      - run: pnpm akp-operator db migrate
       - name: Provision registered public product corpus and least-privilege token
         shell: bash
         run: |
           pnpm exec tsx scripts/provision-agent-ab-fixture.ts \
             > "reports/ci/fixture-${{ matrix.kind }}-${{ matrix.shard }}.log" 2>&1
-          pnpm auth:provision \
+          pnpm akp-operator token provision \
             > "reports/ci/auth-${{ matrix.kind }}-${{ matrix.shard }}.log" 2>&1
       - name: Start isolated AKP API
         shell: bash
@@ -227,6 +230,10 @@ jobs:
           pattern: agent-evidence-${{ github.run_id }}-*
           path: reports/ci/shards
           merge-multiple: true
+      # The aggregator runs packages/evaluation from source, which imports
+      # its workspace dependencies from their built output.
+      - name: Build evaluation dependencies
+        run: pnpm --filter "@akp/evaluation^..." build
       - name: Aggregate complete benchmark evidence
         run: pnpm benchmark:agent-shards:aggregate
       - name: Validate complete Agent A/B evidence

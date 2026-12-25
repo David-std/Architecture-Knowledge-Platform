@@ -44,7 +44,7 @@ Core health dependencies are PostgreSQL, raw object storage and the extractor. O
 ## Normal workflow
 
 1. Check `/health/liveness` for process health and `/health/readiness` for required dependencies.
-2. Run `pnpm akp doctor --format human` for a broad operational diagnosis.
+2. Run `pnpm akp-operator doctor --format human` for a broad operational diagnosis.
 3. Inspect durable jobs, outbox retries/quarantine, profile/revision parity, vector/graph/truth/community state, connectors, federation peers and critical findings.
 4. Capture a backup to a new/empty directory.
 5. Run isolated restore verification and managed-Git restore verification.

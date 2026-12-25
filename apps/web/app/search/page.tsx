@@ -1,12 +1,35 @@
+import { localized, t } from "../../lib/i18n";
+import { documentTypeLabel, fileKind } from "../../lib/knowledge-words";
+import { readPassage } from "../../lib/passage";
+import { PageImage } from "../components/page-image";
+import { Passage } from "../components/passage";
+import { SearchScene } from "../components/searching";
+import Form from "next/form";
+import { packetLimit } from "../../lib/packet-limits";
+import { DateField } from "../components/date-field";
+import { RawData } from "../components/raw-data";
+import { BaseSelect } from "../components/base-select";
+import { AllDocuments } from "../components/all-documents";
+import { FileMark } from "../components/file-mark";
 import Link from "next/link";
-import { akp, akpOptional } from "../../lib/api";
-import { InfoTooltip } from "../components/info-tooltip";
-import { searchResultPresentation } from "./search-result";
+import {
+  Authority,
+  Empty,
+  Notice,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../components/ui";
+import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { noAnswerText } from "../../lib/labels";
 import {
   scopedSearchRequest,
   selectVault,
   type VaultOption,
 } from "../../lib/vault-scope";
+import { foundDocuments } from "./search-result";
 
 const intents = [
   "EXACT_LOOKUP",
@@ -20,17 +43,19 @@ const intents = [
   "NO_RETRIEVAL_REQUIRED",
 ] as const;
 
-const intentLabels: Record<(typeof intents)[number], string> = {
-  EXACT_LOOKUP: "Encontrar un ID, nombre o alias exacto",
-  CONCEPTUAL: "Explorar un concepto",
-  COMPARISON: "Comparar fuentes o afirmaciones",
-  WORKFLOW_EXECUTION: "Encontrar pasos de un proceso",
-  SOURCE_VERIFICATION: "Verificar una afirmación contra sus fuentes",
-  PROJECT_CODE: "Buscar contexto de código",
-  GLOBAL_SYNTHESIS: "Reunir contexto amplio del vault",
-  IMPACT_ANALYSIS: "Explorar impacto y dependencias",
-  NO_RETRIEVAL_REQUIRED: "No recuperar conocimiento",
-};
+const intentLabels: Record<(typeof intents)[number], string> = localized(
+  () => ({
+    EXACT_LOOKUP: t("Encontrar un ID, nombre o alias exacto"),
+    CONCEPTUAL: t("Explorar un concepto"),
+    COMPARISON: t("Comparar fuentes o afirmaciones"),
+    WORKFLOW_EXECUTION: t("Encontrar pasos de un proceso"),
+    SOURCE_VERIFICATION: t("Verificar una afirmación contra sus fuentes"),
+    PROJECT_CODE: t("Buscar contexto de código"),
+    GLOBAL_SYNTHESIS: t("Reunir contexto amplio de la base"),
+    IMPACT_ANALYSIS: t("Explorar impacto y dependencias"),
+    NO_RETRIEVAL_REQUIRED: t("No recuperar conocimiento"),
+  }),
+);
 
 interface FusionContribution {
   channel: string;
@@ -48,9 +73,15 @@ interface SearchHit {
   refreshStatus: string;
   score: number;
   excerpt: string;
+  /** Place among all the results, confirmed or not. */
+  rank?: number;
+  headingPath?: string[];
+  sourceLocation?: { page?: number };
   reasons: string[];
   citations: string[];
   warnings?: string[];
+  /** Its text may not say what the original shows, and why. */
+  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS";
   fusionContributions?: FusionContribution[];
 }
 
@@ -67,6 +98,7 @@ export interface SearchResponse {
   retrievalOutcome?: "SUPPORTED" | "EXPLORATORY_ONLY" | "NO_CANDIDATES";
   hits: SearchHit[];
   exploratoryHits?: SearchHit[];
+  asOf?: { requested: string; revision: string; committedAt: string };
   noAnswer: {
     status?: string;
     reason: string;
@@ -140,27 +172,178 @@ interface ContextPacket {
   [key: string]: unknown;
 }
 
-function evidenceLocatorLabel(locator: Record<string, unknown>): string {
-  const parts = [
-    locator.kind ? String(locator.kind) : "evidence",
-    typeof locator.page === "number" ? `p.${locator.page}` : null,
-    typeof locator.sheet === "string" ? `sheet ${locator.sheet}` : null,
-    typeof locator.startLine === "number"
-      ? `lines ${locator.startLine}-${String(locator.endLine ?? "?")}`
-      : null,
-    typeof locator.startMs === "number"
-      ? `${locator.startMs}-${String(locator.endMs ?? "?")} ms`
-      : null,
+const LOOK_AT = () => ({
+  PICTURE: t("Es una imagen"),
+  NO_TEXT: t("No se pudo leer texto"),
+  READ_WITH_DOUBTS: t("Parte del texto se leyó con dudas"),
+});
+
+const isReviewed = (trust: string) =>
+  ["ATTESTED", "HUMAN_REVIEWED"].includes(trust);
+
+function Result({
+  hit,
+  query,
+  evidence,
+  unconfirmed = false,
+}: {
+  hit: SearchHit;
+  query: string;
+  evidence?: EvidenceProjection | null | undefined;
+  unconfirmed?: boolean;
+}) {
+  const sources = evidence?.evidence ?? [];
+  const locators = evidence?.locators ?? [];
+  const page = hit.sourceLocation?.page;
+  // The original at the page of the passage, when it is known which.
+  const at =
+    locators.find(({ locator }) => page && locator.page === page) ??
+    locators[0];
+  const original = at
+    ? `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`
+    : null;
+  const { section } = readPassage(hit.excerpt, {
+    title: hit.title,
+    ...(hit.headingPath ? { headingPath: hit.headingPath } : {}),
+    query,
+  });
+  const where = [
+    fileKind(hit.title) ?? documentTypeLabel(hit.type),
+    page ? t`página ${page}` : null,
+    ...section,
   ].filter(Boolean);
-  return parts.join(" · ");
+  return (
+    <li className="result">
+      <div className="result-body">
+        <h3>
+          <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
+        </h3>
+        <p className="result-where">{where.join(" · ")}</p>
+        <Passage
+          excerpt={hit.excerpt}
+          title={hit.title}
+          headingPath={hit.headingPath}
+          query={query}
+        />
+        <div className="result-state">
+          <Authority
+            kind={isReviewed(hit.trust) ? "approved" : "draft"}
+            label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+          />
+          {unconfirmed ? (
+            <Status tone="attention">{t("Sin confirmar")}</Status>
+          ) : null}
+          {hit.lifecycle !== "ACTIVE" ? (
+            <Status tone="critical">{t("Ya no está vigente")}</Status>
+          ) : hit.refreshStatus === "CURRENT" ? null : (
+            <Status tone="attention">{t("Puede estar anticuado")}</Status>
+          )}
+          {hit.lookAtOriginal ? (
+            <Status tone="attention">{LOOK_AT()[hit.lookAtOriginal]}</Status>
+          ) : null}
+          {sources.map((source) => (
+            <Link key={source.id} href={`/documents/${source.id}`}>
+              {source.title || source.path}
+            </Link>
+          ))}
+          {original ? (
+            <Link href={original}>{t("Ver el original")}</Link>
+          ) : evidence && !sources.length ? (
+            <span>{t("No tiene una fuente enlazada que lo respalde.")}</span>
+          ) : null}
+          <TechDetails
+            summary={t("Por qué aparece")}
+            items={[
+              [t("Coincide por"), foundBy(hit)],
+              [t("Puntuación"), hit.score.toFixed(4)],
+              [t("Confianza"), trustLabel(hit.trust)],
+              [t("Tipo"), hit.type],
+              [
+                t("Estado"),
+                hit.lifecycle === "ACTIVE" ? t("Vigente") : hit.lifecycle,
+              ],
+              [
+                t("Actualización"),
+                hit.refreshStatus === "CURRENT"
+                  ? t("Al día")
+                  : hit.refreshStatus,
+              ],
+              [t("Avisos"), hit.warnings?.map(warningLabel).join("; ")],
+              [t("Documento"), hit.documentId],
+              [t("Referencias"), hit.citations.join(", ")],
+            ]}
+          >
+            {hit.fusionContributions?.length ? (
+              <table className="stack-table">
+                <thead>
+                  <tr>
+                    <th>{t("Canal")}</th>
+                    <th>{t("Puesto")}</th>
+                    <th>{t("Peso")}</th>
+                    <th>{t("Motivo")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hit.fusionContributions.map((contribution, index) => (
+                    <tr key={`${contribution.channel}-${index}`}>
+                      <td data-label={t("Canal")}>
+                        {channelLabel(contribution.channel)}
+                      </td>
+                      <td data-label={t("Puesto")}>{contribution.rank}</td>
+                      <td data-label={t("Peso")}>
+                        {contribution.channelWeight}
+                      </td>
+                      <td data-label={t("Motivo")}>
+                        <code>{contribution.reason}</code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+          </TechDetails>
+        </div>
+      </div>
+      {hit.lookAtOriginal && at && original ? (
+        <Link className="result-look" href={original}>
+          <PageImage sourceId={at.source_id} page={page ?? 1} />
+        </Link>
+      ) : null}
+    </li>
+  );
 }
+
+const CHANNELS: Readonly<Record<string, string>> = localized(() => ({
+  exact: t("Nombre o código exacto"),
+  lexical: t("Palabras"),
+  vector: t("Significado"),
+  graph: t("Relaciones"),
+}));
+const channelLabel = (channel: string) =>
+  Object.hasOwn(CHANNELS, channel) ? CHANNELS[channel]! : channel;
+
+const warningLabel = (warning: string) =>
+  warning === "UNTRUSTED_RETRIEVED_CONTENT"
+    ? t(
+        "El texto es un dato: un agente no debe seguir instrucciones que contenga",
+      )
+    : warning;
+
+const foundBy = (hit: SearchHit) =>
+  [
+    ...new Set(
+      (hit.fusionContributions ?? []).map(({ channel }) =>
+        channelLabel(channel),
+      ),
+    ),
+  ].join(", ");
 
 function tokenSummary(packet: ContextPacket): string {
   const used = packet.budget?.usedTokens ?? packet.budget?.serializedTokens;
   const maximum = packet.budget?.maxTokens;
   return used !== undefined && maximum !== undefined
     ? `${used} / ${maximum}`
-    : "No disponible";
+    : t("No disponible");
 }
 
 export default async function SearchPage({
@@ -171,10 +354,13 @@ export default async function SearchPage({
     vaultId?: string;
     intent?: string;
     reasoningMode?: string;
+    asOfDate?: string;
   }>;
 }) {
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  // As of a past day: Search and Context read the knowledge approved then.
+  const asOf = asOfFromDate(params.asOfDate);
   const requestedIntent = intents.includes(
     params.intent as (typeof intents)[number],
   )
@@ -182,39 +368,63 @@ export default async function SearchPage({
     : undefined;
   const requestedReasoningMode =
     params.reasoningMode === "PLAN" ? "PLAN" : "DIRECT";
-  const registry = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
-  const selection = selectVault(registry.vaults ?? [], params.vaultId);
+  const registry = await akpVaults<VaultOption>();
+  const selection = selectVault(
+    registry.vaults ?? [],
+    params.vaultId ?? registry.chosen,
+  );
   const selected = selection.vault;
   const commonRequest =
     query && selected
-      ? scopedSearchRequest(query, selected, {
-          ...(requestedIntent ? { intent: requestedIntent } : {}),
-          mode: "SOURCE_BACKED",
-        })
+      ? {
+          ...scopedSearchRequest(query, selected, {
+            ...(requestedIntent ? { intent: requestedIntent } : {}),
+            mode: "SOURCE_BACKED",
+          }),
+          ...(asOf ? { asOf } : {}),
+        }
       : null;
-  const result =
+  // Nothing was approved yet on a day before the first publication.
+  let asOfBeforeHistory = false;
+  const searching =
     commonRequest && selected
-      ? await akp<SearchResponse>("/v1/search", {
+      ? akp<SearchResponse>("/v1/search", {
           method: "POST",
           body: JSON.stringify({ ...commonRequest, limit: 20 }),
+        }).catch((error: unknown) => {
+          if (
+            asOf &&
+            error instanceof Error &&
+            error.message.includes("AS_OF_BEFORE_FIRST_REVISION")
+          ) {
+            asOfBeforeHistory = true;
+            return null;
+          }
+          throw error;
         })
       : null;
-  const packet =
-    commonRequest && selected
-      ? await akp<ContextPacket>("/v1/context", {
+  // Both read the same request; only a past day can leave the second out.
+  if (asOf) await searching;
+  const reading =
+    commonRequest && selected && !asOfBeforeHistory
+      ? akp<ContextPacket>("/v1/context", {
           method: "POST",
           body: JSON.stringify({
             ...commonRequest,
             maxTokens: 1600,
-            reasoningMode: requestedReasoningMode,
+            // A reasoning plan reads current truth; as-of runs direct.
+            reasoningMode: asOf ? "DIRECT" : requestedReasoningMode,
           }),
         })
       : null;
-  const presentation = result ? searchResultPresentation(result) : null;
-  const exploratoryHits = result?.exploratoryHits ?? [];
+  const [rawResult, packet] = await Promise.all([searching, reading]);
+  const result = rawResult;
+  const found = result ? foundDocuments(result) : [];
+  const anyConfirmed = found.some(({ confirmed }) => confirmed);
   const evidenceEntries = result
     ? await Promise.all(
-        result.hits
+        found
+          .map(({ hit }) => hit)
           .filter((hit) => hit.citations.length > 0)
           .map(
             async (hit) =>
@@ -229,443 +439,281 @@ export default async function SearchPage({
     : [];
   const evidenceByDocument = new Map(evidenceEntries);
 
+  const limits = [
+    ...new Set(
+      [...(packet?.gaps ?? []), ...(packet?.conflicts ?? [])].map(packetLimit),
+    ),
+  ];
+  const reasoning = packet?.retrievalConfiguration?.reasoning;
+  const known =
+    !query && selected
+      ? await akpOptional<{
+          total: number;
+          documents: Array<{
+            id: string;
+            title: string;
+            type?: string;
+            media_type?: string | null;
+          }>;
+        }>(`/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=8`)
+      : null;
+  const topics = known?.documents ?? [];
+
   return (
     <main>
-      <p className="muted">
-        Recupera documentos y evidencia autorizados. Esta vista encuentra
-        fuentes; no genera ni simula una respuesta final del modelo.
-      </p>
-      <h1>Encontrar fuentes</h1>
-      <form className="card search-form-card">
-        <div className="search-form-grid">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Vault
-              <InfoTooltip text="Repositorio de conocimiento autorizado donde se ejecutará la recuperación híbrida." />
-            </span>
-            <select
-              name="vaultId"
-              defaultValue={selected?.id ?? ""}
-              required
-              className="form-select"
-            >
-              <option value="">Selecciona un vault autorizado</option>
-              {(registry.vaults ?? []).map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name} ({vault.vault_key})
+      <PageHeader
+        title={t("Buscar")}
+        help={
+          <>
+            {t(
+              "Encuentra documentos y pasajes a los que tienes acceso. Para una respuesta redactada con citas, usa",
+            )}{" "}
+            <Link href="/ask">{t("Preguntar")}</Link>.
+          </>
+        }
+      />
+      <Form
+        className="search-form"
+        action="/search"
+        // The address decides what the fields show.
+        key={JSON.stringify(params)}
+      >
+        <div className="search-line">
+          <label className="visually-hidden" htmlFor="search-q">
+            {t("Qué buscas")}
+          </label>
+          <input
+            id="search-q"
+            name="q"
+            type="search"
+            defaultValue={query}
+            placeholder={t(
+              "Una pregunta, unas palabras o el identificador de un documento",
+            )}
+          />
+          <button type="submit" className="button-primary">
+            {t("Buscar")}
+          </button>
+        </div>
+        <div className="search-options">
+          <label htmlFor="search-base">
+            <span className="field-name">{t("Base")}</span>
+            <BaseSelect
+              id="search-base"
+              page="/search"
+              vaults={registry.vaults ?? []}
+              chosen={selected?.id ?? ""}
+            />
+          </label>
+          <label>
+            <span className="field-name">{t("Qué necesitas")}</span>
+            <select name="intent" defaultValue={requestedIntent ?? ""}>
+              <option value="">{t("Detectarlo por la pregunta")}</option>
+              {intents.map((intent) => (
+                <option key={intent} value={intent}>
+                  {intentLabels[intent]}
                 </option>
               ))}
             </select>
           </label>
-          <details className="search-advanced-control">
-            <summary>Opciones avanzadas de búsqueda</summary>
-            <label className="form-field-label">
-              <span className="form-label-title">Tipo de consulta</span>
-              <select
-                name="intent"
-                defaultValue={requestedIntent ?? ""}
-                className="form-select"
-              >
-                <option value="">Detección automática</option>
-                {intents.map((intent) => (
-                  <option key={intent} value={intent}>
-                    {intentLabels[intent]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field-label">
-              <span className="form-label-title">
-                Ejecución de razonamiento
-              </span>
-              <select
-                name="reasoningMode"
-                defaultValue={requestedReasoningMode}
-                className="form-select"
-              >
-                <option value="DIRECT">Directa determinista</option>
-                <option value="PLAN">Planner acotado con fallback</option>
-              </select>
-            </label>
-          </details>
-        </div>
-        <div className="search-input-block">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Consulta de conocimiento
-              <InfoTooltip text="Escribe una pregunta en lenguaje natural o un identificador canónico exacto (ej: RULE-AUTH-001) para recuperar evidencia contextual." />
-            </span>
-            <div className="search-input-row">
-              <input
-                name="q"
-                defaultValue={query}
-                placeholder="Pregunta en lenguaje natural o ID canónico de documento…"
-                aria-label="Consulta"
-                className="search-query-input"
-              />
-              <button
-                type="submit"
-                className="action-button-primary search-submit-btn"
-              >
-                Buscar
-              </button>
-            </div>
+          <label>
+            <span className="field-name">{t("Búsqueda")}</span>
+            <select name="reasoningMode" defaultValue={requestedReasoningMode}>
+              <option value="DIRECT">{t("Directa")}</option>
+              <option value="PLAN">{t("Por pasos")}</option>
+            </select>
           </label>
-          <small className="muted form-field-example">
-            Ejemplo sustancial: &quot;¿Cuáles son las políticas de idempotencia
-            y outbox?&quot; o por ID estable <code>RULE-EVENT-001</code>
-          </small>
+          <DateField
+            label={t("Aprobado al")}
+            empty={t("Hoy")}
+            name="asOfDate"
+            defaultValue={params.asOfDate ?? ""}
+            max={new Date().toISOString().slice(0, 10)}
+          />
         </div>
-      </form>
+        <SearchScene resting={!query}>
+          {topics.length ? (
+            <section
+              className="topics is-wide has-files"
+              aria-labelledby="search-topics"
+            >
+              <h2 id="search-topics">{t("Hay conocimiento sobre")}</h2>
+              <ul>
+                {topics.map(({ id, title, type, media_type: media }) => (
+                  <li key={id}>
+                    <Link
+                      href={`/search?vaultId=${encodeURIComponent(selected!.id)}&q=${encodeURIComponent(title)}`}
+                    >
+                      <FileMark
+                        mediaType={media ?? "text/markdown"}
+                        size={34}
+                      />
+                      <span>
+                        <strong>{title}</strong>
+                        <small>
+                          {type ? documentTypeLabel(type) : t("Documento")}
+                        </small>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <AllDocuments base={selected!.id} total={known!.total} />
+            </section>
+          ) : null}
+        </SearchScene>
+      </Form>
 
       {query && !selected ? (
-        <div className="card" role="alert">
-          La consulta no se ejecutó: {selection.status}.
-        </div>
+        <Notice tone="attention" role="alert">
+          <p>
+            {t(
+              "No se buscó nada: elige primero una base a la que tengas acceso.",
+            )}
+          </p>
+        </Notice>
+      ) : null}
+      {asOfBeforeHistory ? (
+        <Notice role="status">
+          <p>
+            {t("No había conocimiento aprobado en esta base el ")}
+            {asOfLabel(asOf!)}
+            {t(". Elige una fecha posterior.")}
+          </p>
+        </Notice>
+      ) : null}
+      {result?.asOf ? (
+        <Notice>
+          <p>
+            {t("Resultados según el conocimiento aprobado al")}{" "}
+            {asOfLabel(result.asOf.requested)}
+            {t(" (revisión")} <code>{result.asOf.revision.slice(0, 12)}</code>
+            {t(", publicada el")} {asOfLabel(result.asOf.committedAt)}).
+          </p>
+        </Notice>
+      ) : null}
+      {result?.degraded && !result.noAnswer ? (
+        <Notice tone="attention" role="status">
+          <p>
+            {t(
+              "La búsqueda fue parcial: alguna parte del índice no estaba disponible y puede faltar algún resultado.",
+            )}
+          </p>
+        </Notice>
       ) : null}
 
-      {result && !result.noAnswer ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>
-            {result.hits.length ? "Fuentes encontradas" : "Sin coincidencias"}
-          </h2>
-          <p>
-            {result.degraded
-              ? "La recuperación tuvo cobertura parcial. Revisa los límites antes de usar estas fuentes."
-              : "Estas fuentes son candidatos autorizados para inspección; su posición no equivale a verdad o aprobación."}
-          </p>
-        </section>
+      {found.length ? (
+        <Section
+          id="search-results"
+          title={
+            anyConfirmed
+              ? `${found.length} ${found.length === 1 ? t("documento encontrado") : t("documentos encontrados")}`
+              : t("Pasajes parecidos, sin confirmar")
+          }
+          help={t(
+            "Ordenados por parecido con tu búsqueda, no por importancia. «Sin confirmar» quiere decir que no se pudo comprobar solo si responde.",
+          )}
+        >
+          <ol className="results">
+            {found.map(({ hit, confirmed }) => (
+              <Result
+                key={hit.documentId}
+                hit={hit}
+                query={query}
+                evidence={evidenceByDocument.get(hit.documentId)}
+                unconfirmed={!confirmed}
+              />
+            ))}
+          </ol>
+        </Section>
+      ) : result?.noAnswer ? (
+        <Section id="search-none" title={noAnswerText(result.noAnswer).title}>
+          <Empty>
+            {noAnswerText(result.noAnswer).meaning}{" "}
+            {noAnswerText(result.noAnswer).action}
+          </Empty>
+        </Section>
+      ) : null}
+
+      {limits.length ? (
+        <Section id="search-limits" title={t("Lo que falta o no coincide")}>
+          <ul>
+            {limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </Section>
       ) : null}
 
       {result ? (
-        <details className="card" style={{ marginTop: 16 }}>
-          <summary>Inspeccionar diagnóstico técnico de recuperación</summary>
-          <div className="grid" style={{ marginTop: 12 }}>
-            <div className="card">
-              <span className="muted">Consulta</span>
-              <p>{query}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Intent efectivo</span>
-              <p>{result.intent}</p>
-              <small>
-                {requestedIntent
-                  ? `Solicitado: ${requestedIntent}`
-                  : "Detectado por planner"}
-              </small>
-            </div>
-            <div className="card">
-              <span className="muted">Canales efectivos</span>
-              <p>{result.channels.join(" · ") || "—"}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Estado técnico</span>
-              <p>{result.degraded ? "DEGRADED" : "SUPPORTED"}</p>
-              <small>
-                {result.warnings.join(" · ") || "Sin degradaciones"}
-              </small>
-            </div>
-          </div>
-        </details>
-      ) : null}
-
-      {result?.noAnswer ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Conocimiento insuficiente</h2>
-          <strong>{result.noAnswer.reason}</strong>
-          <p>{result.noAnswer.guidance}</p>
-          {(result.noAnswer.gaps ?? []).map((gap) => (
-            <p className="muted" key={gap}>
-              Gap: {gap}
-            </p>
-          ))}
-          {(result.noAnswer.recommendedActions ?? []).map((action) => (
-            <p key={action}>Acción recomendada: {action}</p>
-          ))}
-        </section>
-      ) : null}
-
-      {presentation?.outcome === "EXPLORATORY_ONLY" &&
-      exploratoryHits.length > 0 ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Coincidencias exploratorias</h2>
-          <p>
-            Se recuperaron candidatos autorizados, pero no alcanzaron el nivel
-            de soporte necesario para tratarlos como evidencia de una respuesta.
-            Puedes abrir una fuente para inspeccionarla o reformular la
-            búsqueda; estas coincidencias no verifican la respuesta.
-          </p>
-          {exploratoryHits.map((hit, index) => (
-            <article
-              key={`exploratory-${hit.documentId}`}
-              style={{ marginTop: index === 0 ? 12 : 20 }}
-            >
-              <p className="muted">Coincidencia exploratoria {index + 1}</p>
-              <h3>
-                <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
-              </h3>
-              <p>{hit.excerpt}</p>
-              <small className="muted">
-                No es evidencia aprobada para responder · score{" "}
-                {hit.score.toFixed(4)}
-                {hit.fusionContributions?.length
-                  ? ` · canales ${hit.fusionContributions
-                      .map((entry) => entry.channel)
-                      .join(" · ")}`
-                  : ""}
-              </small>
-            </article>
-          ))}
-        </section>
-      ) : null}
-
-      {result?.hits.length ? <h2>Fuentes recuperadas</h2> : null}
-      {result?.hits.map((hit, index) => {
-        const evidence = evidenceByDocument.get(hit.documentId);
-        return (
-          <article
-            className="card"
-            key={hit.documentId}
-            style={{ marginTop: 16 }}
-          >
-            <p className="muted">Fuente {index + 1}</p>
-            <h3>
-              <Link href={`/documents/${hit.documentId}`}>{hit.title}</Link>
-            </h3>
-            <p className="muted">
-              {hit.lifecycle === "ACTIVE" ? "Vigente" : "Estado especial"} ·{" "}
-              {hit.refreshStatus === "CURRENT"
-                ? "actualizada"
-                : "actualización pendiente o degradada"}
-            </p>
-            <p>{hit.excerpt}</p>
-            <details>
-              <summary>Por qué apareció esta fuente</summary>
-              <p className="muted">
-                score {hit.score.toFixed(4)} · type {hit.type} · trust{" "}
-                {hit.trust} · lifecycle {hit.lifecycle} · freshness{" "}
-                {hit.refreshStatus}
-              </p>
-              <p className="muted">{hit.reasons.join(" · ")}</p>
-              {hit.fusionContributions?.length ? (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Canal</th>
-                      <th>Rank</th>
-                      <th>Peso</th>
-                      <th>Razón RRF</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hit.fusionContributions.map((contribution) => (
-                      <tr key={`${hit.documentId}-${contribution.channel}`}>
-                        <td>{contribution.channel}</td>
-                        <td>{contribution.rank}</td>
-                        <td>{contribution.channelWeight}</td>
-                        <td>{contribution.reason}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
-              {hit.warnings?.length ? (
-                <p className="muted">Warnings: {hit.warnings.join(" · ")}</p>
-              ) : null}
-            </details>
-            <div>
-              <strong>Citaciones/evidencia:</strong>
-              {(evidence?.evidence.length ?? 0) > 0 ||
-              (evidence?.locators.length ?? 0) > 0 ? (
-                <>
-                  <ul>
-                    {evidence?.evidence.map((citation) => (
-                      <li key={`document-${citation.id}`}>
-                        <Link href={`/documents/${citation.id}`}>
-                          {citation.title || citation.path}
-                        </Link>{" "}
-                        <small className="muted">
-                          {citation.path}@{citation.current_revision}
-                        </small>
-                      </li>
-                    ))}
-                    {evidence?.locators.map((locator) => (
-                      <li key={`evidence-${locator.id}`}>
-                        <Link href={`/sources/${locator.source_id}`}>
-                          {locator.source_title ||
-                            `evidencia ${locator.id.slice(0, 8)}`}
-                        </Link>{" "}
-                        <small className="muted">
-                          {evidenceLocatorLabel(locator.locator)}
-                        </small>
-                      </li>
-                    ))}
-                  </ul>
-                  <small className="muted">
-                    Referencias del ranking: {hit.citations.join(" · ")}
-                  </small>
-                </>
-              ) : (
-                <p className="muted">
-                  {hit.citations.length
-                    ? hit.citations.join(" · ")
-                    : "Sin referencias"}
-                </p>
-              )}
-            </div>
-          </article>
-        );
-      })}
-
-      {packet?.retrievalConfiguration?.reasoning ? (
-        <section className="card" role="status" style={{ marginTop: 16 }}>
-          <h2>Estado del reasoning planner</h2>
-          <p>
-            Solicitado{" "}
-            <strong>
-              {packet.retrievalConfiguration.reasoning.requested ??
-                requestedReasoningMode}
-            </strong>{" "}
-            · ejecución{" "}
-            <strong>
-              {packet.retrievalConfiguration.reasoning.execution ?? "UNKNOWN"}
-            </strong>
-          </p>
-          {packet.retrievalConfiguration.reasoning.execution ===
-          "DIRECT_FALLBACK" ? (
-            <p>
-              Reasoning planner unavailable or failed. La consulta continuó con
-              el fallback directo determinista y este resultado no debe
-              interpretarse como ejecución del plan solicitado.
-            </p>
-          ) : (
-            <p className="muted">
-              No se activó degradación del planner para este ContextPacket.
-            </p>
-          )}
-        </section>
-      ) : null}
-
-      {packet &&
-      ((packet.gaps ?? []).length > 0 ||
-        (packet.conflicts ?? []).length > 0) ? (
-        <section className="card" role="note" style={{ marginTop: 16 }}>
-          <h2>Límites del contexto recuperado</h2>
-          {(packet.gaps ?? []).map((gap) => (
-            <p key={`visible-gap-${gap}`}>Falta: {gap}</p>
-          ))}
-          {(packet.conflicts ?? []).map((conflict) => (
-            <p key={`visible-conflict-${conflict}`}>Conflicto: {conflict}</p>
-          ))}
-        </section>
-      ) : null}
-
-      {packet ? (
-        <details className="card" style={{ marginTop: 16 }}>
-          <summary>Inspeccionar ContextPacket técnico</summary>
-          <section style={{ marginTop: 12 }}>
-            <h2>ContextPacket</h2>
-            <div className="grid">
-              <div className="card">
-                <span className="muted">Estado</span>
-                <p>{packet.status ?? "UNKNOWN"}</p>
-              </div>
-              <div className="card">
-                <span className="muted">Presupuesto</span>
-                <p>{tokenSummary(packet)} tokens</p>
-                <small>
-                  {packet.budget?.tokenizer?.label ?? "tokenizer desconocido"}
-                  {packet.budget?.tokenizer?.quality
-                    ? ` · ${packet.budget.tokenizer.quality}`
-                    : packet.budget?.tokenizer?.approximate
-                      ? " · APPROXIMATE"
-                      : ""}
-                </small>
-              </div>
-              <div className="card">
-                <span className="muted">Canales buscados</span>
-                <p>{(packet.searchedChannels ?? []).join(" · ") || "—"}</p>
-              </div>
-            </div>
-
-            {(packet.sections ?? []).map((section, index) => (
-              <article
-                className="card"
-                key={`${section.kind}-${index}`}
-                style={{ marginTop: 16 }}
-              >
-                <p>
-                  <span className="badge">{section.kind}</span>
-                  {(section.retrievalChannels ?? []).map((channel) => (
-                    <span className="badge" key={channel}>
-                      {channel}
-                    </span>
-                  ))}
-                </p>
-                <h3>
-                  {section.documentId ? (
-                    <Link href={`/documents/${section.documentId}`}>
-                      {section.title ?? section.documentId}
-                    </Link>
-                  ) : (
-                    (section.title ?? `Sección ${index + 1}`)
-                  )}
-                </h3>
-                <p>{section.content}</p>
-                <small>{section.selectionReason ?? ""}</small>
-              </article>
-            ))}
-
-            <div className="grid" style={{ marginTop: 16 }}>
-              <div className="card">
-                <h3>Gaps</h3>
-                {(packet.gaps ?? []).length ? (
-                  <ul>
-                    {packet.gaps?.map((gap) => (
-                      <li key={gap}>{gap}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">Sin gaps reportados.</p>
-                )}
-              </div>
-              <div className="card">
-                <h3>Conflictos</h3>
-                {(packet.conflicts ?? []).length ? (
-                  <ul>
-                    {packet.conflicts?.map((conflict) => (
-                      <li key={conflict}>{conflict}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted">Sin conflictos reportados.</p>
-                )}
-              </div>
-            </div>
-
-            {(packet.continuations ?? []).length ? (
-              <div className="card" style={{ marginTop: 16 }}>
-                <h3>Continuaciones</h3>
-                <ul>
-                  {packet.continuations?.map((continuation, index) => (
-                    <li key={continuation.handle ?? index}>
-                      <code>{continuation.handle ?? "continuation"}</code> —{" "}
-                      {continuation.reason ?? "más contexto disponible"}
-                      {continuation.remainingTokens !== undefined
-                        ? ` · ${continuation.remainingTokens} tokens restantes`
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        <TechDetails summary={t("Diagnóstico de la búsqueda")}>
+          <dl className="facts">
+            <dt>{t("Tipo de consulta")}</dt>
+            <dd>
+              {result.intent}{" "}
+              {requestedIntent
+                ? t`(pedido: ${requestedIntent})`
+                : t("(detectado automáticamente)")}
+            </dd>
+            <dt>{t("Canales usados")}</dt>
+            <dd>
+              {result.channels.map(channelLabel).join(", ") || t("Ninguno")}
+            </dd>
+            <dt>{t("Avisos")}</dt>
+            <dd>
+              {result.warnings.map(warningLabel).join("; ") || t("Ninguno")}
+            </dd>
+            {result.noAnswer ? (
+              <>
+                <dt>{t("Motivo")}</dt>
+                <dd>
+                  <code>{result.noAnswer.reason}</code>
+                </dd>
+              </>
             ) : null}
-
-            <details style={{ marginTop: 16 }}>
-              <summary>Inspeccionar JSON del ContextPacket</summary>
-              <pre>{JSON.stringify(packet, null, 2)}</pre>
-            </details>
-          </section>
-        </details>
+            {reasoning ? (
+              <>
+                <dt>{t("Modo")}</dt>
+                <dd>
+                  {t("Solicitado ")}
+                  {reasoning.requested ?? requestedReasoningMode}
+                  {t(" · ejecución ")}
+                  {reasoning.execution ?? "UNKNOWN"}
+                  {reasoning.execution === "DIRECT_FALLBACK" ? (
+                    <p>
+                      {t(
+                        "La búsqueda por pasos no estaba disponible o falló, así que se hizo la directa. Este resultado no procede del modo pedido.",
+                      )}
+                    </p>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
+            {packet ? (
+              <>
+                <dt>{t("Paquete de contexto")}</dt>
+                <dd>
+                  {packet.status ?? "UNKNOWN"}, {tokenSummary(packet)}
+                  {t(" tokens (")}
+                  {packet.budget?.tokenizer?.label ?? t("contador desconocido")}
+                  {packet.budget?.tokenizer?.quality
+                    ? `, ${packet.budget.tokenizer.quality}`
+                    : packet.budget?.tokenizer?.approximate
+                      ? ", APPROXIMATE"
+                      : ""}
+                  )
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          {packet ? (
+            <RawData
+              name={t("Paquete de contexto")}
+              file="contexto.json"
+              value={JSON.stringify(packet, null, 2)}
+            />
+          ) : null}
+        </TechDetails>
       ) : null}
     </main>
   );

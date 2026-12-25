@@ -1,23 +1,42 @@
+import { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import matter from "gray-matter";
-import type { Postgres } from "@akp/postgres";
+import type { Postgres, PostgresPoolClient } from "@akp/postgres";
 import {
   GitKnowledgeFileNotFoundError,
   type GitKnowledgeStore,
 } from "@akp/git-store";
-import { parseWikiLinks } from "@akp/vault-importer";
 import {
-  createConfiguredEmbeddingProvider,
-  parseKnowledgeUnits,
+  markdownDocumentTitle,
+  parseMarkdownDocumentLinks,
+  parseWikiLinks,
 } from "@akp/retrieval";
 import { withSpan } from "@akp/observability";
-import { rebuildCommunityIndex } from "./community-index.js";
 import { buildEmbeddingIndex } from "./embedding-index.js";
+import { removeSupersededUnits } from "./vector-build.js";
+import { sharedEntityEdges } from "./entity-relations.js";
+import { rebuildEntityGraph } from "./entity-graph-index.js";
+import {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
+import {
+  assertVaultScope,
+  vaultIndexRevisionStatus,
+} from "./vault-index-revision.js";
 
 export * from "./embedding-generation.js";
 export * from "./embedding-index.js";
-export * from "./community-index.js";
+export * from "./entity-relations.js";
+export * from "./entity-graph-index.js";
+export * from "./source-projection-units.js";
+export * from "./space-projection-rebuild.js";
+export {
+  type KnowledgeUnitDocument,
+  writeKnowledgeUnits,
+} from "./knowledge-unit-writer.js";
+export { vaultIndexRevisionStatus } from "./vault-index-revision.js";
 
 export interface ManagedChange {
   path: string;
@@ -32,6 +51,8 @@ export interface SynchronizeManagedPathsOptions {
   sourceId?: string;
   /** Source outbox event used to deduplicate and reconcile this run. */
   eventId?: string;
+  /** How long one call may compute vectors; see `resumeVectorBuild`. */
+  vectorSliceMs?: number;
 }
 
 export interface SynchronizeManagedPathsResult {
@@ -42,8 +63,6 @@ export interface SynchronizeManagedPathsResult {
 export interface IncrementalIndexResult extends SynchronizeManagedPathsResult {
   relationCount: number;
   corpusRevision: string;
-  communityRevision: string;
-  communities: number;
   documentsRebuilt: number;
   unitsRebuilt: number;
   embeddingsReused: number;
@@ -58,6 +77,8 @@ interface LinkableDocument {
   aliases: string[];
   raw_links: string[];
   frontmatter: Record<string, unknown>;
+  /** Where an ingested source came from; its links are relative to it. */
+  origin_uri: string | null;
 }
 
 interface IncrementalProjectionStats {
@@ -89,10 +110,6 @@ const typedRelationFields: Readonly<Record<string, string>> = {
   rules: "requires",
   context_pack: "requires",
 };
-
-function assertVaultScope(vaultId: string): void {
-  if (!vaultId.trim()) throw new Error("VAULT_SCOPE_REQUIRED");
-}
 
 /**
  * Publication paths are untrusted event data.  GitKnowledgeStore normalizes
@@ -195,8 +212,25 @@ function candidateKeys(sourcePath: string, target: string): string[] {
       relative,
       `managed/${normalized}`,
       `managed/${relative}`,
+      // A link whose folders differ from the vault's layout still names its
+      // file; resolveTarget accepts it only when that name is unique.
+      path.posix.basename(normalized),
     ]),
   ].map(normalizedDocumentPath);
+}
+
+/**
+ * The original location of an ingested source as a path, so its relative
+ * links resolve against the folder it came from; null for a URL or none.
+ */
+function originPath(uri: string | null | undefined): string | null {
+  if (!uri) return null;
+  const value = uri.replace(/\\/g, "/");
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(value)) {
+    if (!value.toLowerCase().startsWith("file://")) return null;
+    return decodeURIComponent(value.replace(/^file:\/\//i, ""));
+  }
+  return value;
 }
 
 function resolveTarget(
@@ -217,6 +251,35 @@ function resolveTarget(
  * event after this idempotent document/version update and schedule a scoped
  * projection repair separately.
  */
+const ARTIFACT_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * The source a managed document was extracted from: the source of the
+ * artifact its frontmatter names, else the event's source when the pass
+ * writes only this document.
+ */
+async function documentSourceId(
+  client: PostgresPoolClient,
+  frontmatter: Record<string, unknown>,
+  options: SynchronizeManagedPathsOptions,
+  onlyDocument: boolean,
+): Promise<string | undefined> {
+  const artifactId = frontmatter.source_artifact_id;
+  if (typeof artifactId === "string" && ARTIFACT_ID.test(artifactId)) {
+    const source = await client.query<{ source_id: string }>(
+      `
+      select a.source_id from source_artifacts a
+        join sources s on s.id=a.source_id
+       where a.id=$1 and s.space_id=$2 and s.vault_id=$3
+      `,
+      [artifactId, options.spaceId, options.vaultId],
+    );
+    if (source.rows[0]) return source.rows[0].source_id;
+  }
+  return onlyDocument ? options.sourceId : undefined;
+}
+
 async function synchronizeManagedPathsCore(
   db: Postgres,
   store: GitKnowledgeStore,
@@ -237,6 +300,9 @@ async function synchronizeManagedPathsCore(
         Number(left.operation === "DELETE") -
         Number(right.operation === "DELETE"),
     );
+    const writtenChanges = orderedChanges.filter(
+      (change) => change.operation !== "DELETE",
+    ).length;
     for (const change of orderedChanges) {
       const managedPath = normalizeManagedPath(change.path);
       // A durable tombstone is authoritative. Do not rehydrate a deleted
@@ -370,7 +436,7 @@ async function synchronizeManagedPathsCore(
           options.vaultId,
           managedPath,
           externalId,
-          String(data.title ?? path.posix.basename(change.path, ".md")),
+          markdownDocumentTitle(data.title, parsed.content, change.path),
           String(data.type ?? "source-summary"),
           options.revision,
           parsed.content,
@@ -379,7 +445,12 @@ async function synchronizeManagedPathsCore(
           String(data.knowledge_layer ?? "source"),
           contentHash,
           Math.ceil(raw.length / 4),
-          JSON.stringify(parseWikiLinks(parsed.content)),
+          JSON.stringify([
+            ...new Set([
+              ...parseWikiLinks(parsed.content),
+              ...parseMarkdownDocumentLinks(parsed.content),
+            ]),
+          ]),
         ],
       );
       const documentId = indexed.rows[0]?.id;
@@ -425,7 +496,13 @@ async function synchronizeManagedPathsCore(
           JSON.stringify(data),
         ],
       );
-      if (options.sourceId) {
+      const documentSource = await documentSourceId(
+        client,
+        data,
+        options,
+        writtenChanges === 1,
+      );
+      if (documentSource) {
         await client.query(
           `
         insert into document_evidence(document_id,evidence_id)
@@ -433,7 +510,7 @@ async function synchronizeManagedPathsCore(
          where e.source_id=$2 and e.space_id=$3 and e.vault_id=$4
         on conflict do nothing
         `,
-          [documentId, options.sourceId, options.spaceId, options.vaultId],
+          [documentId, documentSource, options.spaceId, options.vaultId],
         );
       }
       indexedPaths.push(managedPath);
@@ -446,16 +523,6 @@ async function synchronizeManagedPathsCore(
     client.release();
   }
   return { indexedPaths, tombstonedPaths };
-}
-
-interface ChangedDocument {
-  id: string;
-  title: string;
-  body_cache: string;
-  lifecycle: string;
-  trust_tier: string;
-  permissions: Record<string, unknown>;
-  frontmatter?: Record<string, unknown>;
 }
 
 /**
@@ -487,83 +554,26 @@ async function rebuildChangedUnits(
     };
   }
 
-  const documents = await db.pool.query<ChangedDocument>(
+  const documents = await db.pool.query<KnowledgeUnitDocument>(
     fullSnapshot
       ? `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2
+     order by path
     `
       : `
-    select id,title,body_cache,lifecycle,trust_tier,frontmatter,
+    select id,path,title,body_cache,lifecycle,trust_tier,frontmatter,
            coalesce(frontmatter->'permissions','{}'::jsonb) permissions
       from knowledge_documents
      where space_id=$1 and vault_id=$2 and path = any($3::text[])
+     order by path
     `,
     fullSnapshot
       ? [options.spaceId, options.vaultId]
       : [options.spaceId, options.vaultId, changedPaths],
   );
-  const activeDocuments = documents.rows.filter(
-    (document) =>
-      !["ARCHIVED", "DELETED_TOMBSTONE", "SUPERSEDED", "INVALID"].includes(
-        document.lifecycle,
-      ),
-  );
-
-  const parsed = activeDocuments.map((document) => ({
-    document,
-    units: parseKnowledgeUnits(document.title, document.body_cache),
-  }));
-
-  const artifactIdsByDocument = new Map<string, string>();
-  const frontmatterArtifactIds = [
-    ...new Set(
-      activeDocuments
-        .map((document) => document.frontmatter?.source_artifact_id)
-        .filter(
-          (value): value is string =>
-            typeof value === "string" &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-              value,
-            ),
-        ),
-    ),
-  ];
-  if (frontmatterArtifactIds.length > 0) {
-    const artifacts = await db.pool.query<{ id: string }>(
-      `
-      select a.id
-        from source_artifacts a
-        join sources s on s.id=a.source_id
-       where a.id=any($1::uuid[]) and s.space_id=$2 and s.vault_id=$3
-      `,
-      [frontmatterArtifactIds, options.spaceId, options.vaultId],
-    );
-    const validArtifactIds = new Set(artifacts.rows.map((row) => row.id));
-    for (const document of activeDocuments) {
-      const candidate = document.frontmatter?.source_artifact_id;
-      if (typeof candidate === "string" && validArtifactIds.has(candidate)) {
-        artifactIdsByDocument.set(document.id, candidate);
-      }
-    }
-  }
-  let artifactId: string | null = null;
-  if (options.sourceId) {
-    const artifact = await db.pool.query<{ id: string }>(
-      `
-      select a.id from source_artifacts a
-       join sources s on s.id=a.source_id
-       where a.source_id=$1 and s.space_id=$2 and s.vault_id=$3
-       order by a.created_at desc
-       limit 1
-      `,
-      [options.sourceId, options.spaceId, options.vaultId],
-    );
-    artifactId = artifact.rows[0]?.id ?? null;
-  }
-
   const client = await db.pool.connect();
   let unitsRebuilt = 0;
   let embeddingsReused = 0;
@@ -593,17 +603,19 @@ async function rebuildChangedUnits(
           document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
           content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
           token_estimate,parent_unit_id,document_revision,permissions,locator,
-          structural_order,container_only,embedding_eligible,artifact_id
+          structural_order,container_only,embedding_eligible,artifact_id,
+          lexical_context
         )
         select u.document_id,u.space_id,u.vault_id,u.unit_key,u.unit_type,
                u.heading_path,u.body,u.content_hash,$4,u.lifecycle,u.trust_tier,
                u.source_ids,u.token_estimate,null,$4,u.permissions,u.locator,
-               u.structural_order,u.container_only,u.embedding_eligible,u.artifact_id
+               u.structural_order,u.container_only,u.embedding_eligible,u.artifact_id,
+               u.lexical_context
           from knowledge_units u
           join knowledge_documents d on d.id=u.document_id
          where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
            and d.space_id=$1 and d.vault_id=$2
-           and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','SUPERSEDED','INVALID')
+           and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','INVALID')
            and not (u.document_id=any($5::uuid[]))
         on conflict(document_id,unit_key,corpus_revision) do update set
           space_id=excluded.space_id,vault_id=excluded.vault_id,
@@ -616,7 +628,8 @@ async function rebuildChangedUnits(
           structural_order=excluded.structural_order,
           container_only=excluded.container_only,
           embedding_eligible=excluded.embedding_eligible,
-          artifact_id=excluded.artifact_id,updated_at=now()
+          artifact_id=excluded.artifact_id,
+          lexical_context=excluded.lexical_context,updated_at=now()
         `,
         [
           options.spaceId,
@@ -652,75 +665,14 @@ async function rebuildChangedUnits(
         ],
       );
     }
-    for (const { document, units } of parsed) {
-      const unitIds = new Map<string, string>();
-      for (const unit of units) {
-        const inserted = await client.query<{ id: string }>(
-          `
-          insert into knowledge_units(
-            document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
-            content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
-            token_estimate,parent_unit_id,document_revision,permissions,locator,
-            structural_order,container_only,embedding_eligible,artifact_id
-          ) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,
-                   $17::jsonb,$18,$19,$20,$21)
-          on conflict(document_id,unit_key,corpus_revision) do update set
-            space_id=excluded.space_id,vault_id=excluded.vault_id,
-            unit_type=excluded.unit_type,heading_path=excluded.heading_path,
-            body=excluded.body,content_hash=excluded.content_hash,
-            lifecycle=excluded.lifecycle,trust_tier=excluded.trust_tier,
-            source_ids=excluded.source_ids,token_estimate=excluded.token_estimate,
-            parent_unit_id=excluded.parent_unit_id,
-            document_revision=excluded.document_revision,
-            permissions=excluded.permissions,locator=excluded.locator,
-            structural_order=excluded.structural_order,
-            container_only=excluded.container_only,
-            embedding_eligible=excluded.embedding_eligible,
-            artifact_id=excluded.artifact_id,updated_at=now()
-          returning id
-          `,
-          [
-            document.id,
-            options.spaceId,
-            options.vaultId,
-            unit.unitKey,
-            unit.unitType,
-            unit.headingPath,
-            unit.body,
-            unit.contentHash,
-            corpusRevision,
-            document.lifecycle,
-            document.trust_tier,
-            options.sourceId ? [options.sourceId] : [],
-            unit.tokenEstimate,
-            unit.parentUnitKey
-              ? (unitIds.get(unit.parentUnitKey) ?? null)
-              : null,
-            corpusRevision,
-            JSON.stringify(document.permissions ?? {}),
-            JSON.stringify(unit.locator),
-            unit.structuralOrder,
-            unit.containerOnly,
-            unit.embeddingEligible,
-            artifactIdsByDocument.get(document.id) ?? artifactId,
-          ],
-        );
-        const unitId = inserted.rows[0]?.id;
-        if (!unitId) throw new Error(`Could not index unit ${unit.unitKey}.`);
-        unitIds.set(unit.unitKey, unitId);
-        unitsRebuilt += 1;
-      }
-    }
-    for (const document of documents.rows.filter(
-      (candidate) => !["ACTIVE", "DISPUTED"].includes(candidate.lifecycle),
-    )) {
-      await client.query(
-        `update knowledge_units
-            set lifecycle=$4,updated_at=now()
-          where document_id=$1 and space_id=$2 and vault_id=$3`,
-        [document.id, options.spaceId, options.vaultId, document.lifecycle],
-      );
-    }
+    const written = await writeKnowledgeUnits(client, {
+      spaceId: options.spaceId,
+      vaultId: options.vaultId,
+      corpusRevision,
+      documents: documents.rows,
+      eventSourceId: options.sourceId,
+    });
+    unitsRebuilt = written.unitsWritten;
     await client.query(
       `delete from context_packets
          where space_id=$1 and vault_id=$2`,
@@ -793,36 +745,6 @@ async function currentActiveVectorRevision(
     [options.spaceId, options.vaultId],
   );
   return result.rows[0]?.corpus_revision ?? null;
-}
-
-/**
- * Warnings that record a declared configuration rather than an index defect. While
- * the vector channel stays off pending the benchmark decision, its missing
- * generation is the configured posture, not a broken index.
- */
-const CONFIGURED_ABSENCE_WARNINGS = new Set([
-  "VECTOR_DISABLED_PENDING_BENCHMARK",
-]);
-
-/**
- * Lexical, graph and context-pack revisions are written at `corpusRevision` by the
- * statement below, so the served channels are consistent by construction. Vector is
- * the only channel that can lag, and it counts against consistency only when the
- * deployment actually serves it — otherwise every answer would be reported degraded
- * and the signal would carry no information.
- */
-export function vaultIndexRevisionStatus(
-  corpusRevision: string,
-  vectorRevision: string | null,
-  warnings: readonly string[],
-): "CONSISTENT" | "DEGRADED" {
-  if (vectorRevision === corpusRevision && warnings.length === 0) {
-    return "CONSISTENT";
-  }
-  return warnings.length > 0 &&
-    warnings.every((warning) => CONFIGURED_ABSENCE_WARNINGS.has(warning))
-    ? "CONSISTENT"
-    : "DEGRADED";
 }
 
 async function markVaultIndexRevision(
@@ -1038,19 +960,19 @@ export async function incrementalIndex(
       );
     }
 
-    const communityIndex = await rebuildCommunityIndex(db, {
+    await rebuildEntityGraph(db, {
       spaceId: options.spaceId,
       vaultId: options.vaultId,
       graphRevision: corpusRevision,
     });
 
     const vectorEnabled = process.env.AKP_VECTOR_ENABLED === "true";
-    let provider: ReturnType<typeof createConfiguredEmbeddingProvider> = null;
+    let provider: Awaited<ReturnType<typeof vaultEmbeddingProvider>> = null;
     let vectorWarning = vectorEnabled
       ? "VECTOR_PROVIDER_NOT_CONFIGURED"
       : "VECTOR_DISABLED_PENDING_BENCHMARK";
     try {
-      provider = createConfiguredEmbeddingProvider();
+      provider = await vaultEmbeddingProvider(db, options.vaultId);
       if (provider) {
         vectorWarning = vectorEnabled
           ? "VECTOR_BUILD_PENDING"
@@ -1085,6 +1007,9 @@ export async function incrementalIndex(
               corpusRevision,
               provider,
               activate: vectorEnabled,
+              ...(options.vectorSliceMs === undefined
+                ? {}
+                : { sliceMs: options.vectorSliceMs }),
             }),
         );
         embeddingStats = {
@@ -1102,6 +1027,7 @@ export async function incrementalIndex(
             corpusRevision,
             [],
           );
+          await removeSupersededUnits(db, options);
         }
       } catch {
         // The new generation is failed/quarantined by buildEmbeddingIndex;
@@ -1116,14 +1042,14 @@ export async function incrementalIndex(
         );
       }
     }
+    // Without vectors nothing refers to the previous copy any more.
+    if (!provider || !vectorEnabled) await removeSupersededUnits(db, options);
     const stats = { ...structuralStats, ...embeddingStats };
     await completeIncrementalRun(db, options, result, corpusRevision, stats);
     return {
       ...result,
       relationCount,
       corpusRevision,
-      communityRevision: communityIndex.communityRevision,
-      communities: communityIndex.communities,
       ...stats,
     };
   } catch (error) {
@@ -1133,6 +1059,53 @@ export async function incrementalIndex(
 }
 
 /** Rebuild managed-document edges inside one vault; never resolves targets across vaults. */
+/**
+ * A managed document is SUPERSEDED while an approved, live document declares
+ * a `supersedes` relation to it in canonical Git, and ACTIVE again once no
+ * such relation remains. Units follow their document so every retrieval
+ * channel excludes the superseded edition. Imported documents keep the
+ * lifecycle their source assigns.
+ */
+async function deriveSupersededLifecycle(
+  client: { query: (sql: string, values: unknown[]) => Promise<unknown> },
+  spaceId: string,
+  vaultId: string,
+): Promise<void> {
+  await client.query(
+    `
+    with target as (
+      select d.id,
+             exists (
+               select 1
+                 from knowledge_relations r
+                 join knowledge_documents f on f.id=r.from_document_id
+                where r.to_document_id=d.id
+                  and r.relation_type='supersedes'
+                  and r.provenance='managed-markdown'
+                  and f.vault_id=d.vault_id
+                  and f.lifecycle not in ('DELETED_TOMBSTONE','INVALID')
+             ) superseded
+        from knowledge_documents d
+       where d.space_id=$1 and d.vault_id=$2 and d.path like 'managed/%'
+         and d.lifecycle in ('ACTIVE','SUPERSEDED')
+    ), changed as (
+      update knowledge_documents d
+         set lifecycle=case when t.superseded then 'SUPERSEDED' else 'ACTIVE' end,
+             updated_at=now()
+        from target t
+       where d.id=t.id
+         and d.lifecycle <> case when t.superseded then 'SUPERSEDED' else 'ACTIVE' end
+      returning d.id,d.lifecycle
+    )
+    update knowledge_units u
+       set lifecycle=c.lifecycle
+      from changed c
+     where u.document_id=c.id and u.lifecycle in ('ACTIVE','SUPERSEDED')
+    `,
+    [spaceId, vaultId],
+  );
+}
+
 export async function rebuildManagedRelations(
   db: Postgres,
   spaceId: string,
@@ -1141,10 +1114,13 @@ export async function rebuildManagedRelations(
   assertVaultScope(vaultId);
   const result = await db.pool.query<LinkableDocument>(
     `
-    select id,vault_id,path,external_id,aliases,raw_links,frontmatter
-      from knowledge_documents
-     where space_id=$1 and vault_id=$2
-       and lifecycle not in ('DELETED_TOMBSTONE','SUPERSEDED','INVALID')
+    select d.id,d.vault_id,d.path,d.external_id,d.aliases,d.raw_links,
+           d.frontmatter,s.source_uri as origin_uri
+      from knowledge_documents d
+      left join sources s
+        on s.id::text=d.frontmatter->>'source_id' and s.vault_id=d.vault_id
+     where d.space_id=$1 and d.vault_id=$2
+       and d.lifecycle not in ('DELETED_TOMBSTONE','INVALID')
     `,
     [spaceId, vaultId],
   );
@@ -1159,6 +1135,11 @@ export async function rebuildManagedRelations(
     put(document.external_id, document);
     put(path.posix.basename(normalizedDocumentPath(document.path)), document);
     for (const alias of document.aliases ?? []) put(alias, document);
+    const origin = originPath(document.origin_uri);
+    if (origin) {
+      put(origin, document);
+      put(path.posix.basename(normalizedDocumentPath(origin)), document);
+    }
   }
   const client = await db.pool.connect();
   let count = 0;
@@ -1184,7 +1165,11 @@ export async function rebuildManagedRelations(
     for (const document of result.rows.filter((row) =>
       row.path.startsWith("managed/"),
     )) {
-      const edges: Array<{ target: string; relationType: string }> = [];
+      const edges: Array<{
+        target: string;
+        relationType: string;
+        inverse?: boolean;
+      }> = [];
       for (const link of document.raw_links ?? []) {
         edges.push({ target: link, relationType: "related_to" });
       }
@@ -1193,9 +1178,18 @@ export async function rebuildManagedRelations(
           edges.push({ target, relationType });
         }
       }
+      // An older edition may name its successor; the edge still points from
+      // the newer document to the one it supersedes.
+      for (const target of asStrings(document.frontmatter?.superseded_by)) {
+        edges.push({ target, relationType: "supersedes", inverse: true });
+      }
       const seen = new Set<string>();
       for (const edge of edges) {
-        const target = resolveTarget(document.path, edge.target, byKey);
+        const target = resolveTarget(
+          originPath(document.origin_uri) ?? document.path,
+          edge.target,
+          byKey,
+        );
         if (
           !target ||
           target.id === document.id ||
@@ -1203,7 +1197,10 @@ export async function rebuildManagedRelations(
           document.vault_id !== vaultId
         )
           continue;
-        const key = `${target.id}:${edge.relationType}`;
+        const [from, to] = edge.inverse
+          ? [target.id, document.id]
+          : [document.id, target.id];
+        const key = `${from}:${to}:${edge.relationType}`;
         if (seen.has(key)) continue;
         seen.add(key);
         await client.query(
@@ -1215,8 +1212,8 @@ export async function rebuildManagedRelations(
           `,
           [
             spaceId,
-            document.id,
-            target.id,
+            from,
+            to,
             edge.relationType,
             JSON.stringify({ target: normalizedTarget(edge.target) }),
           ],
@@ -1224,6 +1221,32 @@ export async function rebuildManagedRelations(
         count += 1;
       }
     }
+    const shared = sharedEntityEdges(
+      result.rows
+        .filter((row) => row.path.startsWith("managed/"))
+        .map((row) => ({
+          id: row.id,
+          relations: asStrings(row.frontmatter?.entity_relations),
+        })),
+    );
+    for (const edge of shared) {
+      const inserted = await client.query(
+        `
+        insert into knowledge_relations(
+          space_id,from_document_id,to_document_id,relation_type,provenance,metadata
+        ) values($1,$2,$3,'related_to','managed-markdown',$4::jsonb)
+        on conflict do nothing
+        `,
+        [
+          spaceId,
+          edge.fromId,
+          edge.toId,
+          JSON.stringify({ sharedEntities: edge.shared }),
+        ],
+      );
+      count += inserted.rowCount ?? 0;
+    }
+    await deriveSupersededLifecycle(client, spaceId, vaultId);
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");
@@ -1290,3 +1313,7 @@ export async function reconcileIncrementalIndex(
       latestRunRevision !== indexRevision,
   };
 }
+export * from "./source-e5-index.js";
+
+export { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
+export { resumeVectorBuild } from "./vector-build.js";

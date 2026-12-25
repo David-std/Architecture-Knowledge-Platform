@@ -1,0 +1,280 @@
+/**
+ * Team model choices per space. Members can see which provider and model each
+ * role uses (and whether its credential is present, never the value). Only an
+ * unrestricted administrator of the space can change or verify a choice, and
+ * every change is audited.
+ */
+import type { FastifyInstance } from "fastify";
+import {
+  MODEL_SERVICES,
+  ModelRoleSetting,
+  type ModelRole,
+} from "@akp/contracts";
+import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
+import {
+  credentialStoreAvailable,
+  forgetUnusedCredentials,
+  saveModelRole,
+  saveProviderCredential,
+  spaceModelResidency,
+  type Postgres,
+} from "@akp/postgres";
+import {
+  actorOf,
+  audit,
+  hasSpaceAccess,
+  requirePermission,
+  unrestrictedSpaceIdsForPermission,
+} from "../auth.js";
+import {
+  MODEL_ROLES,
+  credentialPresent,
+  endpointAllowed,
+  installedLocalModels,
+  loadModelRoles,
+  modelRoleRejection,
+  residencyAllows,
+  serviceKeyWorks,
+  verifyModelRole,
+} from "../model-roles.js";
+
+export interface DeploymentModelRoles {
+  /** The deployment Writer, or null when answers are not enabled. */
+  answerWriter: { id: string; model: string } | null;
+  /**
+   * The deployment Evidence Reader model, or null when the deployment runs
+   * no Reader admission (a space's EVIDENCE_READER choice applies only then).
+   */
+  evidenceReader?: { model: string } | null;
+  /** Hosted Reader endpoints a space may choose; never sent to clients. */
+  readerAllowedEndpoints?: readonly string[];
+}
+
+/** Stands for the key that comes with a choice until it is kept. */
+const PASTED_KEY = `STORED_${"0".repeat(32)}`;
+
+const KEY_ANSWERS = {
+  WORKS: "MODEL_KEY_WORKS",
+  REFUSED: "MODEL_KEY_REFUSED",
+  UNREACHABLE: "PROVIDER_UNREACHABLE",
+} as const;
+
+/**
+ * A choice and, when it is pasted with it, the key of its service: that key
+ * is checked, kept encrypted and named by reference, like those of the server.
+ */
+function askedSetting(
+  body: unknown,
+): { setting: ModelRoleSetting; apiKey?: string } | null {
+  const { apiKey, ...choice } = (body ?? {}) as { apiKey?: unknown };
+  const parsed = ModelRoleSetting.safeParse(
+    apiKey === undefined ? choice : { ...choice, credentialEnv: PASTED_KEY },
+  );
+  if (!parsed.success) return null;
+  if (apiKey === undefined) return { setting: parsed.data };
+  const key = typeof apiKey === "string" ? apiKey.trim() : "";
+  return "credentialEnv" in parsed.data && /^[\x21-\x7e]{8,4000}$/u.test(key)
+    ? { setting: parsed.data, apiKey: key }
+    : null;
+}
+
+const isRole = (role: string): role is ModelRole =>
+  (MODEL_ROLES as readonly string[]).includes(role);
+
+export function registerModelRoleRoutes(
+  app: FastifyInstance,
+  db: Postgres,
+  deployment: DeploymentModelRoles,
+  fetchImpl: typeof fetch = fetch,
+): void {
+  const describe = async (spaceId: string) => {
+    const configured = await loadModelRoles(db, spaceId);
+    const modelResidency = await spaceModelResidency(db, spaceId);
+    return {
+      spaceId,
+      modelResidency,
+      roles: await Promise.all(
+        // A Reader is chosen only where the deployment lets it admit passages.
+        MODEL_ROLES.filter(
+          (role) => role !== "EVIDENCE_READER" || deployment.evidenceReader,
+        ).map(async (role) => {
+          const setting = configured[role] ?? null;
+          return {
+            role,
+            setting,
+            // Source screening has no deployment default: it runs only where a
+            // space assigns a model.
+            source: setting
+              ? "SPACE"
+              : (role === "ANSWER_WRITER" && deployment.answerWriter) ||
+                  (role === "EVIDENCE_READER" && deployment.evidenceReader)
+                ? "DEPLOYMENT"
+                : "OFF",
+            credentialPresent: setting
+              ? await credentialPresent(db, spaceId, setting)
+              : null,
+            residencyAllowed: setting
+              ? residencyAllows(modelResidency, modelRoleResidency(setting))
+              : null,
+          };
+        }),
+      ),
+      // Where a key pasted in the console may be used, besides Anthropic.
+      services: MODEL_SERVICES,
+      deployment: {
+        answerWriter: deployment.answerWriter,
+        evidenceReader: deployment.evidenceReader ?? null,
+      },
+    };
+  };
+  const isAdmin = (request: Parameters<typeof actorOf>[0], spaceId: string) =>
+    unrestrictedSpaceIdsForPermission(actorOf(request), "admin").includes(
+      spaceId,
+    );
+
+  app.get<{ Params: { spaceId: string } }>(
+    "/v1/spaces/:spaceId/model-roles",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      if (
+        !hasSpaceAccess(
+          actorOf(request),
+          request.params.spaceId,
+          "knowledge:read",
+        )
+      )
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      return describe(request.params.spaceId);
+    },
+  );
+
+  app.get<{ Params: { spaceId: string } }>(
+    "/v1/spaces/:spaceId/local-models",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      if (!isAdmin(request, request.params.spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      return { models: await installedLocalModels(fetchImpl) };
+    },
+  );
+
+  app.put<{ Params: { spaceId: string; role: string }; Body: unknown }>(
+    "/v1/spaces/:spaceId/model-roles/:role",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const { spaceId, role } = request.params;
+      if (!isAdmin(request, spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      if (!isRole(role))
+        return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
+      const asked = askedSetting(request.body);
+      if (!asked)
+        return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
+      const { apiKey: key } = asked;
+      const rejection = modelRoleRejection(role, asked.setting, {
+        residency: await spaceModelResidency(db, spaceId),
+        allowedEndpoints: deployment.readerAllowedEndpoints ?? [],
+      });
+      if (rejection) return reply.code(400).send({ code: rejection });
+      const before = (await loadModelRoles(db, spaceId))[role] ?? null;
+      let { setting } = asked;
+      if (key && "credentialEnv" in setting) {
+        if (!credentialStoreAvailable())
+          return reply.code(503).send({ code: "CREDENTIAL_STORE_UNAVAILABLE" });
+        const answer = await serviceKeyWorks(setting, key, fetchImpl);
+        if (answer !== "WORKS")
+          return reply.code(422).send({ code: KEY_ANSWERS[answer] });
+        setting = {
+          ...setting,
+          credentialEnv: await saveProviderCredential(db.pool, {
+            spaceId,
+            provider:
+              setting.providerKind === "ANTHROPIC"
+                ? "anthropic"
+                : "model-service",
+            secret: key,
+            account: `…${key.slice(-4)}`,
+            userId: actorOf(request)!.id,
+          }),
+        };
+      }
+      await saveModelRole(db, spaceId, role, setting, actorOf(request)!.id);
+      await forgetUnusedCredentials(db.pool, spaceId);
+      await audit(
+        db,
+        request,
+        "space.model_role.update",
+        "space",
+        spaceId,
+        { role, before, after: setting },
+        spaceId,
+      );
+      return describe(spaceId);
+    },
+  );
+
+  app.delete<{ Params: { spaceId: string; role: string } }>(
+    "/v1/spaces/:spaceId/model-roles/:role",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const { spaceId, role } = request.params;
+      if (!isAdmin(request, spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      if (!isRole(role))
+        return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
+      const before = (await loadModelRoles(db, spaceId))[role] ?? null;
+      await saveModelRole(db, spaceId, role, null, actorOf(request)!.id);
+      await audit(
+        db,
+        request,
+        "space.model_role.reset",
+        "space",
+        spaceId,
+        { role, before },
+        spaceId,
+      );
+      return describe(spaceId);
+    },
+  );
+
+  app.post<{ Params: { spaceId: string; role: string }; Body: unknown }>(
+    "/v1/spaces/:spaceId/model-roles/:role/verify",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const { spaceId, role } = request.params;
+      if (!isAdmin(request, spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      if (!isRole(role))
+        return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
+      const asked = askedSetting(request.body);
+      if (!asked)
+        return reply.code(400).send({ code: "INVALID_MODEL_ROLE_SETTING" });
+      const { setting, apiKey } = asked;
+      if (!modelRoleAcceptsProvider(role, setting.providerKind))
+        return reply
+          .code(400)
+          .send({ code: "MODEL_ROLE_PROVIDER_NOT_SUPPORTED" });
+      const allowedEndpoints = deployment.readerAllowedEndpoints ?? [];
+      // A key that is only being tried is asked about and not kept.
+      if (
+        apiKey &&
+        (setting.providerKind === "ANTHROPIC" ||
+          (setting.providerKind === "OPENAI_COMPATIBLE" &&
+            endpointAllowed(setting, allowedEndpoints)))
+      ) {
+        const answer = await serviceKeyWorks(setting, apiKey, fetchImpl);
+        return { role, ok: answer === "WORKS", code: KEY_ANSWERS[answer] };
+      }
+      return {
+        role,
+        ...(await verifyModelRole(
+          db,
+          spaceId,
+          setting,
+          fetchImpl,
+          allowedEndpoints,
+        )),
+      };
+    },
+  );
+}

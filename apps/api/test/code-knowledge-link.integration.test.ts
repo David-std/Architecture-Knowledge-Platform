@@ -1,16 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import type { CodeGraphArtifact } from "@akp/contracts";
+import {
+  projectCodeGraphIdentity,
+  type CodeGraphArtifact,
+} from "@akp/contracts";
 import {
   Postgres,
   PostgresFederatedGraphStore,
   grantVaultMembership,
 } from "@akp/postgres";
-import {
-  planCodeGraphProjection,
-  projectCodeGraphIdentity,
-} from "@akp/project-adapter";
+import { codeGraphProjection } from "@akp/project-adapter";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const vaultId = randomUUID();
@@ -83,14 +83,13 @@ beforeAll(async () => {
 
   const identity = projectCodeGraphIdentity(vaultId, slug);
   await db.pool.query(
-    `insert into projects(id,space_id,vault_id,slug,root_path,metadata)
-     values($1,$2,$3,$4,$5,$6::jsonb)`,
+    `insert into projects(id,space_id,vault_id,slug,metadata)
+     values($1,$2,$3,$4,$5::jsonb)`,
     [
       projectId,
       spaceId,
       vaultId,
       slug,
-      `/tmp/code-link-project-${projectId}`,
       JSON.stringify({
         commit: commitSha,
         codeGraph: {
@@ -164,13 +163,13 @@ beforeAll(async () => {
     warnings: [],
   };
   await new PostgresFederatedGraphStore(db).build(
-    planCodeGraphProjection({
+    codeGraphProjection({
       artifact,
       spaceId,
       vaultId,
       scopeId: identity.scopeId,
       authorizationPathPrefix: identity.authorizationPathPrefix,
-    }).projection,
+    }),
   );
 
   const module = await import("../src/server.js");

@@ -87,7 +87,7 @@ Offline workspace context retains its pinned profile revision as part of the con
 
 Activation is transactional. A database failure during the activation boundary must leave the previous binding and statuses intact.
 
-Backup v4 includes profile revisions and vault bindings. After restore, `pnpm akp doctor --format human` checks active/default profile consistency.
+Backup v4 includes profile revisions and vault bindings. After restore, `pnpm akp-operator doctor --format human` checks active/default profile consistency.
 
 For a breaking profile on a non-empty corpus, use the compatibility/migration workflow and keep the previous active revision until the required derived or canonical changes are ready.
 

@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
+import { createServer } from "node:http";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import pg from "pg";
+import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, request as playwrightRequest } from "playwright";
 
 const { Client } = pg;
@@ -25,6 +27,14 @@ const ADMIN_TOKEN = process.env.AKP_API_TOKEN;
 const MANAGED_REPO =
   process.env.AKP_MANAGED_REPO ?? "/tmp/akp-managed-knowledge";
 const REPORT_DIR = path.join(ROOT, "reports", "ci", "browser-e2e");
+// The raw store the compose stack runs (MinIO), for uploads from the Web.
+const RAW_STORE_ENV = {
+  AKP_RAW_ENDPOINT: process.env.AKP_RAW_ENDPOINT ?? "http://127.0.0.1:19000",
+  AKP_RAW_ACCESS_KEY: process.env.AKP_RAW_ACCESS_KEY ?? "akp",
+  AKP_RAW_SECRET_KEY:
+    process.env.AKP_RAW_SECRET_KEY ?? "local-development-only-change-me",
+  AKP_RAW_BUCKET: process.env.AKP_RAW_BUCKET ?? "akp-raw",
+};
 
 function databaseName(databaseUrl) {
   const pathname = new URL(databaseUrl).pathname.replace(/^\//u, "");
@@ -53,6 +63,7 @@ if (!ADMIN_TOKEN) {
 
 const sha256 = (value) =>
   createHash("sha256").update(String(value)).digest("hex");
+const sha256Bytes = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 const fixture = {
   vaultId: randomUUID(),
@@ -73,6 +84,8 @@ const fixture = {
   sourceId: randomUUID(),
   evidenceId: randomUUID(),
   documentId: randomUUID(),
+  j1SourceId: randomUUID(),
+  j1ArtifactId: randomUUID(),
   authorRulePath: "browser/e2e-rule-" + randomUUID().slice(0, 8) + ".md",
   authorRuleId: "BROWSER-E2E-RULE-" + randomUUID().slice(0, 8).toUpperCase(),
 };
@@ -183,6 +196,33 @@ async function ensureApi() {
     });
     await waitForUrl(API_URL + "/health/readiness");
   }
+}
+
+const ADMIN_EMAIL = "admin@localhost";
+
+/** Sets a local password the way an operator does, through stdin. */
+function setLocalPassword(email) {
+  const password = "browser e2e " + randomUUID();
+  execFileSync(
+    "pnpm",
+    ["akp-operator", "user", "set-password", "--email", email],
+    {
+      cwd: ROOT,
+      input: password + "\n",
+      env: { ...process.env, DATABASE_URL },
+      shell: process.platform === "win32",
+      stdio: ["pipe", "ignore", "inherit"],
+    },
+  );
+  return password;
+}
+
+async function signInThroughConsole(page, site, email, password) {
+  await page.goto(site + "/login");
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Entrar a la consola" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
 async function apiJson(
@@ -630,6 +670,377 @@ async function seedReviewEvidence(db, reviewId) {
   return excerpt;
 }
 
+/**
+ * J1 fixture: an extracted PDF source with its Markdown projection (page
+ * markers included) and a classification proposal whose evidence passage
+ * sits on page 2. The E2E runs no extraction worker and no object store, so
+ * the rows the worker would write are seeded directly.
+ */
+async function seedJ1Source(db) {
+  const title = "Browser J1 contract";
+  const quote =
+    "Teams must record every architecture decision with its rationale.";
+  const markdown =
+    "<!-- akp-locator: page=1; line=1 -->\n" +
+    "# Browser J1 contract\n\n" +
+    "Page one introduces the browser fixture.\n\n" +
+    "<!-- akp-locator: page=2; line=1 -->\n" +
+    quote +
+    "\n";
+  const start = markdown.indexOf(quote);
+  const sourceHash = sha256("browser-j1-source-" + fixture.j1SourceId);
+  const extractor = "browser-e2e";
+  const extractorVersion = "1.0";
+  const documentArtifact = {
+    source_id: fixture.j1SourceId,
+    source_hash: sourceHash,
+    media_type: "application/pdf",
+    extractor,
+    extractor_version: extractorVersion,
+    configuration: {},
+    headings: [
+      { id: "h1", kind: "heading", text: title, locator: { page: 1 } },
+    ],
+    paragraphs: [
+      {
+        id: "p1",
+        kind: "paragraph",
+        text: "Page one introduces the browser fixture.",
+        locator: { page: 1 },
+      },
+      { id: "p2", kind: "paragraph", text: quote, locator: { page: 2 } },
+    ],
+  };
+  await db.query(
+    "insert into sources(" +
+      "id,space_id,vault_id,title,source_uri,media_type,sha256,byte_size," +
+      "object_key,status,metadata,created_by" +
+      ") values($1,$2,$3,$4,$5,'application/pdf',$6,$7,$8," +
+      "'ACTIVE','{}'::jsonb,$9)",
+    [
+      fixture.j1SourceId,
+      SPACE_ID,
+      fixture.vaultId,
+      title,
+      "browser://j1/" + fixture.j1SourceId,
+      sourceHash,
+      2048,
+      "browser-e2e/" + fixture.j1SourceId + ".pdf",
+      ADMIN_ID,
+    ],
+  );
+  await db.query(
+    "insert into source_artifacts(" +
+      "id,source_id,kind,object_key,source_hash,extractor,extractor_version," +
+      "quality,metadata,document_artifact,artifact_schema_version," +
+      "configuration_hash,structured_content_hash,source_markdown," +
+      "source_markdown_hash,source_markdown_renderer_version" +
+      ") values($1,$2,'document-artifact',$3,$4,$5,$6,'HIGH','{}'::jsonb," +
+      "$7::jsonb,'1.0',$8,$9,$10,$11,'1.0')",
+    [
+      fixture.j1ArtifactId,
+      fixture.j1SourceId,
+      "browser-e2e/" + fixture.j1SourceId + ".artifact.json",
+      sourceHash,
+      extractor,
+      extractorVersion,
+      JSON.stringify(documentArtifact),
+      sha256("{}"),
+      sha256(JSON.stringify(documentArtifact)),
+      markdown,
+      sha256(markdown),
+    ],
+  );
+  await db.query(
+    "insert into source_classifications(" +
+      "source_id,source_hash,classifier_key,profile_hash,space_id," +
+      "provider_kind,model,prompt_version,outcome,labels,selected,language" +
+      ") values($1,$2,$3,'browser-e2e-profile',$4,'OLLAMA_LOCAL'," +
+      "'browser-e2e-classifier','browser-e2e-1','CLASSIFIED',$5::jsonb," +
+      "array['decision'],'en')",
+    [
+      fixture.j1SourceId,
+      sourceHash,
+      sha256("browser-e2e-classifier"),
+      SPACE_ID,
+      JSON.stringify([
+        {
+          kind: "decision",
+          score: 0.87,
+          evidence: { quote, start, end: start + quote.length },
+        },
+      ]),
+    ],
+  );
+  return { title, quote };
+}
+
+/**
+ * A two-page PDF with a Helvetica text layer. The marker makes its bytes,
+ * and so its content hash, new on every run.
+ */
+function textLayerPdf(marker) {
+  const escape = (text) => text.replace(/[\\()]/g, (char) => "\\" + char);
+  const pages = [
+    "BT /F1 18 Tf 72 700 Td (" + escape("Browser upload " + marker) + ") Tj ET",
+    "BT /F1 12 Tf 72 640 Td (" +
+      escape("Parked deliveries add random jitter " + marker) +
+      ") Tj 0 -16 Td (before each retry.) Tj ET",
+  ];
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+  ];
+  pages.forEach((stream, index) => {
+    objects.push(
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+        "/Resources << /Font << /F1 7 0 R >> >> /Contents " +
+        (4 + index * 2) +
+        " 0 R >>",
+    );
+    objects.push(
+      "<< /Length " +
+        Buffer.byteLength(stream, "latin1") +
+        " >>\nstream\n" +
+        stream +
+        "\nendstream",
+    );
+  });
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  let body = "%PDF-1.4\n";
+  const offsets = [];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body, "latin1"));
+    body += index + 1 + " 0 obj\n" + object + "\nendobj\n";
+  });
+  const xref = Buffer.byteLength(body, "latin1");
+  body += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets)
+    body += String(offset).padStart(10, "0") + " 00000 n \n";
+  body +=
+    "trailer\n<< /Size " +
+    (objects.length + 1) +
+    " /Root 1 0 R >>\nstartxref\n" +
+    xref +
+    "\n%%EOF\n";
+  return Buffer.from(body, "latin1");
+}
+
+/**
+ * A one-page PDF whose only content is a JPEG scan: no text layer, so the
+ * extractor has to read it with OCR. The comment makes the bytes new on
+ * every run even when the rendered words repeat.
+ */
+function scannedPdf(jpeg, width, height, marker) {
+  const parts = [];
+  const offsets = [];
+  let length = 0;
+  const push = (chunk) => {
+    const buffer =
+      typeof chunk === "string" ? Buffer.from(chunk, "latin1") : chunk;
+    parts.push(buffer);
+    length += buffer.length;
+  };
+  const content = "q 612 0 0 792 0 0 cm /Scan Do Q";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+      "/Resources << /XObject << /Scan 5 0 R >> >> /Contents 4 0 R >>",
+    "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream",
+    null,
+  ];
+  push("%PDF-1.4\n% scan " + marker + "\n");
+  objects.forEach((object, index) => {
+    offsets.push(length);
+    push(index + 1 + " 0 obj\n");
+    if (object === null) {
+      push(
+        "<< /Type /XObject /Subtype /Image /Width " +
+          width +
+          " /Height " +
+          height +
+          " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode " +
+          "/Length " +
+          jpeg.length +
+          " >>\nstream\n",
+      );
+      push(jpeg);
+      push("\nendstream");
+    } else {
+      push(object);
+    }
+    push("\nendobj\n");
+  });
+  const xref = length;
+  let trailer = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets)
+    trailer += String(offset).padStart(10, "0") + " 00000 n \n";
+  trailer +=
+    "trailer\n<< /Size " +
+    (objects.length + 1) +
+    " /Root 1 0 R >>\nstartxref\n" +
+    xref +
+    "\n%%EOF\n";
+  push(trailer);
+  return Buffer.concat(parts);
+}
+
+/** Plain words OCR reads reliably; a few of them make a page's text unique. */
+const SCAN_WORDS = [
+  "harbor",
+  "lantern",
+  "meadow",
+  "copper",
+  "orchard",
+  "granite",
+  "timber",
+  "canyon",
+  "harvest",
+  "maple",
+  "summit",
+  "willow",
+];
+
+/**
+ * The local model for the document classifier role. With
+ * AKP_BROWSER_E2E_CLASSIFIER_MODEL set, a model installed on the private
+ * Ollama at 127.0.0.1:11439 classifies the document. Without it, a stand-in
+ * Ollama endpoint on the same address answers with the profile's decision
+ * kind and a sentence copied from the document, so the worker's pass,
+ * evidence location, storage and the source page still run for real.
+ */
+async function classifierModel() {
+  const baseUrl = "http://127.0.0.1:11439";
+  const requested = process.env.AKP_BROWSER_E2E_CLASSIFIER_MODEL;
+  if (requested) {
+    const tags = await (
+      await fetch(baseUrl + "/api/tags", { signal: AbortSignal.timeout(5000) })
+    ).json();
+    const installed = tags.models?.find(
+      (entry) => entry.name === requested || entry.model === requested,
+    );
+    assert.ok(
+      installed?.digest,
+      "classifier model not installed: " + requested,
+    );
+    return {
+      model: requested,
+      modelDigest: installed.digest,
+      baseUrl,
+      standIn: false,
+      close: async () => undefined,
+    };
+  }
+  const model = "browser-e2e-classifier:latest";
+  const modelDigest = sha256(model);
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/api/tags") {
+      response.end(
+        JSON.stringify({
+          models: [{ name: model, model, digest: modelDigest }],
+        }),
+      );
+      return;
+    }
+    const body = JSON.parse(raw || "{}");
+    const system =
+      body.messages?.find((m) => m.role === "system")?.content ?? "";
+    const user = body.messages?.find((m) => m.role === "user")?.content ?? "";
+    const document = user.split("<<<\n")[1]?.split("\n>>>")[0] ?? "";
+    const sentence = document
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => /^We will /u.test(line));
+    const labels =
+      /^- decision: /mu.test(system) && sentence
+        ? [{ kind: "decision", confidence: 0.91, evidence: sentence }]
+        : [];
+    response.end(
+      JSON.stringify({
+        message: { content: JSON.stringify({ labels, language: "en" }) },
+      }),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(11439, "127.0.0.1", resolve);
+  });
+  return {
+    model,
+    modelDigest,
+    baseUrl,
+    standIn: true,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/**
+ * One bounded worker drain; returns its JSON report line and raw output. The
+ * child runs asynchronously so a model stand-in served from this process can
+ * answer the worker while it drains.
+ */
+async function drainWorker(deadlineMs, env = {}, timeout = 180_000) {
+  const drain = await new Promise((resolve) => {
+    const child = spawn("pnpm", ["--filter", "@akp/worker", "start"], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        ...RAW_STORE_ENV,
+        AKP_WORKER_DRAIN: "true",
+        AKP_WORKER_DRAIN_DEADLINE_MS: String(deadlineMs),
+        AKP_MANAGED_REPO: MANAGED_REPO,
+        ...env,
+      },
+      shell: process.platform === "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    const timer = setTimeout(() => child.kill(), timeout);
+    child.on("close", () => {
+      clearTimeout(timer);
+      resolve({ stdout, stderr });
+    });
+  });
+  const output = (drain.stdout ?? "") + "\n" + (drain.stderr ?? "");
+  // The drain report is one JSON line, on stderr when the drain fails.
+  const report = output
+    .split("\n")
+    .reverse()
+    .map((line) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        return null;
+      }
+    })
+    .find((entry) => entry?.mode === "DRAIN");
+  return { report, output };
+}
+
+/** The page's whole text, technical detail included: opens every disclosure. */
+async function fullText(page) {
+  await page.evaluate(() => {
+    for (const detail of document.querySelectorAll("#main-content details"))
+      detail.open = true;
+    // Side sheets keep technical data out of the page until they are opened.
+    for (const sheet of document.querySelectorAll("dialog.drawer"))
+      sheet.setAttribute("open", "");
+  });
+  const text = await page.locator("body").innerText();
+  await page.evaluate(() => {
+    for (const sheet of document.querySelectorAll("dialog.drawer"))
+      sheet.removeAttribute("open");
+  });
+  return text;
+}
+
 async function screenshot(page, name) {
   try {
     await page.screenshot({
@@ -644,13 +1055,27 @@ async function screenshot(page, name) {
   }
 }
 
-async function browserStep(t, name, pages, fn) {
-  await t.test(name, { timeout: 45_000 }, async () => {
+/** Asks how the element chosen reaches the other one of the fixture. */
+async function chooseDestination(page) {
+  await page.getByLabel("Hasta dónde").fill("BrowserHelper");
+  await page
+    .locator(".element-search li button", { hasText: "BrowserHelper" })
+    .first()
+    .click();
+}
+
+async function browserStep(t, name, pages, fn, { timeout = 45_000 } = {}) {
+  await t.test(name, { timeout }, async () => {
     const started = Date.now();
     console.log(`[browser-e2e] START ${name}`);
     try {
-      await fn();
-      record(name, "PASSED", { durationMs: Date.now() - started });
+      const details = await fn();
+      record(name, "PASSED", {
+        durationMs: Date.now() - started,
+        ...(details ?? {}),
+      });
+      // Every passing step leaves a screenshot of what the operator saw.
+      await screenshot(pages.admin, name + "-admin");
       console.log(`[browser-e2e] PASS ${name}`);
     } catch (error) {
       for (const [label, page] of Object.entries(pages)) {
@@ -665,7 +1090,7 @@ async function browserStep(t, name, pages, fn) {
   });
 }
 
-test("critical browser workflows", { timeout: 300_000 }, async (t) => {
+test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
   await mkdir(REPORT_DIR, { recursive: true });
   const db = new Client({ connectionString: DATABASE_URL });
   let browser;
@@ -685,6 +1110,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       apiWasSpawned = true;
       spawnService("api", "pnpm", ["--filter", "@akp/api", "start"], {
         PORT: API_PORT,
+        ...RAW_STORE_ENV,
       });
       await waitForUrl(API_URL + "/health/readiness");
     }
@@ -760,10 +1186,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         "-p",
         "3100",
       ],
-      {
-        AKP_API_URL: API_URL,
-        AKP_API_TOKEN: ADMIN_TOKEN,
-      },
+      { AKP_API_URL: API_URL },
     );
     spawnService(
       "web-reader",
@@ -779,45 +1202,60 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         "-p",
         "3101",
       ],
-      {
-        AKP_API_URL: API_URL,
-        AKP_API_TOKEN: fixture.readerToken,
-      },
+      { AKP_API_URL: API_URL },
     );
     await Promise.all([waitForUrl(ADMIN_WEB), waitForUrl(READER_WEB)]);
 
     browser = await chromium.launch({ headless: true });
-    const adminContext = await browser.newContext();
-    const readerContext = await browser.newContext();
+    const adminContext = await browser.newContext({ locale: "es-ES" });
+    const readerContext = await browser.newContext({ locale: "es-ES" });
     adminPage = await adminContext.newPage();
     readerPage = await readerContext.newPage();
+    // The console has no credential of its own and an API token cannot open
+    // a Web session: each person signs in with the local password the
+    // operator set for them.
+    await signInThroughConsole(
+      adminPage,
+      ADMIN_WEB,
+      ADMIN_EMAIL,
+      setLocalPassword(ADMIN_EMAIL),
+    );
+    await signInThroughConsole(
+      readerPage,
+      READER_WEB,
+      fixture.readerId + "@browser-e2e.test",
+      setLocalPassword(fixture.readerId + "@browser-e2e.test"),
+    );
     const pages = { admin: adminPage, reader: readerPage };
 
     await browserStep(t, "1 bootstrap workspace", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/sessions/" + session.id);
       await adminPage
-        .getByText("Browser E2E workspace bootstrap", { exact: true })
+        .getByRole("heading", {
+          name: "Browser E2E workspace bootstrap",
+          exact: true,
+        })
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /Browser E2E workspace bootstrap/);
-      assert.match(body, /Retrieved context IDs/);
-      assert.match(body, /packet/i);
-      assert.match(body, /CURRENT/);
-      assert.match(body, /Offline snapshot readiness/);
-      assert.match(body, /Snapshot age/);
+      assert.match(body, /Contexto usado por el agente/);
+      assert.match(body, /paquetes? de contexto/);
+      assert.match(body, /Al día/);
+      assert.match(body, /Copia para trabajar sin conexión/);
+      assert.match(body, /Antigüedad/);
       assert.match(body, /FEDERATION_REMOTE_QUERY/);
       assert.match(body, /CONNECTOR_LIVE_READ/);
-      assert.match(body, /queued drafts 0/);
+      assert.match(body, /Ningún borrador espera para enviarse/);
     });
 
     await browserStep(t, "1b federation partial state", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/");
       await adminPage.getByText("Federación", { exact: true }).waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /Federación/i);
-      assert.match(body, /PARTIAL/);
+      assert.match(body, /Parcial/i);
       assert.match(body, /FEDERATION_PEER_TIMEOUT/);
-      assert.match(body, /circuitos abiertos 1/);
+      assert.match(body, /conexiones en pausa 1/);
     });
 
     await browserStep(t, "7 agent claim and handoff", pages, async () => {
@@ -828,7 +1266,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       const body = await adminPage.locator("body").innerText();
       assert.match(body, /browser\/task-1/);
       assert.match(body, /Browser handoff verified/);
-      assert.match(body, /Handoffs/);
+      assert.match(body, /[Tt]raspaso/);
     });
 
     await browserStep(
@@ -858,6 +1296,9 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         ].join("\n");
 
         await adminPage.goto(ADMIN_WEB + "/author");
+        await adminPage
+          .getByRole("button", { name: "Markdown", exact: true })
+          .click();
         await adminPage
           .locator('select[name="vaultId"]')
           .selectOption(fixture.vaultId);
@@ -903,11 +1344,11 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
             "utf8",
           );
           await adminPage
-            .getByRole("button", { name: "Save: crear draft Git" })
+            .getByRole("button", { name: "Guardar borrador" })
             .click();
           await adminPage
             .getByRole("alert")
-            .getByText(/Save rechazado:/)
+            .getByText(/No se pudo guardar:/)
             .waitFor();
         } finally {
           await rm(MANAGED_REPO, { recursive: true, force: true });
@@ -944,14 +1385,18 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         );
 
         await adminPage
-          .getByRole("button", { name: "Descartar recovery local" })
+          .getByRole("button", { name: "Descartar lo que he escrito" })
           .click();
+        await adminPage.getByRole("button", { name: "Sí, descartar" }).click();
       },
     );
 
     let reviewId = "";
     await browserStep(t, "2 author save and submit", pages, async () => {
       await adminPage.goto(ADMIN_WEB + "/author");
+      await adminPage
+        .getByRole("button", { name: "Markdown", exact: true })
+        .click();
       await adminPage
         .locator('select[name="vaultId"]')
         .selectOption(fixture.vaultId);
@@ -981,11 +1426,9 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
             "A governed browser proposal must require human review.",
           ].join("\n"),
         );
+      await adminPage.getByRole("button", { name: "Guardar borrador" }).click();
       await adminPage
-        .getByRole("button", { name: "Save: crear draft Git" })
-        .click();
-      await adminPage
-        .getByRole("heading", { name: "Draft Git guardado", exact: true })
+        .getByRole("heading", { name: "Borrador guardado", exact: true })
         .waitFor();
       const codes = await adminPage.locator("code").allTextContents();
       reviewId =
@@ -999,9 +1442,11 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       assert.match(reviewId, /^[0-9a-f-]{36}$/i);
 
       await seedReviewEvidence(db, reviewId);
-      await adminPage.getByRole("button", { name: "Submit review" }).click();
       await adminPage
-        .getByText(/Review enviado\./)
+        .getByRole("button", { name: "Enviar a revisión" })
+        .click();
+      await adminPage
+        .getByText(/Enviado a revisión\./)
         .first()
         .waitFor();
     });
@@ -1026,7 +1471,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       await adminPage
         .getByRole("button", { name: "Aprobar y publicar" })
         .click();
-      await adminPage.getByText("APPROVED", { exact: true }).first().waitFor();
+      await adminPage.getByText("Aprobada", { exact: true }).first().waitFor();
     });
 
     let deniedReviewId = "";
@@ -1110,15 +1555,7 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
         await adminPage.goto(
           ADMIN_WEB + "/graph?vaultId=" + encodeURIComponent(fixture.vaultId),
         );
-        await adminPage
-          .getByText("Estado del grafo", { exact: true })
-          .waitFor();
-        const body = await adminPage.locator("body").innerText();
-        assert.match(body, /Estado del grafo/);
-        assert.match(
-          body,
-          /nodo\(s\) tienen una revisión pendiente o un estado de actualización diferente de actual/,
-        );
+        await adminPage.getByText("Por actualizar", { exact: true }).waitFor();
       } finally {
         await db.query(
           "update federated_graph_projection_revisions " +
@@ -1136,21 +1573,16 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
-      await adminPage.locator(".graph-advanced-controls summary").click();
+      await chooseDestination(adminPage);
       await adminPage
-        .getByLabel("Documento de destino")
-        .selectOption("federated:" + fixture.helperNodeId);
-      await adminPage
-        .getByText("Camino dirigido encontrado: 2 nodos.", { exact: true })
+        .getByText("Hay un camino que pasa por 2 elementos.", { exact: true })
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
-      assert.match(body, /STATICALLY_RESOLVED/);
-      assert.match(body, /CODE/);
-      assert.match(body, /Assertion state ACTIVE · Temporal state CURRENT/);
-      assert.match(
-        body,
-        /Validity 2026-06-01T00:00:00\.000Z a open · Recorded 2026-06-01T00:00:00\.000Z/,
-      );
+      const body = await fullText(adminPage);
+      assert.match(body, /Obtenida al analizar el código/);
+      assert.match(body, /Estado de la afirmación\s+ACTIVE/);
+      assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
+      assert.doesNotMatch(body, /Válida hasta\s+\d/);
+      assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);
     });
 
     await browserStep(t, "6 temporal as-of view", pages, async () => {
@@ -1166,19 +1598,17 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       await entryRow
         .getByRole("button", { name: /Seleccionar|Seleccionado/ })
         .click();
-      await adminPage.locator(".graph-advanced-controls summary").click();
+      // The relation began in June: in January there was no path to draw.
       await adminPage
-        .getByLabel("Documento de destino")
-        .selectOption("federated:" + fixture.helperNodeId);
-      await adminPage
-        .getByText("No existe camino dirigido visible entre seed y target.", {
+        .getByText("En esa fecha no tenía relaciones registradas.", {
           exact: true,
         })
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
-      assert.match(body, /HISTORICAL SNAPSHOT/);
-      assert.match(body, /Query effective time/);
-      assert.match(body, /2026-01-01T00:00:00.000Z/);
+      const body = await fullText(adminPage);
+      assert.match(
+        body,
+        /Las relaciones entre código y sistemas son las que valían el 1 ene 2026/,
+      );
     });
 
     await browserStep(
@@ -1207,25 +1637,18 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
           await entryRow
             .getByRole("button", { name: /Seleccionar|Seleccionado/ })
             .click();
-          await adminPage.locator(".graph-advanced-controls summary").click();
+          await chooseDestination(adminPage);
           await adminPage
-            .getByLabel("Documento de destino")
-            .selectOption("federated:" + fixture.helperNodeId);
-          await adminPage
-            .getByText("Camino dirigido encontrado: 2 nodos.", { exact: true })
+            .getByText("Hay un camino que pasa por 2 elementos.", {
+              exact: true,
+            })
             .waitFor();
-          const body = await adminPage.locator("body").innerText();
-          assert.match(body, /HISTORICAL SNAPSHOT/);
-          assert.match(body, /Query effective time/);
-          assert.match(
-            body,
-            /Assertion state SUPERSEDED · Temporal state SUPERSEDED/,
-          );
-          assert.match(
-            body,
-            /Validity 2026-06-01T00:00:00\.000Z a 2026-07-01T00:00:00\.000Z/,
-          );
-          assert.match(body, /Recorded 2026-06-01T00:00:00\.000Z/);
+          const body = await fullText(adminPage);
+          assert.match(body, /son las que valían el 15 jun 2026/);
+          assert.match(body, /Estado de la afirmación\s+SUPERSEDED/);
+          assert.match(body, /Válida desde\s+2026-06-01T00:00:00\.000Z/);
+          assert.match(body, /Válida hasta\s+2026-07-01T00:00:00\.000Z/);
+          assert.match(body, /Registrada\s+2026-06-01T00:00:00\.000Z/);
         } finally {
           await db.query(
             "update federated_graph_relationship_assertions " +
@@ -1254,11 +1677,14 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
               "&reasoningMode=PLAN",
           );
           await adminPage
-            .getByRole("heading", { name: "Estado del reasoning planner" })
+            .getByRole("button", { name: "Diagnóstico de la búsqueda" })
             .waitFor();
-          const body = await adminPage.locator("body").innerText();
+          const body = await fullText(adminPage);
           assert.match(body, /Solicitado PLAN · ejecución DIRECT_FALLBACK/);
-          assert.match(body, /Reasoning planner unavailable or failed/);
+          assert.match(
+            body,
+            /La búsqueda por pasos no estaba disponible o falló/,
+          );
         } finally {
           await db.query(
             "insert into vault_index_revisions(" +
@@ -1281,12 +1707,13 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
       );
       await adminPage
         .getByText("browser-e2e-connector", { exact: true })
+        .first()
         .waitFor();
-      const body = await adminPage.locator("body").innerText();
+      const body = await fullText(adminPage);
       assert.match(body, /browser-e2e-connector/);
       assert.match(body, /PROVIDER_TIMEOUT/);
-      assert.match(body, /pending 1/);
-      assert.match(body, /retry 1/);
+      assert.match(body, /pendientes 1/);
+      assert.match(body, /reintentos 1/);
     });
 
     await browserStep(t, "9 assurance finding triage", pages, async () => {
@@ -1295,28 +1722,815 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
           "/admin/assurance?vaultId=" +
           encodeURIComponent(fixture.vaultId),
       );
-      const row = adminPage.locator("tr", {
-        hasText: "BROWSER_FRESHNESS_STALE",
-      });
-      await row.locator('select[name="status"]').selectOption("ACKNOWLEDGED");
-      await row
+      await adminPage
+        .locator("a.pick-wide", { hasText: "Browser E2E stale finding" })
+        .click();
+      const pane = adminPage.locator("section.split-view");
+      const status = pane.locator('select[name="status"]');
+      await status.selectOption("ACKNOWLEDGED");
+      await pane
         .locator('input[name="reason"]')
         .first()
         .fill("Browser E2E triage verified");
-      await row.getByRole("button", { name: "Guardar" }).click();
-      const updatedRow = adminPage.locator("tr", {
-        hasText: "BROWSER_FRESHNESS_STALE",
-      });
-      await updatedRow
-        .locator("td")
-        .nth(2)
-        .getByText("ACKNOWLEDGED", { exact: true })
+      await pane.getByRole("button", { name: "Guardar estado" }).click();
+      await pane
+        .locator("strong")
+        .getByText("Visto", { exact: true })
         .waitFor();
-      assert.equal(
-        await updatedRow.locator('select[name="status"]').inputValue(),
-        "ACKNOWLEDGED",
-      );
+      assert.equal(await status.inputValue(), "ACKNOWLEDGED");
     });
+
+    await browserStep(
+      t,
+      "J1 source page shows the original and its classification",
+      pages,
+      async () => {
+        const j1 = await seedJ1Source(db);
+        await adminPage.goto(
+          ADMIN_WEB + "/sources/" + encodeURIComponent(fixture.j1SourceId),
+        );
+        await adminPage
+          .getByRole("heading", { level: 1, name: j1.title })
+          .waitFor();
+        const panel = adminPage.locator("#clasificacion");
+        await panel.waitFor();
+        const panelText = await panel.innerText();
+        assert.match(panelText, /Propuesto, pendiente de revisión/);
+        assert.match(panelText, /Decisión 87 %/);
+        await panel.locator("q", { hasText: j1.quote }).waitFor();
+        const pageLink = panel.getByRole("link", {
+          name: "Ver en el original, página 2",
+        });
+        await pageLink.waitFor();
+        const href = (await pageLink.getAttribute("href")) ?? "";
+        assert.ok(
+          href.startsWith(
+            "/api/sources/" +
+              encodeURIComponent(fixture.j1SourceId) +
+              "/original",
+          ),
+          "page link targets the original: " + href,
+        );
+        assert.ok(href.endsWith("#page=2"), "page link opens p. 2: " + href);
+      },
+    );
+
+    await browserStep(
+      t,
+      "J3 agent promotion approved by keyboard and found next session",
+      pages,
+      async () => {
+        // An agent records a finding and asks to promote it, as in J3.
+        const suffix = randomUUID().slice(0, 8);
+        const j3Session = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 promotion " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        const agent = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/agent-processes", {
+            method: "POST",
+            body: {
+              label: "Browser J3 agent",
+              durationMinutes: 30,
+              allowedActions: [
+                "workspace:read",
+                "workspace:claim",
+                "workspace:event:append",
+                "knowledge:read",
+                "knowledge:propose",
+              ],
+            },
+          })
+        ).payload;
+        const j3Claim = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/claims", {
+            method: "POST",
+            token: agent.token,
+            body: { workKey: "browser/j3-" + suffix, leaseSeconds: 300 },
+          })
+        ).payload;
+        const finding = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/events", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              eventType: "FINDING",
+              claimId: j3Claim.id,
+              fencingToken: j3Claim.fencingToken,
+              payload: {
+                summary: "Parked deliveries need jitter before retrying.",
+              },
+            },
+          })
+        ).payload;
+        const findingId = String(finding.id);
+        const title = "Browser J3 retry jitter " + suffix;
+        const promotedPath = "browser/j3-retry-jitter-" + suffix + ".md";
+        const promotion = (
+          await apiJson("/v1/sessions/" + j3Session.id + "/promotions", {
+            method: "POST",
+            token: agent.token,
+            body: {
+              evidenceEventIds: [findingId],
+              summary: "Promote retry jitter",
+              changes: [
+                {
+                  path: promotedPath,
+                  content:
+                    "---\ntype: rule\nstatus: proposed\nknowledge_layer: project\n---\n# " +
+                    title +
+                    "\n\nParked webhook deliveries add random jitter to each retry so that they do not retry against one receiver at the same moment.\n",
+                  reason: "Promote the jitter finding.",
+                },
+              ],
+            },
+          })
+        ).payload;
+
+        // The reviewer sees where the proposal came from.
+        await adminPage.goto(ADMIN_WEB + "/reviews/" + promotion.reviewId);
+        const origin = adminPage.getByRole("region", {
+          name: "Propuesta por un agente",
+        });
+        await origin.waitFor();
+        const originText = await origin.innerText();
+        assert.match(originText, new RegExp("hallazgo nº " + findingId));
+        assert.equal(
+          await origin
+            .getByRole("link", { name: "sesión de trabajo" })
+            .getAttribute("href"),
+          "/sessions/" + j3Session.id,
+        );
+
+        // Keyboard only: Tab from the top of the page to the reason, type
+        // it, Tab to the approve button and press Enter.
+        const isFocused = (locator) =>
+          locator.evaluate((element) => element === document.activeElement);
+        const tabTo = async (locator, label, limit) => {
+          for (let presses = 0; presses < limit; presses += 1) {
+            if (await isFocused(locator)) return presses;
+            await adminPage.keyboard.press("Tab");
+          }
+          assert.fail("Tab never reached " + label);
+        };
+        await adminPage.evaluate(() => {
+          document.activeElement instanceof HTMLElement &&
+            document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        const reason = adminPage.locator('input[name="reason"]').first();
+        const approve = adminPage.getByRole("button", {
+          name: "Aprobar y publicar",
+        });
+        await tabTo(reason, "the reason field", 200);
+        await adminPage.keyboard.type("Cites the agent finding.");
+        await tabTo(approve, "the approve button", 5);
+        await adminPage.keyboard.press("Enter");
+        await adminPage
+          .getByText("Aprobada", { exact: true })
+          .first()
+          .waitFor();
+
+        // The worker indexes the publication; a new session finds it.
+        const { report: drainReport, output: drainOutput } =
+          await drainWorker(20_000);
+        // The E2E also seeds assurance and connector work that never
+        // settles, so the drain ends at its deadline; what matters here is
+        // that every index delivery, the publication's included, succeeded.
+        assert.ok(
+          drainReport?.deliveries?.total > 0 &&
+            drainReport.deliveries.nonTerminal === 0 &&
+            drainReport.deliveries.quarantined === 0,
+          "worker drain: " + drainOutput.slice(-3000),
+        );
+        const nextSession = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J3 next session " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        assert.notEqual(
+          nextSession.contextRevisionSetHash,
+          j3Session.contextRevisionSetHash,
+        );
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries " + suffix) +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        // The published document is a visible result linking to it.
+        const published = adminPage
+          .getByRole("link", { name: new RegExp(suffix) })
+          .first();
+        await published.waitFor({ timeout: 20_000 });
+        assert.match(
+          (await published.getAttribute("href")) ?? "",
+          /^\/documents\//u,
+        );
+      },
+      // Two sign-ins, a keyboard walk and a publication: allow a loaded host.
+      { timeout: 120_000 },
+    );
+
+    await browserStep(t, "search as of a date", pages, async () => {
+      const searchAt = (asOfDate) =>
+        adminPage.goto(
+          ADMIN_WEB +
+            "/search?q=" +
+            encodeURIComponent("retry jitter parked deliveries") +
+            "&vaultId=" +
+            encodeURIComponent(fixture.vaultId) +
+            "&asOfDate=" +
+            asOfDate,
+        );
+      // Today: the knowledge approved so far, stated as such.
+      await searchAt(new Date().toISOString().slice(0, 10));
+      await adminPage
+        .getByText("Resultados según el conocimiento aprobado al")
+        .waitFor();
+      // Before any publication: said plainly, not an error page.
+      await searchAt("2000-01-01");
+      await adminPage
+        .getByText("No había conocimiento aprobado en esta base")
+        .waitFor();
+    });
+
+    await browserStep(t, "J1 upload panel", pages, async () => {
+      await adminPage.goto(
+        ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+      );
+      await adminPage.waitForLoadState("networkidle");
+      const upload = adminPage.getByRole("region", {
+        name: "Subir documentos",
+      });
+      const vaultSelect = upload.getByLabel("Base de conocimiento");
+      assert.equal(await vaultSelect.inputValue(), fixture.vaultId);
+      const localOnly = upload.getByRole("checkbox", {
+        name: /Solo modelos locales/,
+      });
+      const noPaid = upload.getByRole("checkbox", {
+        name: "Sin proveedores de pago",
+      });
+      const choose = upload.getByRole("button", { name: "Elegir archivos" });
+      await choose.waitFor();
+      assert.equal(await choose.isEnabled(), true);
+      const focused = (locator) =>
+        locator.evaluate((element) => element === document.activeElement);
+
+      await vaultSelect.focus();
+      await adminPage.keyboard.press("Tab");
+      // The question mark between them explains who may read the files.
+      await adminPage
+        .getByRole("tooltip")
+        .getByText(/no sale/u)
+        .waitFor();
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(localOnly), true, "Tab reaches local-only");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await localOnly.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(noPaid), true, "Tab reaches no-paid");
+      await adminPage.keyboard.press("Space");
+      assert.equal(await noPaid.isChecked(), true);
+      await adminPage.keyboard.press("Tab");
+      assert.equal(await focused(choose), true, "Tab reaches the file button");
+    });
+
+    await browserStep(
+      t,
+      "J1 uploaded PDF is extracted and its passage highlighted on its page",
+      pages,
+      async () => {
+        // A real upload through the Web into the raw store, extracted by the
+        // stack's extractor in a bounded worker drain.
+        const marker = randomUUID().slice(0, 8);
+        const pdf = textLayerPdf(marker);
+        const fileName = "browser-upload-" + marker + ".pdf";
+        await adminPage.goto(
+          ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+        );
+        const upload = adminPage.getByRole("region", {
+          name: "Subir documentos",
+        });
+        const [chooser] = await Promise.all([
+          adminPage.waitForEvent("filechooser"),
+          upload.getByRole("button", { name: "Elegir archivos" }).click(),
+        ]);
+        await chooser.setFiles({
+          name: fileName,
+          mimeType: "application/pdf",
+          buffer: pdf,
+        });
+        const row = upload.locator("li", { hasText: fileName });
+        await row.getByText("En cola de procesamiento").waitFor();
+        assert.match(
+          (await row
+            .getByRole("link", { name: "Ver progreso" })
+            .getAttribute("href")) ?? "",
+          /^\/jobs\//u,
+        );
+
+        const { output } = await drainWorker(15_000);
+        const extracted = await db.query(
+          "select s.id from sources s join source_artifacts a " +
+            "on a.source_id=s.id and a.kind='document-artifact' " +
+            "where s.vault_id=$1 and s.sha256=$2 limit 1",
+          [fixture.vaultId, sha256Bytes(pdf)],
+        );
+        const sourceId = extracted.rows[0]?.id;
+        assert.ok(sourceId, "extracted source: " + output.slice(-3000));
+
+        await adminPage.goto(ADMIN_WEB + "/sources/" + sourceId);
+        const fragments = adminPage.getByRole("region", {
+          name: "Fragmentos extraídos",
+        });
+        const located = fragments.getByRole("button", {
+          name: new RegExp("página 2, región marcada[^]*jitter " + marker),
+        });
+        await located.waitFor();
+        await located.click();
+        assert.equal(await located.getAttribute("aria-pressed"), "true");
+
+        // The page is drawn with the passage's two lines marked, and the
+        // caption quotes the passage for readers who do not see the boxes.
+        const region = adminPage.locator("figure.source-region");
+        await region.waitFor();
+        assert.equal(await region.locator(".source-region-box").count(), 2);
+        const caption = await region.locator("figcaption").innerText();
+        assert.match(caption, /Resaltado en la página 2/u);
+        assert.match(caption, new RegExp("jitter " + marker));
+        const image = region.getByRole("img", {
+          name: "Página 2 del original",
+        });
+        await adminPage.waitForFunction(
+          (element) => element.complete && element.naturalWidth > 0,
+          await image.elementHandle(),
+          { timeout: 20_000 },
+        );
+        const box = await region
+          .locator(".source-region-box")
+          .first()
+          .boundingBox();
+        const page = await image.boundingBox();
+        assert.ok(box && page, "region and page are laid out");
+        // 72 pt of a 612 pt page from the left; the first line in the upper
+        // fifth of the page.
+        assert.ok(
+          Math.abs((box.x - page.x) / page.width - 72 / 612) < 0.02,
+          "box starts at the text's left margin",
+        );
+        assert.ok((box.y - page.y) / page.height < 0.25, "box is near the top");
+
+        // Back to the full document at that page.
+        await region
+          .page()
+          .getByRole("button", {
+            name: "Ver el documento completo en la página 2",
+          })
+          .click();
+        assert.match(
+          (await adminPage.getByTitle(/^Original: /u).getAttribute("src")) ??
+            "",
+          /#page=2$/u,
+        );
+      },
+      { timeout: 120_000 },
+    );
+
+    // Uploads one file through the console's upload panel, as an operator.
+    const uploadThroughConsole = async (name, mimeType, buffer) => {
+      await adminPage.goto(
+        ADMIN_WEB + "/ingest?vaultId=" + encodeURIComponent(fixture.vaultId),
+      );
+      const upload = adminPage.getByRole("region", {
+        name: "Subir documentos",
+      });
+      const [chooser] = await Promise.all([
+        adminPage.waitForEvent("filechooser"),
+        upload.getByRole("button", { name: "Elegir archivos" }).click(),
+      ]);
+      await chooser.setFiles({ name, mimeType, buffer });
+      await upload
+        .locator("li", { hasText: name })
+        .getByText("En cola de procesamiento")
+        .waitFor();
+    };
+
+    await browserStep(
+      t,
+      "J1 scanned PDF is read by OCR and its passage highlighted on its page",
+      pages,
+      async () => {
+        // A page rendered to a JPEG and wrapped in a PDF with no text layer.
+        const marker = randomUUID().slice(0, 8);
+        const words = [...SCAN_WORDS]
+          .sort(() => Math.random() - 0.5)
+          .slice(0, 3);
+        const scanPage = await browser.newPage({
+          viewport: { width: 1224, height: 1584 },
+        });
+        await scanPage.setContent(
+          '<body style="margin:144px;font:44px Georgia,serif;color:#111">' +
+            "<p>Scanned retry policy</p>" +
+            "<p>Deliveries wait for the " +
+            words.join(" ") +
+            " window.</p></body>",
+        );
+        const jpeg = await scanPage.screenshot({ type: "jpeg", quality: 92 });
+        await scanPage.close();
+        const pdf = scannedPdf(jpeg, 1224, 1584, marker);
+        const fileName = "browser-scan-" + marker + ".pdf";
+        await uploadThroughConsole(fileName, "application/pdf", pdf);
+
+        const { output } = await drainWorker(120_000, {}, 300_000);
+        const extracted = await db.query(
+          "select s.id,a.extractor from sources s join source_artifacts a " +
+            "on a.source_id=s.id and a.kind='document-artifact' " +
+            "where s.vault_id=$1 and s.sha256=$2 limit 1",
+          [fixture.vaultId, sha256Bytes(pdf)],
+        );
+        const sourceId = extracted.rows[0]?.id;
+        assert.ok(sourceId, "extracted scan: " + output.slice(-3000));
+
+        await adminPage.goto(ADMIN_WEB + "/sources/" + sourceId);
+        // The extraction names the adapter that read the scan.
+        await adminPage
+          .getByRole("heading", {
+            level: 3,
+            name: new RegExp(extracted.rows[0].extractor),
+          })
+          .waitFor();
+        const fragments = adminPage.getByRole("region", {
+          name: "Fragmentos extraídos",
+        });
+        const located = fragments.getByRole("button", {
+          name: new RegExp("página 1, región marcada[^]*" + words.join(" ")),
+        });
+        await located.waitFor();
+        await located.click();
+        const region = adminPage.locator("figure.source-region");
+        await region.waitFor();
+        assert.ok((await region.locator(".source-region-box").count()) >= 1);
+        assert.match(
+          await region.locator("figcaption").innerText(),
+          /Resaltado en la página 1/u,
+        );
+        const image = region.getByRole("img", {
+          name: "Página 1 del original",
+        });
+        await adminPage.waitForFunction(
+          (element) => element.complete && element.naturalWidth > 0,
+          await image.elementHandle(),
+          { timeout: 20_000 },
+        );
+        const box = await region
+          .locator(".source-region-box")
+          .last()
+          .boundingBox();
+        const page = await image.boundingBox();
+        assert.ok(box && page, "region and page are laid out");
+        // The words sit 144 px from the left of a 1224 px wide scan.
+        assert.ok(
+          Math.abs((box.x - page.x) / page.width - 144 / 1224) < 0.03,
+          "box starts at the scanned text's left margin",
+        );
+        return { extractor: extracted.rows[0].extractor };
+      },
+      { timeout: 360_000 },
+    );
+
+    await browserStep(
+      t,
+      "J1 uploaded document receives a kind proposal from the configured classifier",
+      pages,
+      async () => {
+        const classifier = await classifierModel();
+        const rolePath =
+          "/v1/spaces/" + SPACE_ID + "/model-roles/DOCUMENT_CLASSIFIER";
+        try {
+          await apiJson(rolePath, {
+            method: "PUT",
+            body: {
+              providerKind: "OLLAMA_LOCAL",
+              model: classifier.model,
+              modelDigest: classifier.modelDigest,
+              baseUrl: classifier.baseUrl,
+              timeoutMs: 300_000,
+            },
+          });
+          const marker = randomUUID().slice(0, 8);
+          const decision =
+            "We will queue outbound webhooks in PostgreSQL and retry them " +
+            "with exponential backoff.";
+          const markdown =
+            "# Decision " +
+            marker +
+            ": queue outbound webhooks in PostgreSQL\n\n" +
+            "Status: accepted\n\n" +
+            "## Context\n\n" +
+            "Webhook deliveries are lost when a receiver is down, and the " +
+            "team has no broker to operate.\n\n" +
+            "## Decision\n\n" +
+            decision +
+            "\n\n## Consequences\n\n" +
+            "Deliveries survive restarts; the database carries the queue load.\n";
+          const fileName = "browser-decision-" + marker + ".md";
+          await uploadThroughConsole(
+            fileName,
+            "text/markdown",
+            Buffer.from(markdown, "utf8"),
+          );
+          // The drain extracts the upload; the classification pass follows it.
+          const { output } = await drainWorker(
+            60_000,
+            { AKP_SOURCE_ANALYSIS_RUN_ONCE: "true" },
+            classifier.standIn ? 180_000 : 600_000,
+          );
+          const stored = await db.query(
+            "select s.id,c.outcome,c.model,c.selected from sources s " +
+              "join source_classifications c on c.source_id=s.id " +
+              "where s.vault_id=$1 and s.sha256=$2 " +
+              "order by c.classified_at desc limit 1",
+            [fixture.vaultId, sha256Bytes(Buffer.from(markdown, "utf8"))],
+          );
+          const proposal = stored.rows[0];
+          assert.ok(proposal, "classified source: " + output.slice(-3000));
+          assert.equal(proposal.model, classifier.model);
+          assert.equal(proposal.outcome, "CLASSIFIED");
+          assert.ok(proposal.selected.includes("decision"), proposal.selected);
+
+          await adminPage.goto(ADMIN_WEB + "/sources/" + proposal.id);
+          const panel = adminPage.locator("#clasificacion");
+          await panel.waitFor();
+          const panelText = await panel.innerText();
+          assert.match(panelText, /Propuesto, pendiente de revisión/u);
+          assert.match(panelText, /Decisión \d+ %/u);
+          assert.ok(panelText.includes(classifier.model), panelText);
+          // The label's passage is a verbatim quote from the uploaded file.
+          const quote = await panel.locator("q").first().innerText();
+          assert.ok(quote.length > 10 && markdown.includes(quote), quote);
+          return {
+            classifierModel: classifier.model,
+            classifierStandIn: classifier.standIn,
+            selected: proposal.selected,
+          };
+        } finally {
+          await apiJson(rolePath, { method: "DELETE" }).catch(() => undefined);
+          await classifier.close();
+        }
+      },
+      { timeout: 720_000 },
+    );
+
+    await browserStep(
+      t,
+      "team policies show both self-approval rules and save a decision",
+      pages,
+      async () => {
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/admin/team-policies?vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        const row = (label) =>
+          adminPage.getByRole("group", { name: label, exact: true });
+        await row("Un agente aprueba propuestas de su propio lado").waitFor();
+        const personSelf = row("Una persona aprueba sus propias propuestas");
+        assert.equal(await personSelf.getByLabel("Permitir").isChecked(), true);
+        // Saving appears with the choice, next to what it means.
+        const save = personSelf.getByRole("button", { name: "Guardar" });
+        assert.equal(await save.isVisible(), false);
+        await personSelf.getByLabel("Denegar").check();
+        await personSelf.getByText(/Antes de denegarla/u).waitFor();
+        await save.click();
+        await adminPage.waitForURL(/result=/u);
+        assert.equal(await personSelf.getByLabel("Denegar").isChecked(), true);
+        await personSelf
+          .getByRole("button", { name: "Volver al valor por defecto" })
+          .click();
+        await personSelf
+          .getByRole("button", { name: "Volver al valor por defecto" })
+          .waitFor({ state: "detached" });
+        assert.equal(await personSelf.getByLabel("Permitir").isChecked(), true);
+      },
+    );
+
+    await browserStep(
+      t,
+      "the header fits a 320 px screen and the menu button is named by its text",
+      pages,
+      async () => {
+        const narrow = await adminPage.context().newPage();
+        try {
+          await narrow.setViewportSize({ width: 320, height: 640 });
+          for (const route of [
+            "/",
+            "/reviews",
+            "/admin/team-policies",
+            "/admin/team",
+            "/admin/audit",
+            "/sources",
+            "/search",
+          ]) {
+            await narrow.goto(ADMIN_WEB + route);
+            await narrow.waitForLoadState("networkidle");
+            const overflow = await narrow.evaluate(() => {
+              const header = document.querySelector(".shell-topbar");
+              return {
+                page:
+                  document.documentElement.scrollWidth -
+                  document.documentElement.clientWidth,
+                header: header ? header.scrollWidth - header.clientWidth : 0,
+              };
+            });
+            assert.deepEqual(overflow, { page: 0, header: 0 }, route);
+          }
+          const menu = narrow.getByRole("button", { name: "Menú" });
+          await menu.click();
+          await narrow
+            .getByRole("dialog", { name: "Navegación" })
+            .waitFor({ state: "visible" });
+        } finally {
+          await narrow.close();
+        }
+      },
+    );
+
+    await browserStep(
+      t,
+      "J4 operator revokes an agent in the Web and its token stops working",
+      pages,
+      async () => {
+        const suffix = randomUUID().slice(0, 8);
+        const label = "Browser J4 agent " + suffix;
+        const j4Session = (
+          await apiJson("/v1/sessions", {
+            method: "POST",
+            body: {
+              purpose: "Browser J4 revocation " + suffix,
+              contextBudget: 4096,
+              spaceId: SPACE_ID,
+              vaultId: fixture.vaultId,
+            },
+          })
+        ).payload;
+        const agent = (
+          await apiJson("/v1/sessions/" + j4Session.id + "/agent-processes", {
+            method: "POST",
+            body: {
+              label,
+              durationMinutes: 30,
+              allowedActions: [
+                "workspace:read",
+                "workspace:claim",
+                "knowledge:read",
+              ],
+            },
+          })
+        ).payload;
+        // Before revocation the agent reads its session and claims work.
+        await apiJson("/v1/sessions/" + j4Session.id + "/state", {
+          token: agent.token,
+        });
+
+        await adminPage.goto(
+          ADMIN_WEB +
+            "/admin/team?vaultId=" +
+            encodeURIComponent(fixture.vaultId),
+        );
+        const agents = adminPage.getByRole("region", { name: "Agentes" });
+        const row = agents.locator("tbody.item", { hasText: label });
+        await row.waitFor();
+        await row.getByRole("button", { name: "Revocar agente" }).click();
+        await row.getByRole("button", { name: "Sí, revocar" }).click();
+        // It leaves the active agents and is named among the ended ones.
+        await agents
+          .locator(".ended summary", { hasText: label })
+          .getByText(/revocado/u)
+          .waitFor();
+        assert.equal(
+          await row.getByRole("button", { name: "Revocar agente" }).count(),
+          0,
+        );
+
+        // The same token is refused on every channel it reached before.
+        const refused = async (pathname, init = {}) => {
+          const response = await fetch(API_URL + pathname, {
+            ...init,
+            headers: {
+              authorization: "Bearer " + agent.token,
+              ...(init.body ? { "content-type": "application/json" } : {}),
+              "idempotency-key": "browser-" + randomUUID(),
+            },
+            signal: AbortSignal.timeout(15_000),
+          });
+          assert.ok(
+            [401, 403].includes(response.status),
+            pathname + " after revocation returned " + response.status,
+          );
+        };
+        await refused("/v1/sessions/" + j4Session.id + "/state");
+        await refused("/v1/sessions/" + j4Session.id + "/claims", {
+          method: "POST",
+          body: JSON.stringify({ workKey: "browser/j4-" + suffix }),
+        });
+        await refused("/v1/search", {
+          method: "POST",
+          body: JSON.stringify({
+            query: "retry jitter",
+            vaultId: fixture.vaultId,
+          }),
+        });
+      },
+    );
+
+    await browserStep(
+      t,
+      "operator pages meet WCAG 2.2 AA",
+      pages,
+      async () => {
+        const operatorPages = [
+          "/",
+          "/ask",
+          "/search",
+          "/sources",
+          "/ingest",
+          "/reviews",
+          "/knowledge-bases",
+          "/knowledge-bases/" + fixture.vaultId + "?tab=settings",
+          "/decisions",
+          "/sessions/" + session.id,
+          "/jobs",
+          "/admin/models",
+          "/admin/connectors",
+          "/admin/assurance",
+          "/admin/team-policies?vaultId=" + fixture.vaultId,
+          "/admin/team?vaultId=" + fixture.vaultId,
+          "/admin/health",
+          "/admin/audit",
+          "/admin/spaces",
+          "/admin/profiles",
+          "/admin/ticket-write-back",
+          "/evals",
+          "/graph",
+          "/author",
+          "/agents",
+          "/getting-started",
+          "/reviews/" + reviewId,
+          "/sources/" + fixture.j1SourceId,
+        ];
+        const report = [];
+        for (const route of operatorPages) {
+          await adminPage.goto(ADMIN_WEB + route);
+          await adminPage.waitForLoadState("networkidle");
+          const { violations } = await new AxeBuilder({ page: adminPage })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          report.push({
+            route,
+            violations: violations.map((violation) => ({
+              id: violation.id,
+              impact: violation.impact,
+              help: violation.help,
+              nodes: violation.nodes.length,
+              targets: violation.nodes
+                .slice(0, 3)
+                .map((node) => node.target.join(" ")),
+            })),
+          });
+          await screenshot(adminPage, "page" + route);
+        }
+        await writeFile(
+          path.join(REPORT_DIR, "accessibility.json"),
+          JSON.stringify(report, null, 2),
+          "utf8",
+        );
+        const blocking = report.flatMap(({ route, violations }) =>
+          violations
+            .filter((violation) =>
+              ["critical", "serious"].includes(violation.impact ?? ""),
+            )
+            .map((violation) => route + " " + violation.id),
+        );
+        assert.deepEqual(blocking, []);
+      },
+      // An axe scan per page, twenty-eight pages.
+      { timeout: 360_000 },
+    );
   } finally {
     await writeFile(
       path.join(REPORT_DIR, "browser-e2e.json"),
@@ -1338,6 +2552,15 @@ test("critical browser workflows", { timeout: 300_000 }, async (t) => {
 
     if (browser) await browser.close().catch(() => undefined);
     if (databaseConnected) {
+      // The J1 source's classifications cascade with it.
+      await db
+        .query("delete from source_artifacts where source_id=$1", [
+          fixture.j1SourceId,
+        ])
+        .catch(() => undefined);
+      await db
+        .query("delete from sources where id=$1", [fixture.j1SourceId])
+        .catch(() => undefined);
       await db
         .query("delete from context_fabric_peers where id=$1", [
           fixture.federationPeerId,

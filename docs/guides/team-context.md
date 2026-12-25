@@ -52,7 +52,7 @@ The principal deployment controls are:
 - `AKP_CONTEXT_FABRIC_NODE_ID`: stable node identity required by shared-node modes.
 - `AKP_API_TOKEN` and `AKP_API_TOKEN_SCOPES`: scoped service or operator authority.
 - `AKP_MANAGED_REPO`: governed Git repository used for approved knowledge.
-- `AKP_PROJECT_ROOTS` and `AKP_INGEST_ROOTS`: explicit local filesystem boundaries.
+- `AKP_INGEST_ROOTS`: explicit local filesystem boundary.
 
 For a shared node, use the base Compose file together with `docker-compose.team-node.yml`. The database node claim prevents a different node identity from silently sharing the same writable derived state.
 
@@ -114,7 +114,7 @@ Claim scopes are NFC-normalized, reject backslashes, duplicate separators and tr
 
 If a context authority changes mid-operation, strict workflows return `CONTEXT_REVISION_CHANGED` and the participant should bootstrap again.
 
-Use `pnpm akp doctor --format human` to inspect revision parity and operational state. Backup/recovery procedures are documented in the [Operations/Recovery Guide](operations-recovery.md).
+Use `pnpm akp-operator doctor --format human` to inspect revision parity and operational state. Backup/recovery procedures are documented in the [Operations/Recovery Guide](operations-recovery.md).
 
 ## Example
 

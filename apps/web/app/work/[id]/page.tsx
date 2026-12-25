@@ -1,13 +1,38 @@
+import { t } from "../../../lib/i18n";
+import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { akp } from "../../../lib/api";
+import { PageHeader, Status } from "../../components/ui";
+import { akp, akpPage } from "../../../lib/api";
+import { codeLabel, dateTimeLabel } from "../../../lib/labels";
+import { principalNamer } from "../../../lib/people";
+import { providersLabel } from "../../../lib/team-policies";
+import {
+  activityLabel,
+  contextState,
+  decisionState,
+  derivationLabel,
+  objectClassLabel,
+  providerHealthLabel,
+  quantity,
+  relationLabel,
+  reviewState,
+  sentenceList,
+  sessionState,
+  sourceAuthorityLabel,
+} from "../../../lib/work-labels";
 import {
   compareDependencyPerspectives,
+  endingEvent,
   externalRefVerification,
+  perspectiveStatusLabel,
   relatedObjectId,
   relationDirection,
+  relationDirectionLabel,
+  relationSentence,
   type WorkActivity,
 } from "./work-object";
+import { Record, Records } from "../records";
 
 type ExternalRef = {
   id: string;
@@ -83,6 +108,7 @@ type SessionState = {
     workStatus: string;
     contextRevisionSetHash: string | null;
   };
+  principals?: Array<{ id: string; display_name?: string | null }>;
   claims: Claim[];
   contextPackets: ContextPacketSummary[];
   events: SessionEvent[];
@@ -91,9 +117,8 @@ type SessionState = {
   };
 };
 
-function short(value: string | null | undefined): string {
-  return value ? value.slice(0, 12) : "—";
-}
+/** The rest of the activity opens on request. */
+const ACTIVITY_AT_FIRST = 12;
 
 function display(value: unknown): string {
   if (typeof value === "string") return value || "—";
@@ -126,14 +151,16 @@ export default async function WorkObjectPage({
 
   const [refsResponse, activityResponse, state, decisionsResponse] =
     await Promise.all([
-      akp<{ refs: ExternalRef[] }>(
+      akpPage<{ refs: ExternalRef[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/external-refs`,
       ),
-      akp<{ events: Activity[] }>(
+      akpPage<{ events: Activity[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/activity?objectRefId=${encodeURIComponent(id)}&limit=200`,
       ),
-      akp<SessionState>(`/v1/sessions/${encodeURIComponent(sessionId)}/state`),
-      akp<{ decisions: Decision[] }>(
+      akpPage<SessionState>(
+        `/v1/sessions/${encodeURIComponent(sessionId)}/state`,
+      ),
+      akpPage<{ decisions: Decision[] }>(
         `/v1/sessions/${encodeURIComponent(sessionId)}/decisions?objectRefId=${encodeURIComponent(id)}`,
       ),
     ]);
@@ -167,16 +194,6 @@ export default async function WorkObjectPage({
     const related = relatedId ? byId.get(relatedId) : undefined;
     return related ? [{ event, related }] : [];
   });
-  const linkedCode = relatedObjects.filter(({ related }) =>
-    [
-      "PULL_REQUEST",
-      "CODE_REVIEW",
-      "REPOSITORY",
-      "BUILD",
-      "DEPLOYMENT",
-      "TEST_RUN",
-    ].includes(String(related.workObjectClass)),
-  );
   const isService = object.workObjectClass === "SERVICE";
   const serviceDependencies = relatedObjects.filter(
     ({ event }) => event.relationKind === "DEPENDS_ON",
@@ -186,15 +203,6 @@ export default async function WorkObjectPage({
       relatedId: related.id,
       derivation: event.derivation,
     })),
-  );
-  const serviceRepositories = relatedObjects.filter(
-    ({ event }) => event.relationKind === "CODE_REPOSITORY",
-  );
-  const serviceIncidents = relatedObjects.filter(
-    ({ event }) => event.relationKind === "INCIDENT",
-  );
-  const serviceRules = relatedObjects.filter(
-    ({ event }) => event.relationKind === "RULE",
   );
   const runtimeObservations = activityResponse.events.filter(
     (event) =>
@@ -209,606 +217,478 @@ export default async function WorkObjectPage({
       new Date(claim.leaseExpiresAt).getTime() > Date.now(),
   );
 
+  const principalName = principalNamer(state.principals ?? []);
+  const actorName = (event: Activity) =>
+    event.actorPrincipalId
+      ? principalName(event.actorPrincipalId)
+      : (event.actorExternalId ?? t("Alguien sin identificar"));
+  const kind = objectClassLabel(object.workObjectClass);
+  const session = sessionState(state.session.workStatus);
+  const context = contextState(state.contextRevision.status);
+  const newestFirst = [...activityResponse.events].sort((left, right) =>
+    right.occurredAt.localeCompare(left.occurredAt),
+  );
+  const finished = endingEvent(activityResponse.events, object.id);
+  const provider = providersLabel([object.provider]);
+  const relationText = (event: Activity) => {
+    const otherId = relatedObjectId(event, object.id);
+    const other = otherId ? byId.get(otherId) : undefined;
+    return relationSentence(
+      event,
+      object.id,
+      other
+        ? title(other, other.id)
+        : t("un elemento que no está en esta sesión"),
+    );
+  };
+
+  const objectLink = (related: ExternalRef) => (
+    <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
+      {title(related, related.id)}
+    </Link>
+  );
+  const activityItem = (event: Activity) => (
+    <li key={event.id}>
+      <time dateTime={event.occurredAt}>
+        {dateTimeLabel(event.occurredAt).replace(/ UTC$/u, "")}
+      </time>
+      <span className="activity-who">{actorName(event)}</span>
+      <span>
+        {relationText(event) ?? activityLabel(event.action)}
+        <span className="cell-note">
+          {derivationLabel(event.derivation)}
+          {t(", en")} {providersLabel([event.sourceSystem])}
+        </span>
+      </span>
+    </li>
+  );
+  const yesNo = (value: boolean) => (value ? t("Sí") : t("No"));
+
   return (
     <main>
-      <p className="muted">
-        Object-centric workspace · {isService ? "Service" : "Work object"}
-      </p>
-      <h1>{title(object, object.id)}</h1>
-      <p>
-        <Link href={`/sessions/${sessionId}`}>
-          ← Session {state.session.purpose}
-        </Link>
-      </p>
+      <PageHeader
+        title={title(object, object.id)}
+        description={t`${kind} de ${provider}, vinculado a una sesión de trabajo.`}
+        state={
+          <>
+            {finished ? (
+              <Status tone="ok">{activityLabel(finished.action)}</Status>
+            ) : (
+              <Status tone="quiet">{t("No consta como terminado")}</Status>
+            )}
+            <span>
+              {object.owners.length
+                ? t`Responsables: ${sentenceList(object.owners)}`
+                : t("El origen no indica responsables")}
+            </span>
+            <span>
+              {t("Sesión:")}{" "}
+              <Link href={`/sessions/${sessionId}`}>
+                {state.session.purpose}
+              </Link>
+            </span>
+          </>
+        }
+        actions={
+          object.canonicalUrl ? (
+            <a
+              className="button"
+              href={object.canonicalUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("Abrir en ")}
+              {provider}
+            </a>
+          ) : null
+        }
+      />
 
-      <div className="grid">
-        <section className="card">
-          <p className="muted">Identity</p>
-          <p className="metric">{object.workObjectClass ?? "REFERENCE"}</p>
-          <p>
-            {object.provider} · {object.objectType} ·{" "}
-            <code>{object.externalId}</code>
-          </p>
-          <p>
-            object <code>{short(object.id)}</code>
-          </p>
-          {object.canonicalUrl ? (
-            <p>
-              <a href={object.canonicalUrl} target="_blank" rel="noreferrer">
-                Open external reference
-              </a>
-            </p>
-          ) : null}
-        </section>
-
-        <section className="card">
-          <p className="muted">Authority / revision</p>
-          <p className="metric">{object.authority}</p>
-          <p>
-            source revision <code>{short(object.sourceRevision)}</code>
-          </p>
-          <p>observed {object.observedAt}</p>
-          <p>updated {object.updatedAt}</p>
-        </section>
-
-        <section className="card">
-          <p className="muted">Source verification</p>
-          <p className="metric">{verification.status}</p>
-          <p>{verification.label}</p>
-          {verification.providerHealth ? (
-            <p>
-              provider health <strong>{verification.providerHealth}</strong>
-            </p>
-          ) : null}
-          {verification.lifecycle ? (
-            <p>
-              provider lifecycle <strong>{verification.lifecycle}</strong>
-            </p>
-          ) : null}
-        </section>
-
-        <section className="card">
-          <p className="muted">Workspace context</p>
-          <p className="metric">{state.session.workStatus}</p>
-          <p>
-            context <code>{short(state.session.contextRevisionSetHash)}</code>
-          </p>
-          <p>{state.contextRevision.status}</p>
-        </section>
-      </div>
-
-      {isService ? (
-        <>
-          <h2>Service overview</h2>
-          <div className="grid">
-            <section className="card">
-              <h3>Owners</h3>
-              {object.owners.length ? (
-                <ul>
-                  {object.owners.map((owner) => (
-                    <li key={owner}>{owner}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No source-provided owners.</p>
-              )}
-            </section>
-
-            <section className="card">
-              <h3>Freshness</h3>
-              <p>
-                observed {object.observedAt}
-                <br />
-                updated {object.updatedAt}
-                <br />
-                source revision <code>{short(object.sourceRevision)}</code>
-                <br />
-                context {state.contextRevision.status}
+      <div className="columns">
+        <div>
+          <section aria-labelledby="work-claims">
+            <h2 id="work-claims">{t("Quién lo tiene")}</h2>
+            {objectClaims.length ? (
+              <ul className="findings">
+                {objectClaims.map((claim) => {
+                  const current = activeClaims.includes(claim);
+                  const over = claim.status === "ACTIVE" && !current;
+                  const owner = principalName(claim.ownerPrincipalId);
+                  const until = dateTimeLabel(claim.leaseExpiresAt);
+                  return (
+                    <li className="has-action" key={claim.id}>
+                      <strong>
+                        {current
+                          ? t`Lo tiene ${owner} hasta el ${until}`
+                          : over
+                            ? t`Lo tenía ${owner} hasta el ${until}`
+                            : t`Lo tuvo ${owner}`}
+                      </strong>
+                      <span>{claim.workKey}</span>
+                      <Status
+                        tone={current ? "ok" : over ? "attention" : "quiet"}
+                      >
+                        {current
+                          ? t("Reserva vigente")
+                          : over
+                            ? t("Reserva vencida")
+                            : codeLabel(claim.status)}
+                      </Status>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="muted">
+                {t(
+                  "Nadie ha reservado trabajo sobre este elemento en la sesión.",
+                )}
               </p>
-            </section>
+            )}
+          </section>
 
-            <section className="card">
-              <h3>Open work</h3>
-              {activeClaims.length ? (
-                <ul>
-                  {activeClaims.map((claim) => (
-                    <li key={claim.id}>
-                      <code>{claim.workKey}</code> · principal{" "}
-                      <code>{short(claim.ownerPrincipalId)}</code>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No active claims on this service.</p>
-              )}
+          {findings.length || terminalActivity.length ? (
+            <section className="section" aria-labelledby="work-findings">
+              <h2 id="work-findings">{t("Resultado y hallazgos")}</h2>
+              <ul className="findings">
+                {terminalActivity.map((event) => (
+                  <li key={event.id}>
+                    <strong>
+                      {relationText(event) ?? activityLabel(event.action)}
+                    </strong>
+                    <span>
+                      {derivationLabel(event.derivation)}
+                      {t(". Lo registró")} {actorName(event)}
+                      {t(" el ")}
+                      {dateTimeLabel(event.occurredAt)}
+                    </span>
+                  </li>
+                ))}
+                {findings.map((finding) => (
+                  <li key={`finding-${finding.id}`}>
+                    <strong>
+                      {display(finding.payload.title) !== "—"
+                        ? display(finding.payload.title)
+                        : display(finding.payload.summary)}
+                    </strong>
+                    <span>
+                      {t("Hallazgo nº ")}
+                      {finding.id}
+                      {t(" de")} {principalName(finding.actor_principal_id)},{" "}
+                      {dateTimeLabel(finding.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </section>
-          </div>
+          ) : null}
 
-          <div className="grid">
-            <section className="card">
-              <h3>Dependencies</h3>
-              {serviceDependencies.length ? (
-                <ul>
-                  {serviceDependencies.map(({ event, related }) => (
-                    <li key={event.id}>
-                      <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
-                        {title(related, related.id)}
-                      </Link>{" "}
-                      <span className="badge">{event.derivation}</span>
+          {decisionsResponse.decisions.length ? (
+            <section className="section" aria-labelledby="work-decisions">
+              <h2 id="work-decisions">{t("Decisiones")}</h2>
+              <ul className="findings">
+                {decisionsResponse.decisions.map((decision) => {
+                  const about = decisionState(decision.status);
+                  return (
+                    <li className="has-action" key={decision.id}>
+                      <strong>
+                        <Link
+                          href={`/decisions/${decision.id}?sessionId=${sessionId}`}
+                        >
+                          {decision.title}
+                        </Link>
+                      </strong>
+                      <span>
+                        {about.meaning}{" "}
+                        {decision.reviewId ? (
+                          <Link href={`/reviews/${decision.reviewId}`}>
+                            {decision.reviewStatus
+                              ? t`Revisión ${reviewState(decision.reviewStatus).label.toLowerCase()}`
+                              : t("Ver su revisión")}
+                          </Link>
+                        ) : null}
+                      </span>
+                      <Status tone={about.tone}>{about.label}</Status>
                     </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No explicit DEPENDS_ON relations recorded.
-                </p>
-              )}
-              <h4>Declared / static / observed comparison</h4>
-              {dependencyComparison.length ? (
-                <ul>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {dependencyComparison.length ? (
+            <section className="section" aria-labelledby="service-dependencies">
+              <h2 id="service-dependencies">{t("Dependencias")}</h2>
+              <table className="stack-table">
+                <thead>
+                  <tr>
+                    <th>{t("Dependencia")}</th>
+                    <th>{t("Declarada")}</th>
+                    <th>{t("En el código")}</th>
+                    <th>{t("Observada")}</th>
+                    <th>{t("Resultado")}</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {dependencyComparison.map((row) => {
-                    const related = byId.get(row.relatedId);
+                    const other = byId.get(row.relatedId);
                     return (
-                      <li key={row.relatedId}>
-                        {title(related, row.relatedId)} ·{" "}
-                        <span className="badge">
-                          declared {row.declared ? "yes" : "no"}
-                        </span>{" "}
-                        <span className="badge">
-                          static {row.static ? "yes" : "no"}
-                        </span>{" "}
-                        <span className="badge">
-                          observed {row.observed ? "yes" : "no"}
-                        </span>{" "}
-                        <span className="badge">{row.status}</span>
-                      </li>
+                      <tr key={row.relatedId}>
+                        <td data-label={t("Dependencia")}>
+                          {other ? objectLink(other) : row.relatedId}
+                        </td>
+                        <td data-label={t("Declarada")}>
+                          {yesNo(row.declared)}
+                        </td>
+                        <td data-label={t("En el código")}>
+                          {yesNo(row.static)}
+                        </td>
+                        <td data-label={t("Observada")}>
+                          {yesNo(row.observed)}
+                        </td>
+                        <td data-label={t("Resultado")}>
+                          <Status
+                            tone={row.status === "ALIGNED" ? "ok" : "attention"}
+                          >
+                            {perspectiveStatusLabel(row.status)}
+                          </Status>
+                        </td>
+                      </tr>
                     );
                   })}
-                </ul>
-              ) : (
+                </tbody>
+              </table>
+              <p className="muted">
+                {t(
+                  "Que las vistas no coincidan puede ser un desacuerdo real o una vista que aún no la ha observado.",
+                )}
+              </p>
+            </section>
+          ) : null}
+
+          <section className="section" aria-labelledby="work-relations">
+            <h2 id="work-relations">{t("Relaciones registradas")}</h2>
+            {relational.length ? (
+              <>
+                <table className="stack-table">
+                  <thead>
+                    <tr>
+                      <th>{t("Relación")}</th>
+                      <th>{t("Tipo")}</th>
+                      <th>{t("Cómo se sabe")}</th>
+                      <th className="is-end">{t("Fecha")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {relational.map((event) => {
+                      const relatedId = relatedObjectId(event, object.id);
+                      const other = relatedId ? byId.get(relatedId) : undefined;
+                      return (
+                        <tr key={event.id}>
+                          <td data-label={t("Relación")}>
+                            {other
+                              ? objectLink(other)
+                              : t("Un elemento que no está en esta sesión")}
+                            <span className="cell-note">
+                              {relationText(event) ??
+                                `${relationDirectionLabel(relationDirection(event, object.id))}: ${
+                                  event.relationKind
+                                    ? relationLabel(
+                                        event.relationKind,
+                                      ).toLowerCase()
+                                    : activityLabel(event.action).toLowerCase()
+                                }.`}
+                            </span>
+                          </td>
+                          <td data-label={t("Tipo")}>
+                            {objectClassLabel(other?.workObjectClass)}
+                          </td>
+                          <td data-label={t("Cómo se sabe")}>
+                            {derivationLabel(event.derivation)}
+                          </td>
+                          <td className="is-end" data-label={t("Fecha")}>
+                            {dateTimeLabel(event.occurredAt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
                 <p className="muted">
-                  No classified dependency perspectives are available.
+                  {t(
+                    "Solo las registradas de forma explícita. Que dos cosas coincidan no prueba que una cause la otra.",
+                  )}
                 </p>
-              )}
-              <small className="muted">
-                PERSPECTIVE_GAP means the declared, static and runtime views do
-                not all report the same dependency. It can represent a real
-                disagreement or a perspective that has not observed it yet.
-              </small>
+              </>
+            ) : (
+              <p className="muted">
+                {t(
+                  "No hay código, incidentes ni otros elementos vinculados de forma explícita.",
+                )}
+              </p>
+            )}
+          </section>
+
+          {newestFirst.length ? (
+            <section className="section" aria-labelledby="work-activity">
+              <h2 id="work-activity">{t("Actividad")}</h2>
+              <ol className="activity">
+                {newestFirst.slice(0, ACTIVITY_AT_FIRST).map(activityItem)}
+              </ol>
+              {newestFirst.length > ACTIVITY_AT_FIRST ? (
+                <details className="tech">
+                  <summary>
+                    {t("Actividad anterior (")}
+                    {newestFirst.length - ACTIVITY_AT_FIRST})
+                  </summary>
+                  <ol className="activity">
+                    {newestFirst.slice(ACTIVITY_AT_FIRST).map(activityItem)}
+                  </ol>
+                </details>
+              ) : null}
+              <p className="muted">{t("Horas en UTC.")}</p>
             </section>
+          ) : null}
+        </div>
 
-            <section className="card">
-              <h3>Code repositories</h3>
-              {serviceRepositories.length ? (
-                <ul>
-                  {serviceRepositories.map(({ event, related }) => (
-                    <li key={event.id}>
-                      <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
-                        {title(related, related.id)}
-                      </Link>{" "}
-                      <span className="badge">{event.derivation}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No explicit CODE_REPOSITORY relations recorded.
-                </p>
-              )}
+        <aside className="aside" aria-label={t("Estado")}>
+          <section aria-labelledby="work-state">
+            <h2 id="work-state">{t("Estado")}</h2>
+            <dl className="side-facts">
+              <dt>{t("Verificación")}</dt>
+              <dd>
+                <Status
+                  tone={
+                    verification.status === "PROVIDER_VERIFIED"
+                      ? "ok"
+                      : "attention"
+                  }
+                >
+                  {verification.status === "PROVIDER_VERIFIED"
+                    ? t("Verificado")
+                    : t("Sin verificar")}
+                </Status>
+                <span className="cell-note">{verification.label}.</span>
+              </dd>
+              {verification.providerHealth ? (
+                <>
+                  <dt>{t("Integración")}</dt>
+                  <dd>{providerHealthLabel(verification.providerHealth)}</dd>
+                </>
+              ) : null}
+              <dt>{t("Autoridad")}</dt>
+              <dd>{sourceAuthorityLabel(object.authority)}</dd>
+              <dt>{t("Sesión")}</dt>
+              <dd>{session.label}</dd>
+              <dt>{t("Conocimiento usado")}</dt>
+              <dd>
+                <Status tone={context.tone}>{context.label}</Status>
+              </dd>
+              <dt>{t("Contexto usado por el agente")}</dt>
+              <dd>
+                {contextPackets.length
+                  ? quantity(
+                      contextPackets.length,
+                      t("paquete de contexto"),
+                      t("paquetes de contexto"),
+                    )
+                  : t("Ninguno sobre este elemento")}
+              </dd>
+              <dt>{t("Visto en el origen")}</dt>
+              <dd>{dateTimeLabel(object.observedAt)}</dd>
+              <dt>{t("Actualizado")}</dt>
+              <dd>{dateTimeLabel(object.updatedAt)}</dd>
+            </dl>
+          </section>
+          {decisionsResponse.decisions.length ? null : (
+            <section aria-labelledby="no-decisions">
+              <h2 id="no-decisions">{t("Decisiones")}</h2>
+              <p className="muted">
+                {t("No hay ninguna vinculada a este elemento.")}
+              </p>
             </section>
-
-            <section className="card">
-              <h3>Incidents</h3>
-              {serviceIncidents.length ? (
-                <ul>
-                  {serviceIncidents.map(({ event, related }) => (
-                    <li key={event.id}>
-                      <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
-                        {title(related, related.id)}
-                      </Link>{" "}
-                      <span className="badge">{event.derivation}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No explicit INCIDENT relations recorded.
-                </p>
-              )}
-            </section>
-          </div>
-
-          <div className="grid">
-            <section className="card">
-              <h3>Runtime observations</h3>
-              {runtimeObservations.length ? (
-                <ul>
-                  {runtimeObservations.map((event) => (
-                    <li key={event.id}>
-                      <span className="badge">{event.action}</span>{" "}
-                      <span className="badge">{event.derivation}</span> ·{" "}
-                      {event.occurredAt} · {event.sourceSystem}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No deployment, rollback, update or escalation observations.
-                </p>
-              )}
-            </section>
-
-            <section className="card">
-              <h3>Decisions / rules</h3>
-              {decisionsResponse.decisions.length || serviceRules.length ? (
-                <ul>
-                  {decisionsResponse.decisions.map((decision) => (
-                    <li key={decision.id}>
-                      <Link
-                        href={`/decisions/${decision.id}?sessionId=${sessionId}`}
-                      >
-                        {decision.title}
-                      </Link>{" "}
-                      <span className="badge">{decision.status}</span>
-                    </li>
-                  ))}
-                  {serviceRules.map(({ event, related }) => (
-                    <li key={event.id}>
-                      <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
-                        {title(related, related.id)}
-                      </Link>{" "}
-                      <span className="badge">RULE</span>{" "}
-                      <span className="badge">{event.derivation}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">
-                  No governed decisions or explicit RULE relations recorded.
-                </p>
-              )}
-            </section>
-          </div>
-        </>
-      ) : null}
-
-      <h2>Source metadata</h2>
-      <section className="card">
-        {Object.keys(object.metadata).length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Field</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(object.metadata)
-                .sort(([left], [right]) => left.localeCompare(right))
-                .map(([key, value]) => (
-                  <tr key={key}>
-                    <td>{key}</td>
-                    <td>
-                      <code>{display(value)}</code>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No source metadata projected.</p>
-        )}
-      </section>
-
-      <h2>Explicit relations</h2>
-      <section className="card">
-        <p className="muted">
-          Sólo aparecen relaciones registradas en Work/Activity. Una correlación
-          observada o inferencia de modelo conserva su derivation y no se
-          presenta como causalidad probada.
-        </p>
-        {relational.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Direction</th>
-                <th>Action</th>
-                <th>Kind</th>
-                <th>Related object</th>
-                <th>Derivation</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {relational.map((event) => {
-                const relatedId = relatedObjectId(event, object.id);
-                const related = relatedId ? byId.get(relatedId) : undefined;
-                return (
-                  <tr key={event.id}>
-                    <td>{relationDirection(event, object.id)}</td>
-                    <td>{event.action}</td>
-                    <td>{event.relationKind ?? "—"}</td>
-                    <td>
-                      {relatedId && related ? (
-                        <Link
-                          href={`/work/${relatedId}?sessionId=${sessionId}`}
-                        >
-                          {title(related, relatedId)}
-                        </Link>
-                      ) : (
-                        <code>{short(relatedId)}</code>
-                      )}
-                    </td>
-                    <td>
-                      <span className="badge">{event.derivation}</span>
-                    </td>
-                    <td>{event.occurredAt}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No explicit object relations recorded.</p>
-        )}
-      </section>
-
-      <h2>Linked code / PR</h2>
-      <section className="card">
-        {linkedCode.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Object</th>
-                <th>Class</th>
-                <th>Relation</th>
-                <th>Derivation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {linkedCode.map(({ event, related }) => (
-                <tr key={event.id}>
-                  <td>
-                    <Link href={`/work/${related.id}?sessionId=${sessionId}`}>
-                      {title(related, related.id)}
-                    </Link>
-                  </td>
-                  <td>{related.workObjectClass}</td>
-                  <td>{event.action}</td>
-                  <td>
-                    <span className="badge">{event.derivation}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No code, PR, review, build or deployment relation is explicitly
-            recorded for this object.
-          </p>
-        )}
-      </section>
-
-      <h2>Decisions</h2>
-      <section className="card">
-        {decisionsResponse.decisions.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Decision</th>
-                <th>Status</th>
-                <th>Review / publication</th>
-              </tr>
-            </thead>
-            <tbody>
-              {decisionsResponse.decisions.map((decision) => (
-                <tr key={decision.id}>
-                  <td>
-                    <Link
-                      href={`/decisions/${decision.id}?sessionId=${sessionId}`}
-                    >
-                      {decision.title}
-                    </Link>
-                  </td>
-                  <td>{decision.status}</td>
-                  <td>
-                    {decision.reviewId ? (
-                      <Link href={`/reviews/${decision.reviewId}`}>
-                        {decision.reviewStatus ?? "review"}
-                      </Link>
-                    ) : decision.publishedRevision ? (
-                      <code>{short(decision.publishedRevision)}</code>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No governed decisions are explicitly linked to this work object.
-          </p>
-        )}
-      </section>
-
-      <h2>Findings</h2>
-      <section className="card">
-        {findings.length ? (
-          <ul>
-            {findings.map((finding) => (
-              <li key={String(finding.id)}>
-                <strong>
-                  {display(finding.payload.title) !== "—"
-                    ? display(finding.payload.title)
-                    : display(finding.payload.summary)}
-                </strong>
-                <br />
-                <small className="muted">
-                  event {finding.id} · actor {short(finding.actor_principal_id)}{" "}
-                  · {finding.created_at}
-                </small>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">
-            No findings are linked through a fenced claim for this object.
-          </p>
-        )}
-      </section>
-
-      <h2>Outcome</h2>
-      <section className="card">
-        {terminalActivity.length ? (
-          <ul>
-            {terminalActivity.map((event) => (
-              <li key={event.id}>
-                <span className="badge">{event.action}</span>{" "}
-                <span className="badge">{event.derivation}</span> ·{" "}
-                {event.occurredAt}
-                {Object.keys(event.payload).length ? (
-                  <pre>{JSON.stringify(event.payload, null, 2)}</pre>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">
-            No explicit RESOLVED or CLOSED activity has been recorded.
-          </p>
-        )}
-      </section>
-
-      <h2>Agents / claims</h2>
-      <section className="card">
-        {objectClaims.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Principal</th>
-                <th>Status</th>
-                <th>Work key</th>
-                <th>Fence</th>
-                <th>Lease</th>
-              </tr>
-            </thead>
-            <tbody>
-              {objectClaims.map((claim) => (
-                <tr key={claim.id}>
-                  <td>
-                    <code>{short(claim.ownerPrincipalId)}</code>
-                  </td>
-                  <td>{claim.status}</td>
-                  <td>
-                    <code>{claim.workKey}</code>
-                  </td>
-                  <td>{claim.fencingToken}</td>
-                  <td>{claim.leaseExpiresAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No claims are explicitly linked to this work object.
-          </p>
-        )}
-      </section>
-
-      <h2>Context packets</h2>
-      <section className="card">
-        {contextPackets.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Packet</th>
-                <th>Hash</th>
-                <th>Corpus revision</th>
-                <th>Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {contextPackets.map((packet) => (
-                <tr key={packet.id}>
-                  <td>
-                    <code>{short(packet.id)}</code>
-                  </td>
-                  <td>
-                    <code>{short(packet.packetHash)}</code>
-                  </td>
-                  <td>
-                    <code>{short(packet.corpusRevision)}</code>
-                  </td>
-                  <td>{packet.createdAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">
-            No context packets are explicitly linked to this work object.
-          </p>
-        )}
-      </section>
-
-      <h2>Activity timeline</h2>
-      <section className="card">
-        {activityResponse.events.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Occurred</th>
-                <th>Action</th>
-                <th>Actor</th>
-                <th>Source</th>
-                <th>Derivation</th>
-                <th>Evidence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {activityResponse.events.map((event) => (
-                <tr key={event.id}>
-                  <td>{event.occurredAt}</td>
-                  <td>{event.action}</td>
-                  <td>
-                    <code>
-                      {short(event.actorPrincipalId ?? event.actorExternalId)}
-                    </code>
-                  </td>
-                  <td>{event.sourceSystem}</td>
-                  <td>
-                    <span className="badge">{event.derivation}</span>
-                  </td>
-                  <td>
-                    {event.evidenceRefs.length
-                      ? event.evidenceRefs.join(" · ")
-                      : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted">No activity recorded for this object.</p>
-        )}
-      </section>
-
-      <h2>Activity payloads</h2>
-      <div className="grid">
-        {activityResponse.events
-          .filter((event) => Object.keys(event.payload).length > 0)
-          .map((event) => (
-            <section className="card" key={event.id}>
-              <h3>
-                {event.action} · {event.occurredAt}
-              </h3>
-              <pre>{JSON.stringify(event.payload, null, 2)}</pre>
-            </section>
-          ))}
+          )}
+        </aside>
       </div>
+
+      <Records>
+        <Record
+          title={t("Identificadores y versiones")}
+          items={[
+            [t("Identificador en el origen"), object.externalId],
+            [t("Elemento"), object.id],
+            [t("Tipo en el origen"), object.objectType],
+            [t("Clase"), object.workObjectClass ?? "REFERENCE"],
+            [t("Versión en el origen"), object.sourceRevision],
+            [t("Estado en el origen"), verification.lifecycle],
+            [t("Verificación"), verification.status],
+            [
+              t("Versión del conocimiento"),
+              state.session.contextRevisionSetHash,
+            ],
+          ]}
+        />
+        <Record
+          title={t`Datos que aporta ${provider}`}
+          items={Object.entries(object.metadata)
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([key, value]) => [key, display(value)])}
+        />
+        <Record
+          title={t("Reservas")}
+          items={objectClaims.map((claim) => [
+            t`${claim.workKey}, turno ${claim.fencingToken}, hasta ${claim.leaseExpiresAt}`,
+            claim.ownerPrincipalId,
+          ])}
+        />
+        <Record
+          title={t("Relaciones")}
+          items={relational.map((event) => [
+            `${event.action}${event.relationKind ? `, ${event.relationKind}` : ""}`,
+            relatedObjectId(event, object.id),
+          ])}
+        />
+        <Record
+          title={t("Decisiones publicadas")}
+          items={decisionsResponse.decisions.map((decision) => [
+            decision.title,
+            decision.publishedRevision,
+          ])}
+        />
+        <Record
+          title={t("Paquetes de contexto")}
+          items={contextPackets.map((packet) => [
+            dateTimeLabel(packet.createdAt),
+            t`${packet.id}, huella ${packet.packetHash}, versión del contenido ${packet.corpusRevision}`,
+          ])}
+        />
+        {newestFirst.some(
+          (event) =>
+            event.evidenceRefs.length || Object.keys(event.payload).length,
+        ) ? (
+          <RawData
+            name={t("Datos de cada actividad")}
+            file="actividad.json"
+            value={JSON.stringify(
+              newestFirst
+                .filter(
+                  (event) =>
+                    event.evidenceRefs.length ||
+                    Object.keys(event.payload).length,
+                )
+                .map(({ id, action, occurredAt, evidenceRefs, payload }) => ({
+                  id,
+                  action,
+                  occurredAt,
+                  evidenceRefs,
+                  payload,
+                })),
+              null,
+              2,
+            )}
+          />
+        ) : null}
+      </Records>
     </main>
   );
 }

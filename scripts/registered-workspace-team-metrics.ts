@@ -12,6 +12,7 @@ import {
   createAgentProcessPrincipalCredential,
   createWorkspaceSession,
   getContextFabricPeerRuntime,
+  grantVaultMembership,
   handoffWorkspaceWork,
   listWorkspaceHandoffsForRecipient,
   listWorkspaceSessionsForParticipant,
@@ -134,6 +135,19 @@ try {
       [userId, `${userId}@example.test`, `REGISTERED ${label}`],
     );
   }
+  // An agent's actions must stay within what its owner may do on the vault,
+  // so the owner of the revoked agent below is a member of the private vault.
+  await db.pool.query(
+    `insert into memberships(user_id,space_id,role,path_prefix)
+     values($1,$2,'CONTRIBUTOR',null)`,
+    [actorA, primarySpaceId],
+  );
+  await grantVaultMembership(db, {
+    userId: actorA,
+    vaultId: primaryVaultId,
+    role: "CONTRIBUTOR",
+    pathPrefix: null,
+  });
 
   const privateInherited = canAccessVault(
     "PRIVATE",
@@ -230,6 +244,7 @@ try {
     sessionId: session.id,
     displayName: "REGISTERED revoked agent",
     allowedActions: ["workspace:read", "workspace:event:append"],
+    issuerPermissions: ["knowledge:read"],
     tokenHash: createHash("sha256").update(processToken).digest("hex"),
     scopes: {
       spaces: [

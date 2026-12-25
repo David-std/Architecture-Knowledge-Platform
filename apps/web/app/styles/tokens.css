@@ -1,0 +1,94 @@
+/* Design tokens. The palette is warm paper, ink and oxide; green and amber
+   only ever mean a state. Every text colour here is at least 4.5:1 on the
+   surfaces it is used on (checked by scripts in lib/contrast.test.ts). */
+:root {
+  color-scheme: light;
+
+  /* Surfaces: the working plane, the navigation panel and the rail. */
+  --bg: #fdfcfa;
+  --bg-subtle: #f5f1ea;
+  --panel: #f5f1ea;
+  --rail: #231f1b;
+  --surface: #ffffff;
+  --surface-hover: #f8f4ee;
+  --selected: #e9e2d7;
+  /* Laid over any of them: buttons that are not the main one. */
+  --fill: rgba(134, 88, 32, 0.12);
+  --fill-hover: rgba(134, 88, 32, 0.2);
+
+  --border: #e8e1d6;
+  --border-hover: #d8cebe;
+  --border-strong: #948875;
+
+  --text: #1f1b18;
+  --text-secondary: #4d4740;
+  --text-muted: #6a6259;
+  --text-dim: #6a6259;
+  --rail-text: #cfc6ba;
+  --rail-text-active: #ffffff;
+
+  --primary: #231f1b;
+  --primary-hover: #3b342e;
+  --accent: #a83a16;
+  --accent-hover: #85290c;
+  --accent-light: #f8ebe2;
+  --accent-border: #dcbca8;
+
+  --critical-text: #94402f;
+  --critical-bg: #f9ebe5;
+  --critical-border: #e6c7bb;
+  --amber-text: #75552a;
+  --amber-bg: #f3ebde;
+  --amber-border: #d8c8a9;
+  --success-text: #1f6240;
+  --success-bg: #eaf3ec;
+  --success-border: #a5c9b1;
+
+  --font-sans:
+    "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  /* Type scale: page title, section, card or side title,
+     row title, body, support. */
+  --type-title: 1.5rem;
+  --type-section: 1.0625rem;
+  --type-card: 1rem;
+  --type-row: 0.9063rem;
+  --type-body: 0.9063rem;
+  --type-small: 0.8125rem;
+  /* What is written in a field or on a button; the least that is read. */
+  --type-field: 0.875rem;
+  --type-least: 0.75rem;
+
+  /* Spacing steps used by every page. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+  /* Between the work and the column beside it. */
+  --gutter: 40px;
+
+  --radius: 10px;
+  --radius-card: 16px;
+  /* The sheet follows the screen; past this it would only spread things out. */
+  --page: 1760px;
+  --side: 316px;
+  /* The column beside the work grows with it, and a line of text a little. */
+  --aside: clamp(320px, 23vw, 440px);
+  --measure: 68ch;
+
+  --shadow-sm: none;
+  --shadow-md: 0 8px 24px -8px rgba(35, 31, 27, 0.18);
+  --shadow-lg: 0 16px 40px -12px rgba(35, 31, 27, 0.25);
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --measure: 78ch;
+    --side: 348px;
+    font-size: 106.25%;
+  }
+}

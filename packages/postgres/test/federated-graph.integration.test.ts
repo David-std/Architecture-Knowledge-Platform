@@ -711,8 +711,8 @@ describe("federated multi-graph substrate integration", () => {
             scopeId,
             revision: "code-lifecycle-r1",
             sourceRevision: "1".repeat(40),
-            provider: "graphify",
-            providerVersion: "0.9.63",
+            provider: "akp-code-map",
+            providerVersion: "1",
             configurationVersion: "c".repeat(64),
             nodes: [
               node(
@@ -755,8 +755,8 @@ describe("federated multi-graph substrate integration", () => {
             scopeId,
             revision: "code-lifecycle-r2",
             sourceRevision: "2".repeat(40),
-            provider: "graphify",
-            providerVersion: "0.9.63",
+            provider: "akp-code-map",
+            providerVersion: "1",
             configurationVersion: "c".repeat(64),
             nodes: [
               node(
@@ -797,8 +797,8 @@ describe("federated multi-graph substrate integration", () => {
               scopeId,
               revision: "code-lifecycle-r3",
               sourceRevision: "3".repeat(40),
-              provider: "graphify",
-              providerVersion: "0.9.63",
+              provider: "akp-code-map",
+              providerVersion: "1",
               configurationVersion: "c".repeat(64),
               nodes: [
                 node(

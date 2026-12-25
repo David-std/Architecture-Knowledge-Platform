@@ -284,6 +284,26 @@ describeDb("continuous assurance durable runs", () => {
       status: "FALSE_POSITIVE",
       reason: "Reviewed fixture false positive.",
     });
+    // Opening it again is recorded as an act of its own.
+    const status = async (next: "OPEN" | "FALSE_POSITIVE") =>
+      transitionAssuranceFindingStatus(db, {
+        findingId: finding.id,
+        spaceId,
+        vaultId,
+        status: next,
+      });
+    expect(await status("OPEN")).toMatchObject({ status: "OPEN" });
+    const reopened = await db.pool.query(
+      `select action,from_status,to_status from assurance_finding_events
+        where finding_id=$1 order by created_at desc, id desc limit 1`,
+      [finding.id],
+    );
+    expect(reopened.rows[0]).toEqual({
+      action: "REOPENED",
+      from_status: "FALSE_POSITIVE",
+      to_status: "OPEN",
+    });
+    await status("FALSE_POSITIVE");
 
     const secondRun = await submitAssuranceRun(db, {
       spaceId,
@@ -340,6 +360,8 @@ describeDb("continuous assurance durable runs", () => {
     expect(history.rows.map((row) => row.action)).toEqual([
       "DETECTED",
       "ACTION_REQUESTED",
+      "FALSE_POSITIVE",
+      "REOPENED",
       "FALSE_POSITIVE",
     ]);
 

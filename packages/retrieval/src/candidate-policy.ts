@@ -8,8 +8,7 @@ export type RetrievalCandidateChannel =
   | "NEURAL_SPARSE"
   | "LATE_INTERACTION"
   | "GRAPH_TYPED"
-  | "GRAPH_PPR"
-  | "COMMUNITY"
+  | "ENTITY_GRAPH"
   | "CODE"
   | "TEMPORAL"
   | "RAW"
@@ -41,8 +40,12 @@ export interface RetrievalPolicy {
   fusion: "RRF" | "WEIGHTED_RRF";
   reranker?: string;
   truthValidation: "STRICT" | "BEST_EFFORT";
-  graphMode?: "LOCAL" | "GLOBAL" | "DRIFT" | "ASSOCIATIVE";
   contextLevel: "L0" | "L1" | "L2" | "L3";
+  /**
+   * Strength of the correction for documents split into many more units than
+   * the other candidates (0 = off). See applyDocumentLengthPrior.
+   */
+  documentLengthPrior: number;
 }
 
 export type RetrievalPolicyInput = Omit<
@@ -62,8 +65,7 @@ export const RETRIEVAL_CANDIDATE_CHANNELS: readonly RetrievalCandidateChannel[] 
     "NEURAL_SPARSE",
     "LATE_INTERACTION",
     "GRAPH_TYPED",
-    "GRAPH_PPR",
-    "COMMUNITY",
+    "ENTITY_GRAPH",
     "CODE",
     "TEMPORAL",
     "RAW",
@@ -79,9 +81,13 @@ const DEFAULT_CHANNELS: Record<
   VECTOR: { enabled: true, weight: 1 },
   NEURAL_SPARSE: { enabled: false, weight: 1 },
   LATE_INTERACTION: { enabled: false, weight: 1 },
+  // Planned only for impact analysis, where the relations are the answer. It
+  // scales relevance propagated from each path's seed, not a ranked list.
   GRAPH_TYPED: { enabled: true, weight: 1.4 },
-  GRAPH_PPR: { enabled: false, weight: 1 },
-  COMMUNITY: { enabled: false, weight: 1 },
+  // Beta, off by default: its sealed gain is on multi-document questions only
+  // (rag-capability-review.md, ninth sealed set). Enabled per knowledge base,
+  // or by AKP_ENTITY_GRAPH_ENABLED for benchmarks.
+  ENTITY_GRAPH: { enabled: false, weight: 1 },
   CODE: { enabled: true, weight: 1.2 },
   TEMPORAL: { enabled: false, weight: 1 },
   RAW: { enabled: true, weight: 1.2 },
@@ -94,10 +100,12 @@ export const DEFAULT_RETRIEVAL_POLICY: RetrievalPolicy = {
   maxCandidatesPerChannel: 1000,
   fusion: "WEIGHTED_RRF",
   truthValidation: "STRICT",
-  graphMode: "LOCAL",
   // Compatibility default for the current bounded full-context assembler.
   // Progressive L0-L3 assembly semantics are governed by the context assembly policy.
   contextLevel: "L2",
+  // Held-out: lookup R@1 17 -> 20 of 32, MRR 0.669 -> 0.727, near-miss
+  // admissions unchanged (rag-capability-review.md, eighth sealed set).
+  documentLengthPrior: 0.2,
 };
 
 const RUNTIME_TO_CANDIDATE: Record<
@@ -120,8 +128,7 @@ const CANDIDATE_TO_RRF_CHANNEL: Record<RetrievalCandidateChannel, string> = {
   NEURAL_SPARSE: "neural-sparse",
   LATE_INTERACTION: "late-interaction",
   GRAPH_TYPED: "graph",
-  GRAPH_PPR: "graph-ppr",
-  COMMUNITY: "community",
+  ENTITY_GRAPH: "entity-graph",
   CODE: "code",
   TEMPORAL: "temporal",
   RAW: "raw",
@@ -135,12 +142,6 @@ const FUSION_VALUES = new Set<RetrievalPolicy["fusion"]>([
 const TRUTH_VALUES = new Set<RetrievalPolicy["truthValidation"]>([
   "STRICT",
   "BEST_EFFORT",
-]);
-const GRAPH_MODES = new Set<NonNullable<RetrievalPolicy["graphMode"]>>([
-  "LOCAL",
-  "GLOBAL",
-  "DRIFT",
-  "ASSOCIATIVE",
 ]);
 const CONTEXT_LEVELS = new Set<RetrievalPolicy["contextLevel"]>([
   "L0",
@@ -187,6 +188,19 @@ function validateCandidate(candidate: RetrievalCandidate): void {
       !Number.isFinite(candidate.rawScore))
   ) {
     throw new Error("rawScore must be finite when provided");
+  }
+  if (
+    candidate.documentId !== undefined &&
+    (typeof candidate.documentId !== "string" ||
+      candidate.documentId.trim() === "")
+  ) {
+    throw new Error("documentId must be a non-empty string when provided");
+  }
+  if (
+    candidate.unitId !== undefined &&
+    (typeof candidate.unitId !== "string" || candidate.unitId.trim() === "")
+  ) {
+    throw new Error("unitId must be a non-empty string when provided");
   }
   if (
     typeof candidate.scopeId !== "string" ||
@@ -240,9 +254,6 @@ export function resolveRetrievalPolicy(
   ) {
     throw new Error("truthValidation policy is invalid");
   }
-  if (input.graphMode !== undefined && !GRAPH_MODES.has(input.graphMode)) {
-    throw new Error("graphMode policy is invalid");
-  }
   if (
     input.contextLevel !== undefined &&
     !CONTEXT_LEVELS.has(input.contextLevel)
@@ -254,6 +265,15 @@ export function resolveRetrievalPolicy(
     (typeof input.reranker !== "string" || input.reranker.trim() === "")
   ) {
     throw new Error("reranker must be a non-empty string");
+  }
+  if (
+    input.documentLengthPrior !== undefined &&
+    (typeof input.documentLengthPrior !== "number" ||
+      !Number.isFinite(input.documentLengthPrior) ||
+      input.documentLengthPrior < 0 ||
+      input.documentLengthPrior > 2)
+  ) {
+    throw new Error("documentLengthPrior must be a number between 0 and 2");
   }
 
   const channels = Object.fromEntries(
@@ -280,10 +300,11 @@ export function resolveRetrievalPolicy(
     }),
   ) as Record<RetrievalCandidateChannel, RetrievalChannelPolicy>;
 
-  const graphMode = input.graphMode ?? DEFAULT_RETRIEVAL_POLICY.graphMode;
   return {
     channels,
     exactFirst: input.exactFirst ?? DEFAULT_RETRIEVAL_POLICY.exactFirst,
+    documentLengthPrior:
+      input.documentLengthPrior ?? DEFAULT_RETRIEVAL_POLICY.documentLengthPrior,
     maxCandidatesPerChannel:
       input.maxCandidatesPerChannel ??
       DEFAULT_RETRIEVAL_POLICY.maxCandidatesPerChannel,
@@ -293,9 +314,91 @@ export function resolveRetrievalPolicy(
       : {}),
     truthValidation:
       input.truthValidation ?? DEFAULT_RETRIEVAL_POLICY.truthValidation,
-    ...(graphMode !== undefined ? { graphMode } : {}),
     contextLevel: input.contextLevel ?? DEFAULT_RETRIEVAL_POLICY.contextLevel,
   };
+}
+
+export interface RetrievalFusionTarget {
+  documentId: string;
+  unitId?: string;
+}
+
+export interface UnitAwareFusionProjection {
+  candidates: RetrievalCandidate[];
+  fusionIds: string[];
+  targetsByFusionId: ReadonlyMap<string, RetrievalFusionTarget>;
+}
+
+export function retrievalFusionIdentity(
+  documentId: string,
+  unitId?: string,
+): string {
+  const normalizedDocumentId = documentId.trim();
+  if (!normalizedDocumentId) {
+    throw new Error("fusion documentId must be a non-empty string");
+  }
+  const normalizedUnitId = unitId?.trim();
+  if (unitId !== undefined && !normalizedUnitId) {
+    throw new Error("fusion unitId must be a non-empty string when provided");
+  }
+  return normalizedUnitId
+    ? `${normalizedDocumentId}:${normalizedUnitId}`
+    : normalizedDocumentId;
+}
+
+/**
+ * Preserve atomic units as distinct RRF identities. A document-only signal is
+ * anchored to a leaf only when all measured leaf channels agree on exactly one
+ * unit for that document; otherwise it remains document-scoped.
+ */
+export function projectUnitAwareFusionCandidates(
+  candidates: readonly RetrievalCandidate[],
+): UnitAwareFusionProjection {
+  const unitIdsByDocument = new Map<string, Set<string>>();
+  for (const candidate of candidates) {
+    validateCandidate(candidate);
+    const documentId = (candidate.documentId ?? candidate.candidateId).trim();
+    const unitId = candidate.unitId?.trim();
+    if (!unitId) continue;
+    const units = unitIdsByDocument.get(documentId) ?? new Set<string>();
+    units.add(unitId);
+    unitIdsByDocument.set(documentId, units);
+  }
+
+  const singletonUnitByDocument = new Map<string, string>();
+  for (const [documentId, units] of unitIdsByDocument) {
+    if (units.size === 1) {
+      singletonUnitByDocument.set(documentId, [...units][0]!);
+    }
+  }
+
+  const targetsByFusionId = new Map<string, RetrievalFusionTarget>();
+  const fusionIds: string[] = [];
+  const projected = candidates.map((candidate) => {
+    const documentId = (candidate.documentId ?? candidate.candidateId).trim();
+    const unitId =
+      candidate.unitId?.trim() ?? singletonUnitByDocument.get(documentId);
+    const fusionId = retrievalFusionIdentity(documentId, unitId);
+    const target: RetrievalFusionTarget = {
+      documentId,
+      ...(unitId ? { unitId } : {}),
+    };
+    const existing = targetsByFusionId.get(fusionId);
+    if (
+      existing &&
+      (existing.documentId !== target.documentId ||
+        existing.unitId !== target.unitId)
+    ) {
+      throw new Error("FUSION_IDENTITY_COLLISION");
+    }
+    targetsByFusionId.set(fusionId, target);
+    fusionIds.push(fusionId);
+    return fusionId === candidate.candidateId
+      ? candidate
+      : { ...candidate, candidateId: fusionId };
+  });
+
+  return { candidates: projected, fusionIds, targetsByFusionId };
 }
 
 export function retrievalCandidatesToRankedChannels(

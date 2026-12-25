@@ -5,7 +5,11 @@ import {
   type ManagedChange,
 } from "@akp/indexing";
 import { withSpan } from "@akp/observability";
-import { submitAssuranceRun, type Postgres } from "@akp/postgres";
+import {
+  readVaultManagedRoot,
+  submitAssuranceRun,
+  type Postgres,
+} from "@akp/postgres";
 import type { EventHandlers } from "./event-worker.js";
 
 type IndexEvent = Parameters<
@@ -38,7 +42,7 @@ const INDEX_CHANGE_DETECTORS = [
   "GRAPH_DISAGREEMENT",
 ] as const;
 
-async function scheduleIndexChangeAssuranceIfReady(
+export async function scheduleIndexChangeAssuranceIfReady(
   db: Postgres,
   spaceId: string,
   vaultId: string,
@@ -86,6 +90,8 @@ async function markIndexRequestComplete(
   const scope = await currentVaultCorpusRevision(db, event);
   // Only advance a projection to the current corpus revision. This prevents a
   // delayed request from regressing a newer revision after a worker restart.
+  // The vector marker additionally requires an ACTIVE embedding generation for
+  // that exact revision: a failed build must never be advertised as fresh.
   await db.pool.query(
     `update vault_index_revisions
         set ${field} = corpus_revision,
@@ -94,7 +100,17 @@ async function markIndexRequestComplete(
                                 and context_pack_revision is not null
                            then status else 'DEGRADED' end,
             updated_at=now()
-      where space_id=$1 and vault_id=$2`,
+      where space_id=$1 and vault_id=$2${
+        field === "vector_revision"
+          ? `
+        and exists (
+          select 1 from embedding_generations g
+           where g.space_id=vault_index_revisions.space_id
+             and g.vault_id=vault_index_revisions.vault_id
+             and g.corpus_revision=vault_index_revisions.corpus_revision
+             and g.status='ACTIVE')`
+          : ""
+      }`,
     [scope.spaceId, scope.vaultId],
   );
   await scheduleIndexChangeAssuranceIfReady(
@@ -154,6 +170,104 @@ async function enqueueImpactedEvaluation(
       event.eventId,
     ],
   );
+}
+
+type CatchUpStore = Pick<
+  GitKnowledgeStore,
+  "changedPathsBetween" | "isAncestor"
+>;
+
+/**
+ * Adds to `changes` every managed path that differs between the last
+ * projected managed revision and `revision` and belongs to this vault. A
+ * vault never projected before catches up from the repository's initial
+ * commit. When the projected revision is not an ancestor (history was
+ * replaced), only the event's own changes are used, as before.
+ *
+ * Every vault publishes into the same managed repository, so the Git diff
+ * also holds other vaults' files. A path belongs to the vault whose most
+ * recent published review wrote it; a path no review wrote belongs to the
+ * vault only while no other vault has published into the repository.
+ */
+export async function withPublishedCatchUp(
+  db: Postgres,
+  git: Partial<CatchUpStore>,
+  scope: { spaceId: string; vaultId: string; revision: string },
+  changes: ManagedChange[],
+  /** The folder the store works in; empty for the repository root. */
+  managedRoot = "",
+): Promise<ManagedChange[]> {
+  if (
+    typeof git.changedPathsBetween !== "function" ||
+    typeof git.isAncestor !== "function"
+  )
+    return changes;
+  const marker = await db.pool.query<{ lexical_revision: string | null }>(
+    `select lexical_revision from vault_index_revisions
+      where space_id=$1 and vault_id=$2`,
+    [scope.spaceId, scope.vaultId],
+  );
+  const projected =
+    /(?:^|\+)managed:([0-9a-f]{40})\b/.exec(
+      marker.rows[0]?.lexical_revision ?? "",
+    )?.[1] ?? null;
+  if (projected === scope.revision) return changes;
+  if (projected && !(await git.isAncestor(projected, scope.revision)))
+    return changes;
+  const published = await git.changedPathsBetween(projected, scope.revision);
+  // A base with a folder of its own sees only its own files.
+  const owners = managedRoot
+    ? new Map<string, string>()
+    : await managedPathOwners(db);
+  const publishedByOtherVault = [...owners.values()].some(
+    (vaultId) => vaultId !== scope.vaultId,
+  );
+  // Event changes name paths relative to the managed directory, Git names
+  // them relative to the repository, and a repository may hold files in
+  // either layout. Compare and return both in the event's form: one file must
+  // reach the indexer once, or its two spellings derive two identities.
+  const merged = new Map(
+    changes.map((change) => [relativeManagedChangePath(change.path), change]),
+  );
+  for (const change of published) {
+    const relative = relativeManagedChangePath(change.path);
+    const owner = owners.get(relative);
+    if (owner ? owner !== scope.vaultId : publishedByOtherVault) continue;
+    if (!merged.has(relative))
+      merged.set(relative, { ...change, path: relative });
+  }
+  return [...merged.values()];
+}
+
+/** The vault of the latest published review that wrote each managed path. */
+async function managedPathOwners(db: Postgres): Promise<Map<string, string>> {
+  const result = await db.pool.query<{ path: string; vault_id: string }>(
+    `select distinct on (change->>'path') change->>'path' path,
+            r.vault_id::text vault_id
+       from reviews r
+       cross join lateral jsonb_array_elements(
+         coalesce(r.impact_manifest->'proposedChanges','[]'::jsonb)
+       ) change
+       join vaults v on v.id=r.vault_id and v.managed_root=''
+      where r.merged_commit is not null
+        and change->>'path' is not null
+      order by change->>'path', r.decision_at desc nulls last,
+               r.updated_at desc`,
+  );
+  const owners = new Map<string, string>();
+  for (const row of result.rows)
+    if (row.path && row.vault_id)
+      owners.set(relativeManagedChangePath(row.path), row.vault_id);
+  return owners;
+}
+
+/** A path relative to the managed directory; other paths stay as given. */
+function relativeManagedChangePath(value: string): string {
+  try {
+    return normalizeManagedPath(value).slice("managed/".length);
+  } catch {
+    return value;
+  }
 }
 
 export function changesFromEvent(event: IndexEvent): ManagedChange[] {
@@ -230,6 +344,7 @@ export function changesFromEvent(event: IndexEvent): ManagedChange[] {
 export function createIndexEventHandlers(
   db: Postgres,
   git: GitKnowledgeStore,
+  options: { vectorSliceMs?: number } = {},
 ): Pick<
   EventHandlers,
   | "CorpusRevisionPublished"
@@ -249,23 +364,43 @@ export function createIndexEventHandlers(
       }
       // A publication event carries the managed-Git commit that was merged
       // for that review. If another publication has already advanced main,
-      // this is a stale redelivery: indexing it would regress the projection
-      // after the newer event has completed. The newer commit has its own
-      // durable event, so acknowledge this event without replaying old bytes.
+      // replaying this event's old bytes would regress the projection. The
+      // newer commit may belong to another vault, though, whose event never
+      // projects this one; so a stale event projects this vault at main, from
+      // the paths this vault published since its last projected revision.
+      const managedRoot = await readVaultManagedRoot(db, vaultId);
+      const store =
+        typeof git.scoped === "function" ? git.scoped(managedRoot) : git;
+      let indexRevision = revision;
+      let ownChanges = changesFromEvent(event);
       if (typeof git.revision === "function") {
         const currentRevision = await git.revision();
-        if (currentRevision !== revision) return;
+        if (currentRevision !== revision) {
+          indexRevision = currentRevision;
+          ownChanges = [];
+        }
       }
+      // Several reviews can be published before the worker runs. Their
+      // events are then stale except the newest, so the newest projects every
+      // path published since the last projected revision, not only its own.
+      const changes = await withPublishedCatchUp(
+        db,
+        store,
+        { spaceId, vaultId, revision: indexRevision },
+        ownChanges,
+        managedRoot,
+      );
       await withSpan(
         "index.incremental",
         { "akp.event.type": event.eventType },
         () =>
-          incrementalIndex(db, git, {
+          incrementalIndex(db, store, {
             spaceId,
             vaultId,
-            revision,
-            changes: changesFromEvent(event),
+            revision: indexRevision,
+            changes,
             eventId: event.eventId,
+            ...options,
             ...(typeof event.payload.sourceId === "string"
               ? { sourceId: event.payload.sourceId }
               : {}),

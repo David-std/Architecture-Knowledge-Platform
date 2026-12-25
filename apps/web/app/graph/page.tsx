@@ -1,7 +1,14 @@
-import { akp } from "../../lib/api";
+import { t } from "../../lib/i18n";
+import { Icon } from "../components/icons";
+import { DateField } from "../components/date-field";
+import Link from "next/link";
+import { ArtworkCover, Scene } from "../components/artwork-cover";
+import { RelationPreview } from "./relation-preview";
+import { akpOptional, akpVaults } from "../../lib/api";
 import { selectVault, type VaultOption } from "../../lib/vault-scope";
-import { InfoTooltip } from "../components/info-tooltip";
-import { GraphExplorer, type OperatorGraph } from "./graph-explorer";
+import { Empty, Notice, PageHeader } from "../components/ui";
+import { BaseSelect } from "../components/base-select";
+import { GraphExplorer } from "./graph-explorer";
 
 export default async function GraphPage({
   searchParams,
@@ -9,163 +16,188 @@ export default async function GraphPage({
   searchParams: Promise<{ vaultId?: string; asOf?: string }>;
 }) {
   const params = await searchParams;
-  const registry = await akp<{ vaults: VaultOption[] }>("/v1/vaults");
-  const selection = selectVault(registry.vaults ?? [], params.vaultId);
+  const registry = await akpVaults<VaultOption>();
+  const selection = selectVault(
+    registry.vaults ?? [],
+    params.vaultId ?? registry.chosen,
+  );
   const selected = selection.vault;
   const asOf = params.asOf?.trim() ?? "";
-  const graphQuery = selected
-    ? new URLSearchParams({
-        vaultId: selected.id,
-        limit: "1000",
-        ...(asOf ? { asOf } : {}),
-      })
-    : null;
-  const graph = graphQuery
-    ? await akp<OperatorGraph>(`/v1/operator/graph?${graphQuery.toString()}`)
-    : null;
-  const staleNodes =
-    graph?.nodes.filter(
-      (node) =>
-        !["CURRENT", "FRESH", "READY"].includes(
-          String(node.refresh_status).toUpperCase(),
-        ),
-    ) ?? [];
-
+  const invalidDate = Boolean(asOf) && Number.isNaN(Date.parse(asOf));
+  const counted =
+    (
+      await akpOptional<{
+        vaults: Array<{
+          vaultId: string;
+          documents: number;
+          elements: number;
+          relations: number;
+        }>;
+      }>("/v1/operator/graph/counts")
+    )?.vaults ?? [];
+  const figures = selected
+    ? counted.find(({ vaultId }) => vaultId === selected.id)
+    : undefined;
+  // Nothing joins them yet: what there is, and how relations appear.
+  const titles =
+    selected && figures?.documents && !figures.relations
+      ? ((
+          await akpOptional<{ documents: Array<{ title: string }> }>(
+            `/v1/vaults/${encodeURIComponent(selected.id)}/documents?limit=5`,
+          )
+        )?.documents.map(({ title }) => title) ?? [])
+      : [];
+  const vaults = registry.vaults ?? [];
   return (
-    <main style={{ width: "min(1500px, 100%)" }}>
-      <p className="muted">
-        Explora documentos y sus relaciones dentro del vault autorizado.
-      </p>
-      <h1>Grafo de conocimiento</h1>
-      <form className="card graph-query-card">
-        <div className="graph-form-grid">
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Vault
-              <InfoTooltip text="Vault de conocimiento autorizado cuyas entidades y caminos tipados se proyectarán." />
-            </span>
-            <select
-              name="vaultId"
-              defaultValue={selected?.id ?? ""}
-              required
-              className="form-select"
-            >
-              <option value="">Selecciona un vault autorizado</option>
-              {(registry.vaults ?? []).map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name} ({vault.vault_key})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="form-field-label">
-            <span className="form-label-title">
-              Ver una fecha anterior (opcional)
-              <InfoTooltip text="Marca temporal ISO-8601 opcional para explorar la proyección histórica del grafo en ese instante de tiempo." />
-            </span>
-            <input
-              type="text"
-              name="asOf"
-              defaultValue={asOf}
-              placeholder="2026-09-19T17:12:00-05:00"
-              className="form-input"
-            />
-          </label>
-        </div>
-        <small className="muted form-field-example">
-          Déjalo vacío para ver el estado actual.
-        </small>
-        <div className="form-actions-row">
-          <button type="submit" className="action-button-primary">
-            Explorar grafo
-          </button>
-        </div>
+    <main>
+      <PageHeader
+        title={t("Relaciones")}
+        help={t(
+          "Con qué está conectado cada documento o elemento de código, y de dónde sale esa conexión.",
+        )}
+      />
+      <form className="search-options graph-query">
+        <label htmlFor="graph-base">
+          <span className="field-name">{t("Base")}</span>
+          <BaseSelect
+            key={selected?.id ?? "none"}
+            id="graph-base"
+            page="/graph"
+            vaults={vaults}
+            chosen={selected?.id ?? ""}
+          />
+        </label>
+        <DateField
+          key={asOf}
+          label={t("Tal como era")}
+          empty={t("Ahora")}
+          name="asOf"
+          defaultValue={asOf}
+          max={new Date().toISOString().slice(0, 10)}
+        />
+        <button type="submit">{t("Ver relaciones")}</button>
       </form>
 
+      {invalidDate ? (
+        <Notice tone="attention" role="alert">
+          <p>
+            {t("La fecha «")}
+            {asOf}
+            {t("» no se entiende. Elige el día en el calendario.")}
+          </p>
+        </Notice>
+      ) : null}
       {!selected ? (
-        <div className="card" style={{ marginTop: 16 }}>
-          No se cargó el grafo: {selection.status}. Selecciona un vault visible
-          para mantener la exploración dentro de un scope explícito.
-        </div>
+        selection.status === "NO_AUTHORIZED_VAULT" ? (
+          <Empty>
+            {t(
+              "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
+            )}
+          </Empty>
+        ) : selection.status === "VAULT_NOT_VISIBLE" ? (
+          <Notice tone="attention" role="alert">
+            <p>
+              {t("Esa base no existe o no tienes acceso a ella. Elige otra.")}
+            </p>
+          </Notice>
+        ) : (
+          <ul className="base-cards is-choice">
+            {vaults.map((vault) => {
+              const held = counted.find(({ vaultId }) => vaultId === vault.id);
+              return (
+                <li key={vault.id}>
+                  <ArtworkCover
+                    base={vault.id}
+                    cover={vault.cover}
+                    className="base-hero-cover"
+                  />
+                  <div>
+                    <h2>{vault.name}</h2>
+                    <dl className="figures">
+                      <div>
+                        <dt>{t("Documentos")}</dt>
+                        <dd>{held?.documents ?? "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("Relaciones")}</dt>
+                        <dd>
+                          {held?.relations.toLocaleString("es-ES") ?? "—"}
+                        </dd>
+                      </div>
+                    </dl>
+                    <Link
+                      className="button"
+                      href={`/graph?vaultId=${encodeURIComponent(vault.id)}`}
+                      aria-label={t`Ver relaciones: ${vault.name}`}
+                    >
+                      {t("Ver relaciones")}
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )
       ) : null}
 
-      {graph ? (
-        <>
-          <p className="muted" role="status">
-            {graph.truncated
-              ? "Vista incompleta: se alcanzó el límite de 1000 nodos."
-              : "Se cargaron todos los documentos importados accesibles de este vault."}{" "}
-            Las relaciones proceden de enlaces Markdown resueltos y campos de
-            relación declarados; los enlaces sin resolver no aparecen como
-            aristas.
-          </p>
-          {graph.truncated || staleNodes.length ? (
-            <section className="card" role="status" style={{ marginTop: 16 }}>
-              <strong>Estado del grafo</strong>
-              <p>
-                {graph.truncated
-                  ? "La consulta alcanzó el límite de 1000 nodos. Este grafo no representa el vault completo."
-                  : "Se cargaron todos los documentos importados accesibles de este vault."}
-              </p>
-              <p>
-                {staleNodes.length} nodo(s) tienen una revisión pendiente o un
-                estado de actualización diferente de actual.
-              </p>
+      {selected && !invalidDate ? (
+        figures?.relations ? (
+          <GraphExplorer
+            key={`${selected.id} ${asOf}`}
+            vaultId={selected.id}
+            asOf={asOf || null}
+          />
+        ) : figures?.documents ? (
+          <div className="relations-start">
+            <RelationPreview titles={titles} />
+            <section className="start" aria-labelledby="graph-start">
+              <Scene name="bridges" />
+              <h2 id="graph-start">{t("Cómo aparecen las relaciones")}</h2>
+              <ul>
+                <li>
+                  <Icon name="draft" />
+                  <div>
+                    <strong>{t("Un documento enlaza con otro")}</strong>
+                    <Link href="/author">
+                      {t("Escribir uno que cite a otro")}
+                    </Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="model" />
+                  <div>
+                    <strong>{t("Un modelo las lee en los textos")}</strong>
+                    <Link href="/admin/models">{t("Elegir el extractor")}</Link>
+                  </div>
+                </li>
+                <li>
+                  <Icon name="connector" />
+                  <div>
+                    <strong>
+                      {t("Llegan de tu código y tus herramientas")}
+                    </strong>
+                    <Link href="/admin/connectors">
+                      {t("Ver los conectores")}
+                    </Link>
+                  </div>
+                </li>
+              </ul>
             </section>
-          ) : null}
-          <div className="grid" style={{ marginTop: 16 }}>
-            <div className="card">
-              <span className="muted">Nodos</span>
-              <p className="metric">{graph.nodes.length}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Relaciones</span>
-              <p className="metric">{graph.edges.length}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Huérfanos</span>
-              <p className="metric">{graph.orphanDocuments}</p>
-            </div>
-            <div className="card">
-              <span className="muted">Cobertura</span>
-              <p className="metric">
-                {graph.truncated ? "TRUNCATED" : "BOUNDED"}
-              </p>
-            </div>
-            <div className="card">
-              <span className="muted">Capas</span>
-              <p className="metric">{graph.byLayer.length}</p>
-              <small>
-                {graph.byLayer
-                  .map((entry) => `${entry.graph_domain}:${entry.nodes}`)
-                  .join(" · ") || "—"}
-              </small>
-            </div>
-            <div className="card">
-              <span className="muted">Temporal mode</span>
-              <p className="metric">
-                {graph.asOf ? "HISTORICAL SNAPSHOT" : "CURRENT SNAPSHOT"}
-              </p>
-              {graph.asOf ? (
-                <small>
-                  Query effective time{" "}
-                  <time dateTime={graph.asOf}>{graph.asOf}</time>
-                </small>
-              ) : (
-                <small>No historical as_of filter.</small>
-              )}
-            </div>
           </div>
-
-          <h2>Explorador</h2>
-          <GraphExplorer graph={graph} />
-
-          <details style={{ marginTop: 20 }}>
-            <summary>Inspeccionar JSON del grafo</summary>
-            <pre>{JSON.stringify(graph, null, 2)}</pre>
-          </details>
-        </>
+        ) : (
+          <Empty
+            action={
+              <Link
+                className="button"
+                href={`/ingest?vaultId=${encodeURIComponent(selected.id)}`}
+              >
+                {t("Añadir fuentes")}
+              </Link>
+            }
+          >
+            {t("Esta base todavía no tiene documentos aprobados.")}
+          </Empty>
+        )
       ) : null}
     </main>
   );

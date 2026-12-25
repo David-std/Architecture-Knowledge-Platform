@@ -30,7 +30,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24.20.0
-          cache: pnpm
 
       - name: Reject a TEAM_NODE topology with no explicit node identity
         shell: bash
@@ -67,11 +66,12 @@ jobs:
           docker compose $COMPOSE exec -T \
             -e AKP_API_TOKEN="$AKP_API_TOKEN" \
             -e AKP_API_TOKEN_SCOPES="$AKP_API_TOKEN_SCOPES" \
-            api node_modules/.bin/tsx scripts/provision-local-token.ts
+            api node_modules/.bin/tsx apps/cli/src/operator/main.ts \
+              --allow-remote-database token provision
           docker compose $COMPOSE exec -T \
             -e AKP_INGEST_ROOTS=/app/test/fixtures \
-            -e AKP_PROJECT_ROOTS=/app \
-            api node_modules/.bin/tsx apps/cli/src/main.ts vault import \
+            api node_modules/.bin/tsx apps/cli/src/operator/main.ts \
+              --allow-remote-database vault import \
               --vault-path test/fixtures/vault \
               --space-id 00000000-0000-0000-0000-000000000003 \
               --read-only
@@ -82,7 +82,8 @@ jobs:
             "select id from vaults where enabled order by created_at limit 1" \
             | tr -d '[:space:]')
           docker compose $COMPOSE exec -T api \
-            node_modules/.bin/tsx apps/cli/src/main.ts vault grant-access \
+            node_modules/.bin/tsx apps/cli/src/operator/main.ts \
+              --allow-remote-database vault grant-access \
               --user-id 00000000-0000-0000-0000-000000000002 \
               --vault-id "$vault_id" \
               --role ADMIN

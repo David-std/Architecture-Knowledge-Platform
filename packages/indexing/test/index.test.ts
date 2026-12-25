@@ -28,9 +28,6 @@ function fakeDatabase(
       if (sql.includes("update knowledge_documents")) {
         return { rows: [{ id: "document-a" }], rowCount: 1 };
       }
-      if (sql.includes("insert into community_index_revisions")) {
-        return { rows: [{ id: "community-revision-a" }], rowCount: 1 };
-      }
       return { rows: [], rowCount: 0 };
     }),
     release: vi.fn(),
@@ -126,9 +123,13 @@ describe("vault-scoped incremental indexing", () => {
     });
 
     expect(result.relationCount).toBe(0);
-    expect(
-      calls.some((call) => /delete from knowledge_units/i.test(call.sql)),
-    ).toBe(false);
+    // Only copies of an earlier revision may go, never what is in use.
+    for (const { sql } of calls.filter((call) =>
+      /delete from knowledge_units/i.test(call.sql),
+    )) {
+      expect(sql).toContain("u.corpus_revision<>i.corpus_revision");
+      expect(sql).toContain("g.status='ACTIVE'");
+    }
     expect(
       calls.some((call) => /insert into knowledge_relations/i.test(call.sql)),
     ).toBe(false);

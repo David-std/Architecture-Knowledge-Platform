@@ -1,4 +1,30 @@
-import { akp } from "../../../lib/api";
+import { t } from "../../../lib/i18n";
+import { RawData } from "../../components/raw-data";
+import Link from "next/link";
+import {
+  Empty,
+  Notice,
+  PageHeader,
+  Section,
+  Status,
+  TechDetails,
+} from "../../components/ui";
+import { ConfirmSubmit } from "../../components/confirm-submit";
+import { cancelJob, retryJob } from "../actions";
+import { akpPage } from "../../../lib/api";
+import { jobState, waitsForPerson } from "../../../lib/job-state";
+import {
+  isFinished,
+  jobEventLabel,
+  jobFailure,
+  jobNextStep,
+  jobTitle,
+  lastSignal,
+  mayRetry,
+  nextRetry,
+} from "../../../lib/job-view";
+import { dateText } from "../../../lib/knowledge-words";
+import { dateTimeLabel } from "../../../lib/labels";
 
 interface JobEvent {
   id: string | number;
@@ -13,6 +39,7 @@ interface OutboxEvent {
   event_type: string;
   causation_id?: string | null;
   occurred_at?: string;
+  payload?: unknown;
   deliveries?: Array<{
     consumer?: string;
     status?: string;
@@ -36,94 +63,16 @@ interface OperatorJobResponse {
     cancelled_at?: string | null;
     error?: unknown;
     result?: unknown;
+    created_at?: string;
     updated_at?: string;
     stage_outputs?: Record<string, unknown>;
   };
-  providerTasks: Record<
-    string,
-    {
-      taskId?: string;
-      status?: string;
-      taskType?: string;
-      mode?: string;
-      eventTime?: string;
-      updatedAt?: string;
-      metadata?: Record<string, unknown>;
-    }
-  >;
   events: JobEvent[];
   outbox: OutboxEvent[];
 }
 
-interface FailureSummary {
-  code: string;
-  message: string;
-  stage: string;
-  retryable: string;
-}
-
-function time(value?: string | null): string {
-  return value ? new Date(value).toLocaleString() : "—";
-}
-
-function scalar(value: unknown): string | null {
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return String(value);
-  }
-  return null;
-}
-
-function firstScalar(
-  record: Record<string, unknown>,
-  keys: string[],
-): string | null {
-  for (const key of keys) {
-    const value = scalar(record[key]);
-    if (value !== null && value.trim()) return value;
-  }
-  return null;
-}
-
-function failureSummary(error: unknown): FailureSummary {
-  if (typeof error === "string") {
-    return {
-      code: "UNSPECIFIED",
-      message: error,
-      stage: "—",
-      retryable: "No reportado",
-    };
-  }
-  if (!error || typeof error !== "object" || Array.isArray(error)) {
-    return {
-      code: "UNSPECIFIED",
-      message: "Fallo registrado sin mensaje estructurado.",
-      stage: "—",
-      retryable: "No reportado",
-    };
-  }
-  const record = error as Record<string, unknown>;
-  return {
-    code:
-      firstScalar(record, [
-        "code",
-        "errorCode",
-        "error_code",
-        "name",
-        "type",
-      ]) ?? "UNSPECIFIED",
-    message:
-      firstScalar(record, ["message", "detail", "reason", "error"]) ??
-      "Fallo registrado sin mensaje estructurado.",
-    stage: firstScalar(record, ["stage", "phase", "step", "provider"]) ?? "—",
-    retryable:
-      firstScalar(record, ["retryable", "retriable", "transient"]) ??
-      "No reportado",
-  };
-}
+const text = (value: unknown) =>
+  typeof value === "string" && value ? value : null;
 
 export default async function JobPage({
   params,
@@ -131,192 +80,273 @@ export default async function JobPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const result = await akp<OperatorJobResponse>(`/v1/operator/jobs/${id}`);
-  const { job } = result;
-  const providerEntries = Object.entries(result.providerTasks ?? {});
-  const failure = job.error ? failureSummary(job.error) : null;
+  const result = await akpPage<OperatorJobResponse>(
+    `/v1/operator/jobs/${encodeURIComponent(id)}`,
+  );
+  const { job, events, outbox } = result;
+  const cancelled = Boolean(dateText(job.cancelled_at));
+  const state = jobState(cancelled ? "CANCELLED" : job.state);
+  const failure = jobFailure(job.error);
+  const signal = lastSignal(job);
+  const retry = nextRetry(job);
+  const review = text(job.stage_outputs?.reviewId);
+  const source = text(job.stage_outputs?.sourceId);
+  const active = Boolean(job.lease_owner) && !isFinished(job);
 
   return (
     <main>
-      <p className="muted">Estado durable, leases, proveedores y outbox</p>
-      <h1>Job {id}</h1>
-      <p>
-        <span className="badge">{job.state}</span>
-        {job.cancelled_at ? <span className="badge">CANCELLED</span> : null}
-      </p>
-
-      <div className="grid">
-        <div className="card">
-          <span className="muted">Intentos</span>
-          <p className="metric">
-            {job.attempts} / {job.max_attempts}
-          </p>
-        </div>
-        <div className="card">
-          <span className="muted">Lease owner</span>
-          <p>{job.lease_owner ?? "Sin lease activo"}</p>
-          <small>expira {time(job.lease_expires_at)}</small>
-        </div>
-        <div className="card">
-          <span className="muted">Heartbeat</span>
-          <p>{time(job.heartbeat_at)}</p>
-        </div>
-        <div className="card">
-          <span className="muted">Próximo retry</span>
-          <p>{time(job.next_attempt_at)}</p>
-        </div>
-      </div>
+      <PageHeader
+        title={jobTitle(outbox) ?? t("Documento sin título registrado")}
+        state={
+          <>
+            <Status tone={state.tone}>{state.label}</Status>
+            {dateText(job.created_at) ? (
+              <span>
+                {t("Añadido el ")}
+                {dateTimeLabel(job.created_at)}
+              </span>
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            {!isFinished(job) && !waitsForPerson(job.state) ? (
+              <form action={cancelJob}>
+                <input type="hidden" name="jobId" value={job.id} />
+                <ConfirmSubmit
+                  label={t("Cancelar")}
+                  question={t("¿Dejar de procesar este documento?")}
+                  confirmLabel={t("Sí, cancelar")}
+                />
+              </form>
+            ) : null}
+            {mayRetry(job.state, cancelled) ? (
+              <form action={retryJob}>
+                <input type="hidden" name="jobId" value={job.id} />
+                <button type="submit" className="button-primary">
+                  {t("Reintentar")}
+                </button>
+              </form>
+            ) : null}
+            {source ? (
+              <Link
+                className="button"
+                href={`/sources/${encodeURIComponent(source)}`}
+              >
+                {t("Leer el documento")}
+              </Link>
+            ) : null}
+            {review ? (
+              <Link
+                className={
+                  waitsForPerson(job.state) ? "button-primary" : "button"
+                }
+                href={`/reviews/${encodeURIComponent(review)}`}
+              >
+                {waitsForPerson(job.state)
+                  ? t("Revisar la propuesta")
+                  : t("Ver la revisión")}
+              </Link>
+            ) : null}
+          </>
+        }
+      />
 
       {failure ? (
-        <section className="card" role="alert" style={{ marginTop: 16 }}>
-          <h2>Fallo operativo</h2>
-          <div className="grid">
-            <div>
-              <span className="muted">Código</span>
-              <p>
-                <code>{failure.code}</code>
-              </p>
-            </div>
-            <div>
-              <span className="muted">Etapa</span>
-              <p>{failure.stage}</p>
-            </div>
-            <div>
-              <span className="muted">Retryable</span>
-              <p>{failure.retryable}</p>
-            </div>
-            <div>
-              <span className="muted">Retry durable</span>
-              <p>{time(job.next_attempt_at)}</p>
-            </div>
-          </div>
+        <Notice tone="critical" title={t("Hubo un problema")} role="alert">
+          <p>{failure.message ?? t("No quedó registrado un mensaje.")}</p>
           <p>
-            <strong>{failure.message}</strong>
+            {retry
+              ? t`Se volverá a intentar solo a partir del ${dateTimeLabel(retry)}.`
+              : isFinished(job)
+                ? t("No se volverá a intentar solo.")
+                : t("No hay un nuevo intento con fecha.")}{" "}
+            {t("Lleva ")}
+            {job.attempts}
+            {t(" de ")}
+            {job.max_attempts}
+            {t(" intentos fallidos.")}
           </p>
-          <p className="muted">
-            Intentos consumidos: {job.attempts} de {job.max_attempts}. El estado
-            y el próximo retry mostrados aquí provienen del job durable.
-          </p>
-          <details>
-            <summary>Inspeccionar error JSON</summary>
-            <pre>{JSON.stringify(job.error, null, 2)}</pre>
-          </details>
-        </section>
+        </Notice>
       ) : null}
 
-      <h2>Provider tasks</h2>
-      {providerEntries.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Proveedor</th>
-              <th>Task</th>
-              <th>Estado</th>
-              <th>Modo</th>
-              <th>Actualizado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {providerEntries.map(([provider, task]) => (
-              <tr key={provider}>
-                <td>{provider}</td>
-                <td>
-                  <code>{task.taskId ?? "—"}</code>
-                </td>
-                <td>{task.status ?? "—"}</td>
-                <td>{task.mode ?? "—"}</td>
-                <td>{time(task.eventTime ?? task.updatedAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">Este job no tiene tareas de proveedor externas.</p>
-      )}
+      <div className="columns">
+        <Section id="job-steps" title={t("Pasos")}>
+          {events.length ? (
+            <ol className="job-steps">
+              {events.map((event) => (
+                <li key={String(event.id)}>
+                  <span
+                    className={
+                      event.event_type.endsWith("_FAILED") ||
+                      ["FAILED", "QUARANTINED"].includes(event.state)
+                        ? "is-problem"
+                        : undefined
+                    }
+                  >
+                    {jobEventLabel(event.event_type, event.state)}
+                  </span>
+                  {dateText(event.created_at) ? (
+                    <time dateTime={event.created_at}>
+                      {dateTimeLabel(event.created_at)}
+                    </time>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Empty>{t("Todavía no hay pasos registrados.")}</Empty>
+          )}
+        </Section>
 
-      <h2>Historial de transiciones</h2>
-      {result.events.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Evento</th>
-              <th>Estado</th>
-              <th>Fecha</th>
-              <th>Detalle</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.events.map((event) => (
-              <tr key={String(event.id)}>
-                <td>{event.event_type}</td>
-                <td>{event.state}</td>
-                <td>{time(event.created_at)}</td>
-                <td>
-                  <details>
-                    <summary>Ver payload</summary>
-                    <pre>{JSON.stringify(event.payload ?? {}, null, 2)}</pre>
-                  </details>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted">Sin eventos persistidos.</p>
-      )}
+        <aside className="aside" aria-label={t("Situación del trabajo")}>
+          <dl className="aside-facts">
+            <dt>{t("Qué toca ahora")}</dt>
+            <dd>{jobNextStep(job.state, cancelled)}</dd>
+            {active ? (
+              <>
+                <dt>{t("Ahora")}</dt>
+                <dd>
+                  {t("Se está procesando")}
+                  {signal ? t`. Última señal el ${dateTimeLabel(signal)}` : ""}.
+                </dd>
+              </>
+            ) : null}
+            {!failure && retry ? (
+              <>
+                <dt>{t("Siguiente intento")}</dt>
+                <dd>
+                  {t("A partir del ")}
+                  {dateTimeLabel(retry)}
+                </dd>
+              </>
+            ) : null}
+            {!failure && job.attempts > 0 ? (
+              <>
+                <dt>{t("Intentos fallidos")}</dt>
+                <dd>
+                  {job.attempts}
+                  {t(" de ")}
+                  {job.max_attempts}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </aside>
+      </div>
 
-      <h2>Correlación de outbox</h2>
-      {result.outbox.length ? (
-        result.outbox.map((event) => (
-          <article
-            className="card"
-            key={event.event_id}
-            style={{ marginTop: 12 }}
+      <Section id="job-technical" title={t("Detalles técnicos")}>
+        <div className="row-detail">
+          <TechDetails
+            summary={t("Reserva y reintentos")}
+            items={[
+              [t("Trabajo"), job.id],
+              [t("Estado"), job.state],
+              [
+                t("Intentos fallidos"),
+                t`${job.attempts} de ${job.max_attempts}`,
+              ],
+              [t("Procesado por"), job.lease_owner],
+              [t("Reservado hasta"), job.lease_expires_at],
+              [t("Última señal"), job.heartbeat_at],
+              [t("Última modificación"), job.updated_at],
+              [t("Próximo intento guardado"), job.next_attempt_at],
+              [t("Cancelado"), job.cancelled_at],
+            ]}
+          />
+          {failure ? (
+            <TechDetails
+              summary={t("Error registrado")}
+              items={[
+                [t("Código"), failure.code],
+                [t("Etapa"), failure.stage],
+                [t("Se puede reintentar"), failure.retryable],
+              ]}
+            >
+              <RawData
+                name={t("Error completo")}
+                file="error.json"
+                value={JSON.stringify(job.error, null, 2)}
+              />
+            </TechDetails>
+          ) : null}
+          <TechDetails
+            summary={t`Avisos a otros componentes (${outbox.length})`}
           >
-            <h3>{event.event_type}</h3>
-            <p className="muted">
-              {event.causation_id
-                ? `Causado por ${event.causation_id}`
-                : "Evento raíz"}{" "}
-              · {time(event.occurred_at)}
-            </p>
-            {(event.deliveries ?? []).length ? (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Consumer</th>
-                    <th>Estado</th>
-                    <th>Intentos</th>
-                    <th>Retry/lease</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {event.deliveries?.map((delivery, index) => (
-                    <tr key={`${delivery.consumer ?? "delivery"}-${index}`}>
-                      <td>{delivery.consumer ?? "—"}</td>
-                      <td>{delivery.status ?? "—"}</td>
-                      <td>{delivery.attempts ?? 0}</td>
-                      <td>
-                        retry {time(delivery.nextAttemptAt)} · lease{" "}
-                        {time(delivery.leaseExpiresAt)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted">Sin deliveries registrados.</p>
-            )}
-          </article>
-        ))
-      ) : (
-        <p className="muted">Sin eventos de outbox correlacionados.</p>
-      )}
-
-      <details style={{ marginTop: 20 }}>
-        <summary>Inspeccionar estado JSON completo</summary>
-        <pre>{JSON.stringify(result, null, 2)}</pre>
-      </details>
+            {outbox.map((event) => (
+              <OutboxNotice key={event.event_id} event={event} />
+            ))}
+          </TechDetails>
+          <TechDetails summary={t("Registros completos")}>
+            <RawData
+              name={`Pasos (${events.length})`}
+              file="pasos.json"
+              value={JSON.stringify(events, null, 2)}
+            />
+            <RawData
+              name={t("Todo el trabajo")}
+              file="trabajo.json"
+              value={JSON.stringify(result, null, 2)}
+            />
+          </TechDetails>
+        </div>
+      </Section>
     </main>
+  );
+}
+
+function OutboxNotice({ event }: { event: OutboxEvent }) {
+  const deliveries = event.deliveries ?? [];
+  return (
+    <article className="drawer-group">
+      <h3>{event.event_type}</h3>
+      <p className="muted">
+        {dateText(event.occurred_at)
+          ? t`Emitido el ${dateTimeLabel(event.occurred_at)}. `
+          : ""}
+        {event.causation_id ? (
+          <>
+            {t("Causado por ")}
+            <code>{event.causation_id}</code>.
+          </>
+        ) : (
+          t("No lo causó otro aviso.")
+        )}
+      </p>
+      {deliveries.length ? (
+        <table className="stack-table">
+          <thead>
+            <tr>
+              <th>{t("Destinatario")}</th>
+              <th>{t("Estado")}</th>
+              <th>{t("Intentos")}</th>
+              <th>{t("Horas guardadas")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deliveries.map((delivery, index) => (
+              <tr key={`${delivery.consumer ?? "delivery"}-${index}`}>
+                <td data-label={t("Destinatario")}>
+                  {delivery.consumer ?? "—"}
+                </td>
+                <td data-label={t("Estado")}>
+                  <code>{delivery.status ?? "—"}</code>
+                </td>
+                <td data-label={t("Intentos")}>{delivery.attempts ?? 0}</td>
+                <td data-label={t("Horas guardadas")}>
+                  {t("Siguiente intento: ")}
+                  {dateTimeLabel(delivery.nextAttemptAt)}
+                  <br />
+                  {t("Reservado hasta: ")}
+                  {dateTimeLabel(delivery.leaseExpiresAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">{t("Sin entregas registradas.")}</p>
+      )}
+    </article>
   );
 }

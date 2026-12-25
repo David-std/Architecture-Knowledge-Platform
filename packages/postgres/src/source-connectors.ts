@@ -50,7 +50,14 @@ export interface SourceConnectorEventReceipt {
 export type ProviderSourceConnectorEventInput = Omit<
   SourceConnectorEventInput,
   "sequence"
->;
+> & {
+  /**
+   * Set only by the authenticated provider-pull sync when a point read proves
+   * a WITHHELD or DELETED_TOMBSTONE projection visible again: the projection
+   * sequence this restore supersedes. Never derived from provider payloads.
+   */
+  restoresSourceSequence?: number | null;
+};
 
 export interface AppliedSourceConnectorEvent {
   eventId: string;
@@ -96,17 +103,73 @@ function providerSourceVersionMillis(value: unknown): number {
   return parsed;
 }
 
-function providerProjectionShouldAdvance(
+/** Lifecycle of a provider projection in `source_connector_objects`. */
+export type SourceConnectorObjectLifecycle =
+  "ACTIVE" | "WITHHELD" | "DELETED_TOMBSTONE";
+
+/**
+ * SQL predicate over an `external_object_refs r` row: a reference linked to an
+ * authenticated provider projection is served only while that projection is
+ * ACTIVE. A WITHHELD projection (lost visibility) is excluded exactly like a
+ * DELETED_TOMBSTONE; the reference row is kept so claims and decisions that
+ * already name it stay consistent, and it returns when the projection does.
+ */
+export const SERVABLE_EXTERNAL_REF_PREDICATE = `not exists(
+            select 1
+              from external_object_provider_links l
+              join source_connector_objects o
+                on o.connector_id=l.connector_id and o.object_id=l.object_id
+             where l.external_ref_id=r.id
+               and o.lifecycle<>'ACTIVE'
+          )`;
+
+/**
+ * Whether a provider-pull event may replace the current projection.
+ *
+ * Provider versions only move forward, so an older version loses and a newer
+ * one wins. At an equal version an explicit provider deletion still
+ * tombstones the projection observed at that version.
+ *
+ * A point-read restore is modelled separately, because a provider may make an
+ * object visible again without a newer version (Linear keeps `updatedAt` when
+ * an issue leaves the trash, so it is older than the archive timestamp the
+ * tombstone carries). A restore applies, whatever its version, only to the
+ * exact WITHHELD or DELETED_TOMBSTONE projection whose sequence it names; any
+ * later event in between fences it. An ordinary observation older than a
+ * tombstone never resurrects it.
+ */
+export function providerProjectionShouldAdvance(
   connectorMode: unknown,
-  incomingSourceVersion: unknown,
-  currentSourceVersion: string | null,
+  incoming: {
+    operation: unknown;
+    sourceVersion: unknown;
+    restoresSourceSequence?: number | null;
+  },
+  current: {
+    sourceVersion: string;
+    sourceSequence: number;
+    lifecycle: SourceConnectorObjectLifecycle;
+  } | null,
 ): boolean {
-  if (String(connectorMode) !== "PROVIDER_PULL" || !currentSourceVersion) {
+  if (incoming.restoresSourceSequence != null) {
+    return (
+      String(connectorMode) === "PROVIDER_PULL" &&
+      String(incoming.operation) === "UPSERT" &&
+      current !== null &&
+      current.lifecycle !== "ACTIVE" &&
+      current.sourceSequence === Number(incoming.restoresSourceSequence)
+    );
+  }
+  if (String(connectorMode) !== "PROVIDER_PULL" || !current) {
     return true;
   }
+  const incomingMillis = providerSourceVersionMillis(incoming.sourceVersion);
+  const currentMillis = providerSourceVersionMillis(current.sourceVersion);
+  if (incomingMillis > currentMillis) return true;
+  if (incomingMillis < currentMillis) return false;
   return (
-    providerSourceVersionMillis(incomingSourceVersion) >
-    providerSourceVersionMillis(currentSourceVersion)
+    String(incoming.operation) === "DELETE" &&
+    current.lifecycle !== "DELETED_TOMBSTONE"
   );
 }
 
@@ -315,6 +378,14 @@ export async function appendProviderSourceConnectorEvent(
   db: Postgres,
   input: ProviderSourceConnectorEventInput,
 ): Promise<SourceConnectorEventReceipt> {
+  if (
+    input.restoresSourceSequence != null &&
+    (!Number.isSafeInteger(input.restoresSourceSequence) ||
+      input.restoresSourceSequence < 1 ||
+      input.operation !== "UPSERT")
+  ) {
+    throw sourceConnectorError("SOURCE_CONNECTOR_RESTORE_INVALID", 400);
+  }
   if (!/^[a-f0-9]{64}$/u.test(input.payloadHash)) {
     throw sourceConnectorError("SOURCE_CONNECTOR_PAYLOAD_HASH_INVALID", 400);
   }
@@ -401,10 +472,10 @@ export async function appendProviderSourceConnectorEvent(
          connector_id,event_id,sequence,occurred_at,operation,object_id,
          object_type,source_version,title,content,content_type,
          permission_fidelity,permission_uncertain,acl_fingerprint,
-         metadata,payload_hash
+         metadata,payload_hash,restores_source_sequence
        ) values(
          $1,$2,$3,$4::timestamptz,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
-         $15::jsonb,$16
+         $15::jsonb,$16,$17
        )
        returning id,status,sequence`,
       [
@@ -424,6 +495,7 @@ export async function appendProviderSourceConnectorEvent(
         input.aclFingerprint ?? null,
         JSON.stringify(input.metadata),
         input.payloadHash,
+        input.restoresSourceSequence ?? null,
       ],
     );
     const row = inserted.rows[0];
@@ -512,18 +584,36 @@ export async function applyNextSourceConnectorEvent(
         String(event.operation) === "DELETE" ? "DELETED_TOMBSTONE" : "ACTIVE";
       const currentProjection =
         String(event.connector_mode) === "PROVIDER_PULL"
-          ? await client.query<{ source_version: string }>(
-              `select source_version
+          ? await client.query<{
+              source_version: string;
+              source_sequence: string | number;
+              lifecycle: SourceConnectorObjectLifecycle;
+            }>(
+              `select source_version,source_sequence,lifecycle
                  from source_connector_objects
                 where connector_id=$1 and object_id=$2
                 for update`,
               [event.connector_id, event.object_id],
             )
           : null;
+      const current = currentProjection?.rows[0];
       const projectionShouldAdvance = providerProjectionShouldAdvance(
         event.connector_mode,
-        event.source_version,
-        currentProjection?.rows[0]?.source_version ?? null,
+        {
+          operation: event.operation,
+          sourceVersion: event.source_version,
+          restoresSourceSequence:
+            event.restores_source_sequence == null
+              ? null
+              : Number(event.restores_source_sequence),
+        },
+        current
+          ? {
+              sourceVersion: current.source_version,
+              sourceSequence: Number(current.source_sequence),
+              lifecycle: current.lifecycle,
+            }
+          : null,
       );
 
       if (projectionShouldAdvance) {
@@ -548,6 +638,7 @@ export async function applyNextSourceConnectorEvent(
                  metadata=excluded.metadata,
                  source_sequence=excluded.source_sequence,
                  observed_at=excluded.observed_at,
+                 provider_withheld_at=null,
                  updated_at=now()
            where source_connector_objects.source_sequence<excluded.source_sequence`,
           [
@@ -683,6 +774,66 @@ export async function applyNextSourceConnectorEvent(
   }
 }
 
+/**
+ * Withhold an ACTIVE provider projection whose authenticated point read no
+ * longer returns it. The content is retained for a later recheck, but every
+ * serving path treats WITHHELD like a tombstone. The transition is fenced on
+ * the projection sequence observed by the caller and skipped while an event
+ * for the object is still pending, so it never overrides newer inbox evidence.
+ */
+export async function withholdProviderSourceConnectorObject(
+  db: Postgres,
+  input: { connectorId: string; objectId: string; sourceSequence: number },
+): Promise<boolean> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const withheld = await client.query(
+      `update source_connector_objects o
+          set lifecycle='WITHHELD',
+              provider_withheld_at=now(),
+              provider_last_checked_at=now(),
+              updated_at=now()
+        where o.connector_id=$1 and o.object_id=$2
+          and o.lifecycle='ACTIVE'
+          and o.source_sequence=$3
+          and not exists(
+            select 1
+              from source_connector_events e
+             where e.connector_id=o.connector_id
+               and e.object_id=o.object_id
+               and e.status='PENDING'
+          )`,
+      [input.connectorId, input.objectId, input.sourceSequence],
+    );
+    if (withheld.rowCount !== 1) {
+      await client.query("rollback");
+      return false;
+    }
+    await client.query(
+      `update external_object_refs r
+          set metadata=r.metadata || jsonb_build_object(
+                '_akpProvenance',
+                coalesce(r.metadata->'_akpProvenance','{}'::jsonb) ||
+                jsonb_build_object('lifecycle','WITHHELD')
+              ),
+              updated_at=now()
+         from external_object_provider_links l
+        where l.external_ref_id=r.id
+          and l.connector_id=$1
+          and l.object_id=$2`,
+      [input.connectorId, input.objectId],
+    );
+    await client.query("commit");
+    return true;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function summarizeSourceConnectorInbox(
   db: Postgres,
 ): Promise<SourceConnectorInboxSummary> {
@@ -735,4 +886,46 @@ export async function summarizeSourceConnectorInbox(
       ? new Date(result.rows[0].next_wake_at).toISOString()
       : null,
   };
+}
+
+/** The provider-pull settings of a connector registration. */
+export interface SourceConnectorProviderRow {
+  id: string;
+  source_system: string;
+  connector_mode: string;
+  credential_ref: string | null;
+  provider_config: Record<string, unknown>;
+  state: string;
+}
+
+/** A connector registration's provider-pull settings, by id. */
+export async function readSourceConnectorProvider(
+  db: Postgres,
+  connectorId: string,
+): Promise<SourceConnectorProviderRow | undefined> {
+  const connector = await db.pool.query<SourceConnectorProviderRow>(
+    `select id,source_system,connector_mode,credential_ref,provider_config,state
+           from source_connector_registrations
+          where id=$1`,
+    [connectorId],
+  );
+  return connector.rows[0];
+}
+
+/** A connector registration's webhook public key and state, by id. */
+export async function readSourceConnectorWebhookKey(
+  db: Postgres,
+  connectorId: string,
+): Promise<{ id: string; public_key_pem: string; state: string } | undefined> {
+  const connector = await db.pool.query<{
+    id: string;
+    public_key_pem: string;
+    state: string;
+  }>(
+    `select id,public_key_pem,state
+           from source_connector_registrations
+          where id=$1`,
+    [connectorId],
+  );
+  return connector.rows[0];
 }

@@ -1,13 +1,22 @@
-import { access, readFile } from "node:fs/promises";
+import { access, glob, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import fg from "fast-glob";
 
 const root = process.cwd();
 const failures = [];
+
+async function matchingFiles(patterns, options) {
+  const files = [];
+  for await (const file of glob(patterns, options)) {
+    if ((await stat(path.resolve(options.cwd, file))).isFile())
+      files.push(file.replaceAll("\\", "/"));
+  }
+  return files;
+}
 const productGuides = [
   "docs/guides/team-context.md",
   "docs/guides/enterprise-deployment.md",
   "docs/guides/agent-integration.md",
+  "docs/guides/command-line.md",
   "docs/guides/graph-model.md",
   "docs/guides/code-context.md",
   "docs/guides/temporal-truth.md",
@@ -22,6 +31,9 @@ const productGuides = [
   "docs/guides/coordination-plane.md",
   "docs/guides/software-delivery-workspace-profile.md",
 ];
+// Step-by-step walk-throughs for a person, not feature guides: they live
+// beside the guides but follow the steps of a journey, not the guide sections.
+const walkthroughGuides = ["docs/guides/web-walkthrough-es.md"];
 const requiredGuideSections = [
   "What this feature is",
   "When to use it",
@@ -79,6 +91,7 @@ const required = [
   "docs/security/threat-model.md",
   "docs/runbooks/local-operations.md",
   ...productGuides,
+  ...walkthroughGuides,
 ];
 for (const file of required) {
   await access(path.join(root, file)).catch(() =>
@@ -87,11 +100,10 @@ for (const file of required) {
 }
 
 const actualProductGuides = (
-  await fg(["docs/guides/*.md"], {
-    cwd: root,
-    onlyFiles: true,
-  })
-).sort();
+  await matchingFiles("docs/guides/*.md", { cwd: root })
+)
+  .filter((guide) => !walkthroughGuides.includes(guide))
+  .sort();
 const expectedProductGuides = [...productGuides].sort();
 if (
   JSON.stringify(actualProductGuides) !== JSON.stringify(expectedProductGuides)
@@ -131,7 +143,7 @@ const releaseStatus = await readFile(path.join(root, "docs/status.md"), "utf8");
 const requiredReleaseLimitations = [
   "vendor-specific live connectors",
   "registered public product corpus is small",
-  "version-bound to that tested provider",
+  "goes by names and leaves uses out",
   "not a claim of multi-region high availability",
   "Late-interaction retrieval is not retained",
 ];
@@ -146,15 +158,20 @@ for (const limitation of requiredReleaseLimitations) {
   }
 }
 
-const markdownFiles = await fg(["*.md", "docs/**/*.md", "reports/**/*.md"], {
-  cwd: root,
-  onlyFiles: true,
-  ignore: [
-    "docs/archive/**",
-    "docs/assurance/archive/**",
-    "docs/assurance/releases/**",
-  ],
-});
+const markdownFiles = await matchingFiles(
+  ["*.md", "docs/**/*.md", "reports/**/*.md"],
+  {
+    cwd: root,
+    exclude: [
+      "docs/archive/**",
+      "docs/assurance/archive/**",
+      "docs/assurance/releases/**",
+      // Disposable local benchmarks contain excerpts copied from external
+      // repositories, not AKP-authored product documentation.
+      "reports/local/**",
+    ],
+  },
+);
 for (const relativePath of markdownFiles) {
   const raw = await readFile(path.join(root, relativePath), "utf8");
   if (/\b(TODO|TBD)\b/.test(raw)) {

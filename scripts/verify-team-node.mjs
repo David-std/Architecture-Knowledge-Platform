@@ -183,4 +183,6 @@ console.log(
     2,
   ),
 );
-process.exit(failed.length === 0 ? 0 : 1);
+// Set the exit code and let open HTTP connections close: exiting while they
+// close aborts Node on Windows and loses the result.
+process.exitCode = failed.length === 0 ? 0 : 1;

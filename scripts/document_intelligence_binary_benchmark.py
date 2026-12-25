@@ -360,7 +360,7 @@ def _adapter_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def run(report: Path, repeats: int) -> dict[str, Any]:
     try:
         from app.adapters.deterministic import DeterministicTextAdapter
-        from app.adapters.optional import ChunkrAdapter, DoclingAdapter, MarkerAdapter
+        from app.adapters.optional import DoclingAdapter
         from app.ports import DocumentExtractionRequest
     except Exception as error:  # noqa: BLE001
         result = {
@@ -377,8 +377,6 @@ def run(report: Path, repeats: int) -> dict[str, Any]:
     adapters = [
         DeterministicTextAdapter(),
         DoclingAdapter(),
-        MarkerAdapter(),
-        ChunkrAdapter(),
     ]
     rows: list[dict[str, Any]] = []
     device = os.environ.get("AKP_DI_BENCHMARK_DEVICE", "CPU")

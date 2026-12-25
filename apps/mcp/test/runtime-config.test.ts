@@ -12,9 +12,20 @@ describe("MCP HTTP runtime configuration", () => {
   );
 
   it("accepts a valid port and preserves the default", () => {
-    expect(loadMcpRuntimeConfig({})).toEqual({ port: 8081 });
-    expect(loadMcpRuntimeConfig({ AKP_MCP_HTTP_PORT: "18081" })).toEqual({
+    expect(loadMcpRuntimeConfig({})).toEqual({
+      port: 8081,
+      host: "127.0.0.1",
+      allowedOrigins: [],
+    });
+    expect(
+      loadMcpRuntimeConfig({
+        AKP_MCP_HTTP_PORT: "18081",
+        AKP_MCP_ALLOWED_ORIGINS: "https://a.example.test, ",
+      }),
+    ).toEqual({
       port: 18081,
+      host: "127.0.0.1",
+      allowedOrigins: ["https://a.example.test"],
     });
   });
 });

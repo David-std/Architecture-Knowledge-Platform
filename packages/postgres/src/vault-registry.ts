@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Postgres } from "./index.js";
 
 export type VaultVisibility = "PRIVATE" | "TEAM" | "CENTRAL";
@@ -118,13 +119,20 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
   ],
-  REVIEWER: ["knowledge:read", "source:read", "knowledge:review"],
+  REVIEWER: [
+    "knowledge:read",
+    "source:read",
+    "knowledge:curate",
+    "knowledge:review",
+  ],
   ARCHITECT: [
     "knowledge:read",
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
   ],
@@ -133,6 +141,7 @@ const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
     "admin",
@@ -147,13 +156,30 @@ const selectVault = `
     from vaults
 `;
 
-function permissionsForRole(role: string): readonly string[] {
+/** The vault permissions a role grants; empty for an unknown role. */
+export function permissionsForVaultRole(role: string): readonly string[] {
   return ROLE_PERMISSIONS[role] ?? [];
+}
+
+/**
+ * Whoever may decide a review may also look after what is already there, so
+ * grants and tokens stored before curation was its own permission keep it.
+ */
+export function withImpliedPermissions<T extends string>(
+  permissions: readonly T[],
+): Array<T | "knowledge:curate"> {
+  const held: ReadonlyArray<T | "knowledge:curate"> = permissions;
+  return held.includes("knowledge:curate") ||
+    !(permissions as readonly string[]).includes("knowledge:review")
+    ? [...held]
+    : [...held, "knowledge:curate"];
 }
 
 function parsePermissions(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === "string");
+  return withImpliedPermissions(
+    value.filter((entry): entry is string => typeof entry === "string"),
+  );
 }
 
 /** Normalize a relative path prefix before it is persisted or compared. */
@@ -261,9 +287,11 @@ export function canAccessVault(
   const vaultPermissions = vaultMembership
     ? vaultMembership.permissions && vaultMembership.permissions.length > 0
       ? [...vaultMembership.permissions]
-      : [...permissionsForRole(vaultMembership.role)]
-    : [...permissionsForRole(spaceMembership.role)];
-  const spacePermissions = new Set(permissionsForRole(spaceMembership.role));
+      : [...permissionsForVaultRole(vaultMembership.role)]
+    : [...permissionsForVaultRole(spaceMembership.role)];
+  const spacePermissions = new Set(
+    permissionsForVaultRole(spaceMembership.role),
+  );
   const permissions = vaultPermissions.filter((entry) =>
     spacePermissions.has(entry),
   );
@@ -290,8 +318,9 @@ export async function registerVault(
     insert into vaults(
       space_id,canonical_path,name,read_only,vault_key,git_repository,
       default_branch,local_path,content_roots,source_roots,schema_profile,
-      eval_pack,retrieval_config,permissions,visibility,enabled
-    ) values($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15)
+      eval_pack,retrieval_config,permissions,visibility,enabled,id,managed_root
+    ) values($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15,
+             $16::uuid,'bases/'||$16::uuid::text)
     on conflict(vault_key) do update set
       name=excluded.name,git_repository=excluded.git_repository,
       default_branch=excluded.default_branch,canonical_path=excluded.canonical_path,
@@ -321,6 +350,7 @@ export async function registerVault(
       JSON.stringify(registration.permissions),
       registration.visibility,
       registration.enabled,
+      randomUUID(),
     ],
   );
   const vault = result.rows[0];
@@ -348,7 +378,7 @@ export async function grantVaultMembership(
   const permissions = [
     ...(input.permissions && input.permissions.length > 0
       ? input.permissions
-      : permissionsForRole(role)),
+      : permissionsForVaultRole(role)),
   ];
   const result = await db.pool.query<VaultMembershipRow>(
     `

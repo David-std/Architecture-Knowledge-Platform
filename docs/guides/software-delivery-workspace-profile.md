@@ -46,7 +46,7 @@ Causal relations are stricter than generic links: observed order, correlation an
 The maintained software-delivery flows are:
 
 - Start work: work item or goal -> bootstrap context -> active rules/decisions -> service/catalog orientation -> code impact -> relevant history/handoffs.
-- Implement/change: work claim -> edits -> code-graph delta -> tests/runtime evidence -> findings/blockers -> handoff.
+- Implement/change: work claim -> edits -> what the code map says changed -> tests/runtime evidence -> findings/blockers -> handoff.
 - Review: pull request/change -> blast radius -> affected rules/decisions -> test evidence -> contradictions -> reviewer context.
 - Decide: DecisionCandidate -> context/drivers/alternatives/trade-offs/evidence -> consultation -> governed selection -> review -> approved Decision -> follow-up verification.
 - Incident: incident -> affected services/runtime observations -> recent deploy/change -> runbooks/decisions -> owners -> follow-up work/candidates.

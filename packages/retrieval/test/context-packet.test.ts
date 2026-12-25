@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GraphPathProvenance } from "@akp/contracts";
+import { ContextPacket, type GraphPathProvenance } from "@akp/contracts";
 import {
   buildContextPacket,
   buildContextPacketPair,
@@ -43,6 +43,71 @@ const requestFor = (query = "cqrs") => ({
 });
 
 describe("buildContextPacket", () => {
+  it("hashes and budgets noncanonical SOURCE references without admitting them", () => {
+    const base = {
+      request: requestFor(),
+      intent: "SOURCE_VERIFICATION",
+      corpusRevision: "deadbeef",
+      maxTokens: 4_000,
+      candidates: [{ hit: baseHit, content: "CQRS", kind: "source" as const }],
+    };
+    const without = buildContextPacket(base);
+    const sourceDiscovery = {
+      candidateOnly: true as const,
+      status: "SEARCHED" as const,
+      references: [
+        {
+          kind: "SOURCE_PASSAGE" as const,
+          candidateOnly: true as const,
+          canonicalKnowledge: false as const,
+          sourceId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          sourceArtifactId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          vaultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          sourceSha256: "a".repeat(64),
+          markdownSha256: "b".repeat(64),
+          unitKey: "section-1",
+          bodySha256: "c".repeat(64),
+          originalSpanSha256: "d".repeat(64),
+          locator: { startChar: 1, endChar: 20 },
+        },
+      ],
+    };
+    const withRefs = buildContextPacket({ ...base, sourceDiscovery });
+    expect(ContextPacket.safeParse(withRefs).success).toBe(true);
+    expect(withRefs.sourceDiscovery).toEqual(sourceDiscovery);
+    expect(withRefs.packetHash).not.toEqual(without.packetHash);
+    const withReaderObservation = buildContextPacket({
+      ...base,
+      sourceDiscovery: {
+        ...sourceDiscovery,
+        readerObservations: [
+          {
+            sourceArtifactId: sourceDiscovery.references[0]!.sourceArtifactId,
+            unitKey: sourceDiscovery.references[0]!.unitKey,
+            status: "READER_PROPOSED_SUPPORT",
+            reasonCode: "READER_SOURCE_SPAN_VALID",
+            evidenceSpan: { startOffset: 1, endOffset: 20 },
+            admitted: false,
+          },
+        ],
+      },
+    });
+    expect(ContextPacket.safeParse(withReaderObservation).success).toBe(true);
+    expect(withReaderObservation.packetHash).not.toEqual(withRefs.packetHash);
+    expect(withReaderObservation.sections).toEqual(withRefs.sections);
+    expect(withReaderObservation.citations).toEqual(withRefs.citations);
+    expect(
+      withReaderObservation.sourceDiscovery?.readerObservations?.[0]?.admitted,
+    ).toBe(false);
+    expect(withRefs.sections).toEqual(without.sections);
+    expect(withRefs.citations).toEqual(without.citations);
+    expect(withRefs.status).toBe(without.status);
+    expect(withRefs.budget.metadataTokens).toBeGreaterThan(
+      without.budget.metadataTokens,
+    );
+    expect(JSON.stringify(withRefs.sourceDiscovery)).not.toContain("CQRS");
+  });
+
   it("applies L0-L3 progressive disclosure and records the actual level", () => {
     const detailed =
       "CQRS separates command and query responsibilities. " +
@@ -120,6 +185,51 @@ describe("buildContextPacket", () => {
     }).compact;
     expect(compact.identity.requestedContextLevel).toBe("L1");
     expect(compact.content[0]?.contextLevel).toBe("L1");
+  });
+
+  it("carries each document's source screening into full and compact sections", () => {
+    const flagged = {
+      ...baseHit,
+      screening: {
+        outcome: "FLAGGED" as const,
+        reason: "instruction override",
+      },
+    };
+    const clear = {
+      ...baseHit,
+      documentId: "22222222-2222-4222-8222-222222222222",
+      document: { ...baseHit.document, path: "docs/clear.md" },
+      screening: { outcome: "CLEAR" as const },
+    };
+    const pair = buildContextPacketPair({
+      request: requestFor(),
+      intent: "CONCEPTUAL",
+      corpusRevision: "deadbeef",
+      maxTokens: 4_000,
+      candidates: [
+        { hit: flagged, content: "CQRS", kind: "concept" },
+        { hit: clear, content: "CQRS clear", kind: "concept" },
+      ],
+    });
+    expect(ContextPacket.safeParse(pair.full).success).toBe(true);
+    const fullByDocument = new Map(
+      pair.full.sections.map((section) => [section.documentId, section]),
+    );
+    expect(fullByDocument.get(flagged.documentId)?.screening).toEqual(
+      flagged.screening,
+    );
+    expect(fullByDocument.get(clear.documentId)?.screening).toEqual({
+      outcome: "CLEAR",
+    });
+    const compactByDocument = new Map(
+      pair.compact.content.map((section) => [
+        section.identity.documentId,
+        section,
+      ]),
+    );
+    expect(compactByDocument.get(flagged.documentId)?.screening).toEqual(
+      flagged.screening,
+    );
   });
 
   it("preserves the first-class retrieval trace in full and compact context sections", () => {
@@ -838,7 +948,11 @@ describe("buildContextPacket", () => {
     expect(compact.content[0]?.references).toEqual([]);
     expect(compact.content[0]?.citations).toEqual([]);
     expect(compact.references).toEqual([]);
-    expect(compact.citations.length).toBeGreaterThan(0);
+    expect(compact.citations).toEqual([]);
+    expect(compact.identity.status).toBe("DEGRADED");
+    expect(compact.requiredActions).toContain(
+      "Retrieve the continuation before citing omitted source material.",
+    );
     expect(compact.budget.serializedTokens).toBeLessThanOrEqual(1_000);
     expect(continuationSections.at(-1)).toEqual([fullContent]);
   });
@@ -914,7 +1028,6 @@ describe("buildContextPacket", () => {
       intent: packet.intent,
       corpusRevision: packet.corpusRevision,
       maxTokens: 20_000,
-      packetMode: "COMPACT_AGENT_PACKET",
       candidates: [],
     });
     expect(modeSelected.packetMode).toBe("FULL_CONTEXT_PACKET");
@@ -1526,6 +1639,64 @@ describe("buildContextPacket", () => {
     expect(compact.continuations.length).toBeGreaterThan(0);
   });
 
+  it("does not let a higher-scored unsupported summary stand in for truncated primary evidence", () => {
+    const directId = "99999999-9999-4999-8999-999999999991";
+    const summaryId = "99999999-9999-4999-8999-999999999992";
+    const query = "bounded replay invariant";
+    const full = buildContextPacket({
+      request: requestFor(query),
+      intent: "CONCEPTUAL",
+      corpusRevision: "deadbeef",
+      maxTokens: 1_200,
+      candidates: [
+        {
+          // A short overview that scores higher but was not found to support
+          // the query: it fits the budget whole.
+          hit: {
+            ...baseHit,
+            documentId: summaryId,
+            title: "Replay overview",
+            score: 0.99,
+          },
+          content: "An overview of replay in general terms.",
+          kind: "concept",
+        },
+        {
+          // The query-supported primary evidence is too large to fit whole.
+          hit: {
+            ...baseHit,
+            documentId: directId,
+            title: "Direct replay guidance",
+            score: 0.5,
+          },
+          content:
+            `The ${query} is described here with its decisive procedure. ` +
+            "d".repeat(12_000),
+          kind: "concept",
+          retrievalRank: 1,
+        },
+      ],
+    });
+
+    // The overview fits and the primary evidence does not. The packet may
+    // keep the overview, but it must never present it as the answer: it is
+    // degraded, names the omitted query-supported material and offers the
+    // continuation that retrieves it.
+    const primary = full.sections.find(
+      (section) => section.documentId === directId,
+    );
+    if (!primary || !primary.content.includes(query)) {
+      expect(full.status).toBe("DEGRADED");
+      expect(full.gaps).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("Highest-ranked query-supported material"),
+        ]),
+      );
+      expect(full.continuations.length).toBeGreaterThan(0);
+    }
+    expect(full.budget.serializedTokens).toBeLessThanOrEqual(1_200);
+  });
+
   it("keeps a focused identifier projection supported when the bounded window retains the direct lookup", () => {
     const directId = "88888888-8888-4888-8888-888888888888";
     const query = "revision-marker-abc123";
@@ -1787,11 +1958,16 @@ describe("buildContextPacket", () => {
       corpusRevision: "deadbeef",
       maxTokens: 1_500,
       candidates: [
-        { hit: baseHit, content: "a".repeat(4_000), kind: "rule" },
+        {
+          hit: { ...baseHit, citations: ["source:visible"] },
+          content: "a".repeat(4_000),
+          kind: "rule",
+        },
         {
           hit: {
             ...baseHit,
             documentId: "22222222-2222-4222-8222-222222222222",
+            citations: ["source:omitted"],
           },
           content: "b".repeat(4_000),
           kind: "concept",
@@ -1814,5 +1990,21 @@ describe("buildContextPacket", () => {
     );
     expect(captured[0]?.sections).toHaveLength(1);
     expect(captured[0]?.sections[0]?.content).toBe("b".repeat(4_000));
+    // Packet-level references must be a subset of locally visible section
+    // citations, never a promise that continuation-only evidence is present.
+    const locallyVisible = [
+      ...new Set(pair.compact.content.flatMap((section) => section.citations)),
+    ].sort();
+    expect(pair.compact.citations).toEqual(locallyVisible);
+    expect(pair.compact.references).toEqual(locallyVisible);
+    expect(pair.full.citations).toContain("source:omitted");
+    expect(pair.compact.citations).not.toContain("source:omitted");
+    expect(pair.compact.identity.status).toBe("DEGRADED");
+    expect(pair.compact.gaps).toContain(
+      "Some source citations are available only through a full packet or continuation; they are not evidence visible in this compact packet.",
+    );
+    expect(pair.compact.requiredActions).toContain(
+      "Retrieve the continuation before citing omitted source material.",
+    );
   });
 });

@@ -1,16 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { CodeGraphArtifact } from "@akp/contracts";
+import {
+  projectCodeGraphIdentity,
+  type CodeGraphArtifact,
+} from "@akp/contracts";
 import {
   Postgres,
   PostgresFederatedGraphStore,
   type OutboxEventRecord,
 } from "@akp/postgres";
-import {
-  CodeGraphQueryService,
-  planCodeGraphProjection,
-  projectCodeGraphIdentity,
-} from "@akp/project-adapter";
+import { codeGraphProjection } from "@akp/project-adapter";
 import { createCodeKnowledgeLinkHandlers } from "../src/code-knowledge-link.js";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
@@ -56,16 +55,9 @@ beforeAll(async () => {
 
   const identity = projectCodeGraphIdentity(vaultId, slug);
   await db.pool.query(
-    `insert into projects(id,space_id,vault_id,slug,root_path,metadata)
-     values($1,$2,$3,$4,$5,$6::jsonb)`,
-    [
-      projectId,
-      spaceId,
-      vaultId,
-      slug,
-      `/tmp/worker-link-project-${projectId}`,
-      JSON.stringify({ commit: commitSha }),
-    ],
+    `insert into projects(id,space_id,vault_id,slug,metadata)
+     values($1,$2,$3,$4,$5::jsonb)`,
+    [projectId, spaceId, vaultId, slug, JSON.stringify({ commit: commitSha })],
   );
   await db.pool.query(
     `insert into knowledge_documents(
@@ -131,13 +123,13 @@ beforeAll(async () => {
   };
   const store = new PostgresFederatedGraphStore(db);
   await store.build(
-    planCodeGraphProjection({
+    codeGraphProjection({
       artifact,
       spaceId,
       vaultId,
       scopeId: identity.scopeId,
       authorizationPathPrefix: identity.authorizationPathPrefix,
-    }).projection,
+    }),
   );
   const nodes = await store.findNodes({
     authorization: {
@@ -215,29 +207,24 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const handlers = createCodeKnowledgeLinkHandlers(db);
       await handlers.CodeKnowledgeLinkApproved!(event);
 
-      const identity = projectCodeGraphIdentity(vaultId, slug);
-      const impact = await new CodeGraphQueryService(
-        new PostgresFederatedGraphStore(db),
-      ).impact(
-        {
-          authorization: {
-            spaceId,
-            vaults: [{ vaultId, pathPrefix: null }],
-            allowSpaceScoped: false,
-          },
-          freshnessPolicy: "FRESH_ONLY",
+      const impact = await new PostgresFederatedGraphStore(db).impact({
+        authorization: {
+          spaceId,
+          vaults: [{ vaultId, pathPrefix: null }],
+          allowSpaceScoped: false,
         },
-        {
-          repository: identity.repository,
-          commitSha,
-          qualifiedName: "retryWorker",
-        },
-        {
-          includeRulesDecisions: true,
-          direction: "both",
+        domains: ["CODE", "EPISTEMIC"],
+        relationAllowlist: ["calls", "rationale_ref", "applies_to"],
+        direction: "both",
+        freshnessPolicy: "FRESH_ONLY",
+        bounds: {
           maxHops: 2,
+          maxFanout: 200,
+          maxCandidates: 2000,
+          timeBudgetMs: 2000,
         },
-      );
+        seed: { identity: codeNodeIdentity as never },
+      });
 
       const rationale = impact.affected.find(
         (path) =>

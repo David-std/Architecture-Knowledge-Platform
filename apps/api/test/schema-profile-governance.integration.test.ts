@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_KNOWLEDGE_PROFILE_V1 } from "@akp/contracts/knowledge-profile";
-import { Postgres, registerVault } from "@akp/postgres";
+import { Postgres, readAuditExportRecords, registerVault } from "@akp/postgres";
 
 const spaceId = "00000000-0000-0000-0000-000000000003";
 const adminId = "00000000-0000-0000-0000-000000000002";
@@ -186,28 +186,73 @@ describe("KnowledgeProfile schema governance integration", () => {
     expect(binding.rows[0]?.active_knowledge_profile_revision_id).toBeNull();
   });
 
-  it("preserves the legacy dry-run request and response contract", async () => {
-    const response = await app.inject({
+  it("refuses the removed candidate-schema mode and keeps stored candidate dry runs readable", async () => {
+    for (const legacy of [
+      { candidateVersion: "legacy-schema-v2", allowedTypes: ["decision"] },
+      { requiredFrontmatterFields: ["id"] },
+      { allowedTypes: ["decision"], profile: DEFAULT_KNOWLEDGE_PROFILE_V1 },
+    ]) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/schema/dry-run",
+        headers,
+        payload: { spaceId, vaultId, ...legacy },
+      });
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        code: "SCHEMA_CANDIDATE_MODE_UNSUPPORTED",
+      });
+    }
+    const missing = await app.inject({
       method: "POST",
       url: "/v1/schema/dry-run",
       headers,
-      payload: {
+      payload: { spaceId, vaultId },
+    });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toEqual({ code: "KNOWLEDGE_PROFILE_REQUIRED" });
+
+    // A dry run stored by the removed mode before 0.4.0 is kept and still
+    // appears in the vault's audit export.
+    const stored = await db.pool.query<{ id: string }>(
+      `insert into schema_dry_runs(
+         space_id,vault_id,actor_id,candidate_version,candidate_hash,
+         corpus_revision,affected_document_count,compatibility_status,
+         compatibility_class,report,corpus_fingerprint_before,
+         corpus_fingerprint_after
+       ) values($1,$2,$3,'legacy-schema-v2',$4,'r-legacy',1,
+                'MIGRATION_REQUIRED','MIGRATION_REQUIRED',$5::jsonb,$6,$6)
+       returning id`,
+      [
         spaceId,
         vaultId,
-        candidateVersion: "legacy-schema-v2",
-        allowedTypes: ["decision"],
+        adminId,
+        "a".repeat(64),
+        JSON.stringify({ vaultId, candidate: { candidateVersion: "v2" } }),
+        "b".repeat(64),
+      ],
+    );
+    const records = await readAuditExportRecords(
+      db,
+      { id: vaultId, space_id: spaceId },
+      {
+        sources: 10,
+        documents: 10,
+        relations: 10,
+        evidence: 10,
+        contradictions: 10,
+        contradictionMembers: 10,
       },
-    });
-    expect(response.statusCode).toBe(200);
-    const body = response.json<{
-      compatibilityStatus: string;
-      compatibilityClass: string;
-      candidateHash: string;
-      affectedDocumentCount: number;
-    }>();
-    expect(body.compatibilityStatus).toBe("MIGRATION_REQUIRED");
-    expect(body.compatibilityClass).toBe("MIGRATION_REQUIRED");
-    expect(body.candidateHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(body.affectedDocumentCount).toBe(1);
+    );
+    expect(records.schemaRuns).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: stored.rows[0]!.id,
+          candidate_version: "legacy-schema-v2",
+          compatibility_status: "MIGRATION_REQUIRED",
+          affected_document_count: 1,
+        }),
+      ]),
+    );
   });
 });

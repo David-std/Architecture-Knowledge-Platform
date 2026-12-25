@@ -943,3 +943,49 @@ export async function adoptKnowledgeProfile(
     dryRunId: input.dryRunId,
   };
 }
+
+/** Every profile revision of a vault with its latest schema dry run. */
+export async function listKnowledgeProfileRevisionsWithLatestDryRun(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string },
+): Promise<Record<string, unknown>[]> {
+  const revisions = await db.pool.query<Record<string, unknown>>(
+    `
+        select p.id,p.profile_id,p.version,p.profile_hash,p.status,
+               p.compatibility_class,p.supersedes_revision_id,p.created_by,
+               p.validated_at,p.activated_at,p.superseded_at,p.retired_at,
+               p.created_at,p.updated_at,
+               d.id latest_dry_run_id,d.compatibility_class latest_compatibility_class,
+               d.affected_document_count,d.corpus_revision,d.created_at latest_dry_run_at
+          from knowledge_profile_revisions p
+          left join lateral (
+            select id,compatibility_class,affected_document_count,corpus_revision,created_at
+              from schema_dry_runs
+             where profile_revision_id=p.id and space_id=p.space_id and vault_id=p.vault_id
+             order by created_at desc limit 1
+          ) d on true
+         where p.space_id=$1 and p.vault_id=$2
+         order by p.created_at desc,p.id
+        `,
+    [input.spaceId, input.vaultId],
+  );
+  return revisions.rows;
+}
+
+/** The latest schema dry run of a profile revision, or undefined. */
+export async function readLatestKnowledgeProfileDryRun(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string; profileRevisionId: string },
+): Promise<Record<string, unknown> | undefined> {
+  const dryRun = await db.pool.query<Record<string, unknown>>(
+    `
+        select id,compatibility_class,affected_document_count,corpus_revision,
+               compatibility_status,report,created_at
+          from schema_dry_runs
+         where space_id=$1 and vault_id=$2 and profile_revision_id=$3
+         order by created_at desc limit 1
+        `,
+    [input.spaceId, input.vaultId, input.profileRevisionId],
+  );
+  return dryRun.rows[0];
+}

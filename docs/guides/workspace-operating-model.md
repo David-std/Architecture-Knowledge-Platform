@@ -95,7 +95,7 @@ A system-of-record projection keeps its external authority. Coordination finding
 
 Observed activity order or correlation is not causality. Causal relations require source-explicit, human-approved or dynamically proven support.
 
-Normal agent principals may read and coordinate within their scoped actions. They cannot approve their own proposal, upgrade trust, publish canonical knowledge or widen their scope through a work claim.
+Normal agent principals may read and coordinate within their scoped actions. Unless an admin relaxes the [team policy](agent-integration.md#what-the-team-policy-decides), they cannot approve a proposal, their own included. They cannot upgrade trust, publish canonical knowledge or widen their scope through a work claim.
 
 ## Degraded and offline behavior
 

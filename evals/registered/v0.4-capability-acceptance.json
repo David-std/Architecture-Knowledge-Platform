@@ -307,8 +307,6 @@
         "runtimeTest": {
           "evidence": [
             "test:code-context-runtime",
-            "test:evidence-tier-transitions",
-            "test:impact-partitions",
             "test:code-graph-doctor-state"
           ]
         },
@@ -317,32 +315,20 @@
             "failure:code-provider-crash",
             "failure:stale-code-sha",
             "failure:code-graph-validator",
-            "failure:code-graph-limits",
-            "failure:graphify-version-gate",
-            "failure:code-graph-active-preserved",
-            "failure:code-ambiguity-preserved",
-            "failure:delta-invalid-commit",
-            "failure:retired-history-not-stale"
+            "failure:code-graph-active-preserved"
           ]
         },
         "integrationTest": {
           "evidence": [
-            "integration:graphify-live",
-            "integration:graphify-provider-gate",
-            "integration:code-graph-lifecycle",
-            "integration:symbol-reconciliation",
-            "integration:commit-delta-impact"
+            "integration:code-map",
+            "integration:code-graph-lifecycle"
           ]
         },
         "recoveryTest": {
           "evidence": ["recovery:code-graph-rebuild"]
         },
         "securityTest": {
-          "evidence": [
-            "security:code-scope",
-            "security:malicious-code-comments",
-            "security:delta-root-redaction"
-          ]
+          "evidence": ["security:code-scope"]
         },
         "operatorSurface": {
           "evidence": ["surface:code-context", "surface:code-graph-doctor"]
@@ -354,7 +340,6 @@
           "evidence": [
             "benchmark:code-quality",
             "benchmark:enterprise-state",
-            "benchmark:graphify-incremental-equivalence",
             "benchmark:code-quality-metrics"
           ]
         },

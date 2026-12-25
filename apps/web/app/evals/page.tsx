@@ -1,221 +1,346 @@
-import { akp } from "../../lib/api";
+import Link from "next/link";
+import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { placesOf, wasRun, type EvalRun } from "../../lib/evaluation";
+import { localized, t } from "../../lib/i18n";
+import { dateTimeLabel, relativeTime } from "../../lib/labels";
+import { may, type SignedIn } from "../../lib/permissions";
+import { BaseSwitcher } from "../admin/base-switcher";
+import { ItemRow } from "../admin/item-row";
+import { Scene } from "../components/artwork-cover";
+import { ConfirmSubmit } from "../components/confirm-submit";
+import { Field } from "../components/field";
+import { Icon } from "../components/icons";
+import { RawData } from "../components/raw-data";
+import {
+  Empty,
+  Facts,
+  Notice,
+  PageHeader,
+  Section,
+  Status,
+} from "../components/ui";
+import { addQuestion, evaluateNow, removeQuestion } from "./actions";
 
-interface EvalRun {
+interface Vault {
   id: string;
-  vault_id: string;
-  eval_pack: string;
-  corpus_revision: string;
-  status: string;
-  created_at: string;
-  metrics: {
-    cases?: number;
-    passed?: number;
-    criticalFailures?: number;
-    meanRecallAt5?: number;
-    meanRecallAt10?: number;
-    meanReciprocalRank?: number;
-    meanNdcgAt10?: number;
-    meanEvidenceRecall?: number;
-    meanCitationPrecision?: number;
-    unsupportedAnswerRate?: number;
-    noAnswerAccuracy?: number;
-    meanLatencyMs?: number;
-    meanEstimatedTokens?: number;
-    exactIdentifierRecall?: number;
-    crossLanguageRecall?: number;
-    results?: unknown[];
-    [key: string]: unknown;
-  };
+  space_id: string;
+  name: string;
 }
 
-function percentage(value: unknown): string {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? `${(numeric * 100).toFixed(1)}%` : "—";
+interface Question {
+  id: string;
+  query: string;
+  documentId: string | null;
+  documentTitle: string | null;
 }
 
-function number(value: unknown, digits = 2): string {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric.toFixed(digits) : "—";
-}
+type Choice = { id: string; title: string };
+const PAGE = 100;
 
-function bar(value: unknown, inverse = false) {
-  const numeric = Number(value);
-  const bounded = Number.isFinite(numeric)
-    ? Math.max(0, Math.min(1, inverse ? 1 - numeric : numeric))
-    : 0;
-  return (
-    <span
-      aria-label={`${Math.round(bounded * 100)} percent`}
-      style={{
-        display: "inline-block",
-        width: 88,
-        height: 8,
-        border: "1px solid var(--line)",
-        borderRadius: 999,
-        overflow: "hidden",
-        verticalAlign: "middle",
-      }}
-    >
-      <span
-        style={{
-          display: "block",
-          width: `${bounded * 100}%`,
-          height: "100%",
-          background: "var(--accent)",
-        }}
-      />
-    </span>
+/** The documents of a base, a page at a time, up to a thousand. */
+async function documentsOf(vaultId: string): Promise<Choice[]> {
+  const page = (offset: number) =>
+    akpOptional<{ total: number; documents: Choice[] }>(
+      `/v1/vaults/${encodeURIComponent(vaultId)}/documents?limit=${PAGE}&offset=${offset}`,
+    );
+  const first = await page(0);
+  const more = Math.min(9, Math.ceil((first?.total ?? 0) / PAGE) - 1);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, more) }, (_, index) =>
+      page((index + 1) * PAGE),
+    ),
   );
+  return [first, ...rest].flatMap((each) => each?.documents ?? []);
 }
 
-export default async function EvalsPage() {
-  const result = await akp<{ runs: EvalRun[] }>("/v1/evals");
-  const runs = result.runs ?? [];
-  const latest = runs[0];
+const RESULTS: Readonly<Record<string, string>> = localized(() => ({
+  DONE: t("Evaluada. Junto a cada pregunta está el puesto en que salió."),
+  ADDED: t("Pregunta añadida."),
+  REMOVED: t("Pregunta quitada."),
+  EVAL_QUESTIONS_REQUIRED: t("Añade al menos una pregunta para evaluar."),
+}));
+
+const percentage = (value: number | undefined) =>
+  value === undefined ? "—" : `${Math.round(value * 100)} %`;
+
+export default async function EvalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vaultId?: string; resultado?: string }>;
+}) {
+  const [query, { runs }, { vaults }, me] = await Promise.all([
+    searchParams,
+    akp<{ runs: EvalRun[] }>("/v1/evals"),
+    akpVaults<Vault>(),
+    akp<SignedIn>("/v1/operator/me"),
+  ]);
+  const able = vaults.filter((vault) => may(me, "eval:run", vault.space_id));
+  const selected =
+    able.find((vault) => vault.id === query.vaultId) ?? able[0] ?? null;
+  const [asked, list] = selected
+    ? await Promise.all([
+        akpOptional<{ questions: Question[] }>(
+          `/v1/evals/questions?${new URLSearchParams({ spaceId: selected.space_id, vaultId: selected.id }).toString()}`,
+        ),
+        documentsOf(selected.id),
+      ])
+    : [null, []];
+  const questions = asked?.questions ?? [];
+  const documents = [...list].sort((left, right) =>
+    left.title.localeCompare(right.title),
+  );
+  const done = runs
+    .filter((run) => wasRun(run) && run.vault_id === selected?.id)
+    .sort((left, right) => right.created_at.localeCompare(left.created_at));
+  const [last] = done;
+  const places = placesOf(last);
+  const base = selected ? (
+    <>
+      <input type="hidden" name="spaceId" value={selected.space_id} />
+      <input type="hidden" name="vaultId" value={selected.id} />
+    </>
+  ) : null;
+  const good = ["DONE", "ADDED", "REMOVED"].includes(query.resultado ?? "");
 
   return (
-    <main>
-      <p className="muted">
-        Comparación de recuperación, grounding y no-answer
-      </p>
-      <h1>Evaluaciones</h1>
-
-      <div className="card" role="note">
-        <strong>Límite de evidencia</strong>
-        <p>
-          Estos resultados describen el pack de evaluación registrado y la
-          revisión de corpus indicada. Un run con estado PASSED no demuestra por
-          sí solo calidad de producción ni sustituye un benchmark
-          real-corpus/held-out.
-        </p>
-      </div>
-
-      {latest ? (
-        <div className="grid" style={{ marginTop: 16 }}>
-          <div className="card">
-            <span className="muted">Último estado</span>
-            <p className="metric">{latest.status}</p>
-          </div>
-          <div className="card">
-            <span className="muted">Recall@10</span>
-            <p className="metric">
-              {percentage(latest.metrics.meanRecallAt10)}
-            </p>
-          </div>
-          <div className="card">
-            <span className="muted">MRR</span>
-            <p className="metric">
-              {number(latest.metrics.meanReciprocalRank, 3)}
-            </p>
-          </div>
-          <div className="card">
-            <span className="muted">Unsupported answer rate</span>
-            <p className="metric">
-              {percentage(latest.metrics.unsupportedAnswerRate)}
-            </p>
-          </div>
-        </div>
+    <main className="admin-page">
+      <PageHeader
+        title={t("Evaluaciones")}
+        help={t(
+          "Preguntas del equipo con el documento que debería salir. Repetirlas tras un cambio dice si la búsqueda mejora o empeora.",
+        )}
+        actions={
+          selected ? (
+            <BaseSwitcher bases={able} selected={selected} path="/evals" />
+          ) : null
+        }
+      />
+      {query.resultado ? (
+        <Notice
+          tone={good ? "ok" : "critical"}
+          role={good ? "status" : "alert"}
+        >
+          <p>
+            {RESULTS[query.resultado] ??
+              t`No se pudo completar (${query.resultado}).`}
+          </p>
+        </Notice>
       ) : null}
+      {selected ? (
+        <>
+          <section className="lead-card has-scene" aria-labelledby="eval-last">
+            <div>
+              <h2 id="eval-last">
+                {last
+                  ? t`Última, ${dateTimeLabel(last.created_at)}`
+                  : t("¿Encuentra lo que tiene que encontrar?")}
+              </h2>
+              {last ? (
+                <dl className="figures">
+                  <div>
+                    <dt>{t("Sale entre los 5 primeros")}</dt>
+                    <dd>{percentage(last.metrics.meanRecallAt5)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Entre los 10 primeros")}</dt>
+                    <dd>{percentage(last.metrics.meanRecallAt10)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Por pregunta")}</dt>
+                    <dd>
+                      {((last.metrics.meanLatencyMs ?? 0) / 1000).toFixed(1)} s
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p>
+                  {t(
+                    "Escribe preguntas de verdad y elige el documento que debería salir en cada una.",
+                  )}
+                </p>
+              )}
+              {questions.length ? (
+                <form action={evaluateNow}>
+                  {base}
+                  <button type="submit" className="button-primary">
+                    {questions.length === 1
+                      ? t("Evaluar con la pregunta")
+                      : t`Evaluar con las ${questions.length} preguntas`}
+                  </button>
+                </form>
+              ) : null}
+            </div>
+            <Scene name="measure" />
+          </section>
 
-      <h2>Runs persistidos</h2>
-      {runs.length ? (
-        <div style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Run</th>
-                <th>Pack / revisión</th>
-                <th>Estado</th>
-                <th>Recall@10</th>
-                <th>MRR</th>
-                <th>nDCG@10</th>
-                <th>Evidencia</th>
-                <th>Citas</th>
-                <th>No-answer</th>
-                <th>Unsupported</th>
-                <th>Latencia</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.id}>
-                  <td>
-                    <code>{run.id.slice(0, 8)}</code>
-                    <br />
-                    <small>{new Date(run.created_at).toLocaleString()}</small>
-                  </td>
-                  <td>
-                    {run.eval_pack}
-                    <br />
-                    <small>
-                      <code>{run.corpus_revision.slice(0, 12)}</code>
-                    </small>
-                  </td>
-                  <td>
-                    <span className="badge">{run.status}</span>
-                    <br />
-                    <small>
-                      {run.metrics.passed ?? 0}/{run.metrics.cases ?? 0} casos ·{" "}
-                      {run.metrics.criticalFailures ?? 0} críticos
-                    </small>
-                  </td>
-                  <td>
-                    {bar(run.metrics.meanRecallAt10)}{" "}
-                    {percentage(run.metrics.meanRecallAt10)}
-                  </td>
-                  <td>{number(run.metrics.meanReciprocalRank, 3)}</td>
-                  <td>{number(run.metrics.meanNdcgAt10, 3)}</td>
-                  <td>{percentage(run.metrics.meanEvidenceRecall)}</td>
-                  <td>{percentage(run.metrics.meanCitationPrecision)}</td>
-                  <td>{percentage(run.metrics.noAnswerAccuracy)}</td>
-                  <td>
-                    {bar(run.metrics.unsupportedAnswerRate, true)}{" "}
-                    {percentage(run.metrics.unsupportedAnswerRate)}
-                  </td>
-                  <td>{number(run.metrics.meanLatencyMs, 1)} ms</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          <Section id="eval-questions" title={t("Preguntas")}>
+            {documents.length ? (
+              <form action={addQuestion} className="eval-add">
+                {base}
+                <Field label={t("Pregunta")}>
+                  <input
+                    name="query"
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    placeholder={t("Como la haría alguien del equipo")}
+                  />
+                </Field>
+                <Field label={t("Documento que debe salir")}>
+                  <select name="documentId" required defaultValue="">
+                    <option value="">{t("Elige un documento")}</option>
+                    {documents.map(({ id, title }) => (
+                      <option key={id} value={id}>
+                        {title}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <button type="submit">
+                  <Icon name="add" />
+                  {t("Añadir")}
+                </button>
+              </form>
+            ) : (
+              <Empty
+                action={
+                  <Link className="button" href="/ingest">
+                    {t("Añadir fuentes")}
+                  </Link>
+                }
+              >
+                {t("Esta base todavía no tiene documentos aprobados.")}
+              </Empty>
+            )}
+            {questions.length ? (
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("Pregunta")}</th>
+                    <th>{t("Debe salir")}</th>
+                    <th>{t("La última vez")}</th>
+                    <th>
+                      <span className="visually-hidden">{t("Acciones")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                {questions.map((question) => {
+                  const place = places.get(question.id);
+                  return (
+                    <tbody key={question.id} className="item">
+                      <tr>
+                        <td className="item-name">
+                          <strong>{question.query}</strong>
+                        </td>
+                        <td data-label={t("Debe salir")}>
+                          {question.documentId ? (
+                            <Link href={`/documents/${question.documentId}`}>
+                              {question.documentTitle}
+                            </Link>
+                          ) : (
+                            t("Ese documento ya no está")
+                          )}
+                        </td>
+                        <td data-label={t("La última vez")}>
+                          {place === undefined ? (
+                            <Status tone="quiet">{t("Sin evaluar")}</Status>
+                          ) : place === null ? (
+                            <Status tone="critical">{t("No salió")}</Status>
+                          ) : (
+                            <Status tone={place <= 5 ? "ok" : "attention"}>
+                              {t`En el puesto ${place}`}
+                            </Status>
+                          )}
+                        </td>
+                        <td className="item-end">
+                          <div>
+                            <form action={removeQuestion}>
+                              {base}
+                              <input
+                                type="hidden"
+                                name="questionId"
+                                value={question.id}
+                              />
+                              <ConfirmSubmit
+                                label={t("Quitar")}
+                                question={t`¿Quitar «${question.query}»? Las evaluaciones hechas no cambian.`}
+                                confirmLabel={t("Sí, quitar")}
+                              />
+                            </form>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  );
+                })}
+              </table>
+            ) : null}
+          </Section>
+
+          {done.length ? (
+            <Section id="eval-runs" title={t("Anteriores")}>
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>{t("Cuándo")}</th>
+                    <th className="is-number">{t("Superadas")}</th>
+                    <th className="is-number">{t("Entre los 5 primeros")}</th>
+                    <th>
+                      <span className="visually-hidden">{t("Acciones")}</span>
+                    </th>
+                  </tr>
+                </thead>
+                {done.map((run) => (
+                  <ItemRow
+                    key={run.id}
+                    name={dateTimeLabel(run.created_at) ?? run.id}
+                    toggle={t("Detalle")}
+                    columns={4}
+                    cells={
+                      <>
+                        <td className="item-name">
+                          <strong>{dateTimeLabel(run.created_at)}</strong>
+                          <small>{relativeTime(run.created_at)}</small>
+                        </td>
+                        <td data-label={t("Superadas")} className="is-number">
+                          {t`${run.metrics.passed ?? 0} de ${run.metrics.cases}`}
+                        </td>
+                        <td data-label={t("Entre 5")} className="is-number">
+                          {percentage(run.metrics.meanRecallAt5)}
+                        </td>
+                      </>
+                    }
+                  >
+                    <Facts
+                      items={[
+                        [
+                          t("Entre los 10 primeros"),
+                          percentage(run.metrics.meanRecallAt10),
+                        ],
+                        [
+                          t("Pone lo correcto arriba (MRR, de 0 a 1)"),
+                          (run.metrics.meanReciprocalRank ?? 0).toFixed(3),
+                        ],
+                        [t("Versión de los documentos"), run.corpus_revision],
+                        [t("Evaluación"), run.id],
+                      ]}
+                    />
+                    <RawData
+                      name={t("Registro completo")}
+                      file="evaluacion.json"
+                      value={JSON.stringify(run, null, 2)}
+                    />
+                  </ItemRow>
+                ))}
+              </table>
+            </Section>
+          ) : null}
+        </>
       ) : (
-        <div className="card">
-          No hay runs de evaluación visibles para los vaults autorizados.
-        </div>
+        <Empty>
+          {t("Evalúa una base quien tiene permiso para lanzar evaluaciones.")}
+        </Empty>
       )}
-
-      {runs.length ? (
-        <section>
-          <h2>Coste y slices</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Run</th>
-                <th>Tokens estimados</th>
-                <th>Recall IDs exactos</th>
-                <th>Recall cross-language</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={`cost-${run.id}`}>
-                  <td>
-                    <code>{run.id.slice(0, 8)}</code>
-                  </td>
-                  <td>{number(run.metrics.meanEstimatedTokens, 0)}</td>
-                  <td>{percentage(run.metrics.exactIdentifierRecall)}</td>
-                  <td>{percentage(run.metrics.crossLanguageRecall)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
-
-      <details style={{ marginTop: 20 }}>
-        <summary>Inspeccionar JSON de runs</summary>
-        <pre>{JSON.stringify(runs, null, 2)}</pre>
-      </details>
     </main>
   );
 }

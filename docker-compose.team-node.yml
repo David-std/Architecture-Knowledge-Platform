@@ -27,7 +27,16 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
-    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    # The compose service name is the node's own database on its private
+    # network, so the operator entry point is told so explicitly.
+    command:
+      [
+        "node_modules/.bin/tsx",
+        "apps/cli/src/operator/main.ts",
+        "--allow-remote-database",
+        "db",
+        "migrate",
+      ]
     restart: "no"
 
   api:
@@ -46,17 +55,39 @@ services:
     environment:
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
       AKP_API_HOST: 0.0.0.0
+      # The Web console forwards each signing-in person's address from the
+      # compose network; sign-in throttling relies on it.
+      AKP_TRUST_PROXY: loopback,uniquelocal
       PORT: 8080
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
       AKP_RAW_ENDPOINT: http://minio:9000
+      # The API needs the full raw-store configuration to accept uploads and
+      # serve originals; the worker shares it.
+      AKP_RAW_ACCESS_KEY: akp
       AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:-local-development-only-change-me}
+      AKP_RAW_BUCKET: ${AKP_RAW_BUCKET:-akp-raw}
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
+      # Search by meaning, with a small model that runs here: it is downloaded
+      # once and shared by the API and the worker.
+      AKP_VECTOR_ENABLED: "true"
+      AKP_SOURCE_VECTOR_ENABLED: "true"
+      AKP_ENTITY_GRAPH_ENABLED: "true"
+      # Reads the first ten passages of a search, to order and to check them.
+      AKP_PASSAGE_READER_ENABLED: "true"
+      AKP_EMBEDDING_PROVIDER: local-multilingual-e5
+      AKP_MODEL_CACHE_DIR: /var/lib/akp/models
+      # Opens the tokens and keys pasted in the console: 32 bytes in
+      # hexadecimal, such as "openssl rand -hex 32".
+      AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # "open" lets anyone who reaches the console make an account.
+      AKP_SIGN_UP: ${AKP_SIGN_UP:-}
       AKP_CORS_ORIGINS: http://127.0.0.1:${AKP_WEB_PORT:-3000},http://localhost:${AKP_WEB_PORT:-3000}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
+      - akp_models:/var/lib/akp/models
     ports:
       - "127.0.0.1:${AKP_API_PORT:-8080}:8080"
     healthcheck:
@@ -92,13 +123,38 @@ services:
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
       AKP_RAW_ENDPOINT: http://minio:9000
+      # The API needs the full raw-store configuration to accept uploads and
+      # serve originals; the worker shares it.
+      AKP_RAW_ACCESS_KEY: akp
       AKP_RAW_SECRET_KEY: ${AKP_RAW_SECRET_KEY:-local-development-only-change-me}
+      AKP_RAW_BUCKET: ${AKP_RAW_BUCKET:-akp-raw}
       AKP_EXTRACTOR_URL: http://extractor:8090
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
       AKP_MANAGED_REPO: /var/lib/akp/managed-knowledge
+      # Search by meaning, with a small model that runs here: it is downloaded
+      # once and shared by the API and the worker.
+      AKP_VECTOR_ENABLED: "true"
+      AKP_SOURCE_VECTOR_ENABLED: "true"
+      AKP_ENTITY_GRAPH_ENABLED: "true"
+      AKP_EMBEDDING_PROVIDER: local-multilingual-e5
+      AKP_MODEL_CACHE_DIR: /var/lib/akp/models
+      # Opens the tokens and keys pasted in the console: 32 bytes in
+      # hexadecimal, such as "openssl rand -hex 32".
+      AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
+      - akp_models:/var/lib/akp/models
     restart: unless-stopped
+
+  mcp:
+    build:
+      context: .
+      target: mcp
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      AKP_API_URL: http://api:8080
 
   web:
     build:
@@ -112,12 +168,17 @@ services:
     environment:
       # Server-side rendering calls the API over the compose network; the
       # browser bundle uses the published address baked in at build time.
+      # The console holds no credential of its own: people sign in with a
+      # local password (akp-operator user set-password) or OIDC.
       AKP_API_URL: http://api:8080
-      AKP_API_TOKEN: ${AKP_API_TOKEN:?set the web surface service credential}
+      AKP_MCP_URL: http://mcp:8081
+      # The address the team opens, when a proxy in front changes it.
+      AKP_CONSOLE_URL: ${AKP_CONSOLE_URL:-}
       PORT: 3000
       HOSTNAME: 0.0.0.0
     ports:
       - "127.0.0.1:${AKP_WEB_PORT:-3000}:3000"
 
 volumes:
+  akp_models:
   akp_managed_knowledge:

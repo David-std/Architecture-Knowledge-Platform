@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  issueWarnings,
+  reasonWarnings,
+  shortWarnings,
+} from "./validation-issues";
+
+const CODES = [
+  "CONTENT_TOO_THIN",
+  "FRONTMATTER_PARSE",
+  "FRONTMATTER_SCHEMA",
+  "TRUST_ESCALATION_FORBIDDEN",
+  "UNSAFE_ACTIVE_MARKUP",
+  "ACTIVE_MARKUP_MADE_INERT",
+  "SOURCE_WITHOUT_TEXT",
+  "SOURCE_READ_WITH_DOUBTS",
+];
+
+describe("issueWarnings", () => {
+  it("says of every known problem what happened, why it matters and what to do", () => {
+    for (const warning of issueWarnings({
+      issues: CODES.map((code) => ({ code, message: "In English" })),
+    })) {
+      expect(warning.what).not.toBe("In English");
+      expect(warning.short.split(" ").length).toBeLessThanOrEqual(5);
+      expect(warning.why).toBeTruthy();
+      expect(warning.next).toBeTruthy();
+    }
+  });
+
+  it("keeps the exact piece of text and its place", () => {
+    expect(
+      issueWarnings({
+        issues: [
+          {
+            code: "ACTIVE_MARKUP_MADE_INERT",
+            severity: "WARNING",
+            path: "a.md",
+            excerpt: "<script>x</script>",
+          },
+        ],
+      })[0],
+    ).toMatchObject({
+      excerpt: "<script>x</script>",
+      path: "a.md",
+      severity: "WARNING",
+    });
+  });
+
+  it("keeps the text of a problem it does not know", () => {
+    const [known, bare] = issueWarnings({
+      issues: [
+        { code: "NEW_RULE", message: "Too new" },
+        { code: "constructor" },
+      ],
+    });
+    expect(known?.what).toBe("Too new");
+    expect(bare?.what).toBe("constructor");
+    expect(issueWarnings(null)).toEqual([]);
+  });
+
+  it("names each reason once where there is little room", () => {
+    expect(
+      shortWarnings(
+        issueWarnings({
+          issues: [
+            { code: "UNSAFE_ACTIVE_MARKUP" },
+            { code: "ACTIVE_MARKUP_MADE_INERT" },
+          ],
+        }),
+      ),
+    ).toEqual(["Código en el texto"]);
+  });
+});
+
+describe("reasonWarnings", () => {
+  it("puts in words what was added to the draft, and leaves the rest out", () => {
+    const warnings = reasonWarnings([
+      "Generative compilation did not run",
+      "Proposed 7 entity relations (machine extraction); remove any that are wrong before approving.",
+      "A model that saw the picture described it; compare the description with the original before approving.",
+      'Newer edition of "Guía" (guia-1), 91% shared text; approving marks that document superseded.',
+    ]);
+    expect(warnings.map(({ what }) => what)).toEqual([
+      "Un modelo añadió 7 relaciones entre conceptos.",
+      "Un modelo miró la imagen y escribió su descripción.",
+      "Parece una edición más nueva de «Guía»: comparten el 91% del texto.",
+    ]);
+  });
+});
