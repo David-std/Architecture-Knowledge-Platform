@@ -25,6 +25,8 @@ To update from 0.4.0, make a backup, run `pnpm akp-operator db migrate` and read
 - "Mi cuenta": a person changes their name and password and sees and closes their sessions. A wrong current password counts towards the sign-in lock.
 - Administrators change the name of a space, and the name of a base and who sees it (`PATCH /v1/spaces/{id}`, `PATCH /v1/vaults/{id}`).
 - The base in use is chosen in the side menu and every page starts from it. Lists of sources, proposals and processing are of that base, whole instead of the latest 100 of all (`vaultId` in `/v1/sources`, `/v1/reviews` and `/v1/ingest`). The list of proposals carries the beginning of each document (`contentStart`) and not its text.
+- Fixed: an uploaded PDF could be read as a picture, with worse passages, when the random name of its temporary file happened to contain "ocr", "table" or a similar word. What a file holds now decides, never its name.
+- No dependency has an open advisory: newer `semver` and `gaxios`, and the MinIO client without `stream-json`.
 - What is of one base no longer shows under another: Home, the work sessions of the menu, Code, Decisions and what was last added are of the base in use, opening something of another base makes that one the base in use, and changing it leaves what was open. `GET /v1/operator/workspace-home` takes `vaultId`.
 - Ask shows a sign when an answer is left to the assistant of whoever asks and none is connected, or it has to be told; it says what is missing when pressed.
 - The history of questions is always in sight in Ask, also before there is any.

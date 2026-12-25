@@ -237,7 +237,7 @@ def test_pdf_without_text_layer_routes_to_ocr_whatever_its_name(tmp_path: Path) 
         infer_complexity(DocumentExtractionRequest(source_path=scan, source_id="probe"))
         == "scanned"
     )
-    # Content evidence outranks a misleading name hint.
+    # Content decides, whatever the name suggests.
     misnamed = _raster_pdf(tmp_path / "table-summary.pdf")
     assert (
         infer_complexity(DocumentExtractionRequest(source_path=misnamed, source_id="probe"))
@@ -278,6 +278,14 @@ def test_digital_and_blank_pdfs_keep_deterministic_routing(tmp_path: Path) -> No
         infer_complexity(DocumentExtractionRequest(source_path=digital, source_id="probe"))
         == "digital"
     )
+    # Uploads get a random temporary name, which may spell anything.
+    for name in ("akp-upload-x7ocr2ab.pdf", "akp-upload-0tablex9.pdf"):
+        renamed = tmp_path / name
+        renamed.write_bytes(digital.read_bytes())
+        assert (
+            infer_complexity(DocumentExtractionRequest(source_path=renamed, source_id="probe"))
+            == "digital"
+        )
     blank = tmp_path / "blank.pdf"
     writer = PdfWriter()
     writer.add_blank_page(width=612, height=792)
