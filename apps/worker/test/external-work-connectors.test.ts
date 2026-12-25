@@ -28,8 +28,7 @@ it("never sends Jira a search without a limit", async () => {
       return new Response(JSON.stringify({ issues: [], isLast: true }));
     },
   });
-  for await (const _object of connector.discover({ pageSize: 10 }))
-    void _object;
+  await connector.discover({ pageSize: 10 });
   expect(sent).toEqual([
     'updated >= "1970-01-02" ORDER BY updated ASC, key ASC',
   ]);

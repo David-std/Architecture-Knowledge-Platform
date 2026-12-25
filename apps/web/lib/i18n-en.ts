@@ -48,6 +48,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "¿Es tu primera vez?": "First time here?",
   "¿La aplicación te enseña un código?":
     "Does the application show you a code?",
+  "¿No lo tienes en este equipo? Descárgalo antes con git clone y su dirección.":
+    "Do you not have it on this computer? Download it first with git clone and its address.",
+  "¿No lo tienes en este equipo? Descárgalo antes:":
+    "Do you not have it on this computer? Download it first:",
   "¿Olvidaste la contraseña? Pide otra al administrador":
     "Forgot your password? Ask the administrator for another",
   "¿Qué dice «{0}»?": "What does “{0}” say?",
@@ -293,6 +297,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   agosto: "August",
   "Agotó sus reintentos. Quien opera el servidor debe revisarla.":
     "It ran out of retries. Whoever operates the server must look at it.",
+  "Ahí dentro, envía su mapa:": "In there, send its map:",
   "Ahí queda anotado quién lo pidió y para qué.":
     "Who asked for it, and what for, is recorded there.",
   ahora: "now",
@@ -1266,8 +1271,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Efecto: "Effect",
   Ejecución: "Run",
   "Ejecución de pruebas": "Test run",
-  "Ejecuta esto en la carpeta del repositorio.":
-    "Run this in the folder of the repository.",
   Ejemplo: "Example",
   el: "on",
   "el {0}": "on {0}",
@@ -1533,6 +1536,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "En este servidor se entra con invitación. Pídela a quien lleva el equipo.":
     "This server is by invitation. Ask whoever runs the team for one.",
   "En la aplicación de escritorio": "In the desktop application",
+  "En la misma terminal, entra en la carpeta del repositorio:":
+    "In the same terminal, go into the folder of the repository:",
   "En la organización": "In the organisation",
   "En la terminal": "In the terminal",
   "En la terminal o en el editor": "In the terminal or the editor",
@@ -1560,6 +1565,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "In the singular, such as “guide” or “indicator”. Whoever proposes and whoever searches will use it.",
   "En un solo orden, y cada uno dice si está confirmado.":
     "In a single order, and each one says whether it is confirmed.",
+  "En una terminal, dentro de la carpeta del repositorio:":
+    "In a terminal, inside the folder of the repository:",
   "En uso": "In use",
   "En uso:": "In use:",
   "Encontrado por": "Found by",

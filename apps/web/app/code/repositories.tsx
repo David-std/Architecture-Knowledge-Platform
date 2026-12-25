@@ -64,7 +64,7 @@ export function Repositories({
                 )}
                 <p className="muted">
                   {[
-                    baseOf(project),
+                    bases.length > 1 ? baseOf(project) : null,
                     project.map
                       ? t`mapa de ${timeAgo(project.map.madeAt)}`
                       : t("sin mapa todavía"),
@@ -84,10 +84,28 @@ export function Repositories({
                 </form>
               ) : null}
               {project.map ? null : (
-                <CopyValue
-                  value={`akp project push --name ${project.slug} --base ${project.vaultId}`}
-                  label={t("la orden")}
-                />
+                <div className="repository-steps">
+                  <p className="muted">
+                    {t(
+                      "En una terminal, dentro de la carpeta del repositorio:",
+                    )}
+                  </p>
+                  <CopyValue
+                    value={`akp project push --name ${project.slug} --base ${project.vaultId}`}
+                    label={t("la orden")}
+                  />
+                  {project.repositoryUrl ? (
+                    <>
+                      <p className="muted">
+                        {t("¿No lo tienes en este equipo? Descárgalo antes:")}
+                      </p>
+                      <CopyValue
+                        value={`git clone ${project.repositoryUrl}`}
+                        label={t("la orden")}
+                      />
+                    </>
+                  ) : null}
+                </div>
               )}
             </li>
           ))}
@@ -110,15 +128,19 @@ export function Repositories({
               placeholder="github.com/equipo/api"
             />
           </Field>
-          <Field label={t("Base")}>
-            <select name="vaultId" defaultValue={bases[0]!.id}>
-              {bases.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {bases.length === 1 ? (
+            <input type="hidden" name="vaultId" value={bases[0]!.id} />
+          ) : (
+            <Field label={t("Base")}>
+              <select name="vaultId" defaultValue={bases[0]!.id}>
+                {bases.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           {problem ? (
             <p role="alert" className="field-problem">
               {REASONS()[problem] ?? t`No se pudo completar (${problem}).`}

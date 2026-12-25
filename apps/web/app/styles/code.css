@@ -1307,3 +1307,12 @@
   min-height: 34px;
   padding: 0 12px 0 8px;
 }
+
+.repository-steps {
+  display: grid;
+  flex-basis: 100%;
+  gap: var(--space-2);
+}
+.repository-steps p {
+  margin: 0;
+}

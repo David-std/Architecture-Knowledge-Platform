@@ -30,17 +30,21 @@ export default async function CodePage({
   const projects = base
     ? every.filter(({ vaultId }) => vaultId === base)
     : every;
-  const bases = vaults.map(({ id, name }) => ({ id, name }));
+  // One base at a time: what is of another is seen from it.
+  const bases = vaults
+    .filter(({ id }) => !base || id === base)
+    .map(({ id, name }) => ({ id, name }));
   if (projects.some(({ map }) => map))
     return (
       <>
         <InBase id={asked?.vaultId} />
-        <CodeScreen projects={projects} managed={every} bases={bases} />
+        <CodeScreen projects={projects} managed={projects} bases={bases} />
       </>
     );
   const sent = await headers();
   const address = consoleAddress(sent, "http://127.0.0.1:3000");
-  const install = /Windows/iu.test(sent.get("user-agent") ?? "")
+  const windows = /Windows/iu.test(sent.get("user-agent") ?? "");
+  const install = windows
     ? `irm ${address}/install.ps1 | iex`
     : `curl -fsSL ${address}/install.sh | sh`;
   return (
@@ -50,7 +54,7 @@ export default async function CodePage({
         help={t(
           "El mapa de los repositorios del equipo: qué hace cada parte, con qué se conecta y a qué afecta cambiarla. Se guarda el mapa, nunca el código.",
         )}
-        actions={<Repositories projects={every} bases={bases} />}
+        actions={<Repositories projects={projects} bases={bases} />}
       />
       <div className="first-map">
         <figure>
@@ -76,8 +80,31 @@ export default async function CodePage({
               </p>
             </li>
             <li>
-              <p>{t("Ejecuta esto en la carpeta del repositorio.")}</p>
-              <CopyValue value="akp project push" label={t("la orden")} />
+              <p>
+                {t(
+                  "En la misma terminal, entra en la carpeta del repositorio:",
+                )}
+              </p>
+              <CopyValue
+                value={
+                  windows
+                    ? "cd C:\\ruta\\de\\tu-repositorio"
+                    : "cd /ruta/de/tu-repositorio"
+                }
+                label={t("la orden")}
+              />
+              <p className="muted">
+                {t(
+                  "¿No lo tienes en este equipo? Descárgalo antes con git clone y su dirección.",
+                )}
+              </p>
+            </li>
+            <li>
+              <p>{t("Ahí dentro, envía su mapa:")}</p>
+              <CopyValue
+                value={`akp project push${base ? ` --base ${base}` : ""}`}
+                label={t("la orden")}
+              />
             </li>
           </ol>
           <h3>{t("Con el mapa podrás ver")}</h3>
