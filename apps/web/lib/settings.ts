@@ -416,6 +416,9 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   ENDPOINT_NOT_ALLOWED: t(
     "El servidor no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
   ),
+  REINDEX_IN_PROGRESS: t(
+    "La base ya se está reindexando. Espera a que termine.",
+  ),
   MODEL_CANNOT_SEE_PICTURES: t(
     "Ese modelo no puede ver imágenes. Elige otro para describirlas.",
   ),

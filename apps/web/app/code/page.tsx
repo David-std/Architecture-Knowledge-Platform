@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { consoleAddress } from "../../lib/pass-through";
 import { t } from "../../lib/i18n";
 import { akpOptional, akpVaults } from "../../lib/api";
-import type { MappedProject } from "../../lib/code-map";
+import type { MappedProject, TicketPlace } from "../../lib/code-map";
 import { CopyValue } from "../components/copy-value";
 import { Scene } from "../components/artwork-cover";
 import { InBase } from "../components/base-menu";
@@ -18,7 +18,9 @@ export default async function CodePage({
 }) {
   const [query, answer, { vaults, chosen }] = await Promise.all([
     searchParams,
-    akpOptional<{ projects: MappedProject[] }>("/v1/projects/maps"),
+    akpOptional<{ projects: MappedProject[]; ticketPlaces?: TicketPlace[] }>(
+      "/v1/projects/maps",
+    ),
     akpVaults<CodeBase>(),
   ]);
   const every = answer?.projects ?? [];
@@ -27,6 +29,9 @@ export default async function CodePage({
     [id, slug].includes(query.proyecto ?? ""),
   );
   const base = asked?.vaultId ?? chosen;
+  const places = (answer?.ticketPlaces ?? []).filter(
+    ({ vaultId }) => !base || vaultId === base,
+  );
   const projects = base
     ? every.filter(({ vaultId }) => vaultId === base)
     : every;
@@ -38,7 +43,12 @@ export default async function CodePage({
     return (
       <>
         <InBase id={asked?.vaultId} />
-        <CodeScreen projects={projects} managed={projects} bases={bases} />
+        <CodeScreen
+          projects={projects}
+          managed={projects}
+          places={places}
+          bases={bases}
+        />
       </>
     );
   const sent = await headers();
@@ -54,7 +64,9 @@ export default async function CodePage({
         help={t(
           "El mapa de los repositorios del equipo: qué hace cada parte, con qué se conecta y a qué afecta cambiarla. Se guarda el mapa, nunca el código.",
         )}
-        actions={<Repositories projects={projects} bases={bases} />}
+        actions={
+          <Repositories places={places} projects={projects} bases={bases} />
+        }
       />
       <div className="first-map">
         <figure>

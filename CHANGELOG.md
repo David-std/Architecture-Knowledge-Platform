@@ -18,10 +18,13 @@ New:
 
 - `pnpm env:create` writes the settings with secrets of their own, `pnpm start` runs the whole of AKP and says which port is taken, and `pnpm restore <backup>` puts a backup back.
 - A work session goes on after the knowledge of its base changes (`POST /v1/sessions/{id}/refresh`, `akp session refresh`). Until now it stayed blocked for good. A session is opened, and people are added to it, from the console too (`GET /v1/sessions/{id}/candidates`), so a decision can be taken there from beginning to end.
+- Each repository says where its tickets go, its own issues or a project of Jira or Linear, and assistants are told so with its map (`tickets` in `PATCH /v1/projects/{id}`).
+- The index of a base is rebuilt once at a time (409 `REINDEX_IN_PROGRESS`).
 - An assistant sees the repositories of every base it reaches, each with its base, and chooses which one to ask about (`akp_code_map`). It only saw those of one.
 - Relations shows one repository or all of them, and says which one each part of the code is in.
 - A base searched by words only says so instead of "Al día", and the worker prepares by itself the search by meaning of the bases made before there was a model for it.
 - Code says where to run each command and how to download a repository first, and lists the repositories of the base in use only. `akp project push` finds the address of a repository kept in an included Git file.
+- Tickets are created in Jira projects made in another language, with their ordinary type ("Tarea") when nobody chose one.
 - Jira could not be read with every project chosen, and tickets could never be created in Jira or Linear from a connection made in the console. Asking for a ticket without a tool connected says so and what to do, and an agent no longer needs an identifier it had no way to know.
 - Jira, Linear and GitHub are connected with one token, choosing whether AKP only reads or also writes. Connecting failed in its second step, because the form had lost the token.
 - Someone already in the space is given access to a private base from Team. It could only be done from the terminal.

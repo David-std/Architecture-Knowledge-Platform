@@ -2108,6 +2108,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "La base cambió mientras se comprobaba. Vuelve a intentarlo.":
     "The base changed while this was checked. Try again.",
   "La base no tiene uno propio.": "The base has none of its own.",
+  "La base ya se está reindexando. Espera a que termine.":
+    "The base is already being indexed again. Wait until it finishes.",
   "La búsqueda fue parcial: alguna parte del índice no estaba disponible y puede faltar algún resultado.":
     "The search was partial: some part of the index was not available and a result may be missing.",
   "La búsqueda o el mapa van por detrás de lo aprobado":
@@ -3738,6 +3740,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Sin datos de temas.": "No topic data.",
   "Sin datos recientes": "No recent data",
   "Sin datos todavía": "No data yet",
+  "Sin decidir": "Not decided",
   "Sin él los archivos nuevos se quedan en cola; lo ya incorporado se sigue pudiendo consultar.":
     "Without it new files stay in the queue; what is already in can still be consulted.",
   "Sin él no se pueden subir archivos ni abrir los originales.":
@@ -3875,6 +3878,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Superada: "Passed",
   superadas: "passed",
   Superadas: "Passed",
+  "Sus issues de {0}": "Its issues on {0}",
+  "Sus tickets van a": "Its tickets go to",
   Sustituida: "Replaced",
   "Sustituida después por otra": "Later replaced by another",
   "Sustituida por": "Replaced by",

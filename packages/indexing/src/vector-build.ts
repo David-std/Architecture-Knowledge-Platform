@@ -36,6 +36,35 @@ export async function removeSupersededUnits(
   return removed.rowCount ?? 0;
 }
 
+/**
+ * Runs `work` unless the index of the vault is already being made somewhere,
+ * by a person who asked for it or by the worker. Null when it is.
+ */
+export async function withVaultIndexTurn<Result>(
+  db: Postgres,
+  vaultId: string,
+  work: () => Promise<Result>,
+): Promise<{ done: Result } | null> {
+  const client = await db.pool.connect();
+  const key = `akp-vault-index:${vaultId}`;
+  try {
+    const { rows } = await client.query<{ mine: boolean }>(
+      "select pg_try_advisory_lock(hashtextextended($1,0)) mine",
+      [key],
+    );
+    if (!rows[0]?.mine) return null;
+    try {
+      return { done: await work() };
+    } finally {
+      await client.query("select pg_advisory_unlock(hashtextextended($1,0))", [
+        key,
+      ]);
+    }
+  } finally {
+    client.release();
+  }
+}
+
 export interface VectorBuildStep extends VaultScope {
   corpusRevision: string;
   finished: boolean;
@@ -118,12 +147,20 @@ export async function resumeVectorBuild(
       return { ...step, finished: true };
     }
     warning = "VECTOR_BUILD_FAILED";
-    const built = await buildEmbeddingIndex(db, {
-      ...step,
-      provider,
-      activate: true,
-      sliceMs: options.sliceMs,
-    });
+    const turn = await withVaultIndexTurn(db, step.vaultId, () =>
+      buildEmbeddingIndex(db, {
+        ...step,
+        provider,
+        activate: true,
+        sliceMs: options.sliceMs,
+      }),
+    );
+    // Someone is rebuilding it: it stays waiting, behind the others.
+    if (!turn) {
+      await mark("VECTOR_BUILD_PENDING");
+      return null;
+    }
+    const built = turn.done;
     // The vectors are in use by now: copies left behind go with the next build.
     if (built.activated)
       await removeSupersededUnits(db, step).catch((error: unknown) =>

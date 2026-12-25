@@ -55,7 +55,7 @@ const tools = async (input: unknown, init?: RequestInit) => {
 
 const call = (
   who: ConsoleSession | null,
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   payload?: object,
 ) => callApi(app, who, method as "GET", url, payload);
@@ -270,6 +270,42 @@ describe("tools connected from the console", () => {
       );
       expect(writing.body.writing.targets).toEqual([target]);
     }
+  });
+
+  it("says where the tickets of a repository go", async () => {
+    const added = await call(owner, "POST", "/v1/projects", {
+      vaultId,
+      repositoryUrl: "https://github.com/Team/Shop",
+    });
+    const read = async () => {
+      const { projects, ticketPlaces } = (
+        await call(owner, "GET", "/v1/projects/maps")
+      ).body;
+      return {
+        places: ticketPlaces as Array<{ connectorId: string; target: string }>,
+        tickets: projects.find(({ id }: { id: string }) => id === added.body.id)
+          .tickets,
+      };
+    };
+    const change = (tickets: object | null) =>
+      call(owner, "PATCH", `/v1/projects/${added.body.id}`, { tickets });
+    const before = await read();
+    expect(before.tickets).toBeNull();
+    const { connectorId, target } = before.places.find(
+      (place) => place.target === "PAY",
+    )!;
+    expect((await change({ connectorId, target: "OTHER" })).body.code).toBe(
+      "TICKET_CREATE_TARGET_NOT_ALLOWED",
+    );
+    expect((await change({ connectorId, target })).status).toBe(200);
+    expect((await read()).tickets).toMatchObject({
+      provider: "jira",
+      target: "PAY",
+      name: "Payments (PAY)",
+      chosen: true,
+    });
+    await change(null);
+    expect((await read()).tickets).toBeNull();
   });
 
   it("sends a token nowhere but to its tool", async () => {

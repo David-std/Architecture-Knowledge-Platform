@@ -982,7 +982,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             "purposes",
           ])
           .describe(
-            "repositories: which ones the team has, where each is kept and how old its map is. overview: modules and what they are for. find: symbols by words. symbol: one of them, with every use. file: what it holds and who uses it. impact: everything to review if these change, tests included. path: how one reaches another. classes: class diagram of a place. changes: since an earlier map. purposes: modules nobody has explained yet, and how to propose it.",
+            "repositories: which ones the team has, where each is kept, how old its map is and where its tickets go. overview: modules and what they are for. find: symbols by words. symbol: one of them, with every use. file: what it holds and who uses it. impact: everything to review if these change, tests included. path: how one reaches another. classes: class diagram of a place. changes: since an earlier map. purposes: modules nobody has explained yet, and how to propose it.",
           ),
         about: z
           .array(z.string().trim().min(1).max(1500))
@@ -1028,6 +1028,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
                   slug: string;
                   vaultId: string;
                   repositoryUrl: string | null;
+                  tickets: {
+                    connectorId: string;
+                    provider: string;
+                    target: string;
+                    name: string;
+                  } | null;
                   map: { commit: string; madeAt: string; files: number } | null;
                 }>;
               };
@@ -1041,11 +1047,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         vaults.find((vault) => vault.id === id)?.name ?? id;
       const listed = repositories
         .map(
-          ({ slug, vaultId: base, repositoryUrl, map }) =>
+          ({ slug, vaultId: base, repositoryUrl, tickets, map }) =>
             `${slug}${repositoryUrl ? ` ${repositoryUrl}` : ""}, in ${inBase(base)} (vaultId ${base}): ${
               map
                 ? `${map.files} files at ${map.commit.slice(0, 10)}, mapped ${map.madeAt}`
                 : "no map yet; run akp project push in a copy of it"
+            }; tickets: ${
+              tickets
+                ? `${tickets.provider} ${tickets.name} (connectorId ${tickets.connectorId}, target ${tickets.target})`
+                : "nobody has said where, ask your person"
             }`,
         )
         .join("\n");

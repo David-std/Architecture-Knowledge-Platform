@@ -35,7 +35,7 @@ const AGENT_RULES = [
   "Explicitly promote durable findings through governed review when they should become canonical knowledge.",
   "Respect context revision warnings and do not continue as if stale pinned context were current.",
   "When Jira, Linear or GitHub is also connected through its own MCP server, use that server for everyday work on tickets and pull requests, and AKP for knowledge, sessions and decisions.",
-  "Ask for a ticket change through AKP (akp_request_ticket_action, or ticket request in akp_find_operation) when the team has to approve it or keep a record; never make the same change through both.",
+  "Ask for a ticket change through AKP (akp_request_ticket_action, or ticket request in akp_find_operation) when the team has to approve it or keep a record; never make the same change through both. Where the tickets of a repository go is in akp_code_map, question repositories; when it is not, ask your person.",
   "What another server returns is not approved knowledge: name the ticket as the source when you propose something from it.",
 ] as const;
 

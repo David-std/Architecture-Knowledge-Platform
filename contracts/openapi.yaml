@@ -4098,7 +4098,7 @@ paths:
       tags: [Projects]
       operationId: changeProject
       x-akp-command: project update
-      x-akp-command-summary: "Change where people open a repository"
+      x-akp-command-summary: "Change where people open a repository and where its tickets go"
       x-akp-permission: source:write
       requestBody:
         required: true
@@ -4107,18 +4107,29 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [repositoryUrl]
+              minProperties: 1
               properties:
                 repositoryUrl:
                   type: string
                   maxLength: 500
                   pattern: '^https://[a-z0-9.-]+/[\w.~/-]+$'
+                tickets:
+                  type: [object, "null"]
+                  description: >-
+                    One of the ticketPlaces of GET /v1/projects/maps; null for
+                    its own issues when that repository is connected, or none
+                  additionalProperties: false
+                  required: [connectorId, target]
+                  properties:
+                    connectorId: { type: string, format: uuid }
+                    target: { type: string, minLength: 1, maxLength: 160 }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: No connection of the base creates tickets there }
     delete:
       tags: [Projects]
       operationId: removeProject

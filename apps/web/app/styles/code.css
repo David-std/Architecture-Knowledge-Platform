@@ -1310,9 +1310,24 @@
 
 .repository-steps {
   display: grid;
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   gap: var(--space-2);
 }
 .repository-steps p {
   margin: 0;
+}
+
+.repository-tickets {
+  grid-column: 1 / -1;
+}
+.repository-tickets label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  color: var(--text-muted);
+}
+.repository-tickets select {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
