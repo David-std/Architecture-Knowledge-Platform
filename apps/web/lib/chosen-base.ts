@@ -39,7 +39,24 @@ export function baseOfAddress(
   return PAGE.exec(pathname)?.[1] ?? null;
 }
 
-/** The same place for another base; null when it does not name any. */
+/** Pages of one thing, and where its kind is found in another base. */
+const ONE_THING: ReadonlyArray<readonly [prefix: string, list: string | null]> =
+  [
+    ["/reviews/", "/reviews"],
+    ["/sources/", "/sources"],
+    ["/jobs/", "/jobs"],
+    ["/decisions/", "/decisions"],
+    // These have no list of their own: the base itself, or the start.
+    ["/documents/", null],
+    ["/knowledge/", null],
+    ["/sessions/", "/"],
+    ["/work/", "/"],
+    ["/services/", "/"],
+  ];
+/** What an address may open that belongs to one base. */
+const OPENED = ["vaultId", "sessionId", "consulta", "proyecto", "ver", "nueva"];
+
+/** The same place for another base; null when it is good for any. */
 export function addressFor(
   pathname: string,
   search: string,
@@ -50,7 +67,9 @@ export function addressFor(
     const tab = query.get("tab");
     return `/knowledge-bases/${base}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
   }
-  if (!query.has("vaultId")) return null;
+  const one = ONE_THING.find(([prefix]) => pathname.startsWith(prefix));
+  if (one) return one[1] ?? `/knowledge-bases/${base}`;
+  if (!OPENED.some((name) => query.has(name))) return null;
   // What was open in the other one is not in this one.
   return `${pathname}?vaultId=${base}`;
 }

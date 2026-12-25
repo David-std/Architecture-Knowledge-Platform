@@ -4,20 +4,39 @@ import type { MappedProject } from "../../lib/code-map";
 import { CopyValue } from "../components/copy-value";
 import Link from "next/link";
 import { Scene } from "../components/artwork-cover";
+import { InBase } from "../components/base-menu";
 import { Icon } from "../components/icons";
 import { PageHeader } from "../components/ui";
 import { CodeScreen } from "./code-screen";
 import { Repositories, type CodeBase } from "./repositories";
 
-export default async function CodePage() {
-  const [answer, { vaults }] = await Promise.all([
+export default async function CodePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ proyecto?: string }>;
+}) {
+  const [query, answer, { vaults, chosen }] = await Promise.all([
+    searchParams,
     akpOptional<{ projects: MappedProject[] }>("/v1/projects/maps"),
     akpVaults<CodeBase>(),
   ]);
-  const projects = answer?.projects ?? [];
+  const every = answer?.projects ?? [];
+  // A link to a repository of another base goes to that base.
+  const asked = every.find(({ id, slug }) =>
+    [id, slug].includes(query.proyecto ?? ""),
+  );
+  const base = asked?.vaultId ?? chosen;
+  const projects = base
+    ? every.filter(({ vaultId }) => vaultId === base)
+    : every;
   const bases = vaults.map(({ id, name }) => ({ id, name }));
   if (projects.some(({ map }) => map))
-    return <CodeScreen projects={projects} bases={bases} />;
+    return (
+      <>
+        <InBase id={asked?.vaultId} />
+        <CodeScreen projects={projects} managed={every} bases={bases} />
+      </>
+    );
   return (
     <main>
       <PageHeader
@@ -25,7 +44,7 @@ export default async function CodePage() {
         help={t(
           "El mapa de los repositorios del equipo: qué hace cada parte, con qué se conecta y a qué afecta cambiarla. Se guarda el mapa, nunca el código.",
         )}
-        actions={<Repositories projects={projects} bases={bases} />}
+        actions={<Repositories projects={every} bases={bases} />}
       />
       <div className="first-map">
         <figure>

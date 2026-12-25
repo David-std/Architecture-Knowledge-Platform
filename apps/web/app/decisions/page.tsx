@@ -1,4 +1,5 @@
 import { t } from "../../lib/i18n";
+import { InBase } from "../components/base-menu";
 import { Flow } from "../components/flow";
 import {
   knownReferences,
@@ -108,31 +109,6 @@ export default async function DecisionsPage({
     sessionsResponse.sessions.find(
       (session) => session.id === query.sessionId,
     ) ?? ofBase[0];
-  if (!selected && sessionsResponse.sessions.length)
-    return (
-      <main>
-        <PageHeader title={t("Decisiones de arquitectura")} />
-        <Empty>
-          {t`En ${baseName(chosen!)} no hay ninguna sesión de trabajo, y una decisión se toma dentro de una. Elige otra base arriba, o abre una de estas sesiones.`}
-        </Empty>
-        <ul className="rows">
-          {sessionsResponse.sessions.slice(0, 20).map((session) => (
-            <li key={session.id} className="row">
-              <div className="row-main">
-                <Link href={`/decisions?sessionId=${session.id}`}>
-                  {session.purpose}
-                </Link>
-                <p className="row-meta">
-                  <span>{baseName(session.vaultId)}</span>
-                  <span>{sessionState(session.workStatus).label}</span>
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </main>
-    );
-
   if (!selected) {
     return (
       <main>
@@ -144,14 +120,12 @@ export default async function DecisionsPage({
         />
         <Empty
           action={
-            <Link className="button" href="/getting-started">
-              {t("Ver primeros pasos")}
+            <Link className="button" href="/agents#conectar">
+              {t("Conectar un asistente")}
             </Link>
           }
         >
-          {t(
-            "Una decisión se toma dentro de una sesión de trabajo y no tienes ninguna visible. Pide a quien lleva el trabajo que te añada a la suya.",
-          )}
+          {t`Una decisión se toma dentro de una sesión de trabajo, y en ${vaults[0]?.name ?? t("esta base")} no tienes ninguna. La abre tu asistente al empezar una tarea, o te añade a la suya quien lleva el trabajo.`}
         </Empty>
       </main>
     );
@@ -207,6 +181,7 @@ export default async function DecisionsPage({
 
   return (
     <main>
+      <InBase id={selected.vaultId} />
       <PageHeader
         title={t("Decisiones de arquitectura")}
         help={t(
@@ -236,14 +211,14 @@ export default async function DecisionsPage({
               <Link href={`/sessions/${selected.id}`}>{selected.purpose}</Link>
               <span className="muted">{baseName(selected.vaultId)}</span>
               <Status tone={work.tone}>{work.label}</Status>
-              {sessionsResponse.sessions.length > 1 ? (
+              {ofBase.length > 1 ? (
                 <details>
                   <summary>
                     {t("Cambiar de sesión (")}
-                    {sessionsResponse.sessions.length})
+                    {ofBase.length})
                   </summary>
                   <ul>
-                    {sessionsResponse.sessions.map((session) => (
+                    {ofBase.map((session) => (
                       <li key={session.id}>
                         <Link
                           className="pick"
@@ -254,7 +229,6 @@ export default async function DecisionsPage({
                         >
                           {session.purpose}
                           <span className="pick-meta">
-                            {baseName(session.vaultId)},{" "}
                             {sessionState(session.workStatus).label}
                           </span>
                         </Link>

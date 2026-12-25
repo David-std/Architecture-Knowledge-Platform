@@ -6338,7 +6338,14 @@ paths:
       x-akp-command: home
       x-akp-command-summary: "What needs your attention"
       x-akp-permission: knowledge:read
+      parameters:
+        - name: vaultId
+          in: query
+          required: false
+          description: "Only of this base"
+          schema: { type: string, format: uuid }
       responses:
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }

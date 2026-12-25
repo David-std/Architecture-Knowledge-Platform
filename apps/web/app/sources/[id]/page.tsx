@@ -1,4 +1,5 @@
 import { localized, t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { readAgain } from "./actions";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { RawData } from "../../components/raw-data";
@@ -87,6 +88,7 @@ interface SourceResponse {
     media_type: string;
     sha256: string;
     byte_size: number;
+    vault_id?: string | null;
     status: string;
     metadata?: Record<string, unknown>;
     created_at?: string;
@@ -203,6 +205,7 @@ export default async function SourcePage({
 
   return (
     <main>
+      <InBase id={source.vault_id} />
       <PageHeader
         title={source.title || t("Documento sin título")}
         help={t(

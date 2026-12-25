@@ -22,7 +22,10 @@ export default async function IngestPage({
   const { vaultId: initialVaultId } = await searchParams;
   const response = await akpVaults<VaultOption>();
   const vaults = response.vaults ?? [];
-  const sources = await akpOptional<{ sources: SourceRow[] }>("/v1/sources");
+  const about = initialVaultId ?? response.chosen;
+  const sources = await akpOptional<{ sources: SourceRow[] }>(
+    `/v1/sources${about ? `?vaultId=${encodeURIComponent(about)}` : ""}`,
+  );
   const recent = (sources?.sources ?? [])
     .map((source) => ({ ...source, at: dateText(source.created_at) }))
     .sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""))

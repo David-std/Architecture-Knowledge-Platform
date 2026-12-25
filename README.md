@@ -18,6 +18,12 @@ AKP is a workspace a team shares with its coding agents. It reads the documents 
 
 It runs on your own computer or on one server for the team. No outside model is required.
 
+![Search: the documents of a base](docs/assets/search.webp)
+
+![Relations: every document and every part of the code of a repository](docs/assets/relations.webp)
+
+![Code: the map of a repository](docs/assets/code.webp)
+
 ## What you can do
 
 |                             |                                                                                                                                                             |

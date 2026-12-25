@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
@@ -66,6 +67,7 @@ export default async function DocumentPage({
   const reviewed = isReviewed(document.trust_tier);
   return (
     <main>
+      <InBase id={document.vault_id} />
       <PageHeader
         title={document.title}
         state={

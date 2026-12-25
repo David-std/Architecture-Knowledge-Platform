@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { knownReferences } from "../../../lib/known-references";
 import { DateField } from "../../components/date-field";
 import { ListField } from "../../components/list-field";
@@ -300,6 +301,7 @@ export default async function DecisionPage({
 
   return (
     <main>
+      <InBase id={state.session.vaultId} />
       <PageHeader
         title={candidate.title}
         description={about.meaning}

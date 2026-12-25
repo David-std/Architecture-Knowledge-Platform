@@ -511,7 +511,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
           <ElementSearch
             graph={graph}
             shown={shown}
-            label={t("Desde")}
+            label={t("Desde el elemento")}
             chosen={node}
             onChoose={choose}
           />
