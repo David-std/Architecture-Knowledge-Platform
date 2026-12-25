@@ -1708,6 +1708,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "esta base": "this base",
   "Esta base deja las respuestas a tu asistente, y él no se entera solo. Díselo en la aplicación donde lo usas:":
     "This base leaves answers to your assistant, which does not find out by itself. Tell it in the application where you use it:",
+  "Esta base deja las respuestas a tu asistente, y no tienes ninguno conectado: nadie puede responder todavía.":
+    "This base leaves answers to your assistant, and you have none connected: nobody can answer yet.",
   "Esta base no tiene temas preparados para responder así.":
     "This base has no topics prepared to answer this way.",
   "Esta base solo busca por palabras.": "This base only searches by words.",
@@ -2127,6 +2129,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The policy of the space requires processing text locally; choose a local model.",
   "La política del espacio exige procesar los textos en local. Elige un modelo local.":
     "The policy of the space requires processing text locally. Choose a local model.",
+  "La pregunta queda guardada en el historial.":
+    "The question is kept in the history.",
   "La pregunta se busca en español y en inglés; lo encontrado se comprueba contra la original. Lo hace tu asistente al preguntar, o el modelo elegido en «Traductor de preguntas».":
     "The question is searched in Spanish and in English; what is found is checked against the original. Your assistant does it when you ask, or the model chosen in “Question translator”.",
   "La pregunta se envía al servicio que elijas.":
@@ -3699,6 +3703,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Sin tipo": "No type",
   "Sin traza": "No trace",
   "Sin un pasaje comprobado en el texto.": "No passage verified in the text.",
+  "sin usar todavía": "not used yet",
   "Sin valorar": "Not assessed",
   "Sin verificar": "Not verified",
   "Sin versión fijada": "No pinned version",
@@ -4004,6 +4009,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tu sesión": "Your session",
   "Tu sistema": "Your system",
   "Tus ajustes": "Your settings",
+  "Tus asistentes conectados": "Your connected assistants",
   type: "type",
   Ubicación: "Location",
   "Última actividad": "Last activity",
@@ -4145,6 +4151,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "usa por referencia a": "refers to",
   Usada: "Used",
   "Usada {0}": "Used {0}",
+  "usado {0}": "used {0}",
   "Usar este modelo": "Use this model",
   "Usar otro token": "Use another token",
   "Usar para todo": "Use for everything",

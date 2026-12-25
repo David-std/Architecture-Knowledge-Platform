@@ -13,7 +13,7 @@ import { Postgres, hashPassword, setLocalAccountPassword } from "@akp/postgres";
  * session to open. One session is opened per person and reused, so
  * idempotent replays keep one credential.
  */
-const sessions = new Map<string, Record<string, string>>();
+const sessions = new Map<string, Promise<Record<string, string>>>();
 
 export async function personWebSessionHeaders(
   app: FastifyInstance,
@@ -29,11 +29,10 @@ export async function personWebSessionHeaders(
       `Person not identified: ${identity.statusCode} ${identity.body}`,
     );
   const person = identity.json().actor as { id: string; email: string };
-  const cached = sessions.get(person.id);
-  if (cached) return { ...apiTokenHeaders, ...cached };
-  const headers = await signInPerson(app, person.email);
-  sessions.set(person.id, headers);
-  return { ...apiTokenHeaders, ...headers };
+  // Kept while it opens too: two at once would each set another password.
+  const session = sessions.get(person.id) ?? signInPerson(app, person.email);
+  sessions.set(person.id, session);
+  return { ...apiTokenHeaders, ...(await session) };
 }
 
 /** Sets a fresh local password for a person and signs them in with it. */

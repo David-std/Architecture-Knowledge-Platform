@@ -7,6 +7,7 @@ import { Help } from "../components/help";
 import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
+import { Icon } from "../components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { KeptQuestion } from "../../lib/ask-server";
 import { AllDocuments } from "../components/all-documents";
@@ -65,11 +66,19 @@ async function askOnce(
     : { status: "FAILED", answer: null, claims: [], evidence: [] };
 }
 
+export interface ConnectedAssistant {
+  name: string;
+  /** Null when it reaches every base of its person. */
+  vaultIds: string[] | null;
+  used: string | null;
+}
+
 export function AskPanel({
   vaults,
   initialVaultId,
   initialQuestion,
   topics = {},
+  assistants = [],
   kept = null,
 }: {
   vaults: VaultChoice[];
@@ -78,6 +87,8 @@ export function AskPanel({
   initialQuestion: string;
   /** What each base has, to start a question from. */
   topics?: Readonly<Record<string, BaseTopics>>;
+  /** The assistants the person has connected, and the bases they reach. */
+  assistants?: readonly ConnectedAssistant[];
   /** A question asked before, to go on from where it was. */
   kept?: KeptQuestion | null;
 }) {
@@ -274,7 +285,17 @@ export function AskPanel({
           </p>
         ) : null}
         {awaiting ? (
-          <AwaitingAssistant question={asked?.question ?? ""} />
+          <AwaitingAssistant
+            question={asked?.question ?? ""}
+            assistants={assistants.filter(
+              ({ vaultIds }) =>
+                !vaultIds ||
+                vaults.some(
+                  ({ id, name }) =>
+                    name === asked?.vaultName && vaultIds.includes(id),
+                ),
+            )}
+          />
         ) : null}
         {result && asked && !awaiting && !running ? (
           <>
@@ -544,7 +565,38 @@ export function AskPanel({
 }
 
 /** Nothing was sent to anyone: the person's own assistant has to be told. */
-function AwaitingAssistant({ question }: { question: string }) {
+function AwaitingAssistant({
+  question,
+  assistants,
+}: {
+  question: string;
+  assistants: readonly ConnectedAssistant[];
+}) {
+  const model = (
+    <Link className="button button-quiet" href="/admin/models">
+      {t("Que responda un modelo, sin asistente")}
+    </Link>
+  );
+  if (!assistants.length)
+    return (
+      <div className="ask-awaiting">
+        <h2>{question}</h2>
+        <p>
+          {t(
+            "Esta base deja las respuestas a tu asistente, y no tienes ninguno conectado: nadie puede responder todavía.",
+          )}
+        </p>
+        <p className="muted">
+          {t("La pregunta queda guardada en el historial.")}
+        </p>
+        <p className="actions">
+          <Link className="button button-primary" href="/agents#conectar">
+            {t("Conectar mi asistente")}
+          </Link>
+          {model}
+        </p>
+      </div>
+    );
   return (
     <div className="ask-awaiting">
       <h2>{question}</h2>
@@ -557,19 +609,24 @@ function AwaitingAssistant({ question }: { question: string }) {
         value={t("Responde lo que tengo pendiente en AKP")}
         label={t("la frase")}
       />
+      <ul
+        className="ask-assistants"
+        aria-label={t("Tus asistentes conectados")}
+      >
+        {assistants.slice(0, 4).map(({ name, used }, at) => (
+          <li key={`${name}-${at}`}>
+            <Icon name="agent" size={16} />
+            <span>{name}</span>
+            <small>{used ? t`usado ${used}` : t("sin usar todavía")}</small>
+          </li>
+        ))}
+      </ul>
       <p className="muted">
         {t(
           "La respuesta aparecerá aquí. Puedes salir: la pregunta queda guardada.",
         )}
       </p>
-      <p className="actions">
-        <Link className="button" href="/admin/models">
-          {t("Que responda un modelo, sin asistente")}
-        </Link>
-        <Link className="button button-quiet" href="/agents#conectar">
-          {t("Conectar mi asistente")}
-        </Link>
-      </p>
+      <p className="actions">{model}</p>
     </div>
   );
 }

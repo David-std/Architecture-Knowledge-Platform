@@ -2282,6 +2282,24 @@ td.is-action {
 .file-mark {
   flex: none;
 }
+.ask-assistants {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-assistants li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ask-assistants svg {
+  color: var(--accent);
+}
+.ask-assistants small {
+  color: var(--text-muted);
+}
 .with-mark {
   display: flex;
   align-items: center;
