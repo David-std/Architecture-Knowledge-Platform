@@ -369,6 +369,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   alternativas: "alternatives",
   Alternativas: "Alternatives",
   "Alternativas ({0})": "Alternatives ({0})",
+  "Alternativas descartadas": "Discarded alternatives",
   "Alternativas, consultas y objeciones":
     "Alternatives, consultations and objections",
   Alto: "High",
@@ -1097,6 +1098,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Decision saved as session evidence",
   "Decisión registrada para la versión actual del documento.":
     "Decision recorded for the current version of the document.",
+  "Decisión: {0}": "Decision: {0}",
   Decisiones: "Decisions",
   "Decisiones de arquitectura": "Architecture decisions",
   "Decisiones de la sesión": "Session decisions",
@@ -2079,6 +2081,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   junio: "June",
   knowledge_layer: "knowledge_layer",
   "la afirmación": "the claim",
+  "La alternativa elegida consta en la sesión de trabajo.":
+    "The chosen alternative is recorded in the work session.",
   "La API cuenta desde": "The API counts from",
   "La API no ha usado proveedores opcionales.":
     "The API has not used optional providers.",
@@ -2183,6 +2187,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The review did not approve it and it was not published.",
   "la ruta": "the path",
   "La sesión caducó; vuelve a entrar.": "The session expired; sign in again.",
+  "La sesión sigue con el conocimiento de ahora":
+    "The session goes on with the knowledge there is now",
   "La sugirió un agente: {0}": "Suggested by an agent: {0}",
   "La tuya": "Yours",
   "La última lectura de {0} no terminó bien: {1}.":
@@ -2632,6 +2638,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No hay movimientos registrados.": "There are no recorded movements.",
   "No hay nada con eso en el historial.":
     "There is nothing with that in the history.",
+  "No hay nada pendiente. Puedes preguntar lo que necesites.":
+    "Nothing is waiting. You can ask whatever you need.",
   "No hay nada pendiente. Puedes preguntar o escribir un documento.":
     "Nothing is waiting. You can ask a question or write a document.",
   "No hay nada por decidir.": "There is nothing to decide.",
@@ -3497,6 +3505,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Salió una persona": "A person left",
   "Saltar al contenido principal": "Skip to the main content",
   Salud: "Health",
+  "Se acordó en una sesión de trabajo, con consulta y sin objeciones abiertas.":
+    "It was agreed in a work session, with consultation and no open objections.",
   "Se actualizó la búsqueda": "The search was updated",
   "Se afirma una causa sin respaldo": "A cause is claimed without support",
   "Se agotaron los intentos": "The attempts ran out",
@@ -3623,6 +3633,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Se volverá a intentar solo a partir del {0}.":
     "It will be tried again on its own from {0}.",
   Seguir: "Continue",
+  "Seguir con el conocimiento de ahora":
+    "Go on with the knowledge there is now",
   "según cada modelo": "depends on each model",
   "según lo aprobado al {0}": "according to what was approved on {0}",
   "Según los pesos de abajo": "By the weights below",

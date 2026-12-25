@@ -233,7 +233,11 @@ export default async function DecisionsPage({
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
-      <ContextNotice status={state.contextRevision.status} />
+      <ContextNotice
+        status={state.contextRevision.status}
+        sessionId={selected.id}
+        back={listHref}
+      />
 
       <div className="split has-log">
         <div className="split-list log">

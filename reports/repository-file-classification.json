@@ -207,6 +207,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/build-commit.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/code-map-indexes.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -218,6 +223,11 @@
     },
     {
       "path": "apps/api/src/evidence-reader-runtime.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/extractor-capabilities.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -678,6 +688,11 @@
     },
     {
       "path": "apps/api/test/bootstrap-context.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/build-commit.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1807,11 +1822,6 @@
       "reason": "runtime, build or operational code"
     },
     {
-      "path": "apps/web/app/admin/no-bases.ts",
-      "category": "PRODUCT_CODE",
-      "reason": "runtime, build or operational code"
-    },
-    {
       "path": "apps/web/app/admin/pick-list.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2212,6 +2222,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/if-may.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/language.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2223,6 +2238,11 @@
     },
     {
       "path": "apps/web/app/components/mark.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/no-base.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2863,6 +2883,11 @@
     },
     {
       "path": "apps/web/lib/calendar.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/can.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -6317,12 +6342,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/git-store/src/location.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/git-store/test/base-folders.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
     {
       "path": "packages/git-store/test/isolated-drafts.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/git-store/test/location.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -6523,6 +6558,11 @@
     },
     {
       "path": "packages/observability/package.json",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/observability/src/environment.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -8302,6 +8342,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/create-env.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/deep-spec-traceability.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8428,6 +8473,11 @@
     },
     {
       "path": "scripts/managed-repository-draft-scale.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/managed-repository.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -8562,6 +8612,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/restore.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "scripts/retrieval_benchmark_curated.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8608,6 +8663,11 @@
     },
     {
       "path": "scripts/source-to-tool-agent-benchmark.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/start.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

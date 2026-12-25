@@ -418,6 +418,9 @@ p.handoff-summary {
 .side-people {
   gap: 12px;
 }
+.side-people + .button {
+  margin-top: 16px;
+}
 .side-people li {
   display: flex;
   flex-wrap: wrap;
@@ -1008,6 +1011,8 @@ td .cell-note,
   margin: 0;
 }
 .sign-in-form .help-mark {
+  width: 20px;
+  height: 20px;
   min-height: 0;
 }
 .sign-in-form button + .muted {

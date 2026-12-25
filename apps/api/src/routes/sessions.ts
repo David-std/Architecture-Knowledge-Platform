@@ -15,6 +15,7 @@ import {
   DEFAULT_AGENT_PROCESS_ACTIONS,
   readSpaceAgentLifetime,
   addWorkspaceParticipant,
+  refreshWorkspaceSession,
   listPeopleOutsideSession,
   appendWorkspaceEvent,
   appendWorkspaceEventInTransaction,
@@ -1119,6 +1120,47 @@ export function registerSessionRoutes(
         session.spaceId,
       );
       return updated;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/v1/sessions/:id/refresh",
+    {
+      preHandler: [
+        requirePermission("knowledge:read"),
+        requirePrincipalAction("workspace:event:append"),
+      ],
+    },
+    async (request, reply) => {
+      const session = await authorizedSession(
+        db,
+        request,
+        reply,
+        request.params.id,
+      );
+      if (!session) return;
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      const result = await refreshWorkspaceSession(db, {
+        sessionId: session.id,
+        actorId: actor.id,
+        actorPrincipalId: actor.principalId,
+      });
+      if (result.refreshed)
+        await audit(
+          db,
+          request,
+          "workspace.context.refresh",
+          "agent_session",
+          session.id,
+          {
+            vaultId: session.vaultId,
+            revisionSetHash: result.revisionSetHash,
+            changedDimensions: result.changedDimensions,
+          },
+          session.spaceId,
+        );
+      return { sessionId: session.id, ...result };
     },
   );
 

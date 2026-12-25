@@ -148,6 +148,8 @@ type OperatorMe = {
 function slug(value: string): string {
   return (
     value
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
       .toLowerCase()
       .replace(/[^a-z0-9]+/gu, "-")
       .replace(/^-|-$/gu, "")
@@ -158,7 +160,9 @@ function slug(value: string): string {
 function promotionContent(
   candidate: Candidate,
   selected: Alternative | undefined,
+  alternatives: readonly Alternative[],
 ): string {
+  const others = alternatives.filter(({ id }) => id !== selected?.id);
   return [
     "---",
     `id: DECISION-${candidate.id.slice(0, 8).toUpperCase()}`,
@@ -168,17 +172,27 @@ function promotionContent(
     "---",
     `# ${candidate.title}`,
     "",
-    "## Problem",
+    `## ${t("Problema")}`,
     candidate.problem,
     "",
-    "## Decision",
-    selected?.description ??
-      "Selected alternative recorded in governed evidence.",
+    `## ${t("Decisión")}`,
+    selected
+      ? `**${selected.title}**. ${selected.description}`
+      : t("La alternativa elegida consta en la sesión de trabajo."),
     "",
-    "## Consequences",
-    candidate.consequences ?? "See captured decision evidence.",
-    "",
-    "## Verification",
+    ...(others.length
+      ? [
+          `## ${t("Alternativas descartadas")}`,
+          ...others.map(
+            ({ title, description }) => `- **${title}**. ${description}`,
+          ),
+          "",
+        ]
+      : []),
+    ...(candidate.consequences
+      ? [`## ${t("Consecuencias")}`, candidate.consequences, ""]
+      : []),
+    `## ${t("Cómo se comprobará")}`,
     candidate.verificationPlan,
     "",
   ].join("\n");
@@ -330,7 +344,11 @@ export default async function DecisionPage({
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
-      <ContextNotice status={state.contextRevision.status} />
+      <ContextNotice
+        status={state.contextRevision.status}
+        sessionId={sessionId}
+        back={`/decisions/${candidate.id}?sessionId=${sessionId}`}
+      />
 
       <div className="review-layout">
         <div className="review-change">
@@ -853,7 +871,7 @@ export default async function DecisionPage({
               <input
                 name="summary"
                 required
-                defaultValue={`Promote architecture decision: ${candidate.title}`}
+                defaultValue={t`Decisión: ${candidate.title}`}
               />
             </Field>
             <Field label={t("Ruta del documento en la base de conocimiento")}>
@@ -863,7 +881,11 @@ export default async function DecisionPage({
               <textarea
                 name="content"
                 required
-                defaultValue={promotionContent(candidate, selected)}
+                defaultValue={promotionContent(
+                  candidate,
+                  selected,
+                  snapshot.alternatives,
+                )}
                 rows={18}
               />
             </Field>
@@ -871,7 +893,9 @@ export default async function DecisionPage({
               <textarea
                 name="reason"
                 required
-                defaultValue="Promote the captured, consulted decision through the governed human review boundary."
+                defaultValue={t(
+                  "Se acordó en una sesión de trabajo, con consulta y sin objeciones abiertas.",
+                )}
               />
             </Field>
             <button type="submit" className="button-primary">

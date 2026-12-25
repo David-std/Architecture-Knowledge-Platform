@@ -57,3 +57,23 @@ export async function addPerson(formData: FormData) {
   }
   redirect(href(sessionId, "notice", t("Persona añadida a la sesión")));
 }
+
+/** Pins the session to the knowledge there is now, so that work can go on. */
+export async function refreshSession(formData: FormData) {
+  const sessionId = required(formData, "sessionId");
+  const asked = String(formData.get("back") ?? "");
+  const back = /^\/(?:decisions|sessions)[/?]/u.test(asked)
+    ? asked
+    : href(sessionId);
+  const to = (key: "notice" | "error", value: string) =>
+    `${back}${back.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(value)}`;
+  try {
+    await akp(`/v1/sessions/${encodeURIComponent(sessionId)}/refresh`, {
+      method: "POST",
+      headers: { "idempotency-key": `web-session-refresh-${randomUUID()}` },
+    });
+  } catch (error) {
+    redirect(to("error", error instanceof Error ? error.message : ""));
+  }
+  redirect(to("notice", t("La sesión sigue con el conocimiento de ahora")));
+}

@@ -214,7 +214,7 @@ If a provider/model route fails and safe degradation is configured, AKP may use 
 
 ## Failure and recovery
 
-On `CONTEXT_REVISION_CHANGED`, bootstrap again before making decisions that depend on current truth.
+On `CONTEXT_REVISION_CHANGED`, refresh the session (`POST /v1/sessions/{id}/refresh`, `akp session refresh`) and bootstrap again before making decisions that depend on current truth.
 
 If a claim fence is stale, reacquire the work scope instead of retrying the old write.
 

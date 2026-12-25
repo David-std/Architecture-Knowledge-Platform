@@ -47,7 +47,7 @@ Core health dependencies are PostgreSQL, raw object storage and the extractor. O
 2. Run `pnpm akp-operator doctor --format human` for a broad operational diagnosis.
 3. Inspect durable jobs, outbox retries/quarantine, profile/revision parity, vector/graph/truth/community state, connectors, federation peers and critical findings.
 4. Capture a backup to a new/empty directory.
-5. Run isolated restore verification and managed-Git restore verification.
+5. Verify it with `verify-restore.ps1`, in isolation. `pnpm restore` puts it back when it is needed ([runbook](../runbooks/local-operations.md#backup-and-restore)).
 6. Rebuild derived projections when the manifest declares `REBUILD_DERIVED_PROJECTIONS`.
 7. Run doctor again and validate retrieval/runtime gates before resuming normal shared traffic.
 

@@ -355,7 +355,11 @@ export default async function SessionObjectPage({
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
-      <ContextNotice status={contextRevision.status} />
+      <ContextNotice
+        status={contextRevision.status}
+        sessionId={session.id}
+        back={`/sessions/${session.id}`}
+      />
       {session.outcome ? (
         <Notice tone="ok" title={t("Resultado")}>
           <p>{session.outcome}</p>

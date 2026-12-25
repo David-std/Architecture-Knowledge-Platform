@@ -152,10 +152,11 @@ export default async function Home({
     searchParams,
     akpVaults<{ id: string; name: string }>(),
   ]);
-  const [decides, curates, administers] = await Promise.all([
+  const [decides, curates, administers, proposes] = await Promise.all([
     can("knowledge:review"),
     can("knowledge:curate"),
     can("admin"),
+    can("knowledge:propose"),
   ]);
   const everyBase = bases === "todas";
   const inUse = registry.chosen ? registry.vaults[0] : undefined;
@@ -346,9 +347,11 @@ export default async function Home({
             ? decides || curates
               ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
               : t`${count(total, t("propuesta espera"), t("propuestas esperan"))} revisión.`
-            : t(
-                "No hay nada pendiente. Puedes preguntar o escribir un documento.",
-              )
+            : proposes
+              ? t(
+                  "No hay nada pendiente. Puedes preguntar o escribir un documento.",
+                )
+              : t("No hay nada pendiente. Puedes preguntar lo que necesites.")
         }
       />
       {registry.vaults.length > 1 ? (

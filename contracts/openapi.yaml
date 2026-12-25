@@ -691,7 +691,7 @@ paths:
       x-akp-command-summary: "Ask a question; the answer cites the documents it comes from"
       x-akp-permission: knowledge:read
       description: >-
-        Opt-in (AKP_ANSWER_ENABLED). Runs /v1/search with the caller's
+        On unless AKP_ANSWER_ENABLED is false (503 ANSWERS_TURNED_OFF). Runs /v1/search with the caller's
         credentials, gives the top-ranked authorized passages to a pinned local
         Writer and returns only statements that cite one of those passages,
         each bound to an exact UTF-16 span of the current approved revision.
@@ -1112,6 +1112,39 @@ paths:
         resume without relying on a prior chat transcript.
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/sessions/{id}/refresh:
+    post:
+      tags: [Sessions]
+      operationId: refreshAgentSession
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: session refresh
+      x-akp-command-summary: "Go on with the knowledge there is now, when it changed"
+      x-akp-permission: knowledge:read
+      x-akp-principal-action: workspace:event:append
+      summary: >-
+        Pins the session to the present revision after a
+        CONTEXT_REVISION_CHANGED; its activity keeps the previous one
+      parameters:
+        - { $ref: "#/components/parameters/UuidId" }
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: What changed; refreshed is false when it was already current
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [sessionId, refreshed, changedDimensions, revisionSetHash]
+                properties:
+                  sessionId: { type: string, format: uuid }
+                  refreshed: { type: boolean }
+                  changedDimensions: { type: array, items: { type: string } }
+                  revisionSetHash: { type: string, pattern: "^[a-f0-9]{64}$" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }

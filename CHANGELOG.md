@@ -4,6 +4,33 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+## 0.5.1 — A new installation that works from the first minute
+
+What was found by installing 0.5.0 from nothing and going through every page with every role.
+
+**Upgrade** from 0.5.0:
+
+- Without `AKP_MANAGED_REPO`, 0.5.0 kept the approved knowledge in the temporary folder of the system, which it may empty. It now lives in `.akp`, in your personal folder. API and worker stop and say what to move if they find the old one. Servers set `AKP_MANAGED_REPO` and are not affected.
+- Add `AKP_EMBEDDING_PROVIDER=local-multilingual-e5` to `.env` and rebuild the index of each base in its settings: `.env.example` lacked it, and approved documents were found by words only.
+- Answers are on, written by the assistant of whoever asks. `AKP_ANSWER_ENABLED=false` turns them off, and the console says so.
+
+New:
+
+- `pnpm env:create` writes the settings with secrets of their own, `pnpm start` runs the whole of AKP and says which port is taken, and `pnpm restore <backup>` puts a backup back.
+- A work session goes on after the knowledge of its base changes (`POST /v1/sessions/{id}/refresh`, `akp session refresh`). Until now it stayed blocked for good. A session is opened, and people are added to it, from the console too (`GET /v1/sessions/{id}/candidates`), so a decision can be taken there from beginning to end.
+- Pages with nothing to show, or for another role, have a picture, a sentence and what to do next.
+
+Fixed:
+
+- Each person is offered only what their role can do. Health and Profiles failed for whoever did not administer.
+- "Reindexar esta base" was always refused. A base without a model to search by meaning no longer says that it is being indexed.
+- A local model that cannot see is not given pictures, and those that only make vectors are not offered. A picture nobody described says so in its proposal.
+- Questions asked at once to a local model wait their turn instead of failing.
+- A backup made without `AKP_MANAGED_REPO` left the approved knowledge out without saying it.
+- Evaluations counted a document once for each of its passages, so results went over 100 %.
+- Sources and Health failed without any base; audio is offered only where it is transcribed; the console listens on this computer only and reads the settings of `.env`; failures of processing are written in the log with their code.
+- What a decision proposes is written in the language of the person and names the chosen alternative and the discarded ones.
+
 ## 0.5.0 — A workspace for the whole team
 
 The first version meant to be used every day by a team and its assistants. In short:

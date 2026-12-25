@@ -1,3 +1,4 @@
+import { can } from "../../lib/can";
 import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { Icon, type IconName } from "../components/icons";
@@ -95,6 +96,7 @@ export default async function GettingStartedPage() {
       action: t("Conectar un asistente"),
     },
   ];
+  const adds = !hasVault || (await can("source:write"));
   const states = stepStates([hasVault, hasImportedCorpus, hasSearchableIndex]);
   return (
     <main>
@@ -134,12 +136,14 @@ export default async function GettingStartedPage() {
                   {step.body}
                 </p>
               </div>
-              <Link
-                className={state === "next" ? "button-primary" : "button"}
-                href={step.href}
-              >
-                {step.action}
-              </Link>
+              {step.href === "/ingest" && !adds ? null : (
+                <Link
+                  className={state === "next" ? "button-primary" : "button"}
+                  href={step.href}
+                >
+                  {step.action}
+                </Link>
+              )}
             </li>
           );
         })}
