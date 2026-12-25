@@ -2602,17 +2602,56 @@ td.is-action {
 .ask-leave {
   text-align: center;
 }
-.ask-awaiting {
+/* What is missing, at the corner of the question. */
+.ask-question:has(> .ask-mark) {
+  position: relative;
+}
+.ask-question:has(> .ask-mark) > textarea {
+  padding-left: 52px;
+}
+.ask-mark {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  left: 16px;
+}
+.ask-mark > summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--amber-text);
+  cursor: pointer;
+  list-style: none;
+}
+.ask-mark > summary::before,
+.ask-mark > summary::-webkit-details-marker {
+  display: none;
+}
+.ask-mark > summary:hover,
+.ask-mark[open] > summary {
+  background: var(--amber-bg);
+}
+/* Its panel already says it. */
+.ask-mark[open] > summary::after {
+  display: none;
+}
+.ask-mark > div {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
   display: grid;
   gap: 12px;
-  max-width: 640px;
-  margin: 24px auto;
-  padding: 26px 28px;
+  width: min(440px, calc(100vw - 72px));
+  padding: 20px 22px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
-.ask-awaiting :is(h2, p) {
+.ask-mark p {
   margin: 0;
 }
 .with-mark {
