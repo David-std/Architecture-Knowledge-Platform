@@ -623,6 +623,13 @@ export function agentProcessRouteAction(
   ) {
     return "workspace:read";
   }
+  // An agent whose session fell behind takes it to the present knowledge.
+  if (
+    /^\/v1\/sessions\/[^/]+\/refresh$/.test(requestPath) &&
+    method === "POST"
+  ) {
+    return "workspace:event:append";
+  }
   // An agent reads the ticket and work references linked to its own session;
   // recording them stays with people.
   if (
