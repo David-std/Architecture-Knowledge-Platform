@@ -512,7 +512,8 @@ export async function transitionAssuranceFindingStatus(
         input.findingId,
         input.spaceId,
         input.vaultId,
-        input.status,
+        // The history names the act: opening again is REOPENED, not a state.
+        input.status === "OPEN" ? "REOPENED" : input.status,
         row.status,
         input.status,
         input.actorUserId ?? null,
@@ -686,4 +687,132 @@ export async function failAssuranceRun(
   if (status === "PENDING") return "RETRY";
   if (status === "FAILED") return "FAILED";
   return "FENCED";
+}
+
+/** The latest assurance runs of a vault. */
+export async function listAssuranceRuns(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string; limit: number },
+): Promise<Record<string, unknown>[]> {
+  const runs = await db.pool.query<Record<string, unknown>>(
+    `select id,space_id,vault_id,trigger,detectors,status,idempotency_key,
+                cursor,attempts,max_attempts,lease_owner,lease_expires_at,
+                cancel_requested_at,next_attempt_at,started_at,completed_at,
+                error,result_summary,created_at,updated_at
+           from assurance_runs
+          where space_id=$1 and vault_id=$2
+          order by created_at desc
+          limit $3`,
+    [input.spaceId, input.vaultId, input.limit],
+  );
+  return runs.rows;
+}
+
+/** One assurance run, by id. */
+export async function readAssuranceRun(
+  db: Postgres,
+  runId: string,
+): Promise<Record<string, unknown> | undefined> {
+  const run = await db.pool.query<Record<string, unknown>>(
+    `select id,space_id,vault_id,trigger,detectors,status,idempotency_key,
+                cursor,attempts,max_attempts,lease_owner,lease_expires_at,
+                cancel_requested_at,next_attempt_at,started_at,completed_at,
+                error,result_summary,created_at,updated_at
+           from assurance_runs
+          where id=$1`,
+    [runId],
+  );
+  return run.rows[0];
+}
+
+/** Up to 1,000 findings of an assurance run. */
+export async function listAssuranceRunFindings(
+  db: Postgres,
+  runId: string,
+): Promise<Record<string, unknown>[]> {
+  const findings = await db.pool.query<Record<string, unknown>>(
+    `select id,detector,detector_version,severity,category,scope_id,
+                target_ids,evidence_refs evidence_ids,support_set_ids,code,
+                summary,status,proposed_action,revision_set,metadata,
+                first_seen_at,last_seen_at,resolved_at
+           from assurance_findings
+          where run_id=$1
+          order by last_seen_at,id
+          limit 1000`,
+    [runId],
+  );
+  return findings.rows;
+}
+
+/** A vault's assurance findings, most severe first, with optional filters. */
+export async function listAssuranceFindings(
+  db: Postgres,
+  input: {
+    spaceId: string;
+    vaultId: string;
+    status: string | null;
+    detector: string | null;
+    severity: string | null;
+    category: string | null;
+    limit: number;
+  },
+): Promise<Record<string, unknown>[]> {
+  const findings = await db.pool.query<Record<string, unknown>>(
+    `select id,run_id,detector,detector_version,severity,category,scope_id,
+                target_ids,evidence_refs evidence_ids,support_set_ids,code,
+                summary,status,proposed_action,revision_set,metadata,
+                first_seen_at,last_seen_at,resolved_at
+           from assurance_findings
+          where space_id=$1 and vault_id=$2
+            and ($3::text is null or status=$3)
+            and ($4::text is null or detector=$4)
+            and ($5::text is null or severity=$5)
+            and ($6::text is null or category=$6)
+          order by
+            case severity
+              when 'CRITICAL' then 1
+              when 'HIGH' then 2
+              when 'MEDIUM' then 3
+              when 'LOW' then 4
+              else 5
+            end,
+            last_seen_at desc,id
+          limit $7`,
+    [
+      input.spaceId,
+      input.vaultId,
+      input.status,
+      input.detector,
+      input.severity,
+      input.category,
+      input.limit,
+    ],
+  );
+  return findings.rows;
+}
+
+/** The space and vault of an assurance finding. */
+export async function readAssuranceFindingScope(
+  db: Postgres,
+  findingId: string,
+): Promise<{ space_id: string; vault_id: string } | undefined> {
+  const current = await db.pool.query<{
+    space_id: string;
+    vault_id: string;
+  }>("select space_id,vault_id from assurance_findings where id=$1", [
+    findingId,
+  ]);
+  return current.rows[0];
+}
+
+/** The space and vault of an assurance run. */
+export async function readAssuranceRunScope(
+  db: Postgres,
+  runId: string,
+): Promise<{ space_id: string; vault_id: string } | undefined> {
+  const run = await db.pool.query<{
+    space_id: string;
+    vault_id: string;
+  }>("select space_id,vault_id from assurance_runs where id=$1", [runId]);
+  return run.rows[0];
 }

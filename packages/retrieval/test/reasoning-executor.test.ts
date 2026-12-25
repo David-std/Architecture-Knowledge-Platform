@@ -22,7 +22,6 @@ function revisions(): ContextRevisionSet {
         vectorRevision: "corpus-1",
         graphRevision: "corpus-1",
         contextPackRevision: "corpus-1",
-        communityRevision: "community-1",
       },
     ],
     retrievalConfigurationVersion: "rrf-v1",
@@ -220,13 +219,14 @@ describe("reasoning executor", () => {
           args: { query: "retry", limit: 10 },
         },
         {
-          id: "aggregate",
+          id: "verify",
           dependsOn: ["lexical"],
           executionTarget: { kind: "LOCAL" },
-          operator: "AGGREGATE",
+          operator: "VERIFY_SUPPORT",
           args: {
             inputStepId: "lexical",
-            operation: "COUNT",
+            minimumTrust: "MACHINE_SUPPORTED",
+            requireCitation: true,
           },
         },
         {
@@ -255,10 +255,10 @@ describe("reasoning executor", () => {
         SEARCH_VECTOR: async () => {
           throw new Error("VECTOR_PROVIDER_DOWN");
         },
-        AGGREGATE: async ({ inputs }) => ({
-          kind: "AGGREGATE",
-          refs: ["aggregate:count"],
-          payload: { count: inputs.get("lexical")?.refs.length ?? 0 },
+        VERIFY_SUPPORT: async ({ inputs }) => ({
+          kind: "DOCUMENT_SET",
+          refs: inputs.get("lexical")?.refs ?? [],
+          payload: null,
         }),
         COMPARE: compare,
       },
@@ -266,7 +266,7 @@ describe("reasoning executor", () => {
 
     expect(result.status).toBe("PARTIAL");
     if (result.status === "REJECTED") throw new Error("unexpected rejection");
-    expect(result.results.has("aggregate")).toBe(true);
+    expect(result.results.has("verify")).toBe(true);
     expect(result.results.has("vector")).toBe(false);
     expect(compare).not.toHaveBeenCalled();
     expect(
@@ -570,18 +570,27 @@ describe("reasoning executor", () => {
       },
     };
     const later = vi.fn();
+    let observedAbort = false;
     const result = await executeReasoningPlan(plan, validationContext(), {
       ports: {
         SEARCH_LEXICAL: async ({ step, signal }) => {
           if (step.id === "later") return later();
           await new Promise<void>((resolve) => {
-            signal.addEventListener("abort", () => resolve(), { once: true });
+            signal.addEventListener(
+              "abort",
+              () => {
+                observedAbort = true;
+                resolve();
+              },
+              { once: true },
+            );
           });
-          throw new Error("PORT_OBSERVED_ABORT");
+          return documentValue("doc:aborted");
         },
       },
     });
 
+    expect(observedAbort).toBe(true);
     expect(result.status).toBe("FAILED");
     if (result.status === "REJECTED") throw new Error("unexpected rejection");
     expect(later).not.toHaveBeenCalled();

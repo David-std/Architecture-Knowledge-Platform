@@ -1,0 +1,1458 @@
+/* Administration pages */
+.base-switcher select {
+  max-width: 240px;
+}
+/* Every decision against its three answers: a card per matter, two across
+   where they fit, each read across and compared down. */
+.policies {
+  columns: 2;
+  column-gap: var(--space-4);
+}
+.policies > .box {
+  container-type: inline-size;
+  break-inside: avoid;
+  margin-bottom: var(--space-4);
+  padding: 6px 22px 8px;
+}
+.policy-head,
+.policy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 74px);
+  align-items: center;
+}
+.policy-head {
+  padding: 12px 0 10px;
+  border-bottom: 1px solid var(--border-hover);
+  color: var(--text-muted);
+  font-size: var(--type-least);
+  line-height: 1.3;
+  text-align: center;
+}
+.policy-head h2 {
+  margin: 0;
+  text-align: left;
+}
+.policy {
+  min-height: 50px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+.policy:last-child {
+  border-bottom: 0;
+}
+.policy h3,
+.policy p {
+  margin: 0;
+}
+.policies .policy h3 {
+  font-size: var(--type-row);
+}
+.policies .policy > label {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  cursor: pointer;
+}
+.policies .policy > label > span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.policy-none {
+  justify-self: center;
+  width: 10px;
+  border-top: 1.5px solid var(--border-hover);
+}
+.policy-end {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+  justify-content: flex-end;
+}
+/* What a change means, and saving it, once another answer is chosen. */
+.policy:not(:has([data-now]:not(:checked))) .policy-save,
+.policy .policy-risk,
+.policy .policy-risk-ack,
+.policy:has([data-now]:not(:checked)) .policy-save + button {
+  display: none;
+}
+.policy:has([data-now]:not(:checked)) .policy-end {
+  padding: 8px 0 10px;
+}
+.policy:has([data-now]:not(:checked)) .policy-risk {
+  display: block;
+  padding: 6px 20px 4px 0;
+  color: var(--amber-text);
+  font-size: var(--type-small);
+}
+.policy:has([value="ALLOW"]:checked):has([data-now]:not(:checked))
+  .policy-risk-ack {
+  display: flex;
+  gap: 12px;
+  margin: 10px 0 6px;
+}
+@media (max-width: 1240px) {
+  .policies {
+    columns: 1;
+  }
+}
+@container (max-width: 480px) {
+  .policy-head > span {
+    display: none;
+  }
+  .policy {
+    grid-template-columns: repeat(3, auto);
+    gap: 4px 14px;
+    padding: 12px 0;
+  }
+  .policy > div {
+    grid-column: 1 / -1;
+  }
+  .policies .policy > label {
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 8px;
+  }
+  .policies .policy > label > span {
+    position: static;
+    clip-path: none;
+  }
+  .policy-none {
+    display: none;
+  }
+}
+/* On the narrowest phones, one answer under another. */
+@container (max-width: 340px) {
+  .policies .policy > label {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Who does the work, compared side by side, and then task by task. */
+.model-option,
+.model-role {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.model-option {
+  display: flex;
+  flex-direction: column;
+}
+.model-option h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.model-option > p,
+.model-role p {
+  margin: 0;
+}
+.model-option > .actions {
+  margin-top: auto;
+}
+/* The one that asks for more takes the room of two. */
+.model-options:has(.is-hosted) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+.model-option.is-hosted {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  grid-column: span 2;
+}
+.model-option.is-hosted > :is(h3, p, .with-help, .actions) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .model-option.is-hosted {
+    grid-column: 1 / -1;
+  }
+}
+/* Choosing a model needs room for its forms. */
+.model-role:has(details[open]) {
+  grid-column: 1 / -1;
+}
+
+/* An organization as the tree it is: its spaces and, in each, its bases. */
+.tree {
+  padding: 6px 22px;
+}
+.tree > section {
+  padding: 16px 0;
+}
+.tree > section + section {
+  border-top: 1px solid var(--border);
+}
+.tree-head {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.tree-head > svg {
+  justify-self: center;
+  color: var(--accent);
+}
+.tree p {
+  margin: 0;
+}
+.tree-bases {
+  margin: 6px 0 0 11px;
+  padding: 0;
+  list-style: none;
+}
+.tree-bases > li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 8px 0 8px 25px;
+}
+.tree-bases > li::before {
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 15px;
+  height: 30px;
+  border: solid var(--border-hover);
+  border-width: 0 0 1.5px 1.5px;
+  border-bottom-left-radius: 8px;
+  content: "";
+}
+.tree-bases > li:not(:last-child)::after {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  left: 0;
+  border-left: 1.5px solid var(--border-hover);
+  content: "";
+}
+.tree-bases nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.tree-bases nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+.tree .tree-none {
+  padding: 8px 0 4px 36px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+@media (max-width: 640px) {
+  .tree-head {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+  .tree-head > p {
+    display: none;
+  }
+}
+
+.page-more {
+  margin: var(--space-5) 0 0;
+}
+
+/* Forms on one line: fields share the width, the button closes the line. */
+.form-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.form-line > label {
+  flex: 1 1 160px;
+  max-width: 320px;
+}
+.form-line > label.is-wide {
+  flex-basis: 260px;
+  max-width: 460px;
+}
+
+/* A policy: what it does and its risk, then the value in force and how to
+   change it. */
+pre.is-wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Rows with several disclosures stay compact. */
+.admin-page .row .tech,
+.admin-page .tech + .tech {
+  margin-top: var(--space-1);
+}
+
+/* One model per task: the task, then the model in use and its choice. */
+.model-role p {
+  font-size: var(--type-field);
+}
+.model-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.model-forms {
+  grid-column: 1 / -1;
+}
+.admin-page button {
+  margin: 0;
+}
+.admin-page .row-title a,
+.admin-page .row-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.tech > .form-line {
+  padding: var(--space-2) 0 var(--space-4);
+}
+
+/* Aligned tables: one line per item, its actions at the end and the rest of
+   what is known on a second line. */
+.count {
+  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: var(--type-field);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.data td {
+  padding: 14px 24px 14px 0;
+  vertical-align: middle;
+}
+.data th {
+  padding-right: 24px;
+}
+.data .is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.data small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.data small:empty {
+  display: none;
+}
+.data small a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-border);
+  text-underline-offset: 3px;
+}
+.item-name strong {
+  font-size: var(--type-row);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.data .item > tr:hover,
+.data .item > tr:hover > td {
+  background: none;
+}
+.data .item.is-open > tr:first-child > td {
+  border-bottom-color: transparent;
+}
+.data .item:last-child > tr:last-child > td,
+.data .item:last-child:not(.is-open) > tr > td {
+  border-bottom: 0;
+}
+.data td.item-end {
+  position: relative;
+  width: 1%;
+  padding-right: 0;
+}
+.item-end > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.data .item-end form {
+  display: block;
+  min-width: 0;
+}
+.data button {
+  height: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--type-small);
+}
+.data .item-toggle {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+}
+.data .item-toggle:hover,
+.data .item-toggle[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--text);
+}
+.data .item-more > td {
+  padding: 0 0 20px;
+}
+.item-more[hidden] {
+  display: none !important;
+}
+.item-more p {
+  margin: 0 0 var(--space-2);
+}
+.item-more p {
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+/* All that is known of one row, side by side instead of down the page. */
+.item-more .facts,
+.item-more .facts:has(> dt) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 0 28px;
+  margin-top: 0;
+  padding: 6px 20px 10px;
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+  font-size: var(--type-small);
+}
+.item-more .facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  align-content: start;
+  padding: 10px 0;
+  border: 0;
+}
+.data .item-more .form-line {
+  display: flex;
+  flex-direction: row;
+}
+.data select {
+  height: auto;
+  font-size: var(--type-field);
+}
+.access-forms {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 640px;
+  padding-top: var(--space-2);
+}
+.access-forms button {
+  min-height: 40px;
+}
+.access-forms .form-line > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* The question floats by its button, so asking never moves the columns. */
+.item-end .confirm-submit {
+  position: absolute;
+  z-index: 5;
+  top: 6px;
+  right: 0;
+  width: 300px;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  text-align: left;
+  white-space: normal;
+}
+.item-end .confirm-submit button {
+  min-height: 40px;
+}
+.section:has(.confirm-submit) {
+  position: relative;
+  z-index: 5;
+}
+.ended > summary > span {
+  margin-left: var(--space-3);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* Reference that is seldom needed: one quiet line at the end of the page. */
+.page-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.page-reference > details,
+.admin-page .page-reference > .tech {
+  margin: 0;
+}
+.page-reference > details[open] {
+  flex-basis: 100%;
+  padding-bottom: var(--space-4);
+}
+
+@container (max-width: 640px) {
+  .data,
+  .data tbody,
+  .data tr,
+  .data td {
+    display: block;
+  }
+  .data thead {
+    display: none;
+  }
+  .data .item {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .data .item:last-child {
+    border-bottom: 0;
+  }
+  .data .item td {
+    width: auto;
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .data td[data-label] {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 0 12px;
+  }
+  .data td[data-label]::before {
+    content: attr(data-label);
+    grid-row: 1 / span 3;
+    color: var(--text-muted);
+    font-size: var(--type-small);
+  }
+  .data td[data-label] > * {
+    grid-column: 2;
+  }
+  .data .item-end > div {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-top: 6px;
+  }
+  .data .item-more > td {
+    padding: 10px 0 4px;
+  }
+  .item-end .confirm-submit {
+    position: static;
+    width: auto;
+  }
+  .item-end > div:has(.confirm-submit) > form {
+    flex-basis: 100%;
+  }
+  .ended > summary > span {
+    display: block;
+    margin-left: 0;
+  }
+}
+@media (max-width: 640px) {
+  #main-content table.data {
+    display: block;
+    overflow: visible;
+  }
+}
+.item-toggle::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.item-toggle[aria-expanded="true"]::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+/* Tables that follow each other share their columns. */
+@container (min-width: 860px) {
+  .data.is-even {
+    table-layout: fixed;
+  }
+  .data.is-even th:nth-child(1) {
+    width: 25%;
+  }
+  .data.is-even th:nth-child(2) {
+    width: 15%;
+  }
+  .data.is-even th:nth-child(4) {
+    width: 13%;
+  }
+  .data.is-even th:nth-child(5) {
+    width: 226px;
+  }
+}
+@container (max-width: 640px) {
+  .item-end > div > .item-toggle:first-child {
+    margin-left: -12px;
+  }
+}
+
+/* List and pane without a page of their own: on narrow screens the address
+   says whether the list or the item is on view. */
+.pick-about {
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+.admin-page .pick-meta > time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.admin-page .pick-meta {
+  justify-content: flex-start;
+}
+.pick-filter {
+  margin: 0 0 var(--space-3);
+  padding: 0 14px;
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  padding: var(--space-2) 0 var(--space-3);
+}
+.split-back {
+  display: none;
+}
+.split-view .form-line > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.split-view details {
+  margin-top: var(--space-2);
+}
+.finding-next {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .split.is-reading > .split-list {
+    display: none;
+  }
+  .split.is-reading > .split-view {
+    display: block;
+    position: static;
+    max-height: none;
+    padding: var(--space-4) 0 0;
+  }
+  .split.is-reading .split-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    margin-bottom: var(--space-2);
+    font-size: var(--type-small);
+    font-weight: 500;
+  }
+  .pick-filter {
+    padding: 0;
+  }
+}
+.data th:last-child,
+.data td:last-child {
+  padding-right: 0;
+}
+.data .button {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--type-small);
+}
+.shell-content main .item-name a {
+  color: var(--text);
+}
+.shell-content main .item-name a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.page-reference > p {
+  max-width: 90ch;
+  margin: 0;
+}
+.admin-page .setting .tech,
+.setting details {
+  margin-top: var(--space-2);
+}
+
+/* The tools a base is connected to, one per row. */
+.tools {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tool {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--border);
+}
+.tool h2 {
+  margin: 0;
+  font-size: var(--type-section);
+  line-height: 26px;
+}
+.tool-account {
+  margin-top: var(--space-4);
+}
+.tool-account + .tool-account {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.tool-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.tool-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.tool-facts dt {
+  flex-basis: 100%;
+  color: var(--text-muted);
+}
+.tool-actions {
+  display: contents;
+}
+.tool-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 34rem;
+}
+/* What is asked to connect one, under it. */
+.tool-open {
+  grid-column: 2 / -1;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.tool-open-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: var(--space-4);
+}
+.tool-open-head h3 {
+  margin: 0;
+  font-size: var(--type-card);
+}
+.tool-open .tool-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--gutter);
+  max-width: none;
+}
+.tool-open .tool-steps {
+  grid-row: span 4;
+  align-content: start;
+}
+.tool-open .tool-form > .actions,
+.tool-open .tool-form > .notice {
+  grid-column: 2;
+}
+@media (max-width: 1000px) {
+  .tool-open .tool-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tool-open .tool-form > .actions,
+  .tool-open .tool-form > .notice {
+    grid-column: 1;
+  }
+}
+.tool-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-left: 1.4em;
+}
+.tool-places {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 22rem;
+  margin: 0;
+  padding: var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tool-places label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.tool-places small {
+  margin-left: var(--space-2);
+  color: var(--text-muted);
+}
+@media (max-width: 40rem) {
+  .tool {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+  .tool > .button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* One connector: the problem on the left, its figures on the right. */
+.connector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
+  gap: 28px var(--gutter);
+  align-items: start;
+}
+.admin-page > .connector {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.connector h2 {
+  margin: 12px 0;
+  font-size: var(--type-section);
+  font-weight: 550;
+}
+.connector-problem p {
+  margin: 0 0 12px;
+}
+.connector-problem + .connector-problem {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.connector .connector-what {
+  font-size: var(--type-card);
+  font-weight: 550;
+}
+.connector-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px 20px;
+  margin: 0;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle);
+  font-size: var(--type-field);
+}
+.connector-facts dt {
+  color: var(--text-muted);
+}
+.connector-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.connector > .tech {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.split-view > .connector {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1000px) {
+  .connector {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Services at a glance, before anything else. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0 0 var(--space-6);
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--type-field);
+}
+.strip dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.strip dd {
+  margin: 2px 0 0;
+}
+.health .lead > p:not(.lead-kind) {
+  margin: 0;
+}
+.health .lead .row-meta {
+  margin-top: var(--space-1);
+}
+
+/* The log: the time leads, days separate, everything else on one line. */
+.audit {
+  margin-top: 0;
+}
+.audit-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+.audit-filter label {
+  flex: 0 1 280px;
+}
+.audit-filter a {
+  align-self: center;
+  margin-top: 18px;
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+.audit-log td {
+  padding-block: 11px;
+}
+.audit-log th:first-child {
+  width: 96px;
+}
+.audit-log .item-name strong {
+  font-size: var(--type-field);
+}
+.audit-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.data .audit-day th {
+  padding: 32px 0 10px;
+  border-bottom: 1px solid var(--border-hover);
+  color: var(--text);
+  font-size: var(--type-row);
+  font-weight: 550;
+}
+.audit-log pre {
+  margin: var(--space-3) 0 0;
+}
+
+.intent-decision {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+@container (max-width: 640px) {
+  .data .audit-day,
+  .data .audit-day th {
+    display: block;
+  }
+}
+
+.disclosures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+.disclosures > details[open] {
+  flex-basis: 100%;
+}
+.audit-log th:nth-child(2) {
+  width: 27%;
+}
+.audit-log th:nth-child(4) {
+  width: 21%;
+}
+.audit-log th:nth-child(5) {
+  width: 84px;
+}
+.shell-content main .audit-log td > a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-border);
+  text-underline-offset: 3px;
+}
+.admin-page .setting h2 + p,
+.admin-page .setting h3 + p {
+  margin-top: 8px;
+}
+/* The place of the button is kept while its question is open. */
+.data .item-end form {
+  min-width: 126px;
+  min-height: 32px;
+  text-align: right;
+}
+.admin-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.page-reference > * {
+  min-width: 0;
+}
+@container (max-width: 640px) {
+  .data .item-end form {
+    min-width: 0;
+    text-align: left;
+  }
+}
+/* The pane holds a form: it follows the list but never hides its end. */
+@media (min-width: 1001px) {
+  .admin-page .split-view {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .admin-page .split {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+  .admin-page .split-view {
+    padding-left: 24px;
+  }
+}
+@container (min-width: 600px) and (max-width: 680px) {
+  .admin-page .setting {
+    grid-template-columns: minmax(0, 1fr) 312px;
+    column-gap: 24px;
+  }
+}
+@container (min-width: 641px) and (max-width: 860px) {
+  .audit-log th:first-child {
+    width: 56px;
+  }
+  .audit-log th:nth-child(5) {
+    width: 32px;
+  }
+  .data td,
+  .data th {
+    padding-right: 16px;
+  }
+  .data.audit-log .item-toggle {
+    gap: 0;
+    padding: 0 12px;
+    font-size: 0;
+  }
+}
+@media (max-width: 1180px) {
+  .strip {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    column-gap: 16px;
+  }
+}
+@container (max-width: 640px) {
+  .data.audit-log .audit-day th {
+    width: auto;
+  }
+  .data.audit-log .item {
+    padding: 10px 0;
+  }
+  .audit-log .item > tr:first-child {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 32px;
+    align-items: start;
+  }
+  .data.audit-log td[data-label] {
+    display: block;
+    grid-column: 2;
+  }
+  .data.audit-log td.audit-time {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .data.audit-log td[data-label]::before {
+    content: none;
+  }
+  .data.audit-log td[data-label="Quién"] {
+    color: var(--text-muted);
+    font-size: var(--type-small);
+  }
+  .data.audit-log td.item-end {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .audit-log .item-end > div {
+    margin: 0;
+  }
+  .data.audit-log .item-toggle {
+    gap: 0;
+    margin: 0;
+    padding: 0 12px;
+    font-size: 0;
+  }
+}
+
+/* One thing per card where each is decided on its own: the name, what runs
+   now and how to change it sit together instead of at both ends of a line. */
+/* Choosing a model needs room for its forms. */
+
+.lead-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 48px;
+  margin-bottom: var(--space-6);
+  padding: 24px 26px;
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle);
+}
+.lead-card h2 {
+  margin: 6px 0 2px;
+  font-size: var(--type-section);
+}
+/* The same card with a picture at its side, up to its edges. */
+.lead-card.has-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 52%);
+  gap: 32px;
+  overflow: hidden;
+  padding: 0;
+}
+.lead-card.has-scene > div {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 26px 0 26px 28px;
+}
+.lead-card.has-scene h2 {
+  margin: 0;
+}
+.lead-card.has-scene .scene {
+  align-self: stretch;
+  min-height: 230px;
+}
+@media (max-width: 1000px) {
+  .lead-card.has-scene {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .lead-card.has-scene > div {
+    padding-right: 28px;
+  }
+  .lead-card.has-scene .scene {
+    min-height: 150px;
+    order: -1;
+  }
+}
+.eval-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: end;
+  margin-bottom: var(--space-4);
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+@media (max-width: 900px) {
+  .eval-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eval-add > button {
+    justify-self: start;
+  }
+}
+.tickets-lead {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.tickets-lead .scene {
+  height: clamp(110px, 18vh, 180px);
+}
+.tickets-lead > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 32px;
+  padding: 20px 24px;
+}
+.tickets-lead h2,
+.tickets-lead p {
+  margin: 0;
+}
+.security-figures {
+  margin-bottom: var(--space-6);
+}
+.security-figures > div {
+  min-width: 220px;
+}
+.security-figures small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.lead-card p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.tiles,
+.chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-4);
+}
+.tiles li {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.tiles small {
+  color: var(--text-muted);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips li {
+  padding: 6px 13px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-size: var(--type-small);
+}
+
+/* How something travels, with a dot that goes along it and then rests. */
+.flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-6);
+  padding: 24px 12px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  list-style: none;
+}
+.flow li {
+  align-content: start;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  text-align: center;
+}
+.flow strong {
+  margin-top: 8px;
+  font-size: var(--type-row);
+}
+.flow small {
+  color: var(--text-muted);
+}
+.flow-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.flow li + li::before {
+  position: absolute;
+  top: 23px;
+  right: calc(50% + 34px);
+  left: calc(-50% + 34px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border-hover);
+  content: "";
+}
+.flow li + li::after {
+  position: absolute;
+  top: 19px;
+  left: calc(-50% + 34px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+  opacity: 0;
+}
+.flow .is-stopped .flow-icon {
+  background: var(--amber-bg);
+  color: var(--amber-text);
+}
+.flow .is-stopped small {
+  color: var(--amber-text);
+}
+.flow .is-waiting .flow-icon {
+  background: var(--fill);
+  color: var(--text-muted);
+}
+.flow li.is-waiting::before {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--border-hover) 0 6px,
+    transparent 6px 12px
+  );
+}
+.flow li.is-waiting::after {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flow li + li::after {
+    animation: flow-dot 1.1s cubic-bezier(0.5, 0, 0.3, 1)
+      calc(0.4s + (var(--step) - 1) * 0.9s) 1;
+  }
+}
+@keyframes flow-dot {
+  0% {
+    left: calc(-50% + 34px);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(50% - 44px);
+    opacity: 0;
+  }
+}
+@media (max-width: 640px) {
+  .flow {
+    grid-auto-flow: row;
+    gap: 16px;
+  }
+  .flow li {
+    grid-template-columns: 48px minmax(0, 1fr);
+    justify-items: start;
+    gap: 0 14px;
+    text-align: left;
+  }
+  .flow-icon {
+    grid-row: span 2;
+  }
+  .flow li + li::before,
+  .flow li + li::after {
+    display: none;
+  }
+}
+.lead-card h2 + .actions {
+  margin-top: 16px;
+}
+.invite-done {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.invite-done .copy-value code {
+  overflow-wrap: anywhere;
+}
+.lifetime-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lifetime-form select {
+  width: 200px;
+  margin: 0;
+}
+.lifetime-form button {
+  margin: 0;
+}
+
+/* One's own account: who one is at the left, what can be changed beside it. */
+.account-page {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) minmax(0, 640px);
+  gap: var(--space-6);
+  align-items: start;
+  margin-top: var(--space-5);
+}
+.account-page > div > :first-child {
+  margin-top: 0;
+}
+.account-card {
+  padding: 28px 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.account-card h2 {
+  margin: 16px 0 2px;
+  overflow-wrap: anywhere;
+}
+.account-card > p {
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
+}
+.account-face {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 1.9rem;
+  font-weight: 600;
+}
+@media (max-width: 860px) {
+  .account-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Roles side by side: what each one is for, and lit what it may do. */
+.roles {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roles > li {
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.roles :is(h3, p) {
+  margin: 0;
+}
+.roles p {
+  color: var(--text-secondary);
+}
+.roles ul {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.roles ul > li {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--border-hover);
+  border-radius: 9px;
+  color: var(--border-strong);
+}
+.roles ul > li.is-allowed {
+  border: 1px solid transparent;
+  background: var(--accent-light);
+  color: var(--accent);
+}

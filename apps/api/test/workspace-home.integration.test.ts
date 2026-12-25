@@ -161,6 +161,19 @@ describeDb("workspace home operator projection", () => {
         }),
       ]),
     );
+    // Of one base only, and never of one the person may not see.
+    const only = (vaultId: string) =>
+      app.inject({
+        method: "GET",
+        url: `/v1/operator/workspace-home?vaultId=${vaultId}`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+    expect((await only(visibleVaultId)).body).toContain("VISIBLE-1");
+    const other = await only(hiddenVaultId);
+    expect(other.statusCode, other.body).toBe(200);
+    expect(other.body).not.toContain("VISIBLE-1");
+    expect(other.body).not.toContain("HIDDEN-1");
+    expect((await only("not-an-id")).statusCode).toBe(400);
     expect(JSON.stringify(body)).not.toContain("HIDDEN-1");
     expect(JSON.stringify(body)).not.toContain(hiddenVaultId);
     expect(body.projects).toEqual(

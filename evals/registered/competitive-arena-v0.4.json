@@ -24,10 +24,10 @@
     {
       "id": "graphify",
       "label": "Graphify",
-      "evidenceMode": "REFERENCE_ONLY",
-      "source": "packages/project-adapter Graphify adapter and its checked-in tests",
+      "evidenceMode": "OPTIONAL_EXTERNAL",
+      "source": "external comparator",
       "limitations": [
-        "Adapter behavior exists, but no same-corpus competitive run is executed by this arena."
+        "Not vendored; no comparable execution evidence is produced unless an external report is supplied."
       ]
     },
     {

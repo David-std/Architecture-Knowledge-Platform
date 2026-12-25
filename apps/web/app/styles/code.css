@@ -1,0 +1,1309 @@
+/* The map of the code. On a desk it fills the sheet, so the drawing has all
+   the room and nothing scrolls but the details beside it. */
+.shell-content:has(.code) {
+  padding: 0;
+}
+.shell-content:has(.code) > #main-content {
+  max-width: none;
+}
+.code {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 22px);
+  min-height: 560px;
+  padding: 0;
+}
+.code-head,
+.code-strip,
+.code-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 clamp(24px, 3.2vw, 48px);
+}
+.code-head {
+  gap: 12px 20px;
+  padding-top: 24px;
+}
+.code-head > .with-help {
+  flex: none;
+}
+.code-head > label > select {
+  min-width: 150px;
+}
+.code-head > .code-search {
+  margin-left: auto;
+}
+
+/* Search */
+.code-search {
+  position: relative;
+  width: min(380px, 100%);
+}
+.code-search > svg {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.code-search > input:not([type="checkbox"], [type="radio"]) {
+  padding-left: 36px;
+}
+.code-search > ul,
+.code-search > p {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  max-height: min(440px, 60vh);
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  list-style: none;
+}
+.code-search > p {
+  padding: 12px 14px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.code-search li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.code-search li:hover,
+.code-search li[aria-selected="true"] {
+  background: var(--fill);
+}
+.code-search li strong,
+.code-search li small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.code-search li strong {
+  font-size: var(--type-field);
+  line-height: 1.35;
+}
+.code-search li small {
+  color: var(--text-muted);
+  font-size: var(--type-least);
+}
+
+/* What it is made of, in one line. */
+.code-strip {
+  gap: 8px 30px;
+  min-height: 54px;
+  padding-top: 10px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+}
+.code-languages {
+  flex: none;
+  min-width: 200px;
+}
+.code-languages > div {
+  display: flex;
+  gap: 2px;
+  height: 5px;
+}
+.code-languages > div > span {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 1px;
+  background: var(--shade);
+}
+.code-languages [data-shade] {
+  --shade: #cdbfaa;
+}
+.code-languages [data-shade="0"] {
+  --shade: var(--primary);
+}
+.code-languages [data-shade="1"] {
+  --shade: #c9882f;
+}
+.code-languages [data-shade="2"] {
+  --shade: var(--accent);
+}
+.code-languages ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.code-languages li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--type-least);
+  white-space: nowrap;
+}
+.code-languages li::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--shade);
+  content: "";
+}
+.code-languages li small {
+  color: var(--text-muted);
+  font-size: inherit;
+}
+.code-strip > dl {
+  display: flex;
+  gap: 2px 26px;
+  white-space: nowrap;
+  margin: 0;
+}
+.code-strip > dl dt {
+  font-size: var(--type-least);
+  line-height: 1.4;
+}
+.code-strip > dl dd {
+  margin: 0;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.code-strip > button.drawer-open.drawer-open {
+  flex: none;
+  margin: 0;
+}
+.code-commit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  justify-content: flex-end;
+  margin: 0 0 0 auto;
+}
+
+/* Where one is, and how it is looked at. */
+.code-bar {
+  gap: 4px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.code-bar > .views {
+  gap: 0 22px;
+  flex-wrap: nowrap;
+  border: 0;
+}
+.code-crumbs {
+  flex: 1;
+  min-width: 0;
+}
+.code-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-crumbs li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.code-crumbs li + li::before {
+  margin: 0 8px;
+  color: var(--border-strong);
+  content: "/" / "";
+}
+.code-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  overflow-wrap: anywhere;
+}
+.code-crumbs a:hover {
+  color: var(--accent);
+}
+.code-crumbs a[aria-current] {
+  color: var(--text);
+  font-weight: 550;
+}
+.code-work {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 23vw, 400px);
+  min-height: 0;
+}
+.code-work.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.code-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.code-view > .empty,
+.code-wait {
+  margin: 0;
+  padding: 28px;
+}
+.code-command .copy-value {
+  gap: 20px;
+  align-items: center;
+}
+
+/* The drawing */
+.code-canvas {
+  position: absolute;
+  inset: 0;
+}
+.code-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.code-frame:active {
+  cursor: grabbing;
+}
+.code-frame:focus-visible {
+  outline-offset: -3px;
+}
+.code-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.code-plane > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.code-plane > svg > path {
+  fill: none;
+  stroke: #bfb29f;
+  stroke-linecap: round;
+}
+.code-plane marker path {
+  fill: #a3947e;
+}
+.code-plane > svg > path.is-implements {
+  stroke-dasharray: 6 5;
+}
+.code-plane marker.is-parent path {
+  fill: var(--bg);
+  stroke: #8d7e69;
+  stroke-width: 1.4;
+}
+/* What it uses in oxide, who uses it in ink. */
+.code-plane > svg > path.is-out {
+  stroke: var(--accent);
+}
+.code-plane > svg > path.is-in {
+  stroke: var(--text);
+}
+.code-plane > svg > path.is-dim {
+  opacity: 0.22;
+}
+.code-plane marker.is-out path {
+  fill: var(--accent);
+}
+.code-plane marker.is-in path {
+  fill: var(--text);
+}
+.code-plane marker.is-parent.is-out path {
+  fill: var(--bg);
+  stroke: var(--accent);
+}
+.code-plane marker.is-parent.is-in path {
+  fill: var(--bg);
+  stroke: var(--text);
+}
+
+/* A big place goes in frames, one for each module. */
+.code-group-frame {
+  position: absolute;
+  border: 2px solid var(--border-hover);
+  border-radius: 22px;
+  background: var(--bg-subtle);
+  pointer-events: none;
+}
+.code-group-frame > span {
+  display: block;
+  padding: 10px 18px 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.code-group-frame.is-far {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border-width: 7px;
+  border-color: var(--border-strong);
+  border-radius: 60px;
+  background: rgba(245, 241, 234, 0.5);
+  text-shadow:
+    0 0 0.4em var(--bg-subtle),
+    0 0 0.2em var(--bg-subtle);
+}
+.code-group-frame.is-far > span {
+  padding: 0;
+}
+/* From afar a class is a shape: a dark head and its body. */
+.code-plane.is-far .code-box.is-class {
+  border-width: 3px;
+  border-color: var(--border-strong);
+}
+.code-plane.is-far .code-box.is-class > .code-words {
+  background: var(--border-strong);
+  color: transparent;
+}
+.code-plane.is-far .code-box.is-class > .code-words small {
+  color: transparent;
+}
+.code-plane.is-far.is-focused .code-group-frame {
+  z-index: 0;
+}
+.code-box {
+  position: absolute;
+  gap: 9px;
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--border-hover);
+  border-radius: 9px;
+  background: var(--surface);
+  text-align: left;
+}
+.code-box:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.code-words {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.code-words strong {
+  font-size: var(--type-row);
+}
+.code-words small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.code-size {
+  position: absolute;
+  bottom: -1px;
+  left: 9px;
+  max-width: calc(100% - 18px);
+  height: 3px;
+  background: var(--border-strong);
+}
+.code-box.is-key {
+  border: 1.5px solid var(--text-secondary);
+}
+.code-box.is-key strong {
+  font-size: var(--type-section);
+  font-weight: 650;
+}
+.code-box.is-package,
+.code-box.is-folder {
+  background: var(--bg-subtle);
+}
+.code-box.is-application {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+}
+.code-box.is-application small {
+  color: var(--rail-text);
+}
+.code-box.is-application .code-size {
+  background: #c9882f;
+}
+.code-box.is-outside {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+.code-box.is-outside strong {
+  font-weight: 500;
+}
+.code-box.is-test {
+  border-style: dotted;
+}
+/* A drum, as databases are drawn everywhere. */
+.code-box.is-database {
+  padding: 8px 16px 0;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50% / 13px;
+  background: var(--amber-bg);
+}
+.code-box.is-database::before {
+  position: absolute;
+  inset: -1.5px -1.5px auto;
+  height: 13px;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50%;
+  background: var(--surface);
+  content: "";
+}
+.code-box.is-out,
+.code-box.is-out:hover {
+  border-color: var(--accent);
+}
+.code-box.is-in,
+.code-box.is-in:hover {
+  border-color: var(--text);
+}
+.code-box.is-dim {
+  opacity: 0.38;
+}
+/* Something is chosen: only what it touches stays in front. */
+.code-plane.is-focused > svg > path.is-dim {
+  opacity: 0.07;
+}
+.code-plane.is-focused .code-box.is-dim {
+  opacity: 0.16;
+}
+.code-plane.is-focused .code-box.is-dim:hover,
+.code-plane.is-focused .code-box.is-dim:focus-visible {
+  opacity: 0.8;
+}
+.code-plane.is-focused .code-box.is-out {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.code-plane.is-focused .code-box.is-in {
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+.code-box[aria-pressed="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+/* What someone moved, and what is chosen, is never behind another box. */
+.code-box.is-moved {
+  z-index: 1;
+}
+.code-box[aria-pressed="true"] {
+  z-index: 2;
+}
+.code-box:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+.code-uses {
+  position: absolute;
+  top: -10px;
+  right: 8px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--text);
+  color: #ffffff;
+  font-size: var(--type-least);
+  font-weight: 600;
+  line-height: 18px;
+}
+.is-out > .code-uses {
+  background: var(--accent);
+}
+
+/* What kind of thing it is, before its name. */
+.code-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-least);
+  font-weight: 600;
+  line-height: 1;
+}
+.code-mark.is-function,
+.code-mark.is-method,
+.code-mark.is-contract {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.code-mark.is-class {
+  background: var(--primary);
+  color: #ffffff;
+}
+.code-mark.is-interface,
+.code-mark.is-type,
+.code-mark.is-enum {
+  background: var(--amber-bg);
+  color: var(--amber-text);
+}
+.code-box.is-application .code-mark {
+  background: #3b342e;
+  color: #ffffff;
+}
+
+/* Classes: the name above, what they can do below a rule. */
+.code-box.is-class {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--border-strong);
+}
+.code-box.is-class > .code-words {
+  height: 46px;
+  align-content: center;
+  padding: 0 13px;
+  background: var(--bg-subtle);
+}
+.code-box.is-class > .code-words small {
+  font-size: var(--type-least);
+}
+.code-box.is-interface.is-class {
+  border-style: dashed;
+}
+.code-members {
+  display: grid;
+  padding: 7px 13px;
+  border-top: 1px solid var(--border-hover);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-least);
+  font-weight: 400;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.code-members small {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+.code-box.is-class > .code-uses {
+  display: none;
+}
+
+.code-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-hover);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.code-controls > button {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: transparent;
+}
+.code-controls > button:hover {
+  background: var(--fill);
+}
+.code-controls [data-tip]::after {
+  top: auto !important;
+  bottom: calc(100% + 8px);
+}
+.code-controls .help {
+  margin: 0 5px;
+}
+.code-more {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  min-height: 42px;
+  border-color: var(--border-hover);
+  background: var(--surface);
+  font-size: var(--type-small);
+}
+.code-more:hover {
+  background: var(--surface-hover);
+}
+
+/* Everything about one part. */
+.code-panel {
+  position: relative;
+  min-height: 0;
+  padding: 20px 22px 32px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 0 0 13px 0;
+  font-size: var(--type-small);
+}
+.code-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+}
+.code-panel h2 {
+  margin: 0;
+  padding-right: 28px;
+  font-size: var(--type-section);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.code-kind {
+  margin: 0 0 2px;
+  color: var(--text-muted);
+}
+.code-panel header .copy-value {
+  align-items: center;
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+.code-panel header .actions {
+  margin-top: 14px;
+}
+.code-panel header .actions > button {
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: var(--type-small);
+}
+.code-purpose {
+  margin: 16px 0;
+}
+.code-purpose > p {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: var(--type-row);
+  line-height: 1.5;
+}
+.code-purpose > small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.code-panel section {
+  margin-top: 20px;
+}
+.code-panel h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-hover);
+  font-size: var(--type-small);
+  font-weight: 600;
+}
+.code-panel h3 > span {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.code-panel section ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.code-panel li > button,
+.code-panel li > a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% + 16px);
+  min-height: 30px;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--type-small);
+  line-height: 1.4;
+  text-align: left;
+}
+.code-panel li > button:hover,
+.code-panel li > a:hover {
+  background: var(--fill);
+}
+.code-panel li > button > span:not(.code-mark),
+.code-panel li > a > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.code-panel li small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--type-least);
+  font-weight: 400;
+}
+.code-panel li > button > span > small {
+  display: block;
+}
+.code-panel li > button.code-symbol {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.code-symbol > span > strong {
+  display: block;
+}
+.code-symbol code {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--type-least);
+  font-weight: 400;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.code-symbol em,
+.code-list em {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-style: normal;
+  font-weight: 400;
+}
+.code-panel .code-signature {
+  margin: 14px 0 0;
+  padding: 11px 13px;
+  border: 1px solid var(--border-hover);
+  background: var(--surface);
+  font-size: var(--type-least);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.code-panel .facts {
+  margin-top: 14px;
+}
+.code-panel .facts > div {
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* Impact: what changes, and how far it reaches. */
+.code-impact {
+  padding: 18px 28px 40px;
+}
+.code-changing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.code-changing > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-changing > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 5px 0 14px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: var(--type-field);
+  font-weight: 550;
+}
+.code-changing > ul button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+.code-changing > ul button:hover {
+  background: var(--accent-hover);
+}
+.code-reach {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin: 22px 0 6px;
+}
+.code-reach path {
+  fill: var(--accent-border);
+}
+.code-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+}
+.code-columns h2 {
+  margin: 0 0 14px;
+  font-size: var(--type-row);
+  font-weight: 550;
+}
+.code-columns h2 > span {
+  display: block;
+  font-size: 2rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.code-columns section:first-child h2 > span {
+  color: var(--accent);
+}
+.code-group {
+  margin-bottom: 14px;
+}
+/* Before anything is chosen: the search in the middle, and what most of the
+   code leans on as cards to start from. */
+.code-impact.is-start {
+  padding: clamp(28px, 6vh, 64px) clamp(24px, 3.2vw, 48px) 40px;
+}
+.code-impact.is-start > .code-changing {
+  justify-content: center;
+}
+.code-impact.is-start .code-search {
+  width: min(620px, 100%);
+}
+.code-common {
+  margin-top: 36px;
+}
+.code-common h3 {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
+}
+.code-common ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-common button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.code-common button:hover {
+  border-color: var(--border-strong);
+}
+.code-common .code-mark {
+  grid-row: span 2;
+}
+.code-common strong,
+.code-common small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-common strong {
+  font-weight: 550;
+}
+.code-common small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.code-home {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: -12px;
+  border-radius: 8px;
+  color: var(--text);
+}
+.code-home:hover {
+  background: var(--fill);
+}
+.code-group h3 {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-hover);
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.code-group h3 > span {
+  color: var(--text-muted);
+}
+.code-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-group li > button {
+  display: block;
+  width: calc(100% + 16px);
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: transparent;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.code-group li > button:hover {
+  background: var(--fill);
+}
+.code-group li > button[aria-pressed="true"] {
+  background: var(--selected);
+}
+.code-group li span,
+.code-group li small {
+  display: block;
+}
+.code-group li span {
+  font-size: var(--type-small);
+}
+.code-group li small {
+  color: var(--text-muted);
+  font-size: var(--type-least);
+  font-weight: 400;
+}
+
+/* The same level as a list. */
+.code-lists,
+.code-view > .code-list {
+  padding: 8px 28px 32px;
+}
+.code-lists h2 {
+  margin: 24px 0 4px;
+  font-size: var(--type-row);
+}
+.code-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-list li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.code-list li > button {
+  flex: 1;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 8px;
+  background: transparent;
+  text-align: left;
+}
+.code-list li > button:hover {
+  background: var(--fill);
+}
+.code-list li > button[aria-pressed="true"] {
+  background: var(--selected);
+}
+.code-list li > button > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.code-list strong {
+  display: block;
+}
+.code-list small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.code-list em {
+  font-size: var(--type-small);
+}
+.code-list li > .code-enter {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1280px) {
+  .code-strip > dl > div:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .code-head,
+  .code-strip,
+  .code-bar {
+    padding-inline: 20px;
+  }
+  .code-strip {
+    gap: 8px 18px;
+  }
+  .code-strip > dl > div:nth-child(n + 2) {
+    display: none;
+  }
+  .code-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .code-reach {
+    display: none;
+  }
+  .code-columns {
+    margin-top: 24px;
+  }
+}
+@media (max-width: 860px) {
+  .code {
+    height: calc(100dvh - 59px);
+  }
+}
+/* On a phone, one column: the list and what was chosen below it. */
+@media (max-width: 760px) {
+  .code {
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+  .code-head,
+  .code-strip,
+  .code-bar {
+    flex-wrap: wrap;
+  }
+  .code-head > .code-search {
+    width: 100%;
+  }
+  .code-strip {
+    align-items: flex-start;
+    padding-block: 14px;
+  }
+  .code-languages {
+    flex: 1 1 100%;
+  }
+  .code-strip > dl {
+    flex-wrap: wrap;
+  }
+  .code-strip > dl > div:nth-child(n) {
+    display: block;
+  }
+  .code-strip > button.drawer-open.drawer-open {
+    margin-left: -8px;
+  }
+  .code-commit {
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .code-crumbs {
+    flex-basis: 100%;
+  }
+  .code-work {
+    display: block;
+  }
+  .code-view {
+    overflow: visible;
+  }
+  .code-lists,
+  .code-view > .code-list {
+    padding: 4px 12px 24px;
+  }
+  .code-lists h2 {
+    margin-left: 8px;
+  }
+  .code-panel {
+    border-top: 1px solid var(--border-hover);
+    border-left: 0;
+    border-radius: 0;
+    scroll-margin-top: 58px;
+    overflow: visible;
+  }
+  .code-impact {
+    padding: 18px 20px 32px;
+  }
+  .code-changing > .code-search {
+    width: 100%;
+  }
+  .code-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .code-columns h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .code-plane.is-moving {
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .code-box,
+  .code-plane > svg > path {
+    transition:
+      opacity 0.14s ease,
+      border-color 0.14s ease,
+      stroke 0.14s ease;
+  }
+  .code-canvas {
+    animation: appear 0.2s ease-out;
+  }
+}
+
+/* Before the first repository: what its map is, and how to bring it. */
+.first-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  gap: var(--gutter);
+  align-items: start;
+}
+.first-map figure {
+  margin: 0;
+}
+.first-map .scene {
+  aspect-ratio: 760 / 420;
+  border-radius: var(--radius-card);
+}
+.first-map figcaption {
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.first-map h2 {
+  margin: 4px 0 var(--space-4);
+}
+.first-map h3 {
+  margin: var(--space-5) 0 var(--space-3);
+}
+.first-map .copy-value {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.gains {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gains li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.gains svg {
+  flex: none;
+  color: var(--accent);
+}
+@media (max-width: 1000px) {
+  .first-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The repositories of the team, in their drawer. */
+.code-head > .repositories-open {
+  flex: none;
+  margin-left: auto;
+}
+.code-head > .repositories-open ~ .code-search {
+  margin-left: 0;
+}
+.repositories {
+  display: grid;
+  gap: 0;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+.repositories > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.repositories > li > .copy-value {
+  grid-column: 1 / -1;
+}
+.repositories a,
+.repositories div > span {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.repositories svg {
+  flex: none;
+}
+.repositories p {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+}
+
+/* From afar what answers is the frame, whole; its boxes only show its shape. */
+.code-plane.is-framed.is-far .code-box {
+  pointer-events: none;
+}
+.code-plane.is-framed .code-group-frame.is-far {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+.code-plane.is-framed .code-group-frame.is-far:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  outline: none;
+  background: rgba(248, 235, 226, 0.72);
+}
+.code-plane.is-framed .code-group-frame.is-far:hover > span {
+  color: var(--accent);
+}
+.code-zone {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 4;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 5px 16px 5px 5px;
+  border: 1px solid var(--border-hover);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.code-zone > button {
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px 0 8px;
+}

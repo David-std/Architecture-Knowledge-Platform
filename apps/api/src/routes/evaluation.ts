@@ -1,9 +1,27 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FastifyInstance } from "fastify";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import {
+  insertEvalRun,
+  intersectVaultPathPrefixes,
+  listActiveEvalCases,
+  listEvalRuns,
+  readEvalDocumentIdentities,
+  readLatestImportedVaultRevision,
+  readVaultEvalPackRows,
+  isTeamCase,
+  listEvalQuestions,
+  removeEvalQuestion,
+  saveEvalQuestion,
+  resolveAuthorizedVaultScope,
+  type Postgres,
+} from "@akp/postgres";
+import type { SearchHit } from "@akp/contracts";
 import { z } from "zod";
+import { forwardedCredentials } from "../forwarded-credentials.js";
+import { rankAnswerCandidates } from "../one-ranking.js";
 import { DeterministicQueryDecomposer } from "@akp/retrieval";
 import {
   loadEvaluationPack,
@@ -15,11 +33,15 @@ import {
 import {
   actorOf,
   audit,
+  hasSpaceAccess,
+  pathPrefixesForPermission,
   requirePermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
-import { queryKnowledge } from "./search.js";
-import type { RetrievalExecutionOptions } from "./search.js";
+import {
+  queryKnowledge,
+  type RetrievalExecutionOptions,
+} from "@akp/retrieval-engine";
 
 interface EvaluatedCase {
   slice: string;
@@ -37,8 +59,8 @@ function intersectionSize(
 }
 
 const EvaluationTarget = z.object({
-  spaceId: z.string().uuid(),
-  vaultId: z.string().uuid(),
+  spaceId: z.string().guid(),
+  vaultId: z.string().guid(),
   evalPack: z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{1,62}$/)
@@ -49,16 +71,12 @@ async function validateEvaluationTarget(
   db: Postgres,
   target: z.infer<typeof EvaluationTarget>,
 ): Promise<boolean> {
-  const result = await db.pool.query(
-    `select eval_pack from vaults
-      where id=$1 and space_id=$2 and enabled=true`,
-    [target.vaultId, target.spaceId],
-  );
-  if (result.rows.length !== 1) return false;
-  const registered = (result.rows[0]?.eval_pack ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const rows = await readVaultEvalPackRows(db, {
+    vaultId: target.vaultId,
+    spaceId: target.spaceId,
+  });
+  if (rows.length !== 1) return false;
+  const registered = (rows[0]?.eval_pack ?? {}) as Record<string, unknown>;
   return (
     target.evalPack === "generic" ||
     String(registered.name ?? "") === target.evalPack
@@ -73,6 +91,170 @@ function averageSlice(results: EvaluatedCase[], slice: string): number {
         matching.length;
 }
 
+/**
+ * Benchmark-only authorization: NEVER a substitute for normal retrieval
+ * admission. Only the eval:run HTTP path may create this branded authority,
+ * after verifying unrestricted space and durable vault membership.
+ */
+const benchmarkScopeSeal: unique symbol = Symbol(
+  "akp.benchmark.authorized.scope",
+);
+type BenchmarkAuthority = Readonly<{
+  [benchmarkScopeSeal]: true;
+  spaceId: string;
+  vaultId: string;
+  rawScopes: { vaultId: string; pathPrefix: string | null }[];
+}>;
+
+export function assertBenchmarkScopeBound(
+  requested: {
+    spaceId: string;
+    vaultId: string;
+    vaultIds: string[];
+    federated: boolean;
+  },
+  authorized: Pick<BenchmarkAuthority, "spaceId" | "vaultId">,
+): void {
+  if (
+    requested.spaceId !== authorized.spaceId ||
+    requested.vaultId !== authorized.vaultId ||
+    requested.federated ||
+    requested.vaultIds.length !== 1 ||
+    requested.vaultIds[0] !== authorized.vaultId
+  )
+    throw Error("BENCHMARK_SCOPE_ESCALATION_DENIED");
+}
+
+async function authorizeBenchmarkTarget(
+  db: Postgres,
+  actor: NonNullable<ReturnType<typeof actorOf>>,
+  target: { spaceId: string; vaultId: string },
+): Promise<BenchmarkAuthority> {
+  if (
+    !unrestrictedSpaceIdsForPermission(actor, "eval:run").includes(
+      target.spaceId,
+    )
+  )
+    throw Error("SPACE_ACCESS_DENIED");
+  // Benchmarks deliberately require unrestricted *eval:run*, not the
+  // end-user knowledge:read grant used by Search/Context.
+  const access = await resolveAuthorizedVaultScope(db, {
+    userId: actor.id,
+    spaceId: target.spaceId,
+    vaultId: target.vaultId,
+    vaultIds: [target.vaultId],
+    permission: "eval:run",
+    federated: false,
+  });
+  if (access.vaultIds.length !== 1 || access.vaultIds[0] !== target.vaultId)
+    throw Error("BENCHMARK_SCOPE_ESCALATION_DENIED");
+  if (access.accessByVault[target.vaultId]?.pathPrefix !== null)
+    throw Error("PATH_SCOPE_DENIED");
+  // eval:run is not a grant to inspect raw SOURCE. Raw resource candidates
+  // require a separate source:read authority, otherwise rawScopes is empty.
+  const rawScopes: BenchmarkAuthority["rawScopes"] = [];
+  if (hasSpaceAccess(actor, target.spaceId, "source:read")) {
+    try {
+      const rawGrant = await resolveAuthorizedVaultScope(db, {
+        userId: actor.id,
+        spaceId: target.spaceId,
+        vaultId: target.vaultId,
+        vaultIds: [target.vaultId],
+        permission: "source:read",
+        federated: false,
+      });
+      const vaultPrefix = rawGrant.accessByVault[target.vaultId]?.pathPrefix;
+      if (vaultPrefix !== undefined) {
+        for (const actorPrefix of pathPrefixesForPermission(
+          actor,
+          target.spaceId,
+          "source:read",
+        )) {
+          const intersection = intersectVaultPathPrefixes(
+            actorPrefix,
+            vaultPrefix,
+          );
+          if (intersection !== undefined)
+            rawScopes.push({
+              vaultId: target.vaultId,
+              pathPrefix: intersection,
+            });
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!["VAULT_ACCESS_DENIED", "VAULT_SCOPE_NOT_FOUND"].includes(message))
+        throw error; // DB/backend uncertainty must not silently grant SOURCE.
+    }
+  }
+  return Object.freeze({
+    [benchmarkScopeSeal]: true as const,
+    spaceId: target.spaceId,
+    vaultId: target.vaultId,
+    rawScopes: Object.freeze(
+      rawScopes.map((x) => Object.freeze(x)),
+    ) as unknown as BenchmarkAuthority["rawScopes"],
+  });
+}
+
+/** The benchmark uses the *one* existing engine, with explicit eval authority. */
+async function executeAuthorizedBenchmarkRetrieval(
+  db: Postgres,
+  scope: BenchmarkAuthority,
+  query: string,
+  configuration: {
+    channels?: RetrievalExecutionOptions["channels"];
+    allowVectorForBenchmark?: boolean;
+    deterministicRerank?: boolean;
+    queryDecomposition?: boolean;
+  },
+) {
+  if (!scope || scope[benchmarkScopeSeal] !== true)
+    throw Error("BENCHMARK_AUTHORIZATION_REQUIRED");
+  const input = {
+    query,
+    types: [],
+    minimumTrust: "MACHINE_SUPPORTED" as const,
+    mode: "SOURCE_BACKED" as const,
+    limit: 10,
+    spaceId: scope.spaceId,
+    vaultId: scope.vaultId,
+    vaultIds: [scope.vaultId],
+    federated: false,
+  };
+  assertBenchmarkScopeBound(input, scope);
+  return queryKnowledge(db, input, {
+    vaultIds: [scope.vaultId],
+    graphScopes: [{ vaultId: scope.vaultId, pathPrefix: null }],
+    pathAuthorizer: (_path: string, vaultId?: string) =>
+      vaultId === scope.vaultId,
+    rawScopes: scope.rawScopes,
+    authorizationResolved: true,
+    ...(configuration.channels ? { channels: configuration.channels } : {}),
+    ...(configuration.allowVectorForBenchmark === undefined
+      ? {}
+      : { allowVectorForBenchmark: configuration.allowVectorForBenchmark }),
+    ...(configuration.deterministicRerank ? { deterministicRerank: true } : {}),
+    ...(configuration.queryDecomposition
+      ? { queryTransformer: new DeterministicQueryDecomposer() }
+      : {}),
+  });
+}
+
+/**
+ * The directory that holds `evals`, going up from this file: it is not at the
+ * same distance from the source as from what is built from it.
+ */
+function evaluationRoot(): string {
+  let directory = path.dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(path.join(directory, "evals", "generic"))) {
+    const parent = path.dirname(directory);
+    if (parent === directory) throw new Error("EVAL_QUESTIONS_REQUIRED");
+    directory = parent;
+  }
+  return directory;
+}
+
 export async function runEvaluation(
   db: Postgres,
   configuration: {
@@ -80,27 +262,24 @@ export async function runEvaluation(
     channels?: RetrievalExecutionOptions["channels"];
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
-    associativePpr?: boolean;
-    communityGlobal?: boolean;
     queryDecomposition?: boolean;
+    /** What a person gets: their own search, for the questions of the team. */
+    search?: (query: string) => Promise<SearchHit[]>;
   },
-  spaceId: string,
   packName: string,
-  vaultId: string,
+  authority: BenchmarkAuthority,
 ): Promise<Record<string, unknown>> {
-  const root = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../..",
-  );
-  const checkedInCases = await loadEvaluationPack(root, packName);
-  const persisted = await db.pool.query(
-    `select id,category,query,expected,critical from eval_cases
-      where active=true and (space_id is null or space_id=$1)
-        and ($2::uuid is null or vault_id is null or vault_id=$2)
-      order by id`,
-    [spaceId, vaultId],
-  );
-  const persistedCases = persisted.rows.map((row) => {
+  if (!authority || authority[benchmarkScopeSeal] !== true)
+    throw Error("BENCHMARK_AUTHORIZATION_REQUIRED");
+  const { spaceId, vaultId } = authority;
+  const persisted = await listActiveEvalCases(db, { spaceId, vaultId });
+  // The questions of the pack are about its own example documents: a base
+  // whose team wrote its own is measured with those.
+  const ofTeam = persisted.some(isTeamCase);
+  const checkedInCases = ofTeam
+    ? []
+    : await loadEvaluationPack(evaluationRoot(), packName);
+  const persistedCases = persisted.map((row) => {
     const expected = (row.expected ?? {}) as Record<string, unknown>;
     return {
       id: String(row.id),
@@ -130,62 +309,26 @@ export async function runEvaluation(
   const results = [];
   for (const testCase of cases) {
     const started = performance.now();
-    const hits = await queryKnowledge(
-      db,
-      {
-        query: testCase.query,
-        types: [],
-        minimumTrust: "MACHINE_SUPPORTED",
-        mode: "SOURCE_BACKED",
-        limit: 10,
-        spaceId,
-        vaultId,
-        vaultIds: [vaultId],
-        federated: false,
-      },
-      {
-        vaultIds: [vaultId],
-        ...(configuration.channels ? { channels: configuration.channels } : {}),
-        ...(configuration.allowVectorForBenchmark === undefined
-          ? {}
-          : { allowVectorForBenchmark: configuration.allowVectorForBenchmark }),
-        ...(configuration.deterministicRerank
-          ? { deterministicRerank: true }
-          : {}),
-        ...(configuration.associativePpr
-          ? {
-              retrievalPolicy: {
-                graphMode: "ASSOCIATIVE" as const,
-                channels: {
-                  GRAPH_PPR: { enabled: true, weight: 1.1 },
-                },
-              },
-            }
-          : configuration.communityGlobal
-            ? {
-                retrievalPolicy: {
-                  graphMode: "GLOBAL" as const,
-                  channels: {
-                    COMMUNITY: { enabled: true, weight: 1.1 },
-                  },
-                },
-              }
-            : {}),
-        ...(configuration.queryDecomposition
-          ? { queryTransformer: new DeterministicQueryDecomposer() }
-          : {}),
-      },
-    );
+    const hits =
+      ofTeam && configuration.search
+        ? await configuration.search(testCase.query)
+        : await executeAuthorizedBenchmarkRetrieval(
+            db,
+            authority,
+            testCase.query,
+            configuration,
+          );
     const latencyMs = performance.now() - started;
     const rows =
       hits.length === 0
-        ? { rows: [] }
-        : await db.pool.query(
-            "select id,external_id,path from knowledge_documents where id=any($1::uuid[]) and space_id=$2 and vault_id=$3",
-            [hits.map((hit) => hit.documentId), spaceId, vaultId],
-          );
+        ? []
+        : await readEvalDocumentIdentities(db, {
+            documentIds: hits.map((hit) => hit.documentId),
+            spaceId,
+            vaultId,
+          });
     const identityById = new Map(
-      rows.rows.map((row) => {
+      rows.map((row) => {
         const stem = path.posix.basename(String(row.path), ".md");
         const externalId = String(row.external_id);
         const preferred = testCase.gold_documents.includes(stem)
@@ -375,47 +518,36 @@ export async function runEvaluation(
     faithfulnessCoverage: 0,
     noAnswerAccuracy: metrics.noAnswerAccuracy,
   };
-  const revision = await db.pool.query(
-    `select current_revision from vaults where space_id=$1
-      and ($2::uuid is null or id=$2)
-      order by last_imported_at desc nulls last limit 1`,
-    [spaceId, vaultId],
-  );
+  const corpusRevision = await readLatestImportedVaultRevision(db, {
+    spaceId,
+    vaultId,
+  });
   const runId = randomUUID();
-  await db.pool.query(
-    `
-    insert into eval_runs(id,space_id,vault_id,eval_pack,corpus_revision,retrieval_config,metrics,status)
-    values($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8)
-    `,
-    [
-      runId,
-      spaceId,
-      vaultId,
-      packName,
-      String(revision.rows[0]?.current_revision ?? "unknown"),
-      JSON.stringify({
-        name: configuration.name ?? "default",
-        channels: configuration.channels ?? [
-          "context-pack",
-          "exact",
-          "lexical",
-          "graph",
-        ],
-        vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
-        deterministicRerank: Boolean(configuration.deterministicRerank),
-        associativePpr: Boolean(configuration.associativePpr),
-        k: 10,
-      }),
-      JSON.stringify({ ...metrics, diagnosticMetrics, results }),
-      metrics.criticalFailures === 0 ? "PASSED" : "FAILED",
-    ],
-  );
+  await insertEvalRun(db, {
+    runId,
+    spaceId,
+    vaultId,
+    evalPack: packName,
+    corpusRevision: String(corpusRevision ?? "unknown"),
+    retrievalConfigJson: JSON.stringify({
+      name: configuration.name ?? "default",
+      channels: configuration.channels ?? ["context-pack", "exact", "lexical"],
+      vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
+      deterministicRerank: Boolean(configuration.deterministicRerank),
+      k: 10,
+    }),
+    metricsJson: JSON.stringify({ ...metrics, diagnosticMetrics, results }),
+    status: metrics.criticalFailures === 0 ? "PASSED" : "FAILED",
+  });
   return {
     runId,
     evalPack: packName,
     vaultId,
     configurationName: configuration.name ?? "default",
     status: metrics.criticalFailures === 0 ? "PASSED" : "FAILED",
+    authorityMode: "EVAL_RUN_UNRESTRICTED_VAULT",
+    independentSemanticGoldVerified: false,
+    releaseGateAccepted: false,
     ...metrics,
     diagnosticMetrics,
     results,
@@ -424,10 +556,12 @@ export async function runEvaluation(
 
 export async function runRetrievalBenchmark(
   db: Postgres,
-  spaceId: string,
   packName: string,
-  vaultId: string,
+  authority: BenchmarkAuthority,
 ): Promise<Record<string, unknown>> {
+  if (!authority || authority[benchmarkScopeSeal] !== true)
+    throw Error("BENCHMARK_AUTHORIZATION_REQUIRED");
+  const { spaceId, vaultId } = authority;
   // Keep the API benchmark in lockstep with the package-level matrix.  A
   // spread creates mutable channel arrays for the execution adapter while the
   // canonical matrix remains immutable and testable offline.
@@ -436,8 +570,6 @@ export async function runRetrievalBenchmark(
     channels: NonNullable<RetrievalExecutionOptions["channels"]>;
     allowVectorForBenchmark?: boolean;
     deterministicRerank?: boolean;
-    associativePpr?: boolean;
-    communityGlobal?: boolean;
     queryDecomposition?: boolean;
   }> = RETRIEVAL_BENCHMARK_MATRIX.map((configuration) => ({
     name: configuration.name,
@@ -450,21 +582,13 @@ export async function runRetrievalBenchmark(
     ...(configuration.deterministicRerank === undefined
       ? {}
       : { deterministicRerank: configuration.deterministicRerank }),
-    ...(configuration.associativePpr === undefined
-      ? {}
-      : { associativePpr: configuration.associativePpr }),
-    ...(configuration.communityGlobal === undefined
-      ? {}
-      : { communityGlobal: configuration.communityGlobal }),
     ...(configuration.queryDecomposition === undefined
       ? {}
       : { queryDecomposition: configuration.queryDecomposition }),
   }));
   const runs = [];
   for (const configuration of configurations) {
-    runs.push(
-      await runEvaluation(db, configuration, spaceId, packName, vaultId),
-    );
+    runs.push(await runEvaluation(db, configuration, packName, authority));
   }
   const ranked = [...runs]
     .filter(
@@ -518,6 +642,9 @@ export async function runRetrievalBenchmark(
   ].sort();
   return {
     status: "COMPLETED",
+    authorityMode: "EVAL_RUN_UNRESTRICTED_VAULT",
+    independentSemanticGoldVerified: false,
+    releaseGateAccepted: false,
     datasetCases: Number(runs[0]?.cases ?? 0),
     evalPack: packName,
     vaultId,
@@ -527,8 +654,6 @@ export async function runRetrievalBenchmark(
       channels: [...configuration.channels],
       vectorBenchmarkOnly: Boolean(configuration.allowVectorForBenchmark),
       rerank: Boolean(configuration.deterministicRerank),
-      associativePpr: Boolean(configuration.associativePpr),
-      communityGlobal: Boolean(configuration.communityGlobal),
       queryDecomposition: Boolean(configuration.queryDecomposition),
     })),
     datasetSlices,
@@ -600,7 +725,7 @@ export function registerEvaluationRoutes(
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
       const query = z
-        .object({ vaultId: z.string().uuid().optional() })
+        .object({ vaultId: z.string().guid().optional() })
         .safeParse(request.query);
       if (!query.success) {
         return reply.code(400).send({ code: "INVALID_EVAL_QUERY" });
@@ -629,15 +754,104 @@ export function registerEvaluationRoutes(
         }
       }
       if (authorizedVaultIds.length === 0) return { runs: [] };
-      const result = await db.pool.query(
-        `select id,space_id,vault_id,eval_pack,corpus_revision,metrics,status,created_at
-           from eval_runs
-          where space_id=any($1::uuid[])
-            and vault_id=any($2::uuid[])
-          order by created_at desc limit 50`,
-        [spaces, [...new Set(authorizedVaultIds)]],
+      const runs = await listEvalRuns(db, {
+        spaceIds: spaces,
+        vaultIds: [...new Set(authorizedVaultIds)],
+      });
+      return { runs };
+    },
+  );
+  /** The base of a request about its questions, once it may be evaluated. */
+  const evaluated = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    asked: unknown,
+  ): Promise<{ spaceId: string; vaultId: string } | null> => {
+    const parsed = z
+      .object({ spaceId: z.string().guid(), vaultId: z.string().guid() })
+      .safeParse(asked);
+    if (!parsed.success) {
+      await reply.code(400).send({ code: "INVALID_EVAL_TARGET" });
+      return null;
+    }
+    const target = { ...parsed.data, evalPack: "generic" };
+    const actor = actorOf(request)!;
+    try {
+      if (
+        !unrestrictedSpaceIdsForPermission(actor, "eval:run").includes(
+          target.spaceId,
+        )
+      )
+        throw new Error("SPACE_ACCESS_DENIED");
+      await authorizeBenchmarkTarget(db, actor, target);
+    } catch (error) {
+      await reply.code(403).send({
+        code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
+      });
+      return null;
+    }
+    return parsed.data;
+  };
+  app.get(
+    "/v1/evals/questions",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const base = await evaluated(request, reply, request.query);
+      return base ? { questions: await listEvalQuestions(db, base) } : reply;
+    },
+  );
+  app.post(
+    "/v1/evals/questions",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const { query, documentId, ...asked } = (request.body ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const base = await evaluated(request, reply, asked);
+      if (!base) return reply;
+      const question = z
+        .object({
+          query: z.string().trim().min(3).max(500),
+          documentId: z.string().guid(),
+        })
+        .safeParse({ query, documentId });
+      if (!question.success)
+        return reply.code(400).send({ code: "INVALID_EVAL_QUESTION" });
+      const id = `team-${randomUUID()}`;
+      if (!(await saveEvalQuestion(db, { id, ...base, ...question.data })))
+        return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });
+      await audit(
+        db,
+        request,
+        "eval.question.add",
+        "eval_case",
+        id,
+        { vaultId: base.vaultId },
+        base.spaceId,
       );
-      return { runs: result.rows };
+      return reply.code(201).send({ id });
+    },
+  );
+  app.delete<{ Params: { questionId: string } }>(
+    "/v1/evals/questions/:questionId",
+    { preHandler: requirePermission("eval:run") },
+    async (request, reply) => {
+      const base = await evaluated(request, reply, request.query);
+      if (!base) return reply;
+      const id = request.params.questionId;
+      if (!(await removeEvalQuestion(db, { id, ...base })))
+        return reply.code(404).send({ code: "EVAL_QUESTION_NOT_FOUND" });
+      await audit(
+        db,
+        request,
+        "eval.question.remove",
+        "eval_case",
+        id,
+        { vaultId: base.vaultId },
+        base.spaceId,
+      );
+      return { id };
     },
   );
   app.post(
@@ -660,18 +874,9 @@ export function registerEvaluationRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      let authority: BenchmarkAuthority;
       try {
-        const scope = await resolveAuthorizedVaultScope(db, {
-          userId: actor.id,
-          spaceId: parsed.data.spaceId,
-          permission: "eval:run",
-          vaultId: parsed.data.vaultId,
-          vaultIds: [parsed.data.vaultId],
-          federated: false,
-        });
-        if (scope.accessByVault[parsed.data.vaultId]?.pathPrefix !== null) {
-          return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
-        }
+        authority = await authorizeBenchmarkTarget(db, actor, parsed.data);
       } catch (error) {
         return reply.code(403).send({
           code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
@@ -680,13 +885,39 @@ export function registerEvaluationRoutes(
       if (!(await validateEvaluationTarget(db, parsed.data))) {
         return reply.code(404).send({ code: "EVAL_TARGET_NOT_FOUND" });
       }
-      const result = await runEvaluation(
-        db,
-        {},
-        parsed.data.spaceId,
-        parsed.data.evalPack,
-        parsed.data.vaultId,
-      );
+      let result: Record<string, unknown>;
+      try {
+        const { spaceId, vaultId, evalPack } = parsed.data;
+        const search = async (query: string): Promise<SearchHit[]> => {
+          const answer = await app.inject({
+            method: "POST",
+            url: "/v1/search",
+            headers: forwardedCredentials(request),
+            payload: {
+              spaceId,
+              vaultId,
+              vaultIds: [vaultId],
+              query,
+              limit: 10,
+            },
+          });
+          if (answer.statusCode !== 200)
+            throw new Error(`EVAL_SEARCH_FAILED_${answer.statusCode}`);
+          const { hits, exploratoryHits } = answer.json<{
+            hits: SearchHit[];
+            exploratoryHits: SearchHit[];
+          }>();
+          return rankAnswerCandidates(hits, exploratoryHits).slice(0, 10);
+        };
+        result = await runEvaluation(db, { search }, evalPack, authority);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === "EVAL_QUESTIONS_REQUIRED"
+        )
+          return reply.code(409).send({ code: "EVAL_QUESTIONS_REQUIRED" });
+        throw error;
+      }
       await audit(
         db,
         request,
@@ -719,18 +950,9 @@ export function registerEvaluationRoutes(
       }
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      let authority: BenchmarkAuthority;
       try {
-        const scope = await resolveAuthorizedVaultScope(db, {
-          userId: actor.id,
-          spaceId: parsed.data.spaceId,
-          permission: "eval:run",
-          vaultId: parsed.data.vaultId,
-          vaultIds: [parsed.data.vaultId],
-          federated: false,
-        });
-        if (scope.accessByVault[parsed.data.vaultId]?.pathPrefix !== null) {
-          return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
-        }
+        authority = await authorizeBenchmarkTarget(db, actor, parsed.data);
       } catch (error) {
         return reply.code(403).send({
           code: error instanceof Error ? error.message : "VAULT_ACCESS_DENIED",
@@ -741,9 +963,8 @@ export function registerEvaluationRoutes(
       }
       const result = await runRetrievalBenchmark(
         db,
-        parsed.data.spaceId,
         parsed.data.evalPack,
-        parsed.data.vaultId,
+        authority,
       );
       await audit(
         db,

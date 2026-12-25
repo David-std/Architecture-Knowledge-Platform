@@ -1,4 +1,7 @@
-import { akp } from "../../lib/api";
+import { t } from "../../lib/i18n";
+import { knownReferences } from "../../lib/known-references";
+import { akpVaults } from "../../lib/api";
+import { Empty, PageHeader } from "../components/ui";
 import { AuthoringForm } from "./authoring-form";
 
 type Vault = {
@@ -9,26 +12,31 @@ type Vault = {
 };
 
 export default async function AuthorPage() {
-  const result = await akp<{ vaults: Vault[] }>("/v1/vaults");
-  if (!result.vaults.length) {
-    return (
-      <main>
-        <p className="muted">Authoring</p>
-        <h1>Nuevo conocimiento</h1>
-        <div className="card">
-          No hay vaults visibles para esta identidad. El editor no amplía scope.
-        </div>
-      </main>
-    );
-  }
-
+  const result = await akpVaults<Vault>();
+  const known = Object.fromEntries(
+    await Promise.all(
+      result.vaults.map(
+        async (vault) => [vault.id, await knownReferences(vault.id)] as const,
+      ),
+    ),
+  );
   return (
     <main>
-      <p className="muted">
-        Flujo gobernado: Recovery local · Commit de draft · Revisión autorizada
-      </p>
-      <h1>Proponer conocimiento</h1>
-      <AuthoringForm vaults={result.vaults} />
+      <PageHeader
+        title={t("Escribir un documento")}
+        help={t(
+          "Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe.",
+        )}
+      />
+      {result.vaults.length ? (
+        <AuthoringForm vaults={result.vaults} known={known} />
+      ) : (
+        <Empty>
+          {t(
+            "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
+          )}
+        </Empty>
+      )}
     </main>
   );
 }

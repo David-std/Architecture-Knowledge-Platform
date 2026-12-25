@@ -1,0 +1,16 @@
+{
+  "description": "Tracked paths that still carry the code of a delivery stage. New ones are rejected; this list may only shrink.",
+  "paths": [
+    "db/migrations/093_s2_reviewed_source_propositions.sql",
+    "evals/fixtures/s2-g251-codefree-development/manifest.json",
+    "evals/fixtures/s2-g251-codefree-development/questions.json",
+    "evals/fixtures/s2-source-bound-relation-dev/absent-writer.json",
+    "evals/fixtures/s2-source-bound-relation-dev/cases.json",
+    "evals/fixtures/s2-source-bound-relation-dev/dev-labels.json",
+    "evals/registered/s2-source-span-holdout.json",
+    "packages/retrieval/scripts/s2-exact-context-token-shadow.ts",
+    "scripts/validate-s2-adjudications.mjs",
+    "scripts/validate-s2-span-holdout.mjs",
+    "test/fixtures/document-intelligence/s1-digital-two-page.pdf"
+  ]
+}

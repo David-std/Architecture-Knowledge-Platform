@@ -1,122 +1,350 @@
+import { t } from "../../lib/i18n";
+import { PageImage } from "../components/page-image";
 import Link from "next/link";
-import { akp } from "../../lib/api";
+import {
+  Authority,
+  Empty,
+  PageHeader,
+  Status,
+  type Tone,
+} from "../components/ui";
+import { akp, akpVaults } from "../../lib/api";
+import { OfBase } from "../components/of-base";
+import { codeLabel, dateTimeLabel, timeAgo } from "../../lib/labels";
+import { REVIEW_GROUPS, reviewGroup } from "../../lib/review-groups";
+import { describeReview } from "../../lib/review-title";
+import { ProposalExcerpt } from "./excerpt";
+import { WarningMarks } from "./warnings";
 
-interface ReviewRow {
+type ReviewRow = {
   id: string;
   status: string;
-  branch_name: string;
-  created_at: string;
-  updated_at?: string;
   author_name?: string | null;
-  vault_id?: string | null;
   vault_name?: string | null;
-  vault_key?: string | null;
-  impact_manifest?: unknown;
+  impact_manifest: Record<string, unknown>;
+  validation_report?: unknown;
+  created_at: string;
+  updated_at?: string | null;
+  decision_at?: string | null;
+  decision_reason?: string | null;
+};
+
+const TONES: Record<string, Tone> = {
+  CHANGES_REQUESTED: "attention",
+  REJECTED: "critical",
+};
+
+function State({ status }: { status: string }) {
+  if (status === "APPROVED") return <Authority kind="approved" />;
+  if (status === "PENDING") return <Authority kind="draft" />;
+  return <Status tone={TONES[status] ?? "quiet"}>{codeLabel(status)}</Status>;
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+/** How many of each group the summary shows; the group's own view has all. */
+const SUMMARY = { pendientes: 3, devueltas: 3, procesadas: 5 };
+/** How many proposals of a full list bring their text with them. */
+const SHEETS = 12;
+/** Originals without pages to draw: their text is shown instead. */
+const PLAIN_TEXT = /\.(?:md|markdown|txt|html?|json|csv|ya?ml)\b/iu;
+
+/** A proposal: what it says first, then who and since when. */
+function Sheet({ review }: { review: ReviewRow }) {
+  const about = describeReview(review);
+  const when = review.decision_at ?? review.updated_at ?? review.created_at;
+  const sourceId = review.impact_manifest.sourceId;
+  const text = <ProposalExcerpt reviewId={review.id} limit={7} />;
+  return (
+    <li>
+      <Link href={`/reviews/${review.id}`}>
+        <span className="sheet-view" aria-hidden="true">
+          {typeof sourceId === "string" && !PLAIN_TEXT.test(about.title) ? (
+            <PageImage sourceId={sourceId}>{text}</PageImage>
+          ) : (
+            text
+          )}
+        </span>
+        <span className="sheet-text">
+          <strong>{about.title}</strong>
+          <span>
+            {about.kind}
+            {t(", de ")}
+            {review.author_name ?? t("autor sin nombre")}
+          </span>
+          <WarningMarks validation={review.validation_report} />
+          <span className="sheet-foot">
+            <State status={review.status} />
+            <time dateTime={when}>{timeAgo(when)}</time>
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
 }
 
-function reviewTitle(review: ReviewRow): string {
-  const impact = asRecord(review.impact_manifest);
-  if (typeof impact.summary === "string" && impact.summary.trim()) {
-    return impact.summary.trim();
-  }
-  const changes = Array.isArray(impact.proposedChanges)
-    ? impact.proposedChanges
-    : [];
-  const first = asRecord(changes[0]);
-  if (typeof first.path === "string" && first.path.trim()) {
-    return `Cambio en ${first.path}`;
-  }
-  return "Propuesta de conocimiento";
+/** A proposal with what is needed to know if it is the one to decide now. */
+function Detailed({
+  review,
+  preview,
+}: {
+  review: ReviewRow;
+  preview: boolean;
+}) {
+  const about = describeReview(review);
+  const sourceId = review.impact_manifest.sourceId;
+  return (
+    <li>
+      <div className="review-detail-text">
+        <h3>
+          <Link href={`/reviews/${review.id}`}>{about.title}</Link>
+        </h3>
+        <WarningMarks validation={review.validation_report} />
+        {about.reason ? <p>{about.reason}</p> : null}
+        <dl className="split-facts">
+          <div>
+            <dt>{t("Tipo")}</dt>
+            <dd>{about.kind}</dd>
+          </div>
+          <div>
+            <dt>{t("Base")}</dt>
+            <dd>{review.vault_name ?? t("Sin nombre disponible")}</dd>
+          </div>
+          <div>
+            <dt>{t("Propuesta de")}</dt>
+            <dd>{review.author_name ?? t("Sin nombre disponible")}</dd>
+          </div>
+          <div>
+            <dt>{t("Espera desde")}</dt>
+            <dd>{timeAgo(review.created_at)}</dd>
+          </div>
+        </dl>
+        {preview ? <ProposalExcerpt reviewId={review.id} limit={8} /> : null}
+        <span className="actions">
+          <Link className="button-primary" href={`/reviews/${review.id}`}>
+            {t("Abrir y decidir")}
+          </Link>
+          {typeof sourceId === "string" ? (
+            <Link className="button" href={`/sources/${sourceId}`}>
+              {t("Leer el original")}
+            </Link>
+          ) : null}
+        </span>
+      </div>
+      {preview &&
+      typeof sourceId === "string" &&
+      !PLAIN_TEXT.test(about.title) ? (
+        <PageImage sourceId={sourceId} />
+      ) : null}
+    </li>
+  );
 }
 
-function actionLabel(status: string): string {
-  if (status === "PENDING") return "Revisar propuesta";
-  if (status === "CHANGES_REQUESTED") return "Ver cambios solicitados";
-  if (status === "APPROVED") return "Ver publicación";
-  if (status === "REJECTED") return "Ver rechazo";
-  return "Ver detalle";
+function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
+  return (
+    <table className="stack-table">
+      <thead>
+        <tr>
+          <th>{t("Propuesta")}</th>
+          <th>{t("Resultado")}</th>
+          <th>{t("Motivo")}</th>
+          {full ? (
+            <>
+              <th>{t("Base")}</th>
+              <th>{t("Propuesta de")}</th>
+            </>
+          ) : null}
+          <th className="is-number">{t("Decidida")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {reviews.map((review) => {
+          const about = describeReview(review);
+          const when =
+            review.decision_at ?? review.updated_at ?? review.created_at;
+          return (
+            <tr key={review.id}>
+              <td data-label={t("Propuesta")}>
+                <Link className="cell-title" href={`/reviews/${review.id}`}>
+                  {about.title}
+                </Link>
+                <span className="cell-support">{about.kind}</span>
+                <WarningMarks validation={review.validation_report} />
+              </td>
+              <td data-label={t("Resultado")}>
+                <State status={review.status} />
+              </td>
+              <td data-label={t("Motivo")} className="muted">
+                {review.decision_reason ?? "—"}
+              </td>
+              {full ? (
+                <>
+                  <td data-label={t("Base")}>{review.vault_name ?? "—"}</td>
+                  <td data-label={t("Propuesta de")}>
+                    {review.author_name ?? "—"}
+                  </td>
+                </>
+              ) : null}
+              <td className="is-number" data-label={t("Decidida")}>
+                <time dateTime={when}>
+                  {full ? dateTimeLabel(when) : timeAgo(when)}
+                </time>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
 }
 
-function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat("es", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "UTC",
-      }).format(date);
-}
+export default async function ReviewsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ grupo?: string; bases?: string }>;
+}) {
+  const [{ grupo, bases }, registry] = await Promise.all([
+    searchParams,
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const everyBase = bases === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const { reviews } = await akp<{ reviews: ReviewRow[] }>(
+    `/v1/reviews${inUse && !everyBase ? `?vaultId=${inUse.id}` : ""}`,
+  );
+  const only = REVIEW_GROUPS.find((group) => group.id === grupo)?.id;
+  const groups = REVIEW_GROUPS.filter((group) => !only || group.id === only)
+    .map(({ id, label }) => ({
+      id,
+      title: label,
+      items: reviews.filter((review) => reviewGroup(review.status) === id),
+    }))
+    .filter((group) => group.items.length || only || group.id === "pendientes");
+  // With nothing waiting, the last ones decided keep the page of use.
+  const waiting = reviews.some(
+    ({ status }) => reviewGroup(status) === "pendientes",
+  );
+  const latest =
+    only || waiting
+      ? []
+      : reviews
+          .filter((review) => review.decision_at)
+          .sort((left, right) =>
+            String(right.decision_at).localeCompare(String(left.decision_at)),
+          )
+          .slice(0, SUMMARY.pendientes);
+  const count = (status: string) =>
+    reviews.filter((review) => review.status === status).length;
 
-export default async function ReviewsPage() {
-  const result = await akp<{ reviews: ReviewRow[] }>("/v1/reviews");
   return (
     <main>
-      <p className="muted">
-        Cambios propuestos que aún dependen de la política de revisión y
-        publicación.
-      </p>
-      <h1>Revisiones</h1>
-      {result.reviews.length ? (
-        <div style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Propuesta</th>
-                <th>Estado</th>
-                <th>Vault</th>
-                <th>Autor</th>
-                <th>Actualizada</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.reviews.map((review) => (
-                <tr key={review.id}>
-                  <td>
-                    <strong>{reviewTitle(review)}</strong>
-                    <br />
-                    <small className="muted">
-                      ID <code>{review.id.slice(0, 8)}</code> · rama{" "}
-                      <code>{review.branch_name}</code>
-                    </small>
-                  </td>
-                  <td>
-                    <span className="badge">{review.status}</span>
-                  </td>
-                  <td>
-                    {review.vault_name ?? "Vault autorizado"}
-                    <br />
-                    <small className="muted">
-                      {review.vault_key ??
-                        (review.vault_id
-                          ? review.vault_id.slice(0, 8)
-                          : "sin identificador")}
-                    </small>
-                  </td>
-                  <td>{review.author_name ?? "No disponible"}</td>
-                  <td>{dateLabel(review.updated_at ?? review.created_at)}</td>
-                  <td>
-                    <Link href={`/reviews/${review.id}`}>
-                      {actionLabel(review.status)}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="card" role="status">
-          No hay propuestas visibles en tu alcance.
-        </div>
-      )}
+      <PageHeader
+        title={t("Revisiones")}
+        help={t(
+          "Solo lo que apruebes aquí pasa a ser conocimiento que se cita.",
+        )}
+        state={
+          <>
+            <span>
+              {count("APPROVED")}
+              {t(" aprobadas")}
+            </span>
+            <span>
+              {count("REJECTED")}
+              {t(" rechazadas")}
+            </span>
+            {count("CHANGES_REQUESTED") ? (
+              <span>
+                {count("CHANGES_REQUESTED")}
+                {t(" con cambios solicitados")}
+              </span>
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            {only ? (
+              <Link className="button" href="/reviews">
+                {t("Ver el resumen")}
+              </Link>
+            ) : null}
+            <Link className="button" href="/author">
+              {t("Escribir un documento")}
+            </Link>
+          </>
+        }
+      />
+      <OfBase
+        name={inUse?.name}
+        all={everyBase}
+        href={only ? `/reviews?grupo=${only}` : "/reviews"}
+      />
+      {groups.map((group) => {
+        const shown = only
+          ? group.items
+          : group.items.slice(0, SUMMARY[group.id]);
+        return (
+          <section
+            key={group.id}
+            className="section"
+            aria-labelledby={group.id}
+          >
+            <div className="section-head">
+              <h2 id={group.id}>
+                {group.id === "pendientes"
+                  ? t("Esperan tu decisión")
+                  : group.title}{" "}
+                <span className="count">{group.items.length}</span>
+              </h2>
+              {!only && group.items.length ? (
+                <Link
+                  href={`/reviews?grupo=${group.id}`}
+                  aria-label={t`Ver todas con detalle: ${group.title}`}
+                >
+                  {t("Ver todas con detalle")}
+                </Link>
+              ) : null}
+            </div>
+            {!shown.length ? (
+              <>
+                <Empty>
+                  {group.id === "pendientes"
+                    ? t("No hay nada por decidir.")
+                    : t("No hay propuestas en este grupo.")}
+                </Empty>
+                {latest.length ? (
+                  <>
+                    <h3 className="sheets-title">
+                      {t("Lo último que se decidió")}
+                    </h3>
+                    <ul className="sheets">
+                      {latest.map((review) => (
+                        <Sheet key={review.id} review={review} />
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </>
+            ) : group.id !== "pendientes" ? (
+              <Decided reviews={shown} full={Boolean(only)} />
+            ) : only ? (
+              <ul className="review-details">
+                {shown.map((review, index) => (
+                  <Detailed
+                    key={review.id}
+                    review={review}
+                    preview={index < SHEETS}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <ul className="sheets">
+                {shown.map((review) => (
+                  <Sheet key={review.id} review={review} />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </main>
   );
 }

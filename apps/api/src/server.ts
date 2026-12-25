@@ -1,3 +1,21 @@
+import {
+  deploymentEmbedding,
+  effectiveHybridFusion,
+  registerRetrievalSettingsRoutes,
+  type DeploymentRetrievalSettings,
+} from "./routes/retrieval-settings.js";
+import { registerModelRoleRoutes } from "./routes/model-roles.js";
+import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
+import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
+import {
+  createSpaceTranslatorResolver,
+  createSpaceWriterResolver,
+  loadModelRoles,
+} from "./model-roles.js";
+import {
+  buildReaderVerifier,
+  createRequestReaderResolver,
+} from "./evidence-reader-runtime.js";
 import "./instrumentation.js";
 import { config } from "dotenv";
 import path from "node:path";
@@ -8,36 +26,69 @@ import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import {
   Postgres,
+  documentModelBoundaries,
+  spaceModelResidency,
+  withStoredCredentials,
   claimContextFabricNode,
   resolveContextFabricIdentity,
 } from "@akp/postgres";
-import { MinioObjectStore } from "@akp/object-store";
+import { MinioObjectStore, type ObjectStore } from "@akp/object-store";
 import {
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
   type ActiveTrace,
 } from "@akp/observability";
 import {
+  CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
+  ContextualCrossEncoderEvidenceVerifier,
   DeterministicQueryDecomposer,
+  LayeredEvidenceAdmissionPipeline,
+  LocalMultilingualQaEvidenceVerifier,
+  LocalPassageReader,
+  type PassageReader,
+  LocalBgeCrossEncoderReranker,
+  type BoundedCrossEncoderPort,
+  OpenAICompatibleQueryTranslator,
+  QueryConditionedSemanticEvidenceReader,
+  ReaderEvidenceVerifier,
+  type LayeredEvidenceAdmissionEvaluator,
+  type QueryConditionedEvidenceVerifier,
+  type QueryConditionedEvidenceVerifierMode,
   type QueryTransformerPort,
   type Tokenizer,
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "./routes/search.js";
+import { registerContextRoutes } from "./routes/context.js";
+import {
+  type RetrievalRuntimeDependencies,
+  resolveMaxUnitsPerDocument,
+  visualChannelEnabled,
+  warmUpRetrievalModels,
+  type AdmissionObservation,
+} from "@akp/retrieval-engine";
 import { registerIngestRoutes } from "./routes/ingest.js";
+import { registerModelTaskRoutes } from "./routes/model-tasks.js";
 import { registerKnowledgeRoutes } from "./routes/knowledge.js";
+import { registerSourceOriginalRoutes } from "./routes/source-original.js";
+import { registerSourceClassificationRoutes } from "./routes/source-classification.js";
 import { registerReviewRoutes } from "./routes/reviews.js";
 import { registerEvaluationRoutes } from "./routes/evaluation.js";
-import { registerProjectRoutes } from "./routes/projects.js";
+import { registerCodeMapRoutes } from "./routes/code-map.js";
 import { registerSessionRoutes } from "./routes/sessions.js";
 import { registerContextFabricRoutes } from "./routes/context-fabric.js";
 import { registerDecisionWorkflowRoutes } from "./routes/decision-workflow.js";
 import { registerWorkspacePresenceRoutes } from "./routes/workspace-presence.js";
 import { registerGovernanceRoutes } from "./routes/governance.js";
-import { registerProviderTaskRoutes } from "./routes/provider-tasks.js";
 import { registerOperatorRoutes } from "./routes/operator.js";
 import { registerAuthentication } from "./auth.js";
 import { registerWriteIdempotency } from "./idempotency.js";
+import { registerConnectionRoutes } from "./routes/connections.js";
+import { registerAccountRoutes } from "./routes/account.js";
+import { registerAskedQuestionRoutes } from "./routes/asked-questions.js";
+import { registerVaultCoverRoutes } from "./routes/vault-covers.js";
+import { registerOrganizationRoutes } from "./routes/organizations.js";
 import { registerWebAuthRoutes } from "./routes/web-auth.js";
+import { trustedProxySetting } from "./trusted-proxy.js";
 import { registerSchemaGovernanceRoutes } from "./routes/schema-governance.js";
 import { registerProfileActivationRoutes } from "./routes/profile-activation.js";
 import { registerProfileGovernanceRoutes } from "./routes/profile-governance.js";
@@ -45,11 +96,20 @@ import { registerErrorBookRoutes } from "./routes/error-book.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerAuditExportRoutes } from "./routes/audit-export.js";
 import { registerInteroperabilityRoutes } from "./routes/interoperability.js";
-import { registerCodeGraphRoutes } from "./routes/code-graph.js";
 import { registerCodeKnowledgeLinkRoutes } from "./routes/code-knowledge-links.js";
 import { registerTemporalTruthRoutes } from "./routes/temporal-truth.js";
 import { registerAssuranceRoutes } from "./routes/assurance.js";
+import { registerToolConnectionRoutes } from "./routes/tool-connections.js";
 import { registerSourceConnectorRoutes } from "./routes/source-connectors.js";
+import { registerTicketWriteBackRoutes } from "./routes/ticket-write-back.js";
+import { registerTeamPolicyRoutes } from "./routes/team-policies.js";
+import { registerAnswerRoutes } from "./routes/answer.js";
+import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
+import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
+import {
+  PinnedOllamaAnswerWriter,
+  type AnswerWriterProvider,
+} from "./answer-writer-ollama.js";
 
 config({
   path: path.resolve(
@@ -59,16 +119,97 @@ config({
 });
 
 export interface ApiServerDependencies {
+  /** Explicit evaluation-only sink; absent in normal deployment. */
+  admissionObservationSink?: (record: AdmissionObservation) => void;
   contextTokenizer?: Tokenizer;
   queryTransformer?: QueryTransformerPort;
+  queryTransformMode?: "ALWAYS" | "ON_WEAK_RETRIEVAL";
+  /** Optional injected relevance-only model for controlled experiments. */
+  crossEncoderReranker?: BoundedCrossEncoderPort;
+  evidenceVerifier?: QueryConditionedEvidenceVerifier;
+  passageReader?: PassageReader;
+  evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
+  evidenceVerifierMaxCandidates?: number;
+  evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
+  /** Pinned Writer for POST /v1/answer; when absent the route is not registered
+   * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
+  answerWriterProvider?: AnswerWriterProvider;
+  /** Immutable raw source store; defaults to the configured MinIO bucket. */
+  rawObjectStore?: ObjectStore;
 }
 
 export function buildServer(dependencies: ApiServerDependencies = {}) {
   const runtimeConfig = loadApiRuntimeConfig();
+  // One cross-encoder shortlists passages for every Reader this server runs.
+  const readerShortlist =
+    !dependencies.evidenceVerifier &&
+    runtimeConfig.evidenceVerifierProvider === "cross-encoder-reader" &&
+    runtimeConfig.evidenceReader
+      ? new ContextualCrossEncoderEvidenceVerifier({
+          minimumSupportScore: CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
+      : undefined;
+  const runtimeEvidenceVerifier =
+    dependencies.evidenceVerifier ??
+    (runtimeConfig.evidenceVerifierProvider === "local-multilingual-qa"
+      ? new LocalMultilingualQaEvidenceVerifier({
+          minimumSupportScore:
+            runtimeConfig.evidenceVerifierMinimumSupportScore as number,
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
+      : runtimeConfig.evidenceVerifierProvider === "contextual-cross-encoder"
+        ? new ContextualCrossEncoderEvidenceVerifier({
+            minimumSupportScore:
+              runtimeConfig.evidenceVerifierMinimumSupportScore ??
+              CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
+            localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+          })
+        : runtimeConfig.evidenceReader && readerShortlist
+          ? buildReaderVerifier(runtimeConfig.evidenceReader, readerShortlist)
+          : undefined);
+  // LAYERED admits only through the layered pipeline; the configured reader
+  // verifier becomes its semantic layer and fails closed on timeout/error.
+  const evidenceAdmissionPipeline =
+    dependencies.evidenceAdmissionPipeline ??
+    ((dependencies.evidenceVerifierMode ??
+      runtimeConfig.evidenceVerifierMode) === "LAYERED" &&
+    runtimeEvidenceVerifier
+      ? new LayeredEvidenceAdmissionPipeline({
+          semanticReader: new QueryConditionedSemanticEvidenceReader({
+            verifier: runtimeEvidenceVerifier,
+            timeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+          }),
+        })
+      : undefined);
+  // An Evidence Reader with admission authority reads the passages itself.
+  const admissionMode =
+    dependencies.evidenceVerifierMode ?? runtimeConfig.evidenceVerifierMode;
+  const ownedPassageReader =
+    !dependencies.passageReader &&
+    runtimeConfig.passageReaderEnabled &&
+    admissionMode === "SHADOW"
+      ? new LocalPassageReader({
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
+      : undefined;
+  const passageReader = dependencies.passageReader ?? ownedPassageReader;
+  const ownedRuntimeEvidenceVerifier =
+    dependencies.evidenceVerifier === undefined &&
+    (runtimeEvidenceVerifier instanceof LocalMultilingualQaEvidenceVerifier ||
+      runtimeEvidenceVerifier instanceof
+        ContextualCrossEncoderEvidenceVerifier ||
+      runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier)
+      ? runtimeEvidenceVerifier
+      : null;
   const app = Fastify({
     logger: process.env.NODE_ENV !== "test",
     bodyLimit: 10 * 1024 * 1024,
     requestTimeout: 30_000,
+    // The Web console signs people in through its server, so the client
+    // address (used for sign-in throttling and audit) arrives in
+    // X-Forwarded-For from a trusted proxy. Loopback by default.
+    trustProxy: trustedProxySetting(process.env.AKP_TRUST_PROXY),
   });
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required");
@@ -83,16 +224,16 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     process.env.AKP_RAW_SECRET_KEY,
     process.env.AKP_RAW_BUCKET,
   ];
-  const rawObjectStore = rawStoreConfig.every((value): value is string =>
-    Boolean(value?.trim()),
-  )
-    ? new MinioObjectStore({
-        endpoint: process.env.AKP_RAW_ENDPOINT as string,
-        accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
-        secretKey: process.env.AKP_RAW_SECRET_KEY as string,
-        bucket: process.env.AKP_RAW_BUCKET as string,
-      })
-    : undefined;
+  const rawObjectStore =
+    dependencies.rawObjectStore ??
+    (rawStoreConfig.every((value): value is string => Boolean(value?.trim()))
+      ? new MinioObjectStore({
+          endpoint: process.env.AKP_RAW_ENDPOINT as string,
+          accessKey: process.env.AKP_RAW_ACCESS_KEY as string,
+          secretKey: process.env.AKP_RAW_SECRET_KEY as string,
+          bucket: process.env.AKP_RAW_BUCKET as string,
+        })
+      : undefined);
   const telemetry = new OpenTelemetryBridge();
   const requestTraces = new Map<
     string,
@@ -234,36 +375,291 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerAuditRoutes(app, db);
   registerAuditExportRoutes(app, db, rawObjectStore);
   registerInteroperabilityRoutes(app, db);
-  registerCodeGraphRoutes(app, db);
   registerCodeKnowledgeLinkRoutes(app, db);
   registerTemporalTruthRoutes(app, db);
   registerAssuranceRoutes(app, db);
   registerSourceConnectorRoutes(app, db);
-  registerProviderTaskRoutes(app, db);
+  registerToolConnectionRoutes(app, db);
+  registerTicketWriteBackRoutes(app, db);
+  registerTeamPolicyRoutes(app, db);
   registerOperatorRoutes(app, db);
+  registerOrganizationRoutes(app, db);
+  registerAccountRoutes(app, db);
+  registerVaultCoverRoutes(app, db);
+  registerAskedQuestionRoutes(app, db);
+  registerConnectionRoutes(app, db);
+  // Translations only add lexical/vector retrieval variants; admission still
+  // judges every candidate against the original query.
   const queryTransformer =
     dependencies.queryTransformer ??
-    (process.env.AKP_QUERY_TRANSFORM_ENABLED === "true"
+    (runtimeConfig.queryTransformProvider === "deterministic-decomposer"
       ? new DeterministicQueryDecomposer()
+      : runtimeConfig.queryTranslation
+        ? new OpenAICompatibleQueryTranslator({
+            baseUrl: runtimeConfig.queryTranslation.baseUrl,
+            model: runtimeConfig.queryTranslation.model,
+            corpusLanguages: runtimeConfig.queryTranslation.corpusLanguages,
+            timeoutMs: runtimeConfig.queryTranslation.timeoutMs,
+            jsonResponseFormat:
+              runtimeConfig.queryTranslation.jsonResponseFormat,
+            ...(runtimeConfig.queryTranslation.apiKey
+              ? { apiKey: runtimeConfig.queryTranslation.apiKey }
+              : {}),
+          })
+        : undefined);
+  const crossEncoderReranker =
+    dependencies.crossEncoderReranker ??
+    (runtimeConfig.bgeRerankEnabled
+      ? new LocalBgeCrossEncoderReranker({ localFilesOnly: true })
       : undefined);
-  registerSearchRoutes(app, db, {
+  if (crossEncoderReranker instanceof LocalBgeCrossEncoderReranker) {
+    app.addHook("onClose", async () => {
+      await crossEncoderReranker.dispose();
+    });
+  }
+  if (runtimeConfig.modelWarmUp) {
+    // Background load so the first request does not pay model start-up.
+    app.addHook("onReady", async () => {
+      void warmUpRetrievalModels(db, {
+        embeddings: process.env.AKP_VECTOR_ENABLED === "true",
+        ...(crossEncoderReranker instanceof LocalBgeCrossEncoderReranker
+          ? { crossEncoder: crossEncoderReranker }
+          : {}),
+        ...(passageReader ? { passageReader } : {}),
+      }).then((result) =>
+        app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
+      );
+    });
+  }
+  const retrievalRouteDependencies: RetrievalRuntimeDependencies = {
+    ...(crossEncoderReranker
+      ? {
+          crossEncoderReranker,
+          crossEncoderRerankMaxCandidates: runtimeConfig.bgeRerankMaxCandidates,
+        }
+      : {}),
+    ...(dependencies.admissionObservationSink
+      ? { admissionObservationSink: dependencies.admissionObservationSink }
+      : {}),
     ...(dependencies.contextTokenizer
       ? { contextTokenizer: dependencies.contextTokenizer }
       : {}),
-    ...(queryTransformer ? { queryTransformer } : {}),
+    ...(queryTransformer
+      ? {
+          queryTransformer,
+          queryTransformMode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+        }
+      : {}),
+    resolveQueryTransformer: createSpaceTranslatorResolver(db),
+    ...(passageReader ? { passageReader } : {}),
+    ...(runtimeEvidenceVerifier
+      ? { evidenceVerifier: runtimeEvidenceVerifier }
+      : {}),
+    ...(runtimeEvidenceVerifier
+      ? {
+          evidenceVerifierMode:
+            dependencies.evidenceVerifierMode ??
+            runtimeConfig.evidenceVerifierMode,
+        }
+      : {}),
+    ...(runtimeEvidenceVerifier
+      ? {
+          evidenceVerifierMaxCandidates:
+            dependencies.evidenceVerifierMaxCandidates ??
+            runtimeConfig.evidenceVerifierMaxCandidates,
+        }
+      : {}),
+    ...(evidenceAdmissionPipeline
+      ? {
+          evidenceAdmissionPipeline,
+          evidenceAdmissionMinDistinctDocuments:
+            runtimeConfig.evidenceAdmissionMinDistinctDocuments,
+          evidenceAdmissionAbstainOnConflict:
+            runtimeConfig.evidenceAdmissionAbstainOnConflict,
+        }
+      : {}),
+    readerRankingMode: runtimeConfig.readerRankingMode,
+    // A space's Reader model and a knowledge base's read budget apply to the
+    // Reader this deployment builds; an injected pipeline is used as given.
+    ...(evidenceAdmissionPipeline &&
+    !dependencies.evidenceAdmissionPipeline &&
+    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
+    readerShortlist &&
+    runtimeConfig.evidenceReader
+      ? {
+          resolveRequestReader: createRequestReaderResolver({
+            config: runtimeConfig.evidenceReader,
+            shortlist: readerShortlist,
+            admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+            deploymentPipeline: evidenceAdmissionPipeline,
+            allowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+            credentials: (spaceId, names) =>
+              withStoredCredentials(db, spaceId, names),
+            loadReaderRole: async (spaceId) => {
+              const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
+              if (!role) return undefined;
+              const { updatedAt: _updatedAt, ...setting } = role;
+              return setting;
+            },
+            spaceResidency: (spaceId) => spaceModelResidency(db, spaceId),
+            documentBoundaries: (documentIds) =>
+              documentModelBoundaries(db, documentIds),
+          }),
+        }
+      : {}),
+  };
+  const deploymentSettings: DeploymentRetrievalSettings = {
+    vectorSearch: process.env.AKP_VECTOR_ENABLED === "true",
+    embedding: deploymentEmbedding(),
+    queryTransform: queryTransformer
+      ? {
+          kind: dependencies.queryTransformer
+            ? "CUSTOM"
+            : runtimeConfig.queryTranslation
+              ? "TRANSLATION"
+              : "DECOMPOSITION",
+          mode:
+            dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
+          model: runtimeConfig.queryTranslation?.model ?? null,
+          languages: runtimeConfig.queryTranslation?.corpusLanguages ?? [],
+        }
+      : null,
+    reader:
+      evidenceAdmissionPipeline && runtimeConfig.evidenceReader
+        ? {
+            model: runtimeConfig.evidenceReader.model,
+            rankingMode: runtimeConfig.readerRankingMode,
+            readPassages: runtimeConfig.evidenceReader.shortlistSize,
+            confirmQuote: runtimeConfig.evidenceReader.confirmQuoteSufficiency,
+            admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+          }
+        : null,
+    admissionMode: !runtimeEvidenceVerifier
+      ? evidenceAdmissionPipeline
+        ? "LAYERED"
+        : "DETERMINISTIC"
+      : (dependencies.evidenceVerifierMode ??
+        runtimeConfig.evidenceVerifierMode),
+    answer: {
+      enabled:
+        !!dependencies.answerWriterProvider ||
+        process.env.AKP_ANSWER_ENABLED === "true",
+      expandedDocuments: runtimeConfig.answerExpandedDocuments,
+      contextChars: runtimeConfig.answerContextChars,
+    },
+    visualPages: visualChannelEnabled(),
+    entityGraph: process.env.AKP_ENTITY_GRAPH_ENABLED === "true",
+    maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
+  };
+  registerSearchRoutes(app, db, retrievalRouteDependencies, {
+    settings: deploymentSettings,
+    readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
-  registerIngestRoutes(app, db);
+  registerContextRoutes(app, db, retrievalRouteDependencies);
+  // Source-cited answers are opt-in. The Writer is a local model pinned by
+  // digest (default) or, when explicitly selected, a hosted Anthropic model.
+  const answerWriterProvider =
+    process.env.AKP_ANSWER_WRITER_PROVIDER ?? "ollama";
+  if (
+    process.env.AKP_ANSWER_ENABLED === "true" &&
+    answerWriterProvider !== "ollama" &&
+    answerWriterProvider !== "anthropic" &&
+    answerWriterProvider !== "assistant"
+  )
+    throw new Error(
+      "AKP_ANSWER_WRITER_PROVIDER must be ollama, anthropic or assistant",
+    );
+  const answerPromptGuidance =
+    process.env.AKP_ANSWER_PROMPT_GUIDANCE ?? "BASELINE";
+  if (
+    answerPromptGuidance !== "BASELINE" &&
+    answerPromptGuidance !== "SOURCE_ATOMIC_V2"
+  )
+    throw new Error(
+      "AKP_ANSWER_PROMPT_GUIDANCE must be BASELINE or SOURCE_ATOMIC_V2",
+    );
+  const answerWriter =
+    dependencies.answerWriterProvider ??
+    (process.env.AKP_ANSWER_ENABLED !== "true"
+      ? undefined
+      : answerWriterProvider === "assistant"
+        ? new AssistantAnswerWriter(process.env.AKP_BUILD_COMMIT_SHA ?? "")
+        : answerWriterProvider === "anthropic"
+          ? new AnthropicAnswerWriter({
+              model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+            })
+          : new PinnedOllamaAnswerWriter({
+              model: process.env.AKP_ANSWER_WRITER_MODEL ?? "",
+              modelDigestSha256: process.env.AKP_ANSWER_WRITER_DIGEST ?? "",
+              codeCommitSha: process.env.AKP_BUILD_COMMIT_SHA ?? "",
+              ...(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS
+                ? {
+                    timeoutMs: Number(process.env.AKP_ANSWER_WRITER_TIMEOUT_MS),
+                  }
+                : {}),
+              ...(process.env.AKP_ANSWER_WRITER_BASE_URL ===
+              "http://127.0.0.1:11439"
+                ? { baseUrl: "http://127.0.0.1:11439" as const }
+                : {}),
+            }));
+  if (answerWriter)
+    registerAnswerRoutes(app, db, {
+      writer: answerWriter,
+      promptGuidance: answerPromptGuidance,
+      expandedDocuments: runtimeConfig.answerExpandedDocuments,
+      contextChars: runtimeConfig.answerContextChars,
+      resolveWriter: createSpaceWriterResolver(
+        db,
+        process.env.AKP_BUILD_COMMIT_SHA ?? "",
+        dependencies.answerWriterProvider || answerWriterProvider === "ollama"
+          ? "LOCAL_ONLY"
+          : "EXTERNAL_ALLOWED",
+      ),
+    });
+  registerSourceScreeningRoutes(app, db);
+  registerModelRoleRoutes(app, db, {
+    answerWriter: answerWriter
+      ? { id: answerWriter.id, model: answerWriter.model }
+      : null,
+    evidenceReader:
+      evidenceAdmissionPipeline && runtimeConfig.evidenceReader
+        ? { model: runtimeConfig.evidenceReader.model }
+        : null,
+    readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
+  });
+  registerIngestRoutes(app, db, rawObjectStore);
+  registerModelTaskRoutes(app, db, rawObjectStore);
   registerKnowledgeRoutes(app, db);
+  registerSourceOriginalRoutes(app, db, rawObjectStore);
+  registerSourceClassificationRoutes(app, db);
+  registerRetrievalSettingsRoutes(app, db, {
+    rerankAvailable: !!crossEncoderReranker,
+    maxRerankCandidates: 32,
+    deploymentLexicalRanking:
+      process.env.AKP_LEXICAL_BM25_ENABLED === "false" ? "ALL_TERMS" : "BM25",
+    deploymentRerankCandidates: crossEncoderReranker
+      ? runtimeConfig.bgeRerankMaxCandidates
+      : null,
+    deploymentHybrid: effectiveHybridFusion(undefined),
+    deployment: deploymentSettings,
+  });
+  registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);
   registerEvaluationRoutes(app, db);
-  registerProjectRoutes(app, db);
+  registerCodeMapRoutes(app, db);
   registerSessionRoutes(app, db);
   registerContextFabricRoutes(app, db);
   registerDecisionWorkflowRoutes(app, db);
   registerWorkspacePresenceRoutes(app, db);
   registerGovernanceRoutes(app, db);
 
-  app.addHook("onClose", async () => db.close());
+  app.addHook("onClose", async () => {
+    await ownedRuntimeEvidenceVerifier?.dispose();
+    await ownedPassageReader?.dispose();
+    await db.close();
+  });
   return app;
 }
 

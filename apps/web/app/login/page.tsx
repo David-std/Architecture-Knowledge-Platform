@@ -1,263 +1,147 @@
+import { localized, t } from "../../lib/i18n";
+import { diagonalsImage } from "../../lib/diagonals";
+import { Brand } from "../components/brand";
+import { CopyValue } from "../components/copy-value";
+import { Icon } from "../components/icons";
+import { Language } from "../components/language";
+import { Notice } from "../components/ui";
+import { signInMethods } from "../../lib/sign-in";
+import { SignInArt } from "./sign-in-art";
+
 type LoginPageProps = {
   searchParams: Promise<{ error?: string }>;
 };
 
-const LOUVER_STRIPS = [
-  { id: 1, pos: "12% 40%", delay: "0s", height: "86%" },
-  { id: 2, pos: "32% 42%", delay: "1.2s", height: "94%" },
-  { id: 3, pos: "52% 45%", delay: "0.6s", height: "100%" },
-  { id: 4, pos: "72% 42%", delay: "1.8s", height: "92%" },
-  { id: 5, pos: "92% 38%", delay: "1.0s", height: "84%" },
-];
+const LOGIN_ERRORS: Record<string, { title: string; detail: string }> =
+  localized(() => ({
+    invalid: {
+      title: t("Credenciales no válidas"),
+      detail: t("El correo o la contraseña no son correctos."),
+    },
+    throttled: {
+      title: t("Demasiados intentos"),
+      detail: t(
+        "El acceso está bloqueado temporalmente tras varios intentos fallidos. Espera unos minutos y vuelve a intentarlo.",
+      ),
+    },
+    oidc: {
+      title: t("No se pudo completar el acceso"),
+      detail: t(
+        "El proveedor de identidad no confirmó una cuenta autorizada en esta consola.",
+      ),
+    },
+    unavailable: {
+      title: t("Servicio no disponible"),
+      detail: t(
+        "No se pudo verificar el acceso. Comprueba que el servidor de AKP esté iniciado.",
+      ),
+    },
+  }));
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const { error } = await searchParams;
+  const methods = await signInMethods();
+  const alert = error ? LOGIN_ERRORS[error] : undefined;
 
   return (
-    <main className="login-stage">
-      <div className="login-architectural-structure">
-        {/* Louver facade visualization */}
-        <section
-          className="louvers-wing"
-          aria-label="Composición arquitectónica del pabellón"
-        >
-          <div className="louvers-frame">
-            <div className="louvers-assembly">
-              {LOUVER_STRIPS.map((strip) => (
-                <div
-                  key={strip.id}
-                  className="louver-strip"
-                  style={{
-                    animationDelay: strip.delay,
-                    height: strip.height,
-                  }}
-                >
-                  <div
-                    className="louver-slice"
-                    style={{
-                      backgroundImage: "url('/api/artwork')",
-                      backgroundPosition: strip.pos,
-                    }}
-                  />
-                  <div className="louver-reflection" aria-hidden="true" />
-                </div>
-              ))}
-            </div>
-            <div className="louvers-meta">
-              <span className="louvers-caption">
-                Pabellón de Conocimiento · AKP
-              </span>
-              <span className="louvers-tag">Estructura local</span>
-            </div>
+    <>
+      <div
+        className="sign-in-lines"
+        aria-hidden="true"
+        style={{ backgroundImage: diagonalsImage() }}
+      />
+      <main className="sign-in">
+        <SignInArt />
+        <div className="sign-in-panel">
+          <div className="sign-in-brand">
+            <Brand />
+            <Language />
           </div>
-        </section>
+          <h1>{t("Acceso a la consola")}</h1>
+          <p className="sign-in-lead">
+            {t(
+              "El conocimiento de tu equipo: consultarlo, revisarlo y saber de dónde sale.",
+            )}
+          </p>
 
-        {/* Operator access panel */}
-        <section className="access-wing" aria-labelledby="login-heading">
-          <div className="access-wing-inner">
-            <div className="access-header">
-              <div className="login-brand-row">
-                <div className="brand-mark-cube" aria-hidden="true">
-                  <svg
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path d="M12 2L21 7.2L12 12.4L3 7.2L12 2Z" fill="#b43e18" />
-                    <path d="M3 7.2L12 12.4V22L3 16.8V7.2Z" fill="#181615" />
-                    <path d="M12 12.4L21 7.2V16.8L12 22V12.4Z" fill="#d97706" />
-                  </svg>
-                </div>
-                <div className="brand-logotype">
-                  {/* Modular geometric AKP logotype with square architectural glyphs */}
-                  <svg
-                    className="brand-letters-svg"
-                    width="62"
-                    height="22"
-                    viewBox="0 0 58 20"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    {/* Modular A */}
-                    <rect
-                      x="0"
-                      y="4"
-                      width="4.5"
-                      height="16"
-                      rx="1"
-                      fill="#181615"
-                    />
-                    <rect
-                      x="11.5"
-                      y="4"
-                      width="4.5"
-                      height="16"
-                      rx="1"
-                      fill="#b43e18"
-                    />
-                    <rect
-                      x="0"
-                      y="0"
-                      width="16"
-                      height="4.5"
-                      rx="1"
-                      fill="#181615"
-                    />
-                    <rect
-                      x="4"
-                      y="10"
-                      width="8"
-                      height="3"
-                      rx="0.5"
-                      fill="#d97706"
-                    />
+          {alert ? (
+            <Notice tone="critical" role="alert" title={alert.title}>
+              <p>{alert.detail}</p>
+            </Notice>
+          ) : null}
 
-                    {/* Modular K */}
-                    <rect
-                      x="21"
-                      y="0"
-                      width="4.5"
-                      height="20"
-                      rx="1"
-                      fill="#181615"
-                    />
-                    <polygon
-                      points="25.5,11 31.5,1.5 37,1.5 28.5,12"
-                      fill="#d97706"
-                    />
-                    <polygon
-                      points="27,10 37,20 31.5,20 23.5,12"
-                      fill="#b43e18"
-                    />
-                    <rect
-                      x="24"
-                      y="9.5"
-                      width="3"
-                      height="3"
-                      rx="0.5"
-                      fill="#44403c"
-                    />
+          <form
+            className="sign-in-form"
+            action="/api/auth/session"
+            method="post"
+          >
+            <label htmlFor="email">{t("Correo electrónico")}</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="username"
+              placeholder={t("nombre@organizacion")}
+              autoFocus
+            />
+            <label htmlFor="password">{t("Contraseña")}</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+            />
+            <button type="submit" className="button-primary">
+              {t("Entrar a la consola")}
+            </button>
+          </form>
 
-                    {/* Modular P */}
-                    <rect
-                      x="42"
-                      y="0"
-                      width="4.5"
-                      height="20"
-                      rx="1"
-                      fill="#181615"
-                    />
-                    <rect
-                      x="45"
-                      y="0"
-                      width="13"
-                      height="4.5"
-                      rx="1"
-                      fill="#b43e18"
-                    />
-                    <rect
-                      x="53.5"
-                      y="3"
-                      width="4.5"
-                      height="8.5"
-                      rx="1"
-                      fill="#181615"
-                    />
-                    <rect
-                      x="45"
-                      y="8.5"
-                      width="10"
-                      height="3.5"
-                      rx="0.5"
-                      fill="#d97706"
-                    />
-                  </svg>
-                  <span className="brand-node-tag">CORE</span>
-                </div>
-              </div>
-              <h1 id="login-heading">Acceso al operador</h1>
-              <p className="access-subtitle">
-                Consola local para revisión, grafo y auditoría de conocimiento
-              </p>
-            </div>
-
+          {methods.oidc.enabled ? (
             <form
-              className="access-form"
-              action="/api/auth/session"
+              className="sign-in-form"
+              action="/api/auth/oidc/start"
               method="post"
             >
-              <div className="field-group">
-                <div className="field-label-row">
-                  <label htmlFor="token" className="field-label">
-                    Token de acceso
-                  </label>
-                  <span className="field-hint">Clave de autorización</span>
-                </div>
-                <input
-                  id="token"
-                  name="token"
-                  type="password"
-                  required
-                  autoComplete="off"
-                  placeholder="Introduce el token del operador"
-                  className="token-input"
-                  autoFocus
-                />
-              </div>
-
-              <button type="submit" className="access-submit-btn">
-                Entrar a la consola
+              <button type="submit">
+                {t("Entrar con")}{" "}
+                {methods.oidc.displayName ?? t("el proveedor de identidad")}
               </button>
-
-              {error === "invalid" && (
-                <div className="login-alert error" role="alert">
-                  <strong>Token no válido</strong>
-                  <p>
-                    El token ingresado no coincide con el autorizado en el
-                    entorno local.
-                  </p>
-                </div>
-              )}
-
-              {error === "unavailable" && (
-                <div className="login-alert error" role="alert">
-                  <strong>Servicio no disponible</strong>
-                  <p>
-                    No se pudo verificar el token. Asegúrate de que el API de
-                    AKP esté iniciado.
-                  </p>
-                </div>
-              )}
             </form>
+          ) : null}
 
-            <footer className="access-footer">
-              <div className="access-terms-links">
-                <span className="access-terms-item">Términos de servicio</span>
-                <span className="access-terms-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="access-terms-item">
-                  Política de inmutabilidad
-                </span>
-                <span className="access-terms-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="access-terms-item">SHA-256</span>
-              </div>
-              <p className="access-legal-notice">
-                El acceso a esta consola constituye aceptación de los términos y
-                condiciones de gobernanza de la plataforma. Todas las
-                transacciones y mutaciones de conocimiento se auditan de forma
-                local, inmutable y criptográficamente verificable en el
-                repositorio canónico.
-              </p>
-            </footer>
-          </div>
-        </section>
-      </div>
-    </main>
+          {methods.signUp.enabled ? (
+            <p className="sign-in-other">
+              {t("¿Es tu primera vez?")}{" "}
+              <a href="/crear-cuenta">{t("Crear una cuenta")}</a>
+            </p>
+          ) : null}
+
+          <ul className="sign-in-help">
+            <li>
+              <Icon name="people" />
+              {t("Ingresa con un enlace de invitación")}
+            </li>
+            <li>
+              <Icon name="key" />
+              <details>
+                <summary>
+                  {t("¿Olvidaste la contraseña? Pide otra al administrador")}
+                </summary>
+                <CopyValue
+                  label={t("la orden")}
+                  value="akp-operator user set-password --email tu@correo"
+                />
+              </details>
+            </li>
+            <li>
+              <Icon name="agent" />
+              {t("Los programas entran con un token de API, no aquí")}
+            </li>
+          </ul>
+        </div>
+      </main>
+    </>
   );
 }

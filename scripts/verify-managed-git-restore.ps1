@@ -111,7 +111,7 @@ try {
   New-Item -ItemType Directory -Path $reportRoot -Force | Out-Null
   $vaultKey = "recovery-restore-$([guid]::NewGuid().ToString('N'))"
   Invoke-Checked "rebuild searchable projections from restored managed repository" {
-    pnpm akp vault import --vault-path $temporaryRoot --space-id $SpaceId --vault-key $vaultKey --read-only --report-dir $reportRoot
+    pnpm akp-operator vault import --vault-path $temporaryRoot --space-id $SpaceId --vault-key $vaultKey --read-only --report-dir $reportRoot
   } | Out-Null
 
   $safeVaultKey = $vaultKey.Replace("'", "''")

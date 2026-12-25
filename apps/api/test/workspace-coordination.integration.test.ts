@@ -296,6 +296,17 @@ describe("workspace coordination integration", () => {
       payload: { userId: actorBId },
     });
     expect(joined.statusCode).toBe(201);
+    // The state names people and identities, so nobody has to read ids.
+    const namedState = await app.inject({
+      method: "GET",
+      url: `/v1/sessions/${sessionId}/state`,
+      headers: actorAHeaders,
+    });
+    for (const list of ["participants", "principals"] as const) {
+      const rows = namedState.json()[list] as Array<{ display_name: string }>;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((row) => row.display_name.length > 0)).toBe(true);
+    }
 
     const visibleToB = await app.inject({
       method: "GET",
@@ -549,6 +560,23 @@ describe("workspace coordination integration", () => {
       [actorBId, vaultId],
     );
 
+    const freeTextHandoff = await app.inject({
+      method: "POST",
+      url: `/v1/sessions/${sessionId}/claims/handoff`,
+      headers: actorAHeaders,
+      payload: {
+        workKey: "profile:compiler-boundary",
+        toUserId: actorBId,
+        fencingToken: 1,
+        leaseSeconds: 120,
+        note: "Continue from the durable workspace state.",
+      },
+    });
+    expect(freeTextHandoff.statusCode).toBe(400);
+    expect(freeTextHandoff.json()).toMatchObject({
+      code: "HANDOFF_NOTE_UNSUPPORTED",
+    });
+
     const handedOff = await app.inject({
       method: "POST",
       url: `/v1/sessions/${sessionId}/claims/handoff`,
@@ -571,10 +599,10 @@ describe("workspace coordination integration", () => {
         blockers: [],
         changedResourceRefs: ["packages/compiler/**"],
         evidenceRefs: ["workspace:finding:compiler-boundary"],
+        testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
         questions: [
           "Does the promoted claim remain valid under the current pinned revision?",
         ],
-        note: "Continue from the durable workspace state.",
       },
     });
     expect(handedOff.statusCode).toBe(200);
@@ -654,6 +682,7 @@ describe("workspace coordination integration", () => {
         remaining: string[];
         changedResourceRefs: string[];
         evidenceRefs: string[];
+        testOutcomes: string[];
         questions: string[];
         contextRevisionSetHash: string;
       }>;
@@ -677,12 +706,64 @@ describe("workspace coordination integration", () => {
       ]),
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],
       contextRevisionSetHash: createdSession.contextRevisionSetHash,
     });
     expect(inboxHandoff?.handoffEventId).toMatch(/^[1-9][0-9]*$/);
+    // The claim's fencing token goes only to the principal that holds it:
+    // this fresh agent of the same person does not hold the claim.
+    expect(
+      (inboxHandoff as unknown as { claim: unknown } | undefined)?.claim,
+    ).toBeNull();
+    const ownerInbox = await app.inject({
+      method: "GET",
+      url: `/v1/workspace/handoffs/inbox?spaceId=${spaceId}&vaultId=${vaultId}`,
+      headers: actorBHeaders,
+    });
+    expect(ownerInbox.statusCode).toBe(200);
+    const ownerHandoff = (
+      ownerInbox.json() as {
+        handoffs: Array<{
+          sourceSessionId: string;
+          workKey: string;
+          claim: { claimId: string; fencingToken: number } | null;
+        }>;
+      }
+    ).handoffs.find(
+      (entry) =>
+        entry.sourceSessionId === sessionId &&
+        entry.workKey === "profile:compiler-boundary",
+    );
+    expect(ownerHandoff?.claim).toMatchObject({
+      claimId: String(handedOff.json().id),
+      fencingToken: 2,
+    });
+
+    // The queued handoff is durable state, not process memory: restart the
+    // API and resume the receiver from a new instance.
+    await app.close();
+    app = (await import("../src/server.js")).buildServer();
+    await app.ready();
+    const inboxAfterRestart = await app.inject({
+      method: "GET",
+      url: `/v1/workspace/handoffs/inbox?spaceId=${spaceId}&vaultId=${vaultId}`,
+      headers: receiverAgentHeaders,
+    });
+    expect(inboxAfterRestart.statusCode).toBe(200);
+    expect(
+      (
+        inboxAfterRestart.json() as {
+          handoffs: Array<{ handoffEventId: string; testOutcomes: string[] }>;
+        }
+      ).handoffs.find(
+        (entry) => entry.handoffEventId === inboxHandoff!.handoffEventId,
+      ),
+    ).toMatchObject({
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
+    });
 
     const handoffImportIdempotencyKey = `handoff-import-${randomUUID()}`;
     const importedHandoff = await app.inject({
@@ -747,6 +828,7 @@ describe("workspace coordination integration", () => {
       blockers: [],
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],
@@ -866,6 +948,7 @@ describe("workspace coordination integration", () => {
       blockers: [],
       changedResourceRefs: ["packages/compiler/**"],
       evidenceRefs: ["workspace:finding:compiler-boundary"],
+      testOutcomes: ["compiler boundary unit tests: 12 passed, 0 failed"],
       questions: [
         "Does the promoted claim remain valid under the current pinned revision?",
       ],

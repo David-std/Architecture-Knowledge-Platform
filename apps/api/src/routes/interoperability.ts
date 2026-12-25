@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   defaultCompilerKnowledgeProfileContext,
   durableCompilerKnowledgeProfileContext,
 } from "@akp/compiler";
 import {
+  readKnowledgeExportDocuments,
+  readKnowledgeExportEvidence,
+  readKnowledgeExportRelations,
+  readVaultCurrentRevision,
   resolveAuthorizedVaultScope,
   resolveKnowledgeProfileBinding,
+  type KnowledgeExportDocumentRow,
   type Postgres,
 } from "@akp/postgres";
 import { validateMarkdownDocument } from "@akp/validation";
@@ -32,16 +35,7 @@ import {
   hasSpaceAccess,
   requirePermission,
 } from "../auth.js";
-import { assertManagedRepositoryBoundary } from "../projections.js";
 import { resolveProposalReviewPolicy } from "../review-policy.js";
-
-function repositoryPath(): string {
-  const managed =
-    process.env.AKP_MANAGED_REPO ||
-    path.join(tmpdir(), "akp-managed-knowledge");
-  assertManagedRepositoryBoundary(managed);
-  return managed;
-}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -86,19 +80,8 @@ function interopErrorStatus(code: string): 400 | 409 | 422 {
   return 422;
 }
 
-interface ExportDocumentRow {
-  id: string;
-  external_id: string | null;
-  aliases: string[];
-  path: string;
-  title: string;
-  type: string;
-  lifecycle: string;
+interface ExportDocumentRow extends KnowledgeExportDocumentRow {
   trust_tier: OkfDocumentV02["trust"];
-  current_revision: string;
-  body_cache: string;
-  content_hash: string | null;
-  frontmatter: Record<string, unknown>;
 }
 
 export function registerInteroperabilityRoutes(
@@ -144,20 +127,13 @@ export function registerInteroperabilityRoutes(
       }
       if (!access) return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       const requestedIds = [...new Set(request.body?.documentIds ?? [])];
-      const documents = await db.pool.query<ExportDocumentRow>(
-        `
-        select id,external_id,aliases,path,title,type,lifecycle,trust_tier,
-               current_revision,body_cache,content_hash,frontmatter
-          from knowledge_documents
-         where space_id=$1 and vault_id=$2
-           and lifecycle not in ('DELETED_TOMBSTONE','INVALID')
-           and ($3::text is null or path=$3 or path like $3 || '/%')
-           and (cardinality($4::text[])=0 or id::text=any($4::text[]) or external_id=any($4::text[]))
-         order by path,id
-        `,
-        [spaceId, vaultId, access.pathPrefix, requestedIds],
-      );
-      const visible = documents.rows.filter((document) =>
+      const documents = (await readKnowledgeExportDocuments(db, {
+        spaceId,
+        vaultId,
+        pathPrefix: access.pathPrefix,
+        requestedIds,
+      })) as ExportDocumentRow[];
+      const visible = documents.filter((document) =>
         hasPathAccess(actor, spaceId, "knowledge:read", document.path),
       );
       if (requestedIds.length) {
@@ -173,31 +149,14 @@ export function registerInteroperabilityRoutes(
       }
       const internalIds = visible.map((document) => document.id);
       const evidenceRows = internalIds.length
-        ? await db.pool.query<{
-            document_id: string;
-            relation_type: string;
-            evidence_id: string;
-            source_id: string;
-            source_hash: string;
-            locator: unknown;
-            content_hash: string;
-            excerpt: string | null;
-            review_status: string;
-          }>(
-            `
-            select de.document_id,de.relation_type,e.id evidence_id,e.source_id,
-                   s.sha256 source_hash,e.locator,e.content_hash,e.excerpt,e.review_status
-              from document_evidence de
-              join evidence e on e.id=de.evidence_id and e.space_id=$2 and e.vault_id=$3
-              join sources s on s.id=e.source_id and s.space_id=$2 and s.vault_id=$3
-             where de.document_id=any($1::uuid[])
-             order by de.document_id,e.id
-            `,
-            [internalIds, spaceId, vaultId],
-          )
-        : { rows: [] as Array<Record<string, never>> };
+        ? await readKnowledgeExportEvidence(db, {
+            documentIds: internalIds,
+            spaceId,
+            vaultId,
+          })
+        : [];
       const evidenceByDocument = new Map<string, OkfEvidenceV02[]>();
-      for (const row of evidenceRows.rows) {
+      for (const row of evidenceRows) {
         const evidence: OkfEvidenceV02 = {
           id: String(row.evidence_id),
           relationType: String(row.relation_type),
@@ -220,34 +179,20 @@ export function registerInteroperabilityRoutes(
         ]),
       );
       const relationRows = internalIds.length
-        ? await db.pool.query<{
-            from_document_id: string;
-            to_document_id: string;
-            relation_type: string;
-            weight: number;
-            provenance: string;
-            metadata: Record<string, unknown>;
-          }>(
-            `
-            select from_document_id,to_document_id,relation_type,weight,provenance,metadata
-              from knowledge_relations
-             where space_id=$1
-               and from_document_id=any($2::uuid[])
-               and to_document_id=any($2::uuid[])
-             order by from_document_id,to_document_id,relation_type,provenance
-            `,
-            [spaceId, internalIds],
-          )
-        : { rows: [] as Array<Record<string, never>> };
+        ? await readKnowledgeExportRelations(db, {
+            spaceId,
+            documentIds: internalIds,
+          })
+        : [];
       const binding = await resolveKnowledgeProfileBinding(
         db,
         spaceId,
         vaultId,
       );
-      const vault = await db.pool.query<{ current_revision: string | null }>(
-        "select current_revision from vaults where id=$1 and space_id=$2",
-        [vaultId, spaceId],
-      );
+      const corpusRevision = await readVaultCurrentRevision(db, {
+        vaultId,
+        spaceId,
+      });
       const bundle = OkfBundleV02.parse({
         format: "OKF",
         version: "0.2",
@@ -264,9 +209,7 @@ export function registerInteroperabilityRoutes(
           system: "Architecture Knowledge Platform",
           spaceId,
           vaultId,
-          ...(vault.rows[0]?.current_revision
-            ? { corpusRevision: vault.rows[0].current_revision }
-            : {}),
+          ...(corpusRevision ? { corpusRevision } : {}),
           ...(binding.revision
             ? {
                 profileId: binding.revision.profileId,
@@ -299,7 +242,7 @@ export function registerInteroperabilityRoutes(
             exportedPath: document.path,
           },
         })),
-        relations: relationRows.rows.flatMap((relation): OkfRelationV02[] => {
+        relations: relationRows.flatMap((relation): OkfRelationV02[] => {
           const fromId = portableIdByInternal.get(
             String(relation.from_document_id),
           );
@@ -434,10 +377,10 @@ export function registerInteroperabilityRoutes(
           plan.reviewKinds,
         );
         const created = await createReviewDraft(db, {
-          repositoryPath: repositoryPath(),
           spaceId,
           vaultId,
           authorId: actor?.id ?? null,
+          authorPrincipalId: actor?.principalId ?? null,
           summary:
             request.body?.summary?.trim() ||
             `interop: import OKF bundle ${plan.bundleId}`,

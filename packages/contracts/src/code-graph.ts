@@ -1,14 +1,5 @@
 import { z } from "zod";
 
-export const CodeEvidenceTier = z.enum([
-  "NO_SIGNAL",
-  "AI_CANDIDATE",
-  "STATICALLY_LINKED",
-  "RUNTIME_COVERED",
-  "DYNAMICALLY_PROVEN",
-]);
-export type CodeEvidenceTier = z.infer<typeof CodeEvidenceTier>;
-
 export const CodeGraphNodeKind = z.enum([
   "REPOSITORY",
   "MODULE",
@@ -41,8 +32,6 @@ export type CodeGraphRelation = z.infer<typeof CodeGraphRelation>;
 export const CodeGraphEdgeDerivation = z.enum([
   "EXTRACTED",
   "STATICALLY_RESOLVED",
-  "INFERRED",
-  "AMBIGUOUS",
 ]);
 export type CodeGraphEdgeDerivation = z.infer<typeof CodeGraphEdgeDerivation>;
 
@@ -99,7 +88,6 @@ export const CodeGraphEdge = z.object({
   targetId: z.string().min(1).max(256),
   relation: CodeGraphRelation,
   derivation: CodeGraphEdgeDerivation,
-  confidence: z.number().min(0).max(1).optional(),
   locator: CodeLocator.optional(),
   extensions: z.record(z.string(), z.unknown()).optional(),
 });
@@ -129,136 +117,32 @@ export const CodeGraphArtifact = z.object({
 });
 export type CodeGraphArtifact = z.infer<typeof CodeGraphArtifact>;
 
-export const CodeSnapshotFile = z.object({
-  path: z.string().min(1).max(4096),
-  contentHash: z.string().regex(/^[a-f0-9]{64}$/),
-  bytes: z.number().int().nonnegative(),
-  lineCount: z.number().int().positive().optional(),
-});
-export type CodeSnapshotFile = z.infer<typeof CodeSnapshotFile>;
+export interface ProjectCodeGraphIdentity {
+  repository: string;
+  scopeId: string;
+  authorizationPathPrefix: string;
+}
 
-export const CodeSnapshot = z.object({
-  repository: z.string().min(1).max(2048),
-  repositoryPath: z.string().min(1).max(4096),
-  commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  treeHash: z.string().regex(/^[a-f0-9]{40}$/i),
-  files: z.array(CodeSnapshotFile).max(100000),
-  eligibleFileCount: z.number().int().nonnegative().max(100000).optional(),
-  truncated: z.boolean().optional(),
-});
-export type CodeSnapshot = z.infer<typeof CodeSnapshot>;
-
-export const CodeGraphExclusionPolicy = z.object({
-  patterns: z.array(z.string().min(1).max(1024)).max(512),
-  maxFileBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(128 * 1024 * 1024),
-});
-export type CodeGraphExclusionPolicy = z.infer<typeof CodeGraphExclusionPolicy>;
-
-export const CodeGraphOptions = z.object({
-  exclusions: CodeGraphExclusionPolicy,
-  timeoutMs: z
-    .number()
-    .int()
-    .min(1000)
-    .max(60 * 60 * 1000),
-  maxProcessOutputBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(128 * 1024 * 1024),
-  maxGraphBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(512 * 1024 * 1024),
-  maxFiles: z.number().int().positive().max(100000).optional(),
-  maxSnapshotBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(2 * 1024 * 1024 * 1024)
-    .optional(),
-  maxNodes: z.number().int().positive().max(2_000_000).optional(),
-  maxEdges: z.number().int().positive().max(4_000_000).optional(),
-  providerConfiguration: z.record(z.string(), z.unknown()).default({}),
-});
-export type CodeGraphOptions = z.infer<typeof CodeGraphOptions>;
-
-export const CodeGraphArtifactRef = z.object({
-  repository: z.string().min(1).max(2048),
-  commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  provider: z.string().min(1).max(160),
-  providerVersion: z.string().min(1).max(160),
-  configurationHash: z.string().regex(/^[a-f0-9]{64}$/),
-});
-export type CodeGraphArtifactRef = z.infer<typeof CodeGraphArtifactRef>;
-
-export const CodeChangeSet = z.object({
-  fromCommitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  toCommitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  added: z.array(z.string().min(1).max(4096)),
-  modified: z.array(z.string().min(1).max(4096)),
-  deleted: z.array(z.string().min(1).max(4096)),
-  renamed: z
-    .array(
-      z.object({
-        from: z.string().min(1).max(4096),
-        to: z.string().min(1).max(4096),
-      }),
+/** How the code of a project is named in the federated graph. */
+export function projectCodeGraphIdentity(
+  vaultId: string,
+  slug: string,
+): ProjectCodeGraphIdentity {
+  const vault = vaultId.trim().toLowerCase();
+  const project = slug.trim().toLowerCase();
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      vault,
     )
-    .default([]),
-});
-export type CodeChangeSet = z.infer<typeof CodeChangeSet>;
-
-export const CodeRuntimeCoverageFunction = z.object({
-  path: z.string().min(1).max(4096),
-  contentHash: z.string().regex(/^[a-f0-9]{64}$/),
-  functionName: z.string().min(1).max(2048),
-  executionCount: z.number().int().positive(),
-  coveredRanges: z.number().int().positive(),
-});
-export type CodeRuntimeCoverageFunction = z.infer<
-  typeof CodeRuntimeCoverageFunction
->;
-
-export const CodeRuntimeCoverageArtifact = z.object({
-  schemaVersion: z.literal(1),
-  repository: z.string().min(1).max(2048),
-  commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  provider: z.literal("node-v8"),
-  providerVersion: z.string().min(1).max(160),
-  generatedAt: z.string().datetime(),
-  executedTest: CodeLocator,
-  functions: z.array(CodeRuntimeCoverageFunction),
-  warnings: z.array(CodeGraphWarning),
-});
-export type CodeRuntimeCoverageArtifact = z.infer<
-  typeof CodeRuntimeCoverageArtifact
->;
-
-export const CodeRuntimeCoverageLink = z.object({
-  nodeId: z.string().min(1).max(256),
-  tier: z.literal("RUNTIME_COVERED"),
-  repository: z.string().min(1).max(2048),
-  commitSha: z.string().regex(/^[a-f0-9]{40}$/i),
-  executedTest: CodeLocator,
-  executionCount: z.number().int().positive(),
-});
-export type CodeRuntimeCoverageLink = z.infer<typeof CodeRuntimeCoverageLink>;
-
-export interface CodeGraphExtractionPort {
-  analyze(
-    snapshot: CodeSnapshot,
-    options: CodeGraphOptions,
-  ): Promise<CodeGraphArtifact>;
-
-  update?(
-    previous: CodeGraphArtifactRef,
-    changes: CodeChangeSet,
-    options: CodeGraphOptions,
-  ): Promise<CodeGraphArtifact>;
+  ) {
+    throw new Error("CODE_GRAPH_VAULT_ID_INVALID");
+  }
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(project)) {
+    throw new Error("CODE_GRAPH_PROJECT_SLUG_INVALID");
+  }
+  return {
+    repository: `akp-project:${vault}:${project}`,
+    scopeId: `project:${vault}:${project}`,
+    authorizationPathPrefix: `projects/${project}`,
+  };
 }

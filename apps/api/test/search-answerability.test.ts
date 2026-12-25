@@ -4,7 +4,11 @@ import {
   assessRetrievalAnswerability,
   retrievalAnswerabilityCandidateKey,
 } from "@akp/retrieval";
-import { partitionSearchHitsByAnswerability } from "../src/routes/search.js";
+import { registerSearchRoutes } from "../src/routes/search.js";
+import {
+  partitionSearchHitsByAnswerability,
+  internalAnswerabilityCandidateLimit,
+} from "@akp/retrieval-engine";
 
 function hit(id: string, unitId?: string): SearchHit {
   return {
@@ -30,6 +34,13 @@ function hit(id: string, unitId?: string): SearchHit {
 }
 
 describe("search answerability presentation", () => {
+  it("keeps an internal answerability pool wider than presentation limits", () => {
+    expect(internalAnswerabilityCandidateLimit(1)).toBe(64);
+    expect(internalAnswerabilityCandidateLimit(10)).toBe(64);
+    expect(internalAnswerabilityCandidateLimit(20)).toBe(80);
+    expect(internalAnswerabilityCandidateLimit(100)).toBe(200);
+  });
+
   it("moves unsupported candidates to exploratoryHits without treating them as evidence", () => {
     const candidate = hit("11111111-1111-4111-8111-111111111111");
     expect(partitionSearchHitsByAnswerability([candidate], [])).toEqual({
@@ -76,7 +87,7 @@ describe("search answerability presentation", () => {
     const definition: SearchHit = {
       ...hit(documentId, "22222222-2222-4222-8222-222222222223"),
       excerpt:
-        "Immutable change logs record every domain change and retain a complete operational history for later reconstruction.",
+        "Periodic checksum validation recomputes digests to detect accidental data corruption during storage.",
       fusionContributions: [
         {
           channel: "exact",
@@ -96,7 +107,7 @@ describe("search answerability presentation", () => {
     const condition: SearchHit = {
       ...hit(documentId, "22222222-2222-4222-8222-222222222224"),
       excerpt:
-        "Immutable change logs are a poor fit for simple mutable records because operational overhead outweighs the audit requirement.",
+        "Periodic checksum validation is a poor fit for battery-constrained sensors because repeated digest computation drains limited power.",
       fusionContributions: [
         {
           channel: "vector",
@@ -110,7 +121,7 @@ describe("search answerability presentation", () => {
     const candidates = [definition, condition];
     const assessment = assessRetrievalAnswerability(
       candidates,
-      "When should immutable change logs be avoided because operational overhead is high?",
+      "When should periodic checksum validation be avoided on battery-constrained sensors?",
     );
 
     expect(
@@ -131,5 +142,41 @@ describe("search answerability presentation", () => {
       exploratoryHits: [],
       retrievalOutcome: "NO_CANDIDATES",
     });
+  });
+});
+
+it("keeps hidden source assertions exploratory at the search presentation boundary", () => {
+  const candidate: SearchHit = {
+    ...hit("11111111-1111-4111-8111-111111111116"),
+    title: "Integration",
+    type: "claim",
+    excerpt: "<!-- ALFA can call BETA. -->",
+    fusionContributions: [
+      { channel: "exact", rank: 1, channelWeight: 1, reason: "fixture" },
+    ],
+  };
+  const assessment = assessRetrievalAnswerability(
+    [candidate],
+    "Can ALFA call BETA?",
+  );
+  expect(
+    partitionSearchHitsByAnswerability(
+      [candidate],
+      assessment.supportedCandidateKeys,
+    ),
+  ).toEqual({
+    hits: [],
+    exploratoryHits: [candidate],
+    retrievalOutcome: "EXPLORATORY_ONLY",
+  });
+});
+
+describe("layered admission wiring", () => {
+  it("refuses LAYERED mode without its admission pipeline", () => {
+    expect(() =>
+      registerSearchRoutes({} as never, {} as never, {
+        evidenceVerifierMode: "LAYERED",
+      }),
+    ).toThrow(/LAYERED evidence admission requires/);
   });
 });

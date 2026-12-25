@@ -1,0 +1,8 @@
+{
+  "schema": "akp.s2.g251.codefree-manifest.dev.v1",
+  "sha256": "6557c2c282de71c2d3d641abbabb57b0047c4b4326486c939b7157eb3e9fb850",
+  "questionCount": 80,
+  "sourceCount": 40,
+  "sourceCohortSha256": "462bbab043c8e49482b0427e24578acd9668bfe187ac574a8421a375f63cbef9",
+  "independentGold": false
+}

@@ -1,6 +1,37 @@
+import { t } from "../lib/i18n";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
-import { akpOptional } from "../lib/api";
+import { akp, akpOptional, akpVaults } from "../lib/api";
+import { dateText, documentTypeLabel } from "../lib/knowledge-words";
+import { describeFinding } from "../lib/findings";
+import { codeLabel, relativeTime, timeAgo } from "../lib/labels";
+import { describeReview } from "../lib/review-title";
+import { Scene } from "./components/artwork-cover";
+import { Icon, type IconName } from "./components/icons";
+import { OfBase } from "./components/of-base";
+import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
+import { ProposalExcerpt } from "./reviews/excerpt";
+
+type ReviewRow = {
+  id: string;
+  status: string;
+  author_name?: string | null;
+  impact_manifest: Record<string, unknown>;
+  updated_at: string;
+  decision_at?: string | null;
+};
+
+type DocumentList = {
+  total: number;
+  documents: Array<{
+    id: string;
+    title: string;
+    path: string;
+    type: string;
+    updated_at?: unknown;
+  }>;
+};
 
 type WorkObject = {
   id: string;
@@ -52,8 +83,11 @@ type WorkspaceHome = {
   pendingReviews: Review[];
   assuranceFindings: Finding[];
   activeSessions: Session[];
-  activeClaims: Array<{ id: string }>;
-  recentHandoffs: Array<{ id: string | number }>;
+  recentHandoffs: Array<{
+    id: string | number;
+    session_id: string;
+    payload?: { summary?: unknown; remaining?: unknown; questions?: unknown };
+  }>;
   freshness: Freshness[];
   connectors: Array<{ attention: number }>;
   federation: Array<{
@@ -75,16 +109,6 @@ const severityRank: Record<string, number> = {
   LOW: 3,
 };
 
-function dateLabel(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.valueOf())) return value;
-  return new Intl.DateTimeFormat("es", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(date);
-}
-
 function workTitle(item: WorkObject): string {
   return item.title?.trim() || item.external_id;
 }
@@ -98,56 +122,108 @@ function revisionParity(item: Freshness): boolean {
   );
 }
 
-export default async function Home() {
+const count = (total: number, one: string, many: string) =>
+  `${total} ${total === 1 ? one : many}`;
+
+type Task = {
+  key: string;
+  icon: IconName;
+  href: string;
+  title: string;
+  why: string | null;
+  state: ReactNode;
+  when: string | null;
+};
+
+const texts = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ bases?: string }>;
+}) {
+  const [{ bases }, registry] = await Promise.all([
+    searchParams,
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const everyBase = bases === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const only = inUse && !everyBase ? `?vaultId=${inUse.id}` : "";
   let home: WorkspaceHome | null = null;
   try {
-    home = await akpOptional<WorkspaceHome>("/v1/operator/workspace-home");
+    home = await akpOptional<WorkspaceHome>(
+      `/v1/operator/workspace-home${only}`,
+    );
   } catch (caught) {
     unstable_rethrow(caught);
   }
 
   if (!home) {
     return (
-      <main className="workspace-home">
-        <div className="home-header">
-          <div>
-            <h1>Inicio</h1>
-            <p className="page-desc">Consola local del operador</p>
-          </div>
-        </div>
-        <div className="empty-panel" role="status">
-          <h2>No hay un espacio de trabajo visible todavía</h2>
-          <p>
-            La sesión puede ser válida pero no tener un vault autorizado. Revisa
-            el recorrido inicial para distinguir registro local, acceso e
-            importación.
-          </p>
-          <Link href="/getting-started" className="action-button-primary">
-            Ver primeros pasos
-          </Link>
-        </div>
+      <main>
+        <PageHeader title={t("Inicio")} />
+        <Empty
+          action={
+            <Link className="button-primary" href="/getting-started">
+              {t("Ver primeros pasos")}
+            </Link>
+          }
+        >
+          {t(
+            "Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide acceso a quien administra el equipo o sigue los primeros pasos.",
+          )}
+        </Empty>
       </main>
     );
   }
 
-  const findings = [...home.assuranceFindings].sort(
-    (left, right) =>
-      (severityRank[left.severity.toUpperCase()] ?? 4) -
-        (severityRank[right.severity.toUpperCase()] ?? 4) ||
-      right.last_seen_at.localeCompare(left.last_seen_at),
+  const { reviews } = await akp<{ reviews: ReviewRow[] }>(`/v1/reviews${only}`);
+  const vaults = only ? registry.vaults.slice(0, 1) : registry.vaults;
+  const shelves = await Promise.all(
+    vaults.slice(0, 12).map(async (vault) => ({
+      vault,
+      list: await akpOptional<DocumentList>(
+        `/v1/vaults/${encodeURIComponent(vault.id)}/documents?limit=4`,
+      ),
+    })),
   );
+  const documents = shelves.reduce(
+    (sum, { list }) => sum + (list?.total ?? 0),
+    0,
+  );
+  const latest = shelves
+    .flatMap(({ vault, list }) =>
+      (list?.documents ?? []).map((document) => ({
+        ...document,
+        base: vault.name,
+        when: dateText(document.updated_at) ?? "",
+      })),
+    )
+    .sort((left, right) => right.when.localeCompare(left.when))
+    .slice(0, 4);
+  const pending = reviews.filter((review) => review.status === "PENDING");
 
-  const groupedFindings = [
-    ...findings
+  // The same problem on several documents is one thing to look at.
+  const findings = [
+    ...home.assuranceFindings
       .reduce((groups, finding) => {
-        const key = `${finding.severity}\u0000${finding.code}\u0000${finding.summary}`;
-        const group = groups.get(key);
+        const group = groups.get(finding.code);
         if (group) group.count += 1;
-        else groups.set(key, { finding, count: 1 });
+        else groups.set(finding.code, { finding, count: 1 });
         return groups;
       }, new Map<string, { finding: Finding; count: number }>())
       .values(),
-  ];
+  ].sort(
+    (left, right) =>
+      (severityRank[left.finding.severity] ?? 4) -
+      (severityRank[right.finding.severity] ?? 4),
+  );
+  const urgent = findings.filter(({ finding }) =>
+    ["CRITICAL", "HIGH"].includes(finding.severity),
+  );
 
   const unhealthy = home.freshness.filter(
     (item) =>
@@ -158,559 +234,365 @@ export default async function Home() {
     (sum, item) => sum + Number(item.attention ?? 0),
     0,
   );
-  const federationDegraded = home.federation.reduce(
+  const degraded = home.federation.reduce(
     (sum, item) => sum + Number(item.degraded ?? 0),
     0,
   );
-  const federationCircuitOpen = home.federation.reduce(
+  const paused = home.federation.reduce(
     (sum, item) => sum + Number(item.circuit_open ?? 0),
     0,
   );
-  const federationFailureCodes = [
+  const failureCodes = [
     ...new Set(home.federation.flatMap((item) => item.failure_codes ?? [])),
   ];
-  const federationPartial = federationDegraded > 0 || federationCircuitOpen > 0;
-  const delivery = [...home.pullRequests, ...home.incidentsAndDeployments];
-  const totalVaults = home.freshness.length;
-  const synchronizedVaults = totalVaults - unhealthy.length;
-  const parityPercentage =
-    totalVaults > 0
-      ? Math.round((synchronizedVaults / totalVaults) * 100)
-      : 100;
+  const work = [
+    ...home.goals,
+    ...home.workItems,
+    ...home.pullRequests,
+    ...home.incidentsAndDeployments,
+  ];
+  const [first, ...rest] = [...pending].sort((left, right) =>
+    left.updated_at.localeCompare(right.updated_at),
+  );
+  const tasks: Task[] = [
+    ...rest.slice(0, 3).map((review): Task => {
+      const about = describeReview(review);
+      return {
+        key: review.id,
+        icon: "review",
+        href: `/reviews/${review.id}`,
+        title: about.title,
+        why: about.reason ?? about.kind,
+        state: <Status tone="attention">{t("Por revisar")}</Status>,
+        when: review.updated_at,
+      };
+    }),
+    ...(unhealthy.length
+      ? [
+          {
+            key: "indexes",
+            icon: "health" as const,
+            href: "/admin/health",
+            title: count(
+              unhealthy.length,
+              t("base no tiene la búsqueda al día"),
+              t("bases no tienen la búsqueda al día"),
+            ),
+            why: t(
+              "Los últimos cambios aprobados pueden no aparecer en las búsquedas.",
+            ),
+            state: <Status tone="attention">{t("Desactualizada")}</Status>,
+            when: null,
+          },
+        ]
+      : []),
+    ...(connectorAttention > 0
+      ? [
+          {
+            key: "connectors",
+            icon: "connector" as const,
+            href: "/admin/connectors",
+            title: count(
+              connectorAttention,
+              t("aviso de un conector sin aplicar"),
+              t("avisos de conectores sin aplicar"),
+            ),
+            why: t(
+              "La información de esa herramienta externa puede estar anticuada.",
+            ),
+            state: <Status tone="attention">{t("Pendiente")}</Status>,
+            when: null,
+          },
+        ]
+      : []),
+    ...urgent.map(({ finding, count: times }): Task => {
+      const about = describeFinding(finding.code, finding.summary);
+      return {
+        key: finding.code,
+        icon: "quality",
+        href: "/admin/assurance",
+        title: times > 1 ? `${about.title} (${times})` : about.title,
+        why: about.impact,
+        state: (
+          <Status
+            tone={finding.severity === "CRITICAL" ? "critical" : "attention"}
+          >
+            {t("Gravedad ")}
+            {codeLabel(finding.severity).toLowerCase()}
+          </Status>
+        ),
+        when: finding.last_seen_at,
+      };
+    }),
+  ];
+  // What was decided stays where it was waiting, as done, and leaves its place
+  // to what arrives: the less there is to do, the more of it shows.
+  const done = reviews
+    .filter((review) => ["APPROVED", "REJECTED"].includes(review.status))
+    .map((review) => ({
+      review,
+      when: review.decision_at ?? review.updated_at,
+    }))
+    .sort((left, right) => right.when.localeCompare(left.when))
+    .slice(0, Math.max(3, 8 - tasks.length - (first ? 3 : 0)));
+  const total = tasks.length + pending.length - Math.min(rest.length, 3);
+  const lead = first ? describeReview(first) : null;
 
   return (
-    <main className="workspace-home">
-      {/* Workspace Header */}
-      <div className="home-header">
-        <div className="home-title-group">
-          <h1>Consola de operaciones</h1>
-          <p className="page-desc">
-            Supervisión activa del flujo de trabajo, paridad de vaults y
-            gobernanza del conocimiento canónico.
-          </p>
-        </div>
+    <main>
+      <PageHeader
+        title={t("Inicio")}
+        description={
+          total
+            ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
+            : t(
+                "No hay nada pendiente. Puedes preguntar o escribir un documento.",
+              )
+        }
+      />
+      {registry.vaults.length > 1 ? (
+        <OfBase name={inUse?.name} all={everyBase} href="/" />
+      ) : null}
 
-        <div className="home-header-actions">
-          <Link className="action-button-outline" href="/search">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <span>Buscar conocimiento</span>
-            <kbd className="search-kbd">⌘K</kbd>
-          </Link>
-          <Link className="action-button-primary" href="/author">
-            <span>Proponer conocimiento</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Grounded Metric Cards with Context and Explicit Verbs */}
-      <section
-        aria-label="Indicadores clave de operación"
-        className="metrics-grid"
-      >
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Revisiones pendientes</span>
-            <span
-              className={`metric-status-badge ${
-                home.pendingReviews.length > 0 ? "warning" : "ok"
-              }`}
-            >
-              {home.pendingReviews.length > 0
-                ? `${home.pendingReviews.length} por resolver`
-                : "Al día"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{home.pendingReviews.length}</span>
-            <span className="metric-context">
-              Propuestas de cambio sobre el Markdown canónico
-            </span>
-          </div>
-          <div className="metric-card-bottom">
-            <Link href="/reviews" className="metric-action-btn">
-              Atender revisiones
-            </Link>
-          </div>
-        </div>
-
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Hallazgos registrados</span>
-            <span
-              className={`metric-status-badge ${
-                findings.length > 0 ? "warning" : "ok"
-              }`}
-            >
-              {findings.length > 0
-                ? `${findings.length} anomalías`
-                : "Sin alertas"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{findings.length}</span>
-            <span className="metric-context">
-              Inconsistencias en identidades, esquemas o confianza
-            </span>
-          </div>
-          <div className="metric-card-bottom">
-            <Link href="/admin/assurance" className="metric-action-btn">
-              Auditar hallazgos
-            </Link>
-          </div>
-        </div>
-
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Paridad de vaults</span>
-            <span
-              className={`metric-status-badge ${
-                unhealthy.length === 0 ? "ok" : "warning"
-              }`}
-            >
-              {parityPercentage}% sincronizado
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">
-              {synchronizedVaults}
-              <span className="metric-total"> / {totalVaults}</span>
-            </span>
-            <span className="metric-context">
-              Consistencia entre Git canónico, Postgres y vectores
-            </span>
-          </div>
-          {/* Visual parity progress meter */}
-          <div
-            className="parity-meter"
-            role="progressbar"
-            aria-valuenow={parityPercentage}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Porcentaje de paridad"
-          >
-            <div
-              className={`parity-fill ${unhealthy.length === 0 ? "full" : ""}`}
-              style={{ width: `${parityPercentage}%` }}
-            />
-          </div>
-          <div className="metric-card-bottom">
-            <Link href="/admin/health" className="metric-action-btn">
-              Diagnosticar salud
-            </Link>
-          </div>
-        </div>
-
-        <div className="metric-card">
-          <div className="metric-card-top">
-            <span className="metric-label">Federación</span>
-            <span
-              className={`metric-status-badge ${
-                federationPartial ? "warning" : "ok"
-              }`}
-            >
-              {federationPartial ? "PARTIAL" : "HEALTHY"}
-            </span>
-          </div>
-          <div className="metric-value-row">
-            <span className="metric-number">{federationDegraded}</span>
-            <span className="metric-context">
-              peer(s) con fallo reciente · circuitos abiertos{" "}
-              {federationCircuitOpen}
-            </span>
-          </div>
-          <small>
-            {federationFailureCodes.join(" · ") ||
-              "Sin fallos remotos registrados"}
-          </small>
-          <div className="metric-card-bottom">
-            <Link href="/admin/health" className="metric-action-btn">
-              Diagnosticar federación
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Main Operational Flow Grid */}
-      <div className="operational-layout-grid">
-        {/* Left Column: Attention & Pending Decisions */}
-        <div className="operational-primary-col">
-          {/* Section: Revisiones pendientes con affordance explícito */}
-          <section
-            className="operational-panel"
-            aria-labelledby="reviews-title"
-          >
-            <div className="panel-header">
-              <div>
-                <h2 id="reviews-title">Revisiones de conocimiento</h2>
-                <p className="panel-desc">
-                  Propuestas recibidas que esperan validación antes de
-                  publicarse en el repositorio canónico.
-                </p>
-              </div>
-              <Link href="/reviews" className="panel-aux-link">
-                Ver todas ({home.pendingReviews.length})
-              </Link>
-            </div>
-
-            {home.pendingReviews.length ? (
-              <div className="actionable-item-list">
-                {home.pendingReviews.slice(0, 5).map((review) => (
-                  <article key={review.id} className="actionable-item-card">
-                    <div className="item-icon-wrapper" aria-hidden="true">
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2 14 8 20 8" />
-                        <line x1="9" y1="15" x2="15" y2="15" />
-                      </svg>
-                    </div>
-
-                    <div className="item-content">
-                      <div className="item-title-row">
-                        <span className="item-title">
-                          Revisión {review.id.slice(0, 8)}
-                        </span>
-                        <span className="item-status-pill">
-                          {review.status.toLowerCase()}
-                        </span>
-                      </div>
-                      <p className="item-meta">
-                        Última modificación: {dateLabel(review.updated_at)}
-                      </p>
-                    </div>
-
-                    <div className="item-action-wrapper">
-                      <Link
-                        href={`/reviews/${review.id}`}
-                        className="item-action-button"
-                      >
-                        Revisar propuesta
-                      </Link>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="panel-empty-state">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-                <p>No hay propuestas pendientes de revisión.</p>
-                <Link href="/author" className="empty-action-link">
-                  Crear nueva propuesta
-                </Link>
-              </div>
-            )}
-          </section>
-
-          {/* Section: Hallazgos de Aseguramiento */}
-          <section
-            className="operational-panel"
-            aria-labelledby="findings-title"
-          >
-            <div className="panel-header">
-              <div>
-                <h2 id="findings-title">Hallazgos de aseguramiento</h2>
-                <p className="panel-desc">
-                  Reglas de validación, identidades ambiguas o límites de
-                  confianza señalados por el runtime.
-                </p>
-              </div>
-              <Link href="/admin/assurance" className="panel-aux-link">
-                Auditar ({findings.length})
-              </Link>
-            </div>
-
-            {groupedFindings.length ? (
-              <div className="actionable-item-list">
-                {groupedFindings.slice(0, 5).map(({ finding, count }) => {
-                  const severityClass = finding.severity.toLowerCase();
-                  return (
-                    <article key={finding.id} className="actionable-item-card">
-                      <div
-                        className={`item-icon-wrapper severity-${severityClass}`}
-                        aria-hidden="true"
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                          <line x1="12" y1="9" x2="12" y2="13" />
-                          <line x1="12" y1="17" x2="12.01" y2="17" />
-                        </svg>
-                      </div>
-
-                      <div className="item-content">
-                        <div className="item-title-row">
-                          <span className="item-title">{finding.summary}</span>
-                          <span className={`severity-badge ${severityClass}`}>
-                            {finding.severity.toLowerCase()}
-                          </span>
-                        </div>
-                        <p className="item-meta">
-                          <code>{finding.code}</code>
-                          {count > 1 ? ` · ${count} ocurrencias` : ""}
-                          {" · "}
-                          {dateLabel(finding.last_seen_at)}
-                        </p>
-                      </div>
-
-                      <div className="item-action-wrapper">
-                        <Link
-                          href="/admin/assurance"
-                          className="item-action-button outline"
-                        >
-                          Examinar
-                        </Link>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="panel-empty-state">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-                <p>
-                  Todos los vaults cumplen con las directrices de aseguramiento.
-                </p>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right Column: Active Sessions, Vault Freshness & External Activity */}
-        <div className="operational-secondary-col">
-          {/* Card: Salud de Vaults e Índices */}
-          <section className="side-card" aria-labelledby="vaults-health-title">
-            <div className="side-card-header">
-              <h3 id="vaults-health-title">Estado de índices</h3>
-              <Link href="/admin/health" className="side-link">
-                Diagnóstico
-              </Link>
-            </div>
-            <p className="side-card-desc">
-              Sincronización de índices léxicos, semánticos y grafos.
-            </p>
-
-            {unhealthy.length > 0 ? (
-              <ul className="side-entry-list">
-                {unhealthy.slice(0, 3).map((item) => (
-                  <li key={item.vault_id} className="side-entry-row alert">
-                    <div className="side-entry-main">
-                      <span className="side-entry-name">
-                        Vault {item.vault_id.slice(0, 8)}
-                      </span>
-                      <span className="side-entry-sub">
-                        Falta paridad · {dateLabel(item.updated_at)}
-                      </span>
-                    </div>
-                    <Link href="/admin/health" className="side-action-btn">
-                      Reparar
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="status-banner ok">
-                <span className="status-dot green" aria-hidden="true" />
+      <div className="columns">
+        <div className="home-main">
+          {first && lead ? (
+            <section className="lead" aria-labelledby="lead-title">
+              <p className="lead-kind">
+                {t("Lo primero: decidir si se publica")}
                 <span>
-                  Todos los vaults ({totalVaults}) mantienen paridad estricta.
+                  {lead.kind}, {timeAgo(first.updated_at)}
                 </span>
-              </div>
-            )}
-
-            {connectorAttention > 0 && (
-              <div className="connector-alert-strip">
-                <div>
-                  <strong>Conectores externos</strong>
-                  <p>{connectorAttention} evento(s) requieren atención.</p>
-                </div>
-                <Link
-                  href="/admin/connectors"
-                  className="side-action-btn outline"
-                >
-                  Gestionar
+              </p>
+              <h2 id="lead-title">
+                <Link href={`/reviews/${first.id}`}>{lead.title}</Link>
+              </h2>
+              <ProposalExcerpt reviewId={first.id} limit={1} />
+              <div className="lead-foot">
+                <Link className="button-primary" href={`/reviews/${first.id}`}>
+                  {t("Leer y decidir")}
+                </Link>
+                <Link className="button" href="/reviews?grupo=pendientes">
+                  {t("Ver las ")}
+                  {pending.length}
+                  {t(" pendientes")}
                 </Link>
               </div>
-            )}
-          </section>
+            </section>
+          ) : null}
 
-          {/* Card: Sesiones activas del equipo */}
-          <section className="side-card" aria-labelledby="sessions-title">
-            <div className="side-card-header">
-              <h3 id="sessions-title">Sesiones activas</h3>
-              <Link href="/admin/team" className="side-link">
-                Equipo
-              </Link>
-            </div>
-            <p className="side-card-desc">
-              Espacios de trabajo colaborativo concurrentes.
-            </p>
-
-            {home.activeSessions.length > 0 ? (
-              <ul className="side-entry-list">
-                {home.activeSessions.slice(0, 4).map((session) => (
-                  <li key={session.id} className="side-entry-row">
-                    <div className="side-entry-main">
-                      <span className="side-entry-name">{session.purpose}</span>
-                      <span className="side-entry-sub">
-                        <span className="live-dot" aria-hidden="true" />
-                        {session.active_participants} participante(s) ·{" "}
-                        {dateLabel(session.updated_at)}
+          {tasks.length ? (
+            <section className="section queue" aria-labelledby="queue-title">
+              <h2 id="queue-title">
+                {first ? t("Después") : t("Por atender")}
+              </h2>
+              <ul>
+                {tasks.map((task) => (
+                  <li key={task.key}>
+                    <Link href={task.href}>
+                      <Icon name={task.icon} size={18} />
+                      <span className="queue-text">
+                        <strong>{task.title}</strong>
+                        {task.why ? <span>{task.why}</span> : null}
                       </span>
-                    </div>
-                    <Link
-                      href={`/sessions/${session.id}`}
-                      className="side-action-btn"
-                    >
-                      Ver
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="side-empty-text">
-                No hay sesiones de trabajo activas en este momento.
-              </p>
-            )}
-          </section>
-
-          {/* Card: Objetivos y tareas */}
-          <section className="side-card" aria-labelledby="work-title">
-            <div className="side-card-header">
-              <h3 id="work-title">Objetivos en curso</h3>
-              <Link href="/decisions" className="side-link">
-                Decisiones
-              </Link>
-            </div>
-            <p className="side-card-desc">
-              Objetivos y elementos de trabajo proyectados.
-            </p>
-
-            {home.goals.length || home.workItems.length ? (
-              <ul className="side-entry-list">
-                {[...home.goals, ...home.workItems].slice(0, 4).map((item) => (
-                  <li key={item.id} className="side-entry-row">
-                    <div className="side-entry-main">
-                      <span className="side-entry-name">{workTitle(item)}</span>
-                      <span className="side-entry-sub">
-                        {item.work_object_class.toLowerCase()} ·{" "}
-                        {item.authority}
-                      </span>
-                    </div>
-                    <Link href={`/work/${item.id}`} className="side-action-btn">
-                      Detalle
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="side-empty-text">Sin tareas activas asignadas.</p>
-            )}
-          </section>
-
-          {/* Card: Despliegues y solicitudes externas */}
-          {delivery.length > 0 && (
-            <section className="side-card" aria-labelledby="delivery-title">
-              <div className="side-card-header">
-                <h3 id="delivery-title">Actividad externa</h3>
-              </div>
-              <ul className="side-entry-list">
-                {delivery.slice(0, 3).map((item) => (
-                  <li key={item.id} className="side-entry-row">
-                    <div className="side-entry-main">
-                      <span className="side-entry-name">{workTitle(item)}</span>
-                      <span className="side-entry-sub">
-                        {item.work_object_class.toLowerCase()} · {item.provider}
-                      </span>
-                    </div>
-                    <Link href={`/work/${item.id}`} className="side-action-btn">
-                      Ver
+                      {task.state}
+                      <time dateTime={task.when ?? undefined}>
+                        {task.when ? relativeTime(task.when) : ""}
+                      </time>
                     </Link>
                   </li>
                 ))}
               </ul>
             </section>
+          ) : first || done.length ? null : (
+            <Empty
+              action={
+                <Link className="button" href="/author">
+                  {t("Escribir un documento")}
+                </Link>
+              }
+            >
+              {t(
+                "No hay propuestas por revisar ni problemas de gravedad alta.",
+              )}
+            </Empty>
           )}
+
+          {done.length ? (
+            <section className="section queue is-done" aria-labelledby="done">
+              <h2 id="done">
+                {t("Hecho")}
+                <Link href="/reviews?grupo=procesadas">{t("Ver todo")}</Link>
+              </h2>
+              <ul>
+                {done.map(({ review, when }) => {
+                  const about = describeReview(review);
+                  return (
+                    <li key={review.id}>
+                      <Link href={`/reviews/${review.id}`}>
+                        <Icon name="approved" size={18} />
+                        <span className="queue-text">
+                          <strong>{about.title}</strong>
+                          <span>{about.kind}</span>
+                        </span>
+                        {review.status === "APPROVED" ? (
+                          <Status tone="ok">{t("Publicado")}</Status>
+                        ) : (
+                          <Status tone="quiet">{t("Rechazado")}</Status>
+                        )}
+                        <time dateTime={when}>{relativeTime(when)}</time>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
         </div>
+
+        <aside
+          className="aside has-scene"
+          aria-label={t("En marcha y sistema")}
+        >
+          <Scene name="lookout" />
+          {vaults.length ? (
+            <section aria-labelledby="home-ask">
+              <h2 id="home-ask">{t("Preguntar a lo que sabe el equipo")}</h2>
+              <form action="/ask" className="home-ask">
+                <input
+                  name="pregunta"
+                  required
+                  maxLength={2000}
+                  aria-labelledby="home-ask"
+                  placeholder={t("¿Qué quieres saber?")}
+                />
+                <button
+                  type="submit"
+                  className="button-primary"
+                  aria-label={t("Preguntar")}
+                >
+                  <Icon name="next" />
+                </button>
+              </form>
+            </section>
+          ) : null}
+
+          {latest.length ? (
+            <section aria-labelledby="home-latest">
+              <h2 id="home-latest">
+                {t("Lo último aprobado")}
+                <Link href="/knowledge-bases">{t`Ver los ${documents}`}</Link>
+              </h2>
+              <ul className="links">
+                {latest.map((document) => (
+                  <li key={document.id}>
+                    <Link
+                      href={`/documents/${encodeURIComponent(document.id)}`}
+                    >
+                      {document.title || document.path}
+                    </Link>
+                    <time className="muted" dateTime={document.when}>
+                      {document.when ? timeAgo(document.when) : ""}
+                    </time>
+                    <p className="muted">
+                      {documentTypeLabel(document.type)}
+                      {vaults.length > 1 ? `, ${document.base}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {home.activeSessions.length ? (
+            <section aria-labelledby="home-sessions">
+              <h2 id="home-sessions">{t("En marcha")}</h2>
+              <ul className="links">
+                {home.activeSessions.slice(0, 3).map((session) => {
+                  const payload = home.recentHandoffs.find(
+                    (item) => item.session_id === session.id,
+                  )?.payload;
+                  const open =
+                    texts(payload?.remaining).length +
+                    texts(payload?.questions).length;
+                  return (
+                    <li key={session.id}>
+                      <Link href={`/sessions/${session.id}`}>
+                        {session.purpose}
+                      </Link>
+                      <time className="muted" dateTime={session.updated_at}>
+                        {timeAgo(session.updated_at)}
+                      </time>
+                      {open ? (
+                        <p className="muted">
+                          {count(
+                            open,
+                            t("cosa quedó abierta"),
+                            t("cosas quedaron abiertas"),
+                          )}
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
+          {work.length ? (
+            <section aria-labelledby="home-work">
+              <h2 id="home-work">{t("Trabajo vinculado")}</h2>
+              <ul className="links">
+                {work.slice(0, 5).map((item) => (
+                  <li key={item.id}>
+                    <Link href={`/work/${item.id}`}>{workTitle(item)}</Link>
+                    <span className="muted">{item.provider}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="home-system">
+            <h2 id="home-system">
+              {t("Sistema")}
+              <Link href="/admin/health">{t("Ver salud")}</Link>
+            </h2>
+            <dl className="aside-states">
+              <dt>{t("Búsqueda")}</dt>
+              <dd>
+                {unhealthy.length ? (
+                  <Status tone="attention">
+                    {home.freshness.length - unhealthy.length}
+                    {t(" de")} {home.freshness.length}
+                    {t(" al día")}
+                  </Status>
+                ) : (
+                  <Status tone="ok">{t("Al día")}</Status>
+                )}
+              </dd>
+              {home.federation.length ? (
+                <>
+                  <dt>{t("Federación")}</dt>
+                  <dd>
+                    {degraded > 0 || paused > 0 ? (
+                      <Status tone="attention">{t("Parcial")}</Status>
+                    ) : (
+                      <Status tone="ok">{t("Al día")}</Status>
+                    )}
+                  </dd>
+                </>
+              ) : null}
+            </dl>
+            {degraded > 0 || paused > 0 ? (
+              <TechDetails
+                summary={t`${count(degraded, t("nodo con fallo"), t("nodos con fallo"))}, conexiones en pausa ${paused}`}
+                items={[[t("Códigos"), failureCodes.join(", ")]]}
+              />
+            ) : null}
+          </section>
+        </aside>
       </div>
-
-      {/* Grounded Summary Strip */}
-      <footer className="workspace-footer-strip">
-        <div className="footer-summary-group">
-          <span className="summary-pill">
-            <strong>{home.projects.length}</strong> proyectos
-          </span>
-          <span className="summary-pill">
-            <strong>{home.activeClaims.length}</strong> claims
-          </span>
-          <span className="summary-pill">
-            <strong>{home.recentHandoffs.length}</strong> traspasos
-          </span>
-        </div>
-
-        <nav className="footer-quick-links" aria-label="Enlaces del sistema">
-          <Link href="/sources">Fuentes</Link>
-          <span className="crumb-sep">·</span>
-          <Link href="/graph">Grafo relacional</Link>
-          <span className="crumb-sep">·</span>
-          <Link href="/admin/audit">Auditoría</Link>
-          <span className="crumb-sep">·</span>
-          <Link href="/admin/health">Salud</Link>
-        </nav>
-      </footer>
     </main>
   );
 }

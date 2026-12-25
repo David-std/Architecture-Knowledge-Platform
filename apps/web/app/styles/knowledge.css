@@ -1,0 +1,2757 @@
+/* Search, ask, sources, knowledge bases, relations and ingestion. */
+.search-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.search-line {
+  display: flex;
+  gap: var(--space-2);
+}
+.search-line input:not([type="hidden"]) {
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: var(--type-row);
+}
+.search-line button {
+  min-height: 48px;
+}
+.search-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.search-options .field-control {
+  width: auto;
+}
+@media (max-width: 640px) {
+  .search-options > * {
+    width: 100%;
+  }
+  .search-options > label > select,
+  .search-options .field-control {
+    flex: 1;
+    width: 100%;
+  }
+}
+.search-advanced {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4) var(--space-5);
+  align-items: start;
+  padding: var(--space-2) 0 var(--space-3);
+}
+.search-advanced small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.result {
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-start;
+  max-width: 1040px;
+  padding: 26px 0;
+  border-bottom: 1px solid var(--border);
+}
+.result-body {
+  flex: 1;
+  min-width: 0;
+  max-width: 820px;
+}
+.result h3 {
+  margin: 0;
+  font-size: var(--type-card);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.result h3 a {
+  color: var(--text);
+}
+.result h3 a:hover {
+  color: var(--accent);
+}
+.result-where {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.result .found-text {
+  margin: 12px 0 14px;
+}
+.result-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.result-state .drawer-open {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+/* What the search says of itself, apart from its filters. */
+.search-form + .notice {
+  margin-top: var(--space-4);
+}
+.result-look {
+  flex: 0 0 240px;
+  overflow: hidden;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+.result-look:hover {
+  border-color: var(--border-strong);
+}
+.result-look img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.result-look:not(:has(img)) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .result {
+    flex-direction: column-reverse;
+  }
+  .result-look {
+    flex: none;
+    width: 100%;
+  }
+}
+
+/* A passage with the shape it has in its document. */
+.found-text {
+  padding-left: 16px;
+  border-left: 2px solid var(--border-hover);
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.found-text > * {
+  margin: 0;
+}
+.found-text > * + * {
+  margin-top: 10px;
+}
+.found-text[data-before]::before,
+.found-text[data-after]::after {
+  display: block;
+  color: var(--text-muted);
+  line-height: 1.1;
+  content: "…";
+}
+.found-text .is-head,
+.found-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.found-text mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--amber-bg);
+  color: var(--text);
+}
+.found-text ul {
+  display: grid;
+  gap: 5px;
+  padding-left: 1.4rem;
+}
+.found-text ul {
+  list-style: disc;
+}
+.found-text li::marker {
+  color: var(--text-muted);
+}
+.found-text li[data-mark] {
+  list-style: none;
+}
+.found-text li[data-mark]::before {
+  float: left;
+  min-width: 1.4rem;
+  margin-left: -1.6rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  content: attr(data-mark);
+}
+.found-text pre {
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  font-size: var(--type-small);
+}
+.passage-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px 24px;
+}
+.passage-facts .is-long {
+  grid-column: 1 / -1;
+}
+.passage-facts dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.passage-facts dd {
+  margin: 0;
+}
+.passage-table {
+  overflow-x: auto;
+}
+.passage-table table {
+  border-collapse: collapse;
+  font-size: var(--type-row);
+}
+.passage-table th,
+.passage-table td {
+  padding: 6px 18px 6px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.passage-table th {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+
+/* The column beside the work: facts and controls that help with it. */
+
+/* Ask: one box to write in; once there is an answer it reads first, beside
+   the passages it cites, and the box waits below for the next question. */
+.ask-question {
+  max-width: clamp(760px, 56vw, 960px);
+  margin: clamp(24px, 9vh, 96px) auto 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-hover);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.ask-question:focus-within {
+  border-color: var(--border-strong);
+}
+.ask-question.is-following {
+  max-width: none;
+  margin-top: var(--space-6);
+}
+.ask-question.is-following textarea {
+  /* As tall as the question, where the browser can measure it. */
+  field-sizing: content;
+  min-height: 56px;
+}
+.ask-question textarea {
+  border: 0;
+  background: none;
+  resize: none;
+}
+.ask-question textarea:focus-visible {
+  outline-offset: 0;
+}
+main:has(> .answer-result > h2) > .page-head p {
+  display: none;
+}
+.ask-question textarea {
+  padding: 14px 16px;
+  font-size: var(--type-section);
+  line-height: 1.5;
+}
+.ask-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.ask-bar > label {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ask-bar select {
+  width: auto;
+  min-width: 0;
+  max-width: 320px;
+}
+.ask-more {
+  margin-top: var(--space-1);
+  padding: 0 var(--space-1);
+}
+.ask-mode {
+  display: grid;
+  gap: var(--space-2);
+}
+.ask-mode legend {
+  margin-bottom: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 500;
+}
+.ask-more small {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.ask-more div > small {
+  margin-top: var(--space-2);
+}
+.answer-result:focus {
+  outline: none;
+}
+.answer-result > h2 {
+  max-width: 60ch;
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-section);
+  font-weight: 550;
+}
+.ask-columns {
+  margin-top: var(--space-5);
+}
+.answer-claims {
+  max-width: var(--measure);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-card);
+  line-height: 1.65;
+}
+.answer-claims li {
+  margin: 0 -10px var(--space-2);
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+.answer-claims li.is-selected,
+.answer-sources li.is-selected {
+  background: var(--accent-light);
+}
+.answer-cite {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  border-color: var(--accent-border);
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--accent-hover);
+  font-size: var(--type-small);
+}
+.answer-cite[aria-pressed="true"],
+.answer-cite[aria-pressed="true"]:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.answer-sources h3 {
+  margin: 0;
+  font-size: var(--type-card);
+}
+.answer-sources ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.answer-sources li {
+  margin: 0 -10px;
+  padding: var(--space-4) 10px var(--space-3);
+  border-radius: 10px;
+  scroll-margin-top: 72px;
+}
+.answer-sources li + li {
+  border-top: 1px solid var(--border-hover);
+}
+.answer-source-title {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: 550;
+}
+.shell-content main .answer-source-title a {
+  color: var(--text);
+  text-decoration-color: var(--border-strong);
+}
+.answer-source-number {
+  color: var(--accent);
+}
+/* The side column is already tinted, so a quoted passage is a white sheet. */
+.answer-sources blockquote {
+  max-height: 260px;
+  margin: var(--space-3) 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: auto;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+}
+.answer-sources blockquote .found-text {
+  padding-left: 0;
+  border-left: 0;
+}
+.ask-backlinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.ask-backlinks button {
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+}
+.answer-sources .tech {
+  margin-top: 0;
+}
+.ask-no-answer {
+  max-width: 720px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-hover);
+}
+.ask-no-answer h3 {
+  font-size: var(--type-card);
+}
+
+/* Source viewer: the original beside what was read from it. */
+.viewer {
+  gap: var(--space-5) 32px;
+}
+.viewer-original {
+  min-width: 0;
+  min-height: 70vh;
+  border: 1px solid var(--border-hover);
+  background: var(--bg-subtle);
+  scroll-margin-top: 72px;
+}
+.viewer-original iframe {
+  display: block;
+  width: 100%;
+  height: 78vh;
+  border: 0;
+}
+.viewer-original > img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.viewer-original > p {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.viewer-original > button {
+  margin: 0 var(--space-3) var(--space-3);
+}
+.viewer-download {
+  padding: var(--space-5);
+}
+.viewer-lists {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  /* As tall as the page beside it, whatever the number of fragments. */
+  height: 0;
+  min-height: 100%;
+  padding: 3px;
+  overflow-y: auto;
+}
+.viewer-lists h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-card);
+}
+.viewer-lists h2 span {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.viewer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viewer-list li {
+  border-top: 1px solid var(--border);
+}
+.viewer-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+}
+.viewer-list button:hover {
+  background: var(--surface-hover);
+}
+/* The selected passage is tinted and marked on its side; keyboard focus is a
+   dark ring inside the scrolling list, where an outer one would be clipped. */
+.viewer-list button[aria-pressed="true"] {
+  background: var(--accent-light);
+}
+.viewer-list button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: -3px;
+}
+.viewer-where {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.viewer-list button[aria-pressed="true"] .viewer-where {
+  color: var(--text-secondary);
+}
+.viewer-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  white-space: pre-line;
+}
+.source-region {
+  margin: 0;
+  padding: var(--space-3);
+}
+.region-page {
+  position: relative;
+  width: 100%;
+  background: var(--surface);
+}
+.region-page > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.region-page[aria-busy="true"] > img,
+.region-page[aria-busy="true"] > .source-region-box {
+  visibility: hidden;
+}
+.region-page[aria-busy="true"] > img {
+  position: absolute;
+  inset: 0;
+}
+.region-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.source-region-box {
+  position: absolute;
+  border: 0;
+  /* Outside the box, so the line does not cover the letters at its edge. */
+  outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  pointer-events: none;
+}
+.source-region figcaption {
+  margin-top: var(--space-3);
+  font-size: var(--type-field);
+}
+.kind-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.kind-form {
+  margin-top: var(--space-5);
+}
+.note-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.note-line > label {
+  flex: 1 1 280px;
+}
+
+/* A knowledge document, read as text. */
+.reading-links {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-field);
+}
+.document {
+  max-width: var(--measure);
+  font-size: var(--type-card);
+  line-height: 1.7;
+}
+.document > :first-child {
+  margin-top: 0;
+}
+.document h2 {
+  margin-top: var(--space-5);
+}
+.document h3 {
+  margin: var(--space-5) 0 var(--space-1);
+  font-size: var(--type-card);
+}
+.document p {
+  max-width: none;
+  white-space: pre-line;
+}
+.document blockquote {
+  margin: var(--space-4) 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+.document-page {
+  margin: var(--space-5) 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+
+/* Knowledge base: its views and the form that filters or tests it. */
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+.views a {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
+}
+.views a[aria-current] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.view {
+  padding-top: var(--space-5);
+}
+.view > p {
+  margin-top: 0;
+  color: var(--text-secondary);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  font-size: var(--type-small);
+}
+
+/* Settings: the options in order, with the way around them and the save
+   button beside them. */
+.kb-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 208px;
+  gap: 0 48px;
+  align-items: start;
+}
+.settings-side {
+  position: sticky;
+  top: var(--space-5);
+  padding-top: var(--space-1);
+}
+.settings-side nav {
+  display: grid;
+  border-left: 1px solid var(--border);
+}
+.settings-side nav a {
+  padding: 4px 0 4px var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.settings-side nav a:hover {
+  color: var(--accent);
+}
+.kb-settings fieldset {
+  container-type: inline-size;
+  margin-bottom: var(--space-6);
+  scroll-margin-top: var(--space-4);
+}
+.kb-settings legend {
+  width: 100%;
+  padding-bottom: var(--space-3);
+  font-size: var(--type-section);
+}
+.kb-settings fieldset > h3 {
+  margin-top: var(--space-5);
+}
+.setting label {
+  color: var(--text);
+  font-size: var(--type-body);
+}
+.setting-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setting-text p {
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+}
+.setting-state {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: var(--type-field);
+}
+.setting .setting-error {
+  color: var(--critical-text);
+  font-size: var(--type-small);
+}
+.setting input,
+.setting select {
+  /* Clear of the save bar when the keyboard reaches a field under it. */
+  scroll-margin-bottom: 140px;
+}
+.setting input[aria-invalid="true"] {
+  border-color: var(--critical-text);
+}
+/* Alternatives compared side by side before picking one. */
+.profiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-4);
+}
+.profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-size: var(--type-field);
+}
+.profile.is-current {
+  border-color: var(--text);
+}
+.profile h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+.profile p {
+  margin: 0;
+}
+.profile button {
+  margin-top: auto;
+}
+.save-bar {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.save-bar p {
+  margin: 0;
+  font-size: var(--type-small);
+}
+.save-bar .actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+@media (max-width: 1180px) {
+  .kb-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-side {
+    position: static;
+  }
+  .settings-side nav {
+    display: none;
+  }
+  .save-bar .actions {
+    flex-direction: row;
+  }
+  .save-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) 0;
+    background: var(--bg);
+  }
+  /* Unsaved edits stay in reach on a long form. */
+  .settings-side:has(.is-pending) {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 5;
+    border-top: 1px solid var(--border-strong);
+  }
+}
+.role {
+  border-bottom: 1px solid var(--border);
+}
+.role > summary {
+  padding: var(--space-3) 0;
+  color: var(--text);
+  font-size: var(--type-field);
+}
+.role[open] {
+  padding-bottom: var(--space-5);
+}
+
+/* Comparison of the saved and the edited settings. */
+.test-result:focus {
+  outline: none;
+}
+.test-result > h3 {
+  margin-top: var(--space-5);
+  font-size: var(--type-card);
+}
+.test-meaning {
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.test-meaning > p {
+  margin: 0;
+}
+.test-meaning dl {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0 0;
+}
+.test-meaning dt {
+  font-weight: 550;
+}
+.test-meaning dd {
+  margin: 0;
+}
+.test-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5) 40px;
+  margin-top: var(--space-5);
+}
+.test-columns h4 {
+  margin: 0;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-hover);
+  font-size: var(--type-card);
+}
+.test-facts {
+  display: grid;
+  grid-template-columns: minmax(96px, 132px) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+}
+.test-facts dt {
+  color: var(--text-muted);
+  font-size: var(--type-field);
+}
+.test-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.result h5 {
+  margin: 0;
+  font-size: var(--type-row);
+  line-height: 1.4;
+}
+.result h5 a {
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .test-meaning dl,
+  .test-facts,
+  .test-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .test-meaning dl,
+  .test-facts {
+    gap: 2px;
+  }
+  .test-meaning dt:not(:first-child),
+  .test-facts dt:not(:first-child) {
+    margin-top: var(--space-3);
+  }
+}
+
+/* Adding sources: the drop area leads; where it goes and who may read it
+   are decided beside it, before. */
+.upload {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 28px var(--gutter);
+  align-items: start;
+}
+.upload-target {
+  display: grid;
+  gap: var(--space-5);
+}
+.upload fieldset {
+  display: grid;
+  gap: var(--space-3);
+}
+.upload legend {
+  margin-bottom: var(--space-3);
+}
+.drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-3);
+  min-height: 340px;
+  padding: var(--space-5);
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  text-align: center;
+}
+.drop > svg {
+  color: var(--accent);
+}
+.drop.is-over {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+.drop p {
+  max-width: 46ch;
+  margin: 0;
+}
+.drop-title {
+  font-size: var(--type-section);
+  font-weight: 550;
+}
+/* A job's steps in the order they happened */
+.job-steps {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.job-steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-5);
+  padding: 7px 0;
+}
+.job-steps time {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.job-steps .is-problem {
+  color: var(--critical-text);
+  font-weight: 550;
+}
+.job-steps li:last-child > :first-child {
+  font-weight: 550;
+}
+
+/* Proposing knowledge */
+.draft-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-5);
+  margin: 0 0 var(--space-5);
+  padding: 0 0 var(--space-3);
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.draft-steps [aria-current] {
+  color: var(--text);
+  font-weight: 550;
+}
+.draft-form textarea[name="content"] {
+  padding: var(--space-4) var(--space-5);
+  font-family: var(--font-mono);
+  font-size: var(--type-field);
+  line-height: 1.7;
+}
+.draft-form input[name="path"] {
+  font-family: var(--font-mono);
+  font-size: var(--type-small);
+}
+.draft-side {
+  position: sticky;
+  top: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+}
+.draft-side button:not(.help-mark) {
+  width: 100%;
+  margin: 0;
+}
+.draft-side p {
+  margin: var(--space-2) 0 0;
+}
+.draft-local {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.draft-local p {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .job-steps li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Relations between documents and code */
+.graph-scope {
+  margin: var(--space-4) 0 0;
+}
+.graph-search {
+  max-width: 460px;
+  margin-bottom: var(--space-3);
+}
+/* What is explored leads; what changes it stays in a narrow column. */
+.graph {
+  margin-top: var(--space-5);
+}
+.graph-main > :first-child {
+  margin-top: 0;
+}
+.graph-side {
+  display: grid;
+  gap: var(--space-5);
+}
+/* Without relations there is no path to look for: only the list and filters. */
+.graph.is-plain {
+  grid-template-columns: minmax(0, 1fr);
+}
+.graph.is-plain .graph-side {
+  margin-top: var(--space-4);
+  padding: 0;
+  background: none;
+}
+.graph.is-plain .graph-tools {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.graph-side fieldset {
+  display: grid;
+  gap: var(--space-3);
+}
+.graph-side legend {
+  margin-bottom: var(--space-3);
+}
+.graph-side p,
+.graph-side ul {
+  margin: 0;
+}
+.graph-tools {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-3);
+}
+.graph-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+  font-size: var(--type-row);
+}
+/* An element between what reaches it and what it reaches. The height of a
+   card and the gap are the ones the lines are drawn with. */
+.around {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 0.9fr) 72px minmax(
+      0,
+      1fr
+    );
+  align-items: end;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.around-side {
+  position: relative;
+  align-self: start;
+}
+.around-side h3 {
+  margin: 0 0 var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
+}
+.around-side ul,
+.around-side > p {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+  height: var(--around-height);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.around-side button {
+  display: grid;
+  gap: 1px;
+  align-content: center;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  height: 58px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  text-align: left;
+}
+.around-side button:hover {
+  border-color: var(--border-strong);
+}
+.around-side button.is-path {
+  border-color: var(--accent);
+}
+.around-side button > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.around-side button span {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.around-side button strong {
+  font-weight: 550;
+}
+.around-links {
+  align-self: start;
+  margin-top: calc(var(--around-title) + var(--space-3));
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.around {
+  --around-title: 24px;
+}
+.around-side h3 {
+  height: var(--around-title);
+  line-height: var(--around-title);
+}
+.around-links .is-path {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.around-middle {
+  display: grid;
+  align-self: start;
+  align-content: center;
+  height: var(--around-height);
+  margin-top: calc(var(--around-title) + var(--space-3));
+}
+.around-middle > div {
+  display: grid;
+  gap: 4px;
+  padding: 20px 18px;
+  border: 1.5px solid var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.around-middle strong {
+  font-size: var(--type-card);
+}
+.around-middle span {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+@media (max-width: 1100px) {
+  .around {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .around-links {
+    display: none;
+  }
+  .around-middle {
+    order: -1;
+    height: auto;
+    margin: 0;
+  }
+  .around-side ul,
+  .around-side > p {
+    height: auto;
+  }
+}
+/* Every element as a point, drawn on two sheets: all of them below and what
+   is lit above. */
+.stars {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: radial-gradient(
+    circle at 50% 42%,
+    var(--surface),
+    var(--bg-subtle)
+  );
+}
+.sky {
+  position: relative;
+  height: clamp(460px, 72vh, 860px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sky:active {
+  cursor: grabbing;
+}
+.sky.is-over {
+  cursor: pointer;
+}
+.sky > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stars-placing {
+  position: absolute;
+  top: 74px;
+  right: 18px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  pointer-events: none;
+}
+.stars > .code-controls {
+  top: 16px;
+  bottom: auto;
+}
+.stars-choice {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: calc(100% - 210px);
+  pointer-events: none;
+}
+.stars-choice > .view-switch {
+  background: #ece4d8;
+  pointer-events: auto;
+}
+.stars-said {
+  display: grid;
+  gap: 2px;
+  max-width: 340px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.stars-said > span,
+.stars-said li {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.stars-said ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stars-said.is-fixed {
+  border-color: var(--accent-border);
+  pointer-events: auto;
+}
+.stars-said .actions {
+  margin-top: 10px;
+  pointer-events: auto;
+}
+.stars-said b {
+  color: var(--text);
+}
+.stars-foot {
+  position: relative;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.stars-foot > ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stars-foot > ul button {
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+  font-weight: 400;
+}
+.stars-foot > ul button::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--star);
+  content: "";
+}
+.stars-foot > ul button:hover,
+.stars-foot > ul button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.graph-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  margin: 0 0 var(--space-5);
+}
+.graph-figures dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.graph-figures dd {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.element-search {
+  display: grid;
+  gap: 6px;
+}
+.element-search > p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.element-search > ul {
+  display: grid;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+}
+.element-search li.muted {
+  padding: 6px 10px;
+  font-size: var(--type-small);
+}
+.element-search li > button {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.element-search li > button:hover {
+  background: var(--fill);
+}
+.element-search small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.graph-side fieldset + fieldset {
+  margin-top: var(--space-5);
+}
+.graph-way {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.4em;
+}
+.around-box > .button-quiet {
+  margin-top: var(--space-3);
+}
+.topics.has-files li > :is(a, button) {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+.topics.has-files li > :is(a, button) > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.topics.has-files strong {
+  overflow-wrap: anywhere;
+}
+.graph-main > .view-switch {
+  margin: 0 var(--space-3) var(--space-4) 0;
+}
+.graph-summary {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+.graph-summary p {
+  margin: 0;
+}
+.graph-reached {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.graph-reached button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.graph-reached button:hover {
+  text-decoration: underline;
+}
+.graph-sentence {
+  margin: 0;
+}
+.graph-end {
+  display: inline;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  text-align: left;
+}
+.graph-end:hover {
+  background: none;
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+.facts .row-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+/* Tables of this area: a title with its support line, numbers and dates to
+   the right, one action at the end. */
+.cell-title {
+  color: var(--text);
+  font-weight: 550;
+}
+.cell-support {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+.cell-support.is-problem {
+  color: var(--critical-text);
+}
+td.is-number,
+th.is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.is-action {
+  width: 1%;
+  text-align: right;
+}
+.jobs {
+  table-layout: fixed;
+}
+.jobs th:nth-child(2) {
+  width: 20%;
+}
+.jobs th:nth-child(3) {
+  width: 13%;
+}
+.jobs th:nth-child(4) {
+  width: 15%;
+}
+.jobs th:last-child {
+  width: 126px;
+}
+.jobs td {
+  vertical-align: middle;
+}
+/* A side column of facts: label above, value and its link below. */
+.aside-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: var(--type-field);
+}
+.aside-facts dt {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.aside-facts dd {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 0 0 18px;
+}
+.aside-facts dd:last-child {
+  margin-bottom: 0;
+}
+.aside-facts dd a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-weight: 550;
+}
+.aside-facts p {
+  margin: 0;
+}
+.base-only {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--aside);
+  gap: 0 44px;
+  align-items: start;
+}
+
+/* A passage found in a test, with what is known about it beside it. */
+.hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--space-2) 48px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.hit h3 {
+  font-size: var(--type-card);
+}
+.hit h3 span {
+  color: var(--accent);
+}
+.hit h3 a {
+  color: var(--text);
+}
+.hit p {
+  margin: 0;
+}
+.hit-side {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.hit-side .tech {
+  margin: 0;
+}
+
+/* In one column the original keeps to the screen and its list is whole. */
+@media (max-width: 1100px) {
+  .viewer-original {
+    min-height: 0;
+  }
+  .viewer-original iframe {
+    height: 70vh;
+  }
+  .viewer-lists {
+    height: auto;
+    min-height: 0;
+    max-height: 70vh;
+  }
+  .draft-side {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  /* A short list stays short: the name with its button, then its facts. */
+  .graph-list tr,
+  .jobs tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--space-3);
+    align-items: center;
+  }
+  .graph-list td:last-child,
+  .jobs td:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .graph-list td:first-child::before,
+  .graph-list td:nth-child(2)::before,
+  .graph-list td:nth-child(4)::before,
+  .jobs td:first-child::before,
+  .jobs td:nth-child(2)::before {
+    display: none;
+  }
+  .graph-list td::before,
+  .jobs td::before {
+    display: inline;
+    margin-right: 6px;
+  }
+  .graph-list td,
+  .jobs td {
+    grid-column: 1;
+    padding: 0;
+  }
+}
+@media (max-width: 640px) {
+  .ask-bar {
+    flex-wrap: nowrap;
+  }
+  .source-region-box {
+    outline-width: 1px;
+  }
+}
+@media (max-width: 760px) {
+  .upload,
+  .hit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drop {
+    min-height: 220px;
+  }
+  td.is-number,
+  th.is-number,
+  td.is-action {
+    width: auto;
+    text-align: left;
+  }
+}
+
+.source-preview .split-view-head {
+  flex-wrap: wrap;
+}
+
+/* Writing: the title leads, and the way of writing is a quiet switch. */
+.draft-editor {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.draft-mode {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.draft-mode button:not(.help-mark) {
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.draft-mode button[aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+.draft-editor .draft-title {
+  min-height: 48px;
+  font-size: var(--type-row);
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 40px minmax(56px, 96px) 40px auto;
+  gap: 6px;
+  align-items: center;
+}
+.stepper button {
+  padding: 0;
+  font-size: var(--type-row);
+}
+.stepper input {
+  text-align: center;
+}
+.stepper small {
+  padding-left: 6px;
+  color: var(--text-muted);
+}
+.stepper .stepper-reset {
+  min-height: 32px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--type-small);
+}
+.settings-side nav button {
+  justify-content: flex-start;
+  min-height: 36px;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+}
+.settings-side nav button:hover {
+  background: var(--fill);
+}
+.settings-side nav button[aria-current] {
+  background: var(--selected);
+  color: var(--text);
+}
+.draft-editor textarea {
+  min-height: 120px;
+}
+.draft-editor .field:has(> textarea[rows="12"]) textarea {
+  min-height: 300px;
+}
+
+/* What a base knows about: a way into the first question. */
+.topics {
+  max-width: clamp(760px, 56vw, 960px);
+  margin: 36px auto 0;
+}
+.topics h2 {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: var(--type-field);
+  font-weight: 500;
+}
+.topics ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.topics a,
+.topics button {
+  display: grid;
+  gap: 4px;
+  align-content: space-between;
+  justify-content: stretch;
+  justify-items: start;
+  width: 100%;
+  height: 100%;
+  min-height: 84px;
+  padding: 14px 16px;
+  border-color: var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.topics a:hover,
+.topics button:hover {
+  border-color: var(--border-strong);
+}
+.topics.is-wide a {
+  align-content: center;
+  min-height: 64px;
+}
+.topics small {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* A page with nothing yet: the ways to get the first one. */
+.start ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start li {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.start li > svg {
+  color: var(--accent);
+}
+.start li div {
+  display: grid;
+  gap: 6px;
+}
+.topics a {
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.topics.is-wide {
+  width: 100%;
+  max-width: none;
+  margin-top: 24px;
+}
+
+/* A lens along the shelves. Both layers hold the same books; the lit one only
+   shows inside the lens, which moves by two values shared with its rim. */
+@property --lens-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 34%;
+}
+@property --lens-y {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 46%;
+}
+.searching {
+  position: relative;
+  margin-top: 20px;
+}
+.searching-scene {
+  position: relative;
+  height: clamp(220px, 40vh, 430px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  animation: lens-path 34s ease-in-out infinite;
+}
+.is-busy .searching-scene {
+  height: clamp(180px, 28vh, 280px);
+  animation-duration: 9s;
+}
+.is-still .searching-scene {
+  animation-play-state: paused;
+}
+.searching-scene > div {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+.searching-scene > .searching-lit {
+  mask-image: radial-gradient(
+    circle 82px at var(--lens-x) var(--lens-y),
+    #000 98%,
+    transparent
+  );
+}
+.searching-lens {
+  position: absolute;
+  top: var(--lens-y);
+  left: var(--lens-x);
+  width: 172px;
+  height: 172px;
+  border: 7px solid var(--primary);
+  border-radius: 50%;
+  box-shadow:
+    0 14px 30px -8px rgba(35, 31, 27, 0.45),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+  translate: -50% -50%;
+}
+.searching-lens::after {
+  position: absolute;
+  top: 92%;
+  left: 80%;
+  width: 20px;
+  height: 84px;
+  border-radius: 5px 5px 10px 10px;
+  background: linear-gradient(var(--primary) 16%, var(--accent) 16%);
+  content: "";
+  rotate: -42deg;
+  transform-origin: top center;
+}
+@keyframes lens-path {
+  0%,
+  100% {
+    --lens-x: 12%;
+    --lens-y: 34%;
+  }
+  12%,
+  16% {
+    --lens-x: 27%;
+    --lens-y: 62%;
+  }
+  30%,
+  34% {
+    --lens-x: 44%;
+    --lens-y: 28%;
+  }
+  48%,
+  52% {
+    --lens-x: 61%;
+    --lens-y: 66%;
+  }
+  66%,
+  70% {
+    --lens-x: 86%;
+    --lens-y: 36%;
+  }
+  84%,
+  88% {
+    --lens-x: 48%;
+    --lens-y: 52%;
+  }
+}
+.searching-text {
+  margin: 14px 0 0;
+  color: var(--text-secondary);
+}
+.searching-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--type-least);
+}
+@media (max-width: 640px) {
+  .searching-scene {
+    height: 200px;
+  }
+  .searching-lens {
+    width: 122px;
+    height: 122px;
+  }
+  .searching-scene > .searching-lit {
+    mask-image: radial-gradient(
+      circle 57px at var(--lens-x) var(--lens-y),
+      #000 98%,
+      transparent
+    );
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searching-scene {
+    animation: none;
+  }
+  .searching-toggle {
+    display: none;
+  }
+}
+
+/* The original beside what was read from it. */
+.original-and-text {
+  display: grid;
+  margin-top: 22px;
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 1240px) {
+  .original-and-text:has(.page-image) {
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  }
+}
+.original-and-text > a:not(:has(.page-image)) {
+  display: none;
+}
+.original-and-text .page-image {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 14px rgba(35, 31, 27, 0.1);
+}
+.original-and-text h3:first-child {
+  margin-top: 0;
+}
+
+/* The only base there is gets a cover, then its documents at full width. */
+.base-only {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+.base-hero {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.base-hero-cover {
+  display: block;
+  height: clamp(120px, 20vh, 210px);
+  background: var(--bg-subtle) center / cover;
+}
+.base-hero-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 40px;
+  padding: 22px 26px;
+}
+.base-hero h2 {
+  margin: 0 0 4px;
+  font-size: var(--type-section);
+}
+/* A few bases: each one with its own room. */
+/* The picture of a base heads its page, as it does its card. */
+.base-banner {
+  position: relative;
+  margin-bottom: var(--space-5);
+}
+.base-banner-cover {
+  display: block;
+  height: clamp(130px, 21vh, 210px);
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle) center / cover;
+}
+.base-banner > .button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.covers {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  margin-top: var(--space-6);
+}
+.covers > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.covers > div > button {
+  display: block;
+  min-height: 0;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: none;
+}
+.covers > div > button:hover {
+  border-color: var(--border-strong);
+}
+.covers > div > button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.cover-sample {
+  display: block;
+  width: 100%;
+  height: 78px;
+  border-radius: 8px;
+  background: var(--bg-subtle) center / cover;
+}
+.covers label.button {
+  position: relative;
+  cursor: pointer;
+}
+.covers label.button:focus-within {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+.covers .field-problem {
+  margin: 0;
+  color: var(--critical-text);
+}
+.cell-file {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.cell-file > svg {
+  flex: none;
+}
+.cell-file > span {
+  min-width: 0;
+}
+.base-cards.is-choice {
+  margin-top: var(--space-5);
+}
+.base-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.base-cards > li {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.base-cards .base-hero-cover {
+  height: 170px;
+}
+.base-cards > li > div {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 20px 22px 22px;
+}
+.base-cards h2 {
+  margin: 0;
+}
+.base-cards .figures {
+  margin: 6px 0 10px;
+}
+.base-about h2 {
+  margin: 0 0 var(--space-3);
+}
+/* Where a thing leads, each with what is behind it. */
+.doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doors a {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 2px 14px;
+  align-content: start;
+  height: 100%;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+.doors a:hover {
+  border-color: var(--border-strong);
+}
+.doors strong {
+  align-self: end;
+  font-size: var(--type-row);
+}
+.doors a > span:last-child {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.door-icon {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+/* A base whose documents nothing links yet: how it will look, and how. */
+.relations-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 34%);
+  gap: var(--gutter);
+  align-items: stretch;
+  margin-top: var(--space-4);
+}
+.relation-preview {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 20px 24px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(var(--border-hover) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    var(--surface);
+}
+.relation-preview svg {
+  width: 100%;
+  height: auto;
+}
+.relation-preview path {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 6;
+}
+.relation-preview .is-far path {
+  stroke: var(--border-hover);
+}
+.relation-preview text {
+  fill: var(--text-muted);
+  font-size: 12.5px;
+  text-anchor: middle;
+}
+.relation-preview g:not([class]) text {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+}
+.relation-preview rect {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+}
+.relation-preview .is-known text {
+  fill: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.relation-preview .is-middle rect {
+  fill: var(--primary);
+  stroke: var(--primary);
+}
+.relation-preview .is-middle text {
+  fill: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.relation-preview circle {
+  fill: var(--bg-subtle);
+  stroke: var(--border-hover);
+  stroke-width: 1.5;
+}
+.relation-preview figcaption {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  text-align: center;
+}
+.relations-start .start {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.relations-start .scene {
+  height: 150px;
+}
+.relations-start .start h2 {
+  margin: 20px 22px 4px;
+}
+.relations-start .start ul {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0 22px 10px;
+}
+.relations-start .start li {
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 0;
+  border: 0;
+  border-radius: 0;
+}
+.relations-start .start li + li {
+  border-top: 1px solid var(--border);
+}
+.relations-start .start li div {
+  gap: 2px;
+}
+@media (max-width: 1100px) {
+  .relations-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A sheet in front of the name of a file. */
+.file-mark {
+  flex: none;
+}
+.ask-assistants {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-assistants li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ask-assistants svg {
+  color: var(--accent);
+}
+.ask-assistants small {
+  color: var(--text-muted);
+}
+.with-mark {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Under the original: what the document is, beside what came of it. */
+.source-below {
+  margin-top: var(--space-6);
+}
+
+/* Trying a search: what was found and, beside it, how. */
+.try-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 32%);
+  gap: var(--gutter);
+  align-items: start;
+  margin-top: var(--space-5);
+}
+.try-search > .section {
+  margin-top: 0;
+}
+.try-search .hit {
+  grid-template-columns: minmax(0, 1fr) 170px;
+  column-gap: 28px;
+}
+.try-with h2 {
+  margin: 0 0 var(--space-3);
+}
+.try-with ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.try-with a {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 16px;
+  gap: 14px;
+  align-items: center;
+  padding: 13px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+.try-with a:hover {
+  border-color: var(--border-strong);
+}
+.try-with a > span {
+  display: grid;
+}
+.try-with strong {
+  font-size: var(--type-row);
+}
+.try-with small,
+.try-with svg {
+  color: var(--text-muted);
+}
+.search-log {
+  padding: 22px 24px 10px;
+  border-radius: var(--radius-card);
+  background: var(--bg-subtle);
+}
+.search-log h2 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 var(--space-4);
+  font-size: var(--type-card);
+}
+.search-log h2 span,
+.search-log small {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.search-log ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.search-log ol > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  align-items: center;
+  padding-bottom: 20px;
+}
+.search-log ol > li:not(:last-child)::before {
+  position: absolute;
+  top: 34px;
+  bottom: 2px;
+  left: 15px;
+  border-left: 2px solid var(--border-hover);
+  content: "";
+}
+.search-log ol > li > :not(.log-mark, small, strong) {
+  grid-column: 2 / -1;
+}
+.search-log p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.log-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+}
+.log-bar {
+  display: block;
+  height: 5px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border-hover);
+}
+.log-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ways li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  color: var(--text-muted);
+  font-size: var(--type-least);
+}
+.ways .is-used {
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+@media (max-width: 1100px) {
+  .try-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .try-search .hit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A document browsers cannot draw, laid out from what was read of it. */
+.reading-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-hover);
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.reading {
+  height: 78vh;
+  padding: 24px;
+  overflow: auto;
+}
+.reading-part {
+  max-width: 820px;
+  margin: 0 auto 20px;
+  padding: 36px clamp(20px, 5vw, 56px);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(35, 31, 27, 0.14);
+}
+.reading-part.is-slide {
+  min-height: 260px;
+  padding: 28px 36px;
+}
+.reading-part.is-sheet {
+  max-width: none;
+  padding: 20px;
+}
+.reading-place {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: var(--type-least);
+}
+.reading-part :is(h3, h4, h5) {
+  margin: 22px 0 8px;
+  font-weight: 600;
+}
+.reading-part h3 {
+  font-size: var(--type-section);
+}
+.reading-part h4 {
+  font-size: var(--type-card);
+}
+.reading-part h5 {
+  font-size: var(--type-row);
+}
+.reading-part p {
+  max-width: none;
+  margin: 0 0 10px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.reading-part [data-list] {
+  position: relative;
+  padding-left: 18px;
+}
+.reading-part [data-list]::before {
+  position: absolute;
+  top: 0.65em;
+  left: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+.reading-table {
+  margin: 14px 0;
+  overflow-x: auto;
+}
+.reading-table table {
+  width: auto;
+  min-width: 100%;
+  font-size: var(--type-small);
+}
+.reading-table :is(th, td) {
+  min-width: 48px;
+  max-width: 420px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-hover);
+  white-space: pre-line;
+}
+.reading-table th {
+  background: var(--bg-subtle);
+  color: var(--text);
+}
+.reading-part .is-marked {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+  border-radius: 3px;
+  background: var(--accent-light);
+}
+@media (max-width: 640px) {
+  .reading {
+    padding: 12px;
+  }
+}
+
+.kept-questions .row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.kept-questions .row a {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 550;
+}
+.kept-questions .row a:hover {
+  color: var(--accent);
+}
+.kept-questions > ul {
+  display: block;
+}
+.kept-questions .row button {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+}
+.ask-leave {
+  text-align: center;
+}
+/* What is missing, at the corner of the question. */
+.ask-question:has(> .ask-mark) {
+  position: relative;
+}
+.ask-question:has(> .ask-mark) > textarea {
+  padding-left: 52px;
+}
+.ask-mark {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  left: 16px;
+}
+.ask-mark > summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--amber-text);
+  cursor: pointer;
+  list-style: none;
+}
+.ask-mark > summary::before,
+.ask-mark > summary::-webkit-details-marker {
+  display: none;
+}
+.ask-mark > summary:hover,
+.ask-mark[open] > summary {
+  background: var(--amber-bg);
+}
+/* Its panel already says it. */
+.ask-mark[open] > summary::after {
+  display: none;
+}
+.ask-mark > div {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  gap: 12px;
+  width: min(440px, calc(100vw - 72px));
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.ask-mark p {
+  margin: 0;
+}
+.with-mark {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.with-mark > label {
+  margin: 0;
+}
+.all-documents {
+  max-width: none;
+  display: flex;
+  justify-content: center;
+  margin: 18px 0 0;
+}
+.topics .all-documents a {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--fill);
+}
+.kept-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.kept-bar > form {
+  flex: 0 1 280px;
+}
+.kept-bar input {
+  width: 100%;
+}
+.kept-questions .kept-bar .view-switch a {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 32px;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+.kept-questions .kept-bar .view-switch a[aria-current] {
+  background: var(--surface);
+  color: var(--text);
+}
+.kept-kind {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+/* How the history will look, before there is any. */
+.kept-empty {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+.kept-questions .kept-empty ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  mask-image: linear-gradient(#000, transparent);
+}
+.kept-empty li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 72px;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--border-strong);
+}
+.kept-empty li > span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--selected);
+}
+.kept-empty li > span:nth-of-type(1) {
+  width: 62%;
+}
+.kept-empty li:nth-child(2) > span:nth-of-type(1) {
+  width: 46%;
+}
+.kept-questions .kept-empty p {
+  max-width: none;
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}

@@ -36,3 +36,17 @@ It never applies the schema or edits the corpus.
 - Integration tests cover expiry/revocation behavior indirectly through live
   authentication, CSRF denial and explicit revocation; broader browser threat
   testing remains desirable.
+
+## Amendment 2026-12-14 — interactive sign-in only
+
+A Web (human) session is created only by interactive human
+authentication. The bearer-token exchange described above is removed
+(`POST /v1/auth/session` answers `410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED`).
+A person signs in with a local account password (scrypt, set by the operator
+with `akp-operator user set-password`) or, when configured, an OIDC provider
+(authorization code with PKCE). Sessions record the sign-in method, carry the
+person's memberships at sign-in, rotate on every sign-in and end at an idle or
+absolute timeout; the database refuses an active session of any other origin.
+API tokens remain the automation, CLI and MCP credential and never open a Web
+session. OIDC is therefore no longer a deployment extension; MFA remains one,
+provided by an OIDC provider that enforces it.

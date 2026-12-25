@@ -1,0 +1,1639 @@
+{
+  "schemaVersion": 1,
+  "description": "Sealed held-out pack: fictitious municipal library, theatre and sports-centre operator (rentals, staff, safety, maintenance, suppliers).",
+  "language": "es",
+  "documents": [
+    {
+      "id": "d01-alquiler-2025",
+      "file": "alquiler-espacios-2025.pdf",
+      "format": "pdf",
+      "title": "Normativa de alquiler de espacios 2025",
+      "language": "es",
+      "pages": [
+        [
+          "Normativa de alquiler de espacios 2025",
+          "Esta normativa regula el alquiler de las salas del Teatro Municipal de Valdoria, la Biblioteca Central y el Polideportivo Norte durante el año 2025. Las solicitudes se presentan por la sede electrónica del Consorcio con un mínimo de 20 días naturales de antelación al evento."
+        ],
+        [
+          "Fianzas y cancelaciones",
+          "Toda reserva exige una fianza equivalente al 15% de la tarifa total. La fianza se devuelve en un plazo de 30 días tras el evento si no se detectan daños. Las cancelaciones comunicadas con más de 15 días de antelación recuperan la fianza íntegra; entre 15 y 7 días se retiene el 50%; con menos de 7 días se retiene el 100%."
+        ],
+        [
+          "Horarios y ruido",
+          "El horario máximo de uso de la Sala Principal es hasta las 23:00 horas. Las actividades en el Aula Magna de la Biblioteca Central finalizan a las 21:00 horas. En el Polideportivo Norte el límite es las 22:30 horas. Los eventos con música amplificada requieren una autorización adicional del Servicio de Medio Ambiente."
+        ],
+        [
+          "Aforos y descuentos",
+          "El aforo máximo de la Sala Principal es de 480 personas. La Sala Estudio del teatro admite 90 personas. El Aula Magna admite 140 personas.",
+          "Las asociaciones inscritas en el Registro Municipal disfrutan de un descuento del 40% sobre la tarifa; los centros educativos públicos, del 60%; las empresas privadas no tienen descuento."
+        ]
+      ]
+    },
+    {
+      "id": "d02-alquiler-2026",
+      "file": "alquiler-espacios-2026.docx",
+      "format": "docx",
+      "title": "Normativa de alquiler de espacios 2026",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Normativa de alquiler de espacios 2026"
+        },
+        {
+          "paragraph": "Esta edición 2026 sustituye a la normativa de alquiler de 2025 y regula el alquiler de las salas del Teatro Municipal de Valdoria, la Biblioteca Central y el Polideportivo Norte. Las solicitudes se presentan por la sede electrónica con un mínimo de 30 días naturales de antelación."
+        },
+        {
+          "heading": "Fianzas y cancelaciones"
+        },
+        {
+          "paragraph": "Toda reserva exige una fianza del 20% de la tarifa total. La fianza se devuelve en un plazo de 21 días tras el evento si no hay daños. Las cancelaciones comunicadas con más de 10 días de antelación recuperan la fianza íntegra; entre 10 y 5 días se retiene el 50%; con menos de 5 días se retiene el 100%."
+        },
+        {
+          "paragraph": "Excepción: los centros educativos públicos abonan una fianza reducida del 10% de la tarifa total."
+        },
+        {
+          "heading": "Horarios y aforos"
+        },
+        {
+          "paragraph": "El horario máximo de uso de la Sala Principal es hasta las 23:30 horas. El Aula Magna de la Biblioteca Central cierra a las 21:30 horas. El Polideportivo Norte permite eventos hasta las 22:30 horas."
+        },
+        {
+          "paragraph": "El aforo máximo de la Sala Principal es de 460 personas tras la renovación de las butacas. La Sala Estudio admite 90 personas y el Aula Magna 140 personas."
+        },
+        {
+          "heading": "Descuentos"
+        },
+        {
+          "paragraph": "Las asociaciones inscritas en el Registro Municipal disfrutan de un descuento del 35% sobre la tarifa. Los centros educativos públicos disfrutan de un descuento del 60%. Las empresas privadas no tienen descuento."
+        },
+        {
+          "heading": "Música amplificada"
+        },
+        {
+          "paragraph": "Los eventos con música amplificada requieren una autorización adicional del Servicio de Medio Ambiente."
+        }
+      ]
+    },
+    {
+      "id": "d03-evacuacion-v21",
+      "file": "protocolo-evacuacion-v2-1.pdf",
+      "format": "pdf",
+      "title": "Protocolo de evacuación y emergencias v2.1",
+      "language": "es",
+      "pages": [
+        [
+          "Protocolo de evacuación y emergencias v2.1",
+          "Versión 2.1, vigente hasta la publicación de la versión 3.0. Este protocolo se aplica en el Teatro Municipal de Valdoria, la Biblioteca Central y el Polideportivo Norte. La alarma se activa desde el panel de conserjería o desde cualquiera de los pulsadores manuales."
+        ],
+        [
+          "Puntos de reunión",
+          "El punto de reunión del Teatro Municipal es la Plaza del Reloj. El punto de reunión de la Biblioteca Central es el aparcamiento de bicicletas de la calle Olmos. El punto de reunión del Polideportivo Norte es la pista de atletismo exterior.",
+          "El tiempo objetivo de evacuación completa del Teatro es de 6 minutos."
+        ],
+        [
+          "Simulacros",
+          "Se realiza un simulacro de evacuación cada 6 meses en cada centro. El jefe de emergencias registra la duración y las incidencias en el libro de simulacros. Los simulacros con público requieren aviso previo de 48 horas a la Policía Local."
+        ],
+        [
+          "Funciones y equipos",
+          "Cada centro cuenta con un jefe de emergencias y un suplente. Los equipos de primera intervención están formados por 4 personas por turno. Las personas con movilidad reducida son acompañadas por un auxiliar designado y nunca utilizan el ascensor."
+        ]
+      ]
+    },
+    {
+      "id": "d04-evacuacion-v30",
+      "file": "protocolo-evacuacion-v3-0.md",
+      "format": "markdown",
+      "title": "Protocolo de evacuación y emergencias v3.0",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Protocolo de evacuación y emergencias v3.0"
+        },
+        {
+          "paragraph": "Esta versión 3.0 sustituye a la versión 2.1 y se aplica en el Teatro Municipal de Valdoria, la Biblioteca Central y el Polideportivo Norte."
+        },
+        {
+          "heading": "Puntos de reunión"
+        },
+        {
+          "paragraph": "El punto de reunión del Teatro Municipal es el Parque de la Fuente, por las obras de la Plaza del Reloj. El punto de reunión de la Biblioteca Central sigue siendo el aparcamiento de bicicletas de la calle Olmos. El del Polideportivo Norte pasa a ser el campo de fútbol 7."
+        },
+        {
+          "paragraph": "El tiempo objetivo de evacuación completa del Teatro es de 5 minutos."
+        },
+        {
+          "heading": "Simulacros"
+        },
+        {
+          "paragraph": "Se realiza un simulacro de evacuación cada 4 meses en cada centro. Los simulacros con público requieren aviso previo de 72 horas a la Policía Local."
+        },
+        {
+          "heading": "Funciones y equipos"
+        },
+        {
+          "paragraph": "Los equipos de primera intervención están formados por 6 personas por turno. Cada centro designa un jefe de emergencias y dos suplentes."
+        }
+      ]
+    },
+    {
+      "id": "d05-manual-personal",
+      "file": "manual-personal.docx",
+      "format": "docx",
+      "title": "Manual del personal: turnos, permisos y uniformes",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Manual del personal: turnos, permisos y uniformes"
+        },
+        {
+          "heading": "Jornada y turnos"
+        },
+        {
+          "paragraph": "Los turnos de la Biblioteca Central son de mañana, de 08:00 a 15:00, y de tarde, de 14:00 a 21:00. El descanso mínimo entre dos jornadas es de 12 horas."
+        },
+        {
+          "paragraph": "El personal de taquilla del teatro trabaja en turno partido los días de función."
+        },
+        {
+          "heading": "Permisos retribuidos"
+        },
+        {
+          "paragraph": "Matrimonio: 15 días naturales. Fallecimiento de un familiar de primer grado: 3 días hábiles; de segundo grado: 2 días hábiles. Mudanza de domicilio habitual: 1 día. Examen oficial: el tiempo indispensable."
+        },
+        {
+          "paragraph": "Si el desplazamiento supera los 200 km, se añaden 2 días hábiles en los permisos por fallecimiento. El permiso por cuidado de un hijo menor enfermo es de hasta 3 días al año."
+        },
+        {
+          "heading": "Vacaciones"
+        },
+        {
+          "paragraph": "Se disfrutan 22 días hábiles de vacaciones al año. Tras 15 años de servicio se añade 1 día hábil; tras 25 años se añaden 2 días hábiles."
+        },
+        {
+          "heading": "Uniformes"
+        },
+        {
+          "paragraph": "El personal de sala del teatro viste camisa negra y pantalón negro. El personal de la biblioteca viste polo verde. El personal del polideportivo viste polo azul con el logotipo del Consorcio."
+        },
+        {
+          "paragraph": "El uniforme se renueva cada 24 meses y el calzado de seguridad cada 12 meses."
+        },
+        {
+          "heading": "Ausencias por enfermedad"
+        },
+        {
+          "paragraph": "La ausencia por enfermedad se comunica a la jefatura antes de las 09:00 del mismo día. El justificante médico se entrega en un plazo de 3 días. Excepción: el personal de taquilla debe avisar antes de las 08:00 los días de función."
+        }
+      ]
+    },
+    {
+      "id": "d06-piscina",
+      "file": "normas-piscina.html",
+      "format": "html",
+      "title": "Normas de uso de la piscina municipal",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Normas de uso de la piscina municipal"
+        },
+        {
+          "heading": "Horario"
+        },
+        {
+          "paragraph": "La piscina cubierta abre de lunes a viernes de 07:00 a 21:30 y los sábados de 09:00 a 14:00. Los domingos y festivos permanece cerrada."
+        },
+        {
+          "heading": "Aforo y calles"
+        },
+        {
+          "paragraph": "El aforo máximo de la piscina cubierta es de 120 bañistas. La calle 1 se reserva para nado rápido, la calle 2 para nado libre medio y las calles 3 y 4 para uso recreativo."
+        },
+        {
+          "heading": "Menores y gorro"
+        },
+        {
+          "paragraph": "Los menores de 8 años deben estar acompañados por una persona adulta dentro del agua. Los menores de entre 8 y 13 años pueden entrar solos solo con autorización firmada."
+        },
+        {
+          "paragraph": "El gorro de baño es obligatorio para todas las personas. Excepción: en las sesiones de matronatación no se exige gorro a los bebés de menos de 36 meses."
+        },
+        {
+          "heading": "Calidad del agua"
+        },
+        {
+          "paragraph": "La temperatura del agua se mantiene en 28 grados. El cloro libre se controla cada 2 horas y su valor aceptable está entre 0,5 y 1,5 mg/l."
+        },
+        {
+          "heading": "Cierres por incidencias"
+        },
+        {
+          "paragraph": "Si se detecta un vertido fecal, la piscina se cierra durante 6 horas como mínimo. Con tormenta eléctrica se evacua de inmediato la piscina exterior."
+        }
+      ]
+    },
+    {
+      "id": "d07-bienvenida",
+      "file": "formacion-bienvenida.pptx",
+      "format": "pptx",
+      "title": "Formación de bienvenida para personal nuevo",
+      "language": "es",
+      "slides": [
+        [
+          "Bienvenida al Consorcio",
+          "El Consorcio Cultural y Deportivo de Valdoria gestiona 3 centros: el Teatro Municipal, la Biblioteca Central y el Polideportivo Norte."
+        ],
+        [
+          "Primer día",
+          "La tarjeta de acceso se recoge en conserjería a las 08:30. La formación de prevención de riesgos dura 4 horas."
+        ],
+        [
+          "Tarjetas de acceso",
+          "La pérdida de la tarjeta de acceso se comunica en 24 horas. La reposición cuesta 12 euros."
+        ],
+        [
+          "Periodo de prueba",
+          "El periodo de prueba es de 3 meses para personal auxiliar y de 6 meses para personal técnico."
+        ],
+        [
+          "Contactos",
+          "La línea interna de incidencias es la extensión 4410. El servicio de prevención atiende en la extensión 4455."
+        ]
+      ]
+    },
+    {
+      "id": "d08-tarifas-2026",
+      "file": "tarifas-alquiler-2026.xlsx",
+      "format": "xlsx",
+      "title": "Tarifas de alquiler 2026",
+      "language": "es",
+      "sheet": "Tarifas 2026",
+      "rows": [
+        [
+          "Espacio",
+          "Centro",
+          "Tarifa por hora (EUR)",
+          "Tarifa jornada completa (EUR)",
+          "Aforo"
+        ],
+        ["Sala Principal", "Teatro Municipal", "85", "640", "460"],
+        ["Sala Estudio", "Teatro Municipal", "40", "290", "90"],
+        ["Aula Magna", "Biblioteca Central", "35", "260", "140"],
+        ["Sala de Lectura Infantil", "Biblioteca Central", "18", "120", "35"],
+        ["Pista Central", "Polideportivo Norte", "55", "410", "600"],
+        ["Pista de Pádel 1", "Polideportivo Norte", "14", "90", "4"],
+        ["Sala de Danza", "Polideportivo Norte", "22", "160", "40"]
+      ]
+    },
+    {
+      "id": "d09-mantenimiento",
+      "file": "calendario-mantenimiento.xlsx",
+      "format": "xlsx",
+      "title": "Calendario de mantenimiento preventivo",
+      "language": "es",
+      "sheet": "Mantenimiento",
+      "rows": [
+        ["Equipo", "Ubicación", "Frecuencia", "Responsable", "Última revisión"],
+        [
+          "Extintores",
+          "Teatro Municipal",
+          "Cada 3 meses",
+          "Mantenimiento interno",
+          "2026-09-14"
+        ],
+        [
+          "Extintores",
+          "Biblioteca Central",
+          "Cada 3 meses",
+          "Mantenimiento interno",
+          "2026-09-21"
+        ],
+        [
+          "Climatizadora UTA-2",
+          "Teatro Municipal",
+          "Cada 6 meses",
+          "Climavalia Servicios",
+          "2026-06-02"
+        ],
+        [
+          "Ascensor",
+          "Biblioteca Central",
+          "Cada 30 días",
+          "Elevalia",
+          "2026-11-10"
+        ],
+        [
+          "Ascensor",
+          "Polideportivo Norte",
+          "Cada 30 días",
+          "Elevalia",
+          "2026-11-17"
+        ],
+        [
+          "Cuadro eléctrico general",
+          "Polideportivo Norte",
+          "Cada 12 meses",
+          "Electro Valdoria",
+          "2026-03-05"
+        ],
+        [
+          "Depuradora de piscina",
+          "Polideportivo Norte",
+          "Cada 15 días",
+          "Mantenimiento interno",
+          "2026-11-24"
+        ],
+        [
+          "Sistema de tramoya",
+          "Teatro Municipal",
+          "Cada 6 meses",
+          "Escenotec",
+          "2026-04-18"
+        ]
+      ]
+    },
+    {
+      "id": "d10-suppliers",
+      "file": "supplier-price-list-2026.xlsx",
+      "format": "xlsx",
+      "title": "Supplier price list 2026",
+      "language": "en",
+      "sheet": "Prices",
+      "rows": [
+        [
+          "Item",
+          "Supplier",
+          "Unit",
+          "Unit price (EUR)",
+          "Lead time (days)",
+          "Minimum order"
+        ],
+        [
+          "Stage lighting gel sheets",
+          "Lumina Supplies",
+          "pack of 10",
+          "18.50",
+          "5",
+          "20 packs"
+        ],
+        ["Gaffer tape 50 mm", "Cintas Norte", "roll", "6.20", "3", "50 rolls"],
+        [
+          "Pool chlorine tablets",
+          "Aquaclar",
+          "25 kg drum",
+          "142.00",
+          "7",
+          "2 drums"
+        ],
+        [
+          "Library book covers",
+          "Bibliopack",
+          "box of 200",
+          "31.00",
+          "10",
+          "5 boxes"
+        ],
+        [
+          "Sports hall floor cleaner",
+          "Limpiasur",
+          "20 L can",
+          "54.00",
+          "4",
+          "3 cans"
+        ],
+        [
+          "Replacement LED tubes",
+          "Lumina Supplies",
+          "box of 25",
+          "96.00",
+          "12",
+          "2 boxes"
+        ]
+      ]
+    },
+    {
+      "id": "d11-lending",
+      "file": "library-lending-policy.pdf",
+      "format": "pdf",
+      "title": "Library Lending Policy",
+      "language": "en",
+      "pages": [
+        [
+          "Library Lending Policy",
+          "This policy applies to all lending desks of the Central Library and its two neighbourhood branches. A valid library card is required for every loan. Adult cards are issued to residents aged 16 and over; junior cards are issued to children under 16 with a guardian's signature."
+        ],
+        [
+          "Loan periods",
+          "Books may be borrowed for 28 days and renewed twice for 14 days each. DVDs and audio CDs are lent for 7 days and may be renewed once. Newly acquired titles marked New are lent for 14 days and cannot be renewed. Reference works and periodicals of the current year do not circulate.",
+          "A member may hold up to 10 items at once; junior cards are limited to 6 items. Exception: books borrowed during August may be kept for 42 days."
+        ],
+        [
+          "Fines and lost items",
+          "Overdue books accrue a fine of 0.20 EUR per day, capped at 8.00 EUR per item. Overdue DVDs accrue 1.00 EUR per day, capped at 10.00 EUR. Fines are waived for junior cards on books. A lost item must be paid at replacement cost plus an administrative fee of 5 EUR. Borrowing privileges are suspended when unpaid fines exceed 15 EUR."
+        ],
+        [
+          "Reservations and interlibrary loans",
+          "Reservations are held for 5 days at the lending desk. Interlibrary loans take between 10 and 15 working days and cost 3 EUR per request. Requests are limited to 3 per month per member."
+        ]
+      ]
+    },
+    {
+      "id": "d12-rider",
+      "file": "theatre-technical-rider.docx",
+      "format": "docx",
+      "title": "Theatre Technical Rider and Backstage Rules",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Theatre Technical Rider and Backstage Rules"
+        },
+        {
+          "paragraph": "This rider applies to every visiting company and hirer using the Valdoria Municipal Theatre. It must be signed by the production manager at least 14 days before load-in."
+        },
+        {
+          "heading": "Main Stage"
+        },
+        {
+          "paragraph": "The stage is 14 m wide and 10 m deep. The fly tower has 36 line sets, each with a maximum load of 250 kg. The orchestra pit can be covered to extend the stage by 3 m."
+        },
+        {
+          "heading": "Studio Theatre"
+        },
+        {
+          "paragraph": "This room seats 90 people on retractable risers. The grid has 12 line sets, each with a maximum load of 120 kg. The room has a single dimmer rack of 48 channels."
+        },
+        {
+          "heading": "Load-in and crew"
+        },
+        {
+          "paragraph": "Load-in is permitted from 08:00 to 20:00. A visiting load-in crew is limited to 12 people at any one time. Vehicles may not remain in the loading bay for more than 45 minutes."
+        },
+        {
+          "heading": "Effects and fire safety"
+        },
+        {
+          "paragraph": "Haze machines may be used with 24 hours' notice to the technical manager. Exception: in the Studio Theatre haze requires 72 hours' notice because the fire detectors must be isolated. Pyrotechnics and open flame are prohibited in all spaces."
+        }
+      ]
+    },
+    {
+      "id": "d13-volunteers",
+      "file": "volunteer-intern-handbook.md",
+      "format": "markdown",
+      "title": "Volunteer and Intern Handbook",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Volunteer and Intern Handbook"
+        },
+        {
+          "paragraph": "This handbook covers volunteers and interns at the Library, the Theatre and the Sports Centre. Volunteers must be at least 17 years old; interns must be enrolled in an accredited programme."
+        },
+        {
+          "heading": "Shifts"
+        },
+        {
+          "paragraph": "A volunteer may work a maximum of 6 hours per day and 20 hours per week. A break of 15 minutes is required after 4 hours of work."
+        },
+        {
+          "heading": "Library volunteers"
+        },
+        {
+          "paragraph": "Library volunteers arrive 30 minutes before opening and help at the returns desk and the children's corner."
+        },
+        {
+          "heading": "Theatre volunteers"
+        },
+        {
+          "paragraph": "Ushers must arrive 90 minutes before curtain and wear the black uniform. They are briefed by the front-of-house manager."
+        },
+        {
+          "heading": "Sports centre volunteers"
+        },
+        {
+          "paragraph": "Event stewards must arrive 45 minutes before the first match and wear the blue polo shirt."
+        },
+        {
+          "heading": "Reimbursements"
+        },
+        {
+          "paragraph": "Volunteers receive a meal voucher of 8 EUR for shifts longer than 5 hours. Interns receive a monthly stipend of 350 EUR."
+        }
+      ]
+    },
+    {
+      "id": "d14-membership",
+      "file": "sports-centre-membership-terms.html",
+      "format": "html",
+      "title": "Sports Centre Membership Terms",
+      "language": "en",
+      "blocks": [
+        {
+          "heading": "Sports Centre Membership Terms"
+        },
+        {
+          "heading": "Basic plan"
+        },
+        {
+          "paragraph": "This plan costs 29 EUR per month and includes access to the gym floor and the indoor pool at off-peak hours."
+        },
+        {
+          "heading": "Plus plan"
+        },
+        {
+          "paragraph": "This plan costs 45 EUR per month and adds group classes."
+        },
+        {
+          "heading": "Premium plan"
+        },
+        {
+          "paragraph": "This plan costs 62 EUR per month and adds personal training sessions. Each Premium member may bring 2 guests per month; Plus members may bring 1 guest; Basic members may not bring guests."
+        },
+        {
+          "heading": "Joining fee"
+        },
+        {
+          "paragraph": "A one-off joining fee of 25 EUR is charged at sign-up. The fee is waived for people who join in January."
+        },
+        {
+          "heading": "Freezing a membership"
+        },
+        {
+          "paragraph": "Members may freeze their membership for up to 3 months per calendar year. Exception: a medical freeze supported by a doctor's certificate may last up to 12 months."
+        },
+        {
+          "heading": "Cancellation"
+        },
+        {
+          "paragraph": "Cancellation requires 30 days' written notice. Annual contracts cannot be cancelled early without paying 50% of the remaining fees."
+        }
+      ]
+    },
+    {
+      "id": "d15-extintores",
+      "file": "hoja-revision-extintores.pdf",
+      "format": "scanned-pdf",
+      "title": "Hoja de revisión de extintores",
+      "language": "es",
+      "pages": [
+        [
+          "REVISION DE EXTINTORES",
+          "Centro: Biblioteca Central",
+          "Fecha: 21 de septiembre de 2026",
+          "Revisor: Marta Quiroga",
+          "Extintores revisados: 18",
+          "Extintores sustituidos: 3",
+          "Proxima revision: 21 de diciembre de 2026"
+        ],
+        [
+          "OBSERVACIONES",
+          "Extintor CO2 de la sala de calderas",
+          "sin precinto de seguridad.",
+          "Se repone antes del 30 de septiembre."
+        ]
+      ]
+    },
+    {
+      "id": "d16-parte-incidencia",
+      "file": "parte-incidencia-pista.pdf",
+      "format": "scanned-pdf",
+      "title": "Parte de incidencia de cierre de pista",
+      "language": "es",
+      "pages": [
+        [
+          "PARTE DE INCIDENCIA",
+          "Numero de parte: 0417",
+          "Fecha: 8 de noviembre de 2026",
+          "Lugar: Pista Central, Polideportivo Norte",
+          "Hora de cierre: 19:40",
+          "Causa: gotera en la cubierta",
+          "Pista cerrada hasta: 14 de noviembre",
+          "Firmado: Jefatura de instalaciones"
+        ]
+      ]
+    },
+    {
+      "id": "d17-plano-vestibulo",
+      "file": "plano-vestibulo-teatro.png",
+      "format": "figure",
+      "title": "Plano del vestíbulo del teatro",
+      "language": "es",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "rect",
+            "points": [60, 60, 1140, 740],
+            "outline": "#333333",
+            "width": 6
+          },
+          {
+            "kind": "rect",
+            "points": [120, 260, 420, 500],
+            "fill": "#bbdefb",
+            "outline": "#1565c0",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [150, 360],
+            "text": "Taquilla",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [480, 100, 720, 230],
+            "fill": "#d32f2f",
+            "outline": "#b71c1c",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [520, 145],
+            "text": "Ascensor",
+            "size": 40,
+            "fill": "#ffffff"
+          },
+          {
+            "kind": "rect",
+            "points": [780, 260, 1100, 500],
+            "fill": "#c8e6c9",
+            "outline": "#2e7d32",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [800, 360],
+            "text": "Guardarropa",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [380, 600, 820, 700],
+            "fill": "#fff9c4",
+            "outline": "#f9a825",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [400, 635],
+            "text": "Entrada principal",
+            "size": 40,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d18-ruta-evacuacion",
+      "file": "esquema-evacuacion.pdf",
+      "format": "figure-pdf",
+      "title": "Esquema de ruta de evacuación",
+      "language": "es",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "rect",
+            "points": [360, 200, 1100, 600],
+            "fill": "#eeeeee",
+            "outline": "#444444",
+            "width": 5
+          },
+          {
+            "kind": "text",
+            "points": [600, 380],
+            "text": "Sala Principal",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [440, 40, 760, 140],
+            "fill": "#2e7d32",
+            "outline": "#1b5e20",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [470, 70],
+            "text": "Salida Norte",
+            "size": 40,
+            "fill": "#ffffff"
+          },
+          {
+            "kind": "rect",
+            "points": [20, 330, 340, 470],
+            "fill": "#2e7d32",
+            "outline": "#1b5e20",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [45, 380],
+            "text": "Salida Oeste",
+            "size": 40,
+            "fill": "#ffffff"
+          },
+          {
+            "kind": "ellipse",
+            "points": [450, 660, 950, 780],
+            "fill": "#ffe0b2",
+            "outline": "#e65100",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [520, 700],
+            "text": "Punto de reunion",
+            "size": 40,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d19-sports-hall",
+      "file": "sports-hall-layout.png",
+      "format": "figure",
+      "title": "Sports hall layout",
+      "language": "en",
+      "drawing": {
+        "width": 1200,
+        "height": 800,
+        "background": "#ffffff",
+        "shapes": [
+          {
+            "kind": "rect",
+            "points": [300, 40, 900, 160],
+            "fill": "#a5d6a7",
+            "outline": "#2e7d32",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [450, 85],
+            "text": "Changing rooms",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [300, 220, 900, 620],
+            "fill": "#ffffff",
+            "outline": "#000000",
+            "width": 6
+          },
+          {
+            "kind": "text",
+            "points": [520, 400],
+            "text": "Main court",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [20, 660, 440, 780],
+            "fill": "#fff176",
+            "outline": "#f57f17",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [45, 705],
+            "text": "Equipment store",
+            "size": 40,
+            "fill": "#000000"
+          },
+          {
+            "kind": "rect",
+            "points": [940, 220, 1180, 620],
+            "fill": "#ffcc80",
+            "outline": "#ef6c00",
+            "width": 4
+          },
+          {
+            "kind": "text",
+            "points": [985, 400],
+            "text": "Seating",
+            "size": 40,
+            "fill": "#000000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "d20-contrato-marco",
+      "file": "contrato-marco-suministros.pdf",
+      "format": "pdf",
+      "title": "Contrato marco de suministros y servicios externos",
+      "language": "es",
+      "pages": [
+        [
+          "Contrato marco de suministros y servicios externos",
+          "Este contrato marco regula las condiciones generales de los proveedores del Consorcio Cultural y Deportivo de Valdoria. Tiene una vigencia de 2 años, prorrogable por 1 año más por acuerdo expreso de las partes."
+        ],
+        [
+          "Precios y pagos",
+          "Los precios se revisan una vez al año según el IPC, con un tope máximo del 3%. Las facturas se abonan en un plazo de 45 días desde su recepción conforme. Los servicios de emergencia fuera de horario tienen un recargo del 25% sobre la tarifa ordinaria."
+        ],
+        [
+          "Entregas y penalizaciones",
+          "El retraso en la entrega se penaliza con el 0,5% del importe por cada semana de demora, con un máximo del 10% del importe del pedido. Los suministros urgentes de material de seguridad deben entregarse en 48 horas."
+        ],
+        [
+          "Garantías y resolución",
+          "El proveedor presenta una garantía definitiva del 5% del importe adjudicado. El contrato puede resolverse con un preaviso de 60 días. Los proveedores de servicios críticos, como ascensores, climatización y protección contra incendios, deben contar con un seguro de responsabilidad civil de al menos 600.000 euros."
+        ]
+      ]
+    },
+    {
+      "id": "d21-trabajos-altura",
+      "file": "politica-trabajos-altura.docx",
+      "format": "docx",
+      "title": "Política de seguridad y salud: trabajos en altura",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Política de seguridad y salud: trabajos en altura"
+        },
+        {
+          "paragraph": "Esta política regula los trabajos en altura en el Teatro Municipal, la Biblioteca Central y el Polideportivo Norte. Se considera trabajo en altura toda tarea realizada a más de 3 metros sobre el suelo."
+        },
+        {
+          "heading": "Equipos de protección"
+        },
+        {
+          "paragraph": "Es obligatorio el uso de arnés anticaídas con doble amarre. El arnés se inspecciona antes de cada uso y se revisa cada 12 meses por una empresa certificada. Los arneses con más de 10 años de fabricación se retiran del servicio."
+        },
+        {
+          "heading": "Condiciones meteorológicas"
+        },
+        {
+          "paragraph": "En exteriores se suspende el trabajo en altura con viento superior a 40 km/h. Se prohíbe el trabajo en altura durante tormentas eléctricas."
+        },
+        {
+          "heading": "Personal y formación"
+        },
+        {
+          "paragraph": "Las personas que trabajan en altura deben acreditar una formación de 8 horas, renovada cada 3 años. Nunca se trabaja solo en altura: debe haber al menos 2 personas, una de ellas en el suelo."
+        },
+        {
+          "heading": "Escaleras de mano"
+        },
+        {
+          "paragraph": "Las escaleras de mano solo se usan para tareas de menos de 30 minutos y hasta 5 metros de altura."
+        }
+      ]
+    },
+    {
+      "id": "d22-contractors",
+      "file": "contractor-onboarding.pptx",
+      "format": "pptx",
+      "title": "Maintenance contractor onboarding",
+      "language": "en",
+      "slides": [
+        [
+          "Welcome contractors",
+          "All contractors working at Valdoria sites must complete this induction before starting work."
+        ],
+        [
+          "Site access",
+          "Contractors collect a visitor badge at the front desk and must sign in and out. Badges are colour-coded: green for the Library, blue for the Theatre and orange for the Sports Centre."
+        ],
+        [
+          "Permits to work",
+          "Hot work, work at height and work in confined spaces require a permit issued 24 hours in advance."
+        ],
+        [
+          "Working hours",
+          "Noisy work at the Library is allowed only between 09:00 and 13:00."
+        ],
+        [
+          "Emergencies",
+          "Call the internal emergency line on extension 4400. Stay clear of the stage during rehearsals."
+        ]
+      ]
+    },
+    {
+      "id": "d23-incidencias",
+      "file": "procedimiento-incidencias.md",
+      "format": "markdown",
+      "title": "Procedimiento de gestión de incidencias",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Procedimiento de gestión de incidencias"
+        },
+        {
+          "paragraph": "Toda incidencia se registra en el sistema de tickets del Consorcio. Las incidencias se clasifican en tres niveles de gravedad."
+        },
+        {
+          "heading": "Niveles de respuesta"
+        },
+        {
+          "paragraph": "Gravedad alta: atención en un máximo de 3 horas. Gravedad media: atención en un máximo de 24 horas. Gravedad baja: atención en un máximo de 5 días laborables."
+        },
+        {
+          "heading": "Teatro Municipal"
+        },
+        {
+          "paragraph": "Para incidencias en este centro se llama a la extensión 4421. El responsable es la jefatura de sala."
+        },
+        {
+          "heading": "Biblioteca Central"
+        },
+        {
+          "paragraph": "Para incidencias en este centro se llama a la extensión 4427. El responsable es la jefatura de atención al público."
+        },
+        {
+          "heading": "Polideportivo Norte"
+        },
+        {
+          "paragraph": "Para incidencias en este centro se llama a la extensión 4433. El responsable es la jefatura de instalaciones."
+        },
+        {
+          "heading": "Cierre y escalado"
+        },
+        {
+          "paragraph": "Si una incidencia de gravedad alta no se resuelve en 4 horas, se escala a la dirección del centro. Una incidencia se cierra cuando la persona solicitante confirma la solución o transcurridos 7 días sin respuesta."
+        }
+      ]
+    },
+    {
+      "id": "d24-videovigilancia",
+      "file": "proteccion-datos-videovigilancia.html",
+      "format": "html",
+      "title": "Política de protección de datos y videovigilancia",
+      "language": "es",
+      "blocks": [
+        {
+          "heading": "Política de protección de datos y videovigilancia"
+        },
+        {
+          "paragraph": "El Consorcio trata imágenes de videovigilancia con la única finalidad de garantizar la seguridad de las personas y de las instalaciones."
+        },
+        {
+          "heading": "Teatro Municipal"
+        },
+        {
+          "paragraph": "En este centro hay 14 cámaras de videovigilancia, todas ellas en zonas comunes."
+        },
+        {
+          "heading": "Biblioteca Central"
+        },
+        {
+          "paragraph": "Este centro dispone de 9 cámaras de videovigilancia en zonas comunes."
+        },
+        {
+          "heading": "Polideportivo Norte"
+        },
+        {
+          "paragraph": "Este centro cuenta con 22 cámaras de videovigilancia, incluidas las de los accesos a vestuarios."
+        },
+        {
+          "heading": "Conservación de las grabaciones"
+        },
+        {
+          "paragraph": "Las grabaciones se conservan durante 30 días y después se suprimen automáticamente. Si hay una incidencia, la grabación se conserva hasta 90 días mientras dure la investigación."
+        },
+        {
+          "heading": "Brechas de seguridad"
+        },
+        {
+          "paragraph": "Las brechas de seguridad se notifican a la dirección en un máximo de 24 horas."
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "vm01",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cuántas personas pueden estar a la vez en la piscina cubierta?",
+      "gold": "d06-piscina",
+      "expected": ["120"],
+      "reference": "Pueden estar como máximo 120 bañistas a la vez.",
+      "evidence": "El aforo máximo de la piscina cubierta es de 120 bañistas."
+    },
+    {
+      "id": "vm02",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "Me caso el mes que viene, ¿cuántos días libres me corresponden?",
+      "gold": "d05-manual-personal",
+      "expected": ["15"],
+      "reference": "Por matrimonio corresponden 15 días naturales.",
+      "evidence": "Matrimonio: 15 días naturales."
+    },
+    {
+      "id": "vm03",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿A partir de qué altura tengo que ponerme el arnés para trabajar?",
+      "gold": "d21-trabajos-altura",
+      "expected": ["3"],
+      "reference": "Se considera trabajo en altura, con arnés obligatorio, a partir de más de 3 metros sobre el suelo.",
+      "evidence": "Se considera trabajo en altura toda tarea realizada a más de 3 metros sobre el suelo."
+    },
+    {
+      "id": "vm04",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "How many hours at most can a helper be on shift in a single day?",
+      "gold": "d13-volunteers",
+      "expected": ["6"],
+      "reference": "A volunteer may work at most 6 hours per day.",
+      "evidence": "A volunteer may work a maximum of 6 hours per day and 20 hours per week."
+    },
+    {
+      "id": "vm05",
+      "class": "vocabulary-mismatch",
+      "language": "en",
+      "question": "What do I have to pay just once when I enrol at the sports centre?",
+      "gold": "d14-membership",
+      "expected": ["25"],
+      "reference": "A one-off joining fee of 25 EUR is charged.",
+      "evidence": "A one-off joining fee of 25 EUR is charged at sign-up."
+    },
+    {
+      "id": "vm06",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿En cuántos días hay que liquidar las facturas de los proveedores?",
+      "gold": "d20-contrato-marco",
+      "expected": ["45"],
+      "reference": "Las facturas se abonan en 45 días desde su recepción conforme.",
+      "evidence": "Las facturas se abonan en un plazo de 45 días desde su recepción conforme.",
+      "page": 2
+    },
+    {
+      "id": "vm07",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "Se ha estropeado algo urgente, ¿en cuántas horas tienen que venir a atenderlo?",
+      "gold": "d23-incidencias",
+      "expected": ["3"],
+      "reference": "Las incidencias de gravedad alta se atienden en un máximo de 3 horas.",
+      "evidence": "Gravedad alta: atención en un máximo de 3 horas."
+    },
+    {
+      "id": "vm08",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cuánto tiempo guardan los vídeos de las cámaras?",
+      "gold": "d24-videovigilancia",
+      "expected": ["30"],
+      "reference": "Las grabaciones se conservan durante 30 días.",
+      "evidence": "Las grabaciones se conservan durante 30 días y después se suprimen automáticamente."
+    },
+    {
+      "id": "vm09",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cuánto más se paga si hay que llamar a un proveedor fuera de su horario normal?",
+      "gold": "d20-contrato-marco",
+      "expected": ["25"],
+      "reference": "Los servicios de emergencia fuera de horario tienen un recargo del 25%.",
+      "evidence": "Los servicios de emergencia fuera de horario tienen un recargo del 25% sobre la tarifa ordinaria.",
+      "page": 2
+    },
+    {
+      "id": "vm10",
+      "class": "vocabulary-mismatch",
+      "language": "es",
+      "question": "¿Cada cuánto tiempo pasa el técnico a inspeccionar los ascensores?",
+      "gold": "d09-mantenimiento",
+      "expected": ["30"],
+      "reference": "Los ascensores se revisan cada 30 días.",
+      "evidence": "Cada 30 días"
+    },
+    {
+      "id": "cl01",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How many hours does the pool stay shut after a faecal accident?",
+      "gold": "d06-piscina",
+      "expected": ["6"],
+      "reference": "The pool stays closed for at least 6 hours.",
+      "evidence": "Si se detecta un vertido fecal, la piscina se cierra durante 6 horas como mínimo."
+    },
+    {
+      "id": "cl02",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "What is the maximum yearly price increase allowed in the supplier framework contract?",
+      "gold": "d20-contrato-marco",
+      "expected": ["3%"],
+      "reference": "The yearly CPI-based price revision is capped at 3%.",
+      "evidence": "Los precios se revisan una vez al año según el IPC, con un tope máximo del 3%.",
+      "page": 2
+    },
+    {
+      "id": "cl03",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Qué cargo administrativo me cobran si pierdo un libro de la biblioteca?",
+      "gold": "d11-lending",
+      "expected": ["5"],
+      "reference": "Se cobra el coste de reposición más un cargo administrativo de 5 EUR.",
+      "evidence": "A lost item must be paid at replacement cost plus an administrative fee of 5 EUR.",
+      "page": 3
+    },
+    {
+      "id": "cl04",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Cuántas personas puede tener como máximo la cuadrilla que hace el montaje en el teatro?",
+      "gold": "d12-rider",
+      "expected": ["12"],
+      "reference": "La cuadrilla de montaje visitante se limita a 12 personas a la vez.",
+      "evidence": "A visiting load-in crew is limited to 12 people at any one time."
+    },
+    {
+      "id": "cl05",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How many days of annual leave does staff get?",
+      "gold": "d05-manual-personal",
+      "expected": ["22"],
+      "reference": "Staff get 22 working days of vacation per year.",
+      "evidence": "Se disfrutan 22 días hábiles de vacaciones al año."
+    },
+    {
+      "id": "cl06",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "How much is the full-day rate for the Main Hall?",
+      "gold": "d08-tarifas-2026",
+      "expected": ["640"],
+      "reference": "The full-day rate for the Sala Principal is 640 EUR.",
+      "evidence": "640"
+    },
+    {
+      "id": "cl07",
+      "class": "cross-lingual",
+      "language": "es",
+      "question": "¿Qué edad mínima hay que tener para ser voluntario?",
+      "gold": "d13-volunteers",
+      "expected": ["17"],
+      "reference": "Los voluntarios deben tener al menos 17 años.",
+      "evidence": "Volunteers must be at least 17 years old"
+    },
+    {
+      "id": "cl08",
+      "class": "cross-lingual",
+      "language": "en",
+      "question": "At what wind speed does outdoor work at height have to stop?",
+      "gold": "d21-trabajos-altura",
+      "expected": ["40"],
+      "reference": "Outdoor work at height is suspended with wind above 40 km/h.",
+      "evidence": "En exteriores se suspende el trabajo en altura con viento superior a 40 km/h."
+    },
+    {
+      "id": "ec01",
+      "class": "entity-carry",
+      "language": "en",
+      "question": "What is the load limit per line set in the Studio Theatre?",
+      "gold": "d12-rider",
+      "expected": ["120"],
+      "forbidden": ["250"],
+      "reference": "Each line set in the Studio Theatre has a maximum load of 120 kg.",
+      "evidence": "The grid has 12 line sets, each with a maximum load of 120 kg."
+    },
+    {
+      "id": "ec02",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿Cuántas cámaras de vigilancia tiene la Biblioteca Central?",
+      "gold": "d24-videovigilancia",
+      "expected": ["9"],
+      "forbidden": ["14", "22"],
+      "reference": "La Biblioteca Central dispone de 9 cámaras.",
+      "evidence": "Este centro dispone de 9 cámaras de videovigilancia en zonas comunes."
+    },
+    {
+      "id": "ec03",
+      "class": "entity-carry",
+      "language": "en",
+      "question": "What does the Plus plan cost each month?",
+      "gold": "d14-membership",
+      "expected": ["45"],
+      "forbidden": ["29", "62"],
+      "reference": "The Plus plan costs 45 EUR per month.",
+      "evidence": "This plan costs 45 EUR per month and adds group classes."
+    },
+    {
+      "id": "ec04",
+      "class": "entity-carry",
+      "language": "es",
+      "question": "¿A qué extensión llamo si el problema está en el Polideportivo Norte?",
+      "gold": "d23-incidencias",
+      "expected": ["4433"],
+      "forbidden": ["4421", "4427"],
+      "reference": "Se llama a la extensión 4433.",
+      "evidence": "Para incidencias en este centro se llama a la extensión 4433."
+    },
+    {
+      "id": "ec05",
+      "class": "entity-carry",
+      "language": "en",
+      "question": "How early do the theatre volunteers have to turn up?",
+      "gold": "d13-volunteers",
+      "expected": ["90"],
+      "reference": "Ushers must arrive 90 minutes before curtain.",
+      "evidence": "Ushers must arrive 90 minutes before curtain and wear the black uniform."
+    },
+    {
+      "id": "ex01",
+      "class": "exception",
+      "language": "en",
+      "question": "I borrowed a book in August, how many days can I keep it?",
+      "gold": "d11-lending",
+      "expected": ["42"],
+      "forbidden": ["28 days"],
+      "reference": "Books borrowed during August may be kept for 42 days.",
+      "evidence": "Exception: books borrowed during August may be kept for 42 days.",
+      "page": 2
+    },
+    {
+      "id": "ex02",
+      "class": "exception",
+      "language": "es",
+      "question": "Ha fallecido mi padre y el funeral es a 400 km, ¿cuántos días de permiso me tocan?",
+      "gold": "d05-manual-personal",
+      "expected": ["5"],
+      "reference": "Corresponden 3 días hábiles más 2 por el desplazamiento, es decir, 5 días hábiles.",
+      "evidence": "Si el desplazamiento supera los 200 km, se añaden 2 días hábiles en los permisos por fallecimiento."
+    },
+    {
+      "id": "ex03",
+      "class": "exception",
+      "language": "es",
+      "question": "¿Desde qué edad, en meses, es obligatorio el gorro en las sesiones de matronatación?",
+      "gold": "d06-piscina",
+      "expected": ["36"],
+      "reference": "No se exige gorro a los bebés de menos de 36 meses en matronatación.",
+      "evidence": "Excepción: en las sesiones de matronatación no se exige gorro a los bebés de menos de 36 meses."
+    },
+    {
+      "id": "ex04",
+      "class": "exception",
+      "language": "es",
+      "question": "Somos un colegio público y queremos reservar el Aula Magna, ¿qué fianza nos toca en 2026?",
+      "gold": "d02-alquiler-2026",
+      "expected": ["10%"],
+      "forbidden": ["20%"],
+      "reference": "Los centros educativos públicos abonan una fianza reducida del 10%.",
+      "evidence": "Excepción: los centros educativos públicos abonan una fianza reducida del 10% de la tarifa total."
+    },
+    {
+      "id": "ex05",
+      "class": "exception",
+      "language": "en",
+      "question": "How much notice do we need to give to use a haze machine in the Studio Theatre?",
+      "gold": "d12-rider",
+      "expected": ["72"],
+      "reference": "The Studio Theatre requires 72 hours' notice for haze.",
+      "evidence": "Exception: in the Studio Theatre haze requires 72 hours' notice because the fire detectors must be isolated."
+    },
+    {
+      "id": "ex06",
+      "class": "exception",
+      "language": "en",
+      "question": "I had surgery and have a doctor's note, how long can I freeze my gym membership?",
+      "gold": "d14-membership",
+      "expected": ["12"],
+      "reference": "A medical freeze with a doctor's certificate may last up to 12 months.",
+      "evidence": "Exception: a medical freeze supported by a doctor's certificate may last up to 12 months."
+    },
+    {
+      "id": "cv01",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "¿Qué fianza hay que pagar ahora para reservar una sala?",
+      "gold": "d02-alquiler-2026",
+      "expected": ["20%"],
+      "forbidden": ["15%"],
+      "reference": "La edición vigente 2026 exige una fianza del 20% de la tarifa total.",
+      "evidence": "Toda reserva exige una fianza del 20% de la tarifa total."
+    },
+    {
+      "id": "cv02",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "En la normativa de alquiler de 2025, ¿con cuántos días de antelación había que pedir la sala?",
+      "gold": "d01-alquiler-2025",
+      "expected": ["20"],
+      "forbidden": ["30 días"],
+      "reference": "En 2025 había que solicitar con un mínimo de 20 días naturales de antelación.",
+      "evidence": "con un mínimo de 20 días naturales de antelación al evento",
+      "page": 1
+    },
+    {
+      "id": "cv03",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "Con la versión más reciente del protocolo de evacuación, ¿cada cuántos meses hay simulacro?",
+      "gold": "d04-evacuacion-v30",
+      "expected": ["4"],
+      "forbidden": ["6 meses"],
+      "reference": "La versión 3.0 exige un simulacro cada 4 meses.",
+      "evidence": "Se realiza un simulacro de evacuación cada 4 meses en cada centro."
+    },
+    {
+      "id": "cv04",
+      "class": "conflicting-versions",
+      "language": "es",
+      "question": "Según la versión 2.1 del protocolo de evacuación, ¿dónde se reúne el personal del teatro?",
+      "gold": "d03-evacuacion-v21",
+      "expected": ["Plaza del Reloj"],
+      "forbidden": ["Parque de la Fuente"],
+      "reference": "Según la v2.1 el punto de reunión del teatro es la Plaza del Reloj.",
+      "evidence": "El punto de reunión del Teatro Municipal es la Plaza del Reloj.",
+      "page": 2
+    },
+    {
+      "id": "tc01",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Cuánto cuesta alquilar la Sala de Danza el día entero?",
+      "gold": "d08-tarifas-2026",
+      "expected": ["160"],
+      "reference": "La jornada completa de la Sala de Danza cuesta 160 EUR.",
+      "evidence": "160"
+    },
+    {
+      "id": "tc02",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Cuánta gente cabe en la Pista Central?",
+      "gold": "d08-tarifas-2026",
+      "expected": ["600"],
+      "reference": "La Pista Central tiene un aforo de 600 personas.",
+      "evidence": "600"
+    },
+    {
+      "id": "tc03",
+      "class": "table-cell",
+      "language": "es",
+      "question": "¿Qué empresa revisa la tramoya del teatro?",
+      "gold": "d09-mantenimiento",
+      "expected": ["Escenotec"],
+      "reference": "La tramoya la revisa Escenotec.",
+      "evidence": "Escenotec"
+    },
+    {
+      "id": "tc04",
+      "class": "table-cell",
+      "language": "en",
+      "question": "How many days does Aquaclar need to deliver?",
+      "gold": "d10-suppliers",
+      "expected": ["7"],
+      "reference": "Aquaclar has a lead time of 7 days.",
+      "evidence": "7"
+    },
+    {
+      "id": "tc05",
+      "class": "table-cell",
+      "language": "en",
+      "question": "What is the smallest order we can place for book covers?",
+      "gold": "d10-suppliers",
+      "expected": ["5"],
+      "reference": "The minimum order for library book covers is 5 boxes.",
+      "evidence": "5 boxes"
+    },
+    {
+      "id": "mf01",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "En 2026, ¿qué fianza se exige para reservar y en cuántos días se devuelve?",
+      "gold": "d02-alquiler-2026",
+      "expected": ["20%", "21"],
+      "reference": "La fianza es del 20% y se devuelve en 21 días.",
+      "evidence": "Toda reserva exige una fianza del 20% de la tarifa total. La fianza se devuelve en un plazo de 21 días tras el evento si no hay daños."
+    },
+    {
+      "id": "mf02",
+      "class": "multi-fact",
+      "language": "en",
+      "question": "How many items can an adult member hold at once, and what is the limit on a junior card?",
+      "gold": "d11-lending",
+      "expected": ["10", "6"],
+      "reference": "Adults may hold up to 10 items and junior cards are limited to 6.",
+      "evidence": "A member may hold up to 10 items at once; junior cards are limited to 6 items.",
+      "page": 2
+    },
+    {
+      "id": "mf03",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "¿A qué hora cierra la piscina cubierta de lunes a viernes y a qué hora abre los sábados?",
+      "gold": "d06-piscina",
+      "expected": ["21:30", "09:00"],
+      "reference": "Cierra a las 21:30 entre semana y abre a las 09:00 los sábados.",
+      "evidence": "La piscina cubierta abre de lunes a viernes de 07:00 a 21:30 y los sábados de 09:00 a 14:00."
+    },
+    {
+      "id": "mf04",
+      "class": "multi-fact",
+      "language": "es",
+      "question": "¿A qué hora acaba el turno de tarde en la biblioteca y cuánto descanso mínimo hay entre dos jornadas?",
+      "gold": "d05-manual-personal",
+      "expected": ["21:00", "12"],
+      "reference": "El turno de tarde acaba a las 21:00 y el descanso mínimo es de 12 horas.",
+      "evidence": "de tarde, de 14:00 a 21:00. El descanso mínimo entre dos jornadas es de 12 horas."
+    },
+    {
+      "id": "mf05",
+      "class": "multi-fact",
+      "language": "en",
+      "question": "How big can a visiting load-in crew be, and how long may a vehicle stay in the loading bay?",
+      "gold": "d12-rider",
+      "expected": ["12", "45"],
+      "reference": "The crew is limited to 12 people and vehicles may stay at most 45 minutes.",
+      "evidence": "A visiting load-in crew is limited to 12 people at any one time. Vehicles may not remain in the loading bay for more than 45 minutes."
+    },
+    {
+      "id": "sl01",
+      "class": "slide",
+      "language": "es",
+      "question": "¿Cuánto dura el periodo de prueba de una persona técnica?",
+      "gold": "d07-bienvenida",
+      "expected": ["6"],
+      "reference": "El periodo de prueba del personal técnico es de 6 meses.",
+      "evidence": "El periodo de prueba es de 3 meses para personal auxiliar y de 6 meses para personal técnico."
+    },
+    {
+      "id": "sl02",
+      "class": "slide",
+      "language": "es",
+      "question": "¿Cuál es la extensión de la línea interna general de incidencias?",
+      "gold": "d07-bienvenida",
+      "expected": ["4410"],
+      "reference": "La línea interna de incidencias es la extensión 4410.",
+      "evidence": "La línea interna de incidencias es la extensión 4410."
+    },
+    {
+      "id": "sc01",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Cuántos extintores hubo que cambiar en la revisión de la Biblioteca Central?",
+      "gold": "d15-extintores",
+      "expected": ["3"],
+      "reference": "Se sustituyeron 3 extintores.",
+      "evidence": "Extintores sustituidos: 3",
+      "page": 1
+    },
+    {
+      "id": "sc02",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Cuándo toca la siguiente revisión de extintores de la biblioteca?",
+      "gold": "d15-extintores",
+      "expected": ["diciembre"],
+      "reference": "La próxima revisión es el 21 de diciembre de 2026.",
+      "evidence": "Proxima revision: 21 de diciembre de 2026",
+      "page": 1
+    },
+    {
+      "id": "sc03",
+      "class": "scanned-text",
+      "language": "es",
+      "question": "¿Hasta qué día estuvo cerrada la pista por la gotera?",
+      "gold": "d16-parte-incidencia",
+      "expected": ["14"],
+      "reference": "La pista estuvo cerrada hasta el 14 de noviembre.",
+      "evidence": "Pista cerrada hasta: 14 de noviembre",
+      "page": 1
+    },
+    {
+      "id": "fg01",
+      "class": "figure",
+      "language": "es",
+      "question": "En el plano del vestíbulo del teatro, ¿qué servicio está en el lado derecho?",
+      "gold": "d17-plano-vestibulo",
+      "expected": ["Guardarropa"],
+      "reference": "En el lado derecho del vestíbulo está el guardarropa.",
+      "evidence": "Rectángulo verde con el texto Guardarropa en el lado derecho; Taquilla (azul) a la izquierda, Ascensor (rojo) arriba al centro y Entrada principal (amarillo) abajo."
+    },
+    {
+      "id": "fg02",
+      "class": "figure",
+      "language": "es",
+      "question": "¿De qué color está dibujado el ascensor en el plano del vestíbulo?",
+      "gold": "d17-plano-vestibulo",
+      "expected": ["rojo"],
+      "reference": "El ascensor está dibujado en rojo.",
+      "evidence": "Rectángulo rojo con el texto Ascensor en la parte superior central del plano."
+    },
+    {
+      "id": "fg03",
+      "class": "figure",
+      "language": "es",
+      "question": "En el esquema de evacuación, ¿cómo se llama la salida del lado izquierdo?",
+      "gold": "d18-ruta-evacuacion",
+      "expected": ["Oeste"],
+      "reference": "La salida del lado izquierdo es la Salida Oeste.",
+      "evidence": "Rectángulo verde a la izquierda con el texto Salida Oeste; Salida Norte arriba, Sala Principal en el centro y Punto de reunion abajo."
+    },
+    {
+      "id": "fg04",
+      "class": "figure",
+      "language": "en",
+      "question": "What colour is the equipment store in the sports hall plan?",
+      "gold": "d19-sports-hall",
+      "expected": ["yellow"],
+      "reference": "The equipment store is drawn in yellow.",
+      "evidence": "Yellow rectangle labelled Equipment store at the bottom left; green Changing rooms at the top, Main court in the centre, orange Seating on the right."
+    },
+    {
+      "id": "dr01",
+      "class": "direct",
+      "language": "es",
+      "question": "¿Cuál es la temperatura del agua de la piscina cubierta?",
+      "gold": "d06-piscina",
+      "expected": ["28"],
+      "reference": "El agua se mantiene en 28 grados.",
+      "evidence": "La temperatura del agua se mantiene en 28 grados."
+    },
+    {
+      "id": "dr02",
+      "class": "direct",
+      "language": "en",
+      "question": "How many days can a DVD be borrowed for?",
+      "gold": "d11-lending",
+      "expected": ["7"],
+      "reference": "DVDs are lent for 7 days.",
+      "evidence": "DVDs and audio CDs are lent for 7 days and may be renewed once.",
+      "page": 2
+    },
+    {
+      "id": "un01",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Qué recargo se aplica al alquiler de la Sala Principal si hay música amplificada?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican ningún recargo por música amplificada, solo exigen una autorización adicional.",
+      "evidence": ""
+    },
+    {
+      "id": "un02",
+      "class": "unanswerable",
+      "language": "en",
+      "question": "What is the fine for an overdue interlibrary loan?",
+      "gold": null,
+      "expected": [],
+      "reference": "The documents do not state any fine for overdue interlibrary loans.",
+      "evidence": ""
+    },
+    {
+      "id": "un03",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuántos días de vacaciones extra se dan por trabajar en festivos?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican días de vacaciones extra por trabajar en festivos.",
+      "evidence": ""
+    },
+    {
+      "id": "un04",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿A qué temperatura se mantiene el aire de la nave de la piscina cubierta?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican la temperatura del aire de la nave de la piscina.",
+      "evidence": ""
+    },
+    {
+      "id": "un05",
+      "class": "unanswerable",
+      "language": "en",
+      "question": "Who is the contact person at Lumina Supplies and what is their phone number?",
+      "gold": null,
+      "expected": [],
+      "reference": "The documents do not give any contact person or phone number for Lumina Supplies.",
+      "evidence": ""
+    },
+    {
+      "id": "un06",
+      "class": "unanswerable",
+      "language": "es",
+      "question": "¿Cuánto cobra Elevalia por cada visita de mantenimiento de un ascensor?",
+      "gold": null,
+      "expected": [],
+      "reference": "Los documentos no indican el precio de las visitas de Elevalia.",
+      "evidence": ""
+    }
+  ]
+}

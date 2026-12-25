@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  assertSyntheticFixtureDatabaseSafety,
   Postgres,
   addWorkspaceParticipant,
   appendWorkspaceEvent,
@@ -11,6 +12,7 @@ import {
   createAgentProcessPrincipalCredential,
   createWorkspaceSession,
   getContextFabricPeerRuntime,
+  grantVaultMembership,
   handoffWorkspaceWork,
   listWorkspaceHandoffsForRecipient,
   listWorkspaceSessionsForParticipant,
@@ -26,6 +28,7 @@ import {
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required.");
+assertSyntheticFixtureDatabaseSafety(databaseUrl);
 
 const outputPath = path.resolve(
   process.env.AKP_REGISTERED_WORKSPACE_TEAM_METRICS_REPORT ??
@@ -132,6 +135,19 @@ try {
       [userId, `${userId}@example.test`, `REGISTERED ${label}`],
     );
   }
+  // An agent's actions must stay within what its owner may do on the vault,
+  // so the owner of the revoked agent below is a member of the private vault.
+  await db.pool.query(
+    `insert into memberships(user_id,space_id,role,path_prefix)
+     values($1,$2,'CONTRIBUTOR',null)`,
+    [actorA, primarySpaceId],
+  );
+  await grantVaultMembership(db, {
+    userId: actorA,
+    vaultId: primaryVaultId,
+    role: "CONTRIBUTOR",
+    pathPrefix: null,
+  });
 
   const privateInherited = canAccessVault(
     "PRIVATE",
@@ -228,6 +244,7 @@ try {
     sessionId: session.id,
     displayName: "REGISTERED revoked agent",
     allowedActions: ["workspace:read", "workspace:event:append"],
+    issuerPermissions: ["knowledge:read"],
     tokenHash: createHash("sha256").update(processToken).digest("hex"),
     scopes: {
       spaces: [

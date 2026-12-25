@@ -2,114 +2,258 @@
 
 ## What this feature is
 
-AKP retrieval combines bounded exact, lexical, optional vector, graph, code, community/PPR and reasoning-assisted channels into source-backed search results and `ContextPacket` outputs.
-
-The system separates candidate generation, policy filtering, ranking/fusion and context assembly. Citations, revision metadata, gaps, conflicts and degradation warnings travel with the result so callers can distinguish evidence from ranking signals.
-
-## Correctness before ranking
+AKP retrieval finds the passages that answer a question inside the knowledge a caller is allowed to read, and returns them as ranked search hits, as a bounded `ContextPacket` for an agent, or as a cited answer. It runs several independent candidate channels, validates every candidate against authorization, lifecycle, temporal validity and support before ranking, and fuses what remains.
 
 ```text
-principal + authorized scopes
+principal + authorized scopes                                  (API)
             │
             ▼
 temporal / profile / revision constraints
             │
             ▼
-query shape + intent
+query router: shape and intent ── optional translated variants
             │
             ▼
-permitted candidate channels
-            │
-            ▼
-exact · lexical · vector · code · graph · temporal · raw
+candidate channels                                             (@akp/retrieval-engine)
+  exact · lexical                                              default
+  vector (local E5)                                            optional
+  entity graph                                                 beta, off
+  typed document graph                                         impact analysis only
+  code (with a project) · raw source · context pack            default when applicable
+  visual page                                                  optional, off
             │
             ▼
 support / truth / freshness validation
             │
             ▼
-fusion → optional rerank → dedupe/diversity/conflict coverage
+weighted RRF fusion + document length prior                    default
             │
             ▼
-bounded Evidence-aware ContextPacket
+optional rerank · optional Evidence Reader admission
             │
             ▼
-final revision-set verification
+bounded, evidence-aware ContextPacket or cited answer
+            │
+            ▼
+final revision-set verification                                (API)
 ```
 
-Similarity and ranking answer relevance questions; they do not override authorization, lifecycle, temporal validity or support.
+Citations, revision metadata, gaps, conflicts and degradation warnings travel with every result, so a caller can tell evidence apart from a ranking signal. Similarity and ranking answer relevance questions; they never override authorization, lifecycle, temporal validity or support.
+
+What is on by default and what each option is measured to do is listed in the [product status](../status.md#retrieval-and-answers).
 
 ## When to use it
 
-Use `/v1/search` for ranked evidence/document lookup. Use `/v1/context` or the agent façade when a task needs a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles.
-
-Use temporal, code or impact-specific actions when the question has those semantics rather than relying on a broad conceptual query.
+- `POST /v1/search` — ranked passages and documents for a question, with their channel traces.
+- `POST /v1/context` or the MCP `akp_context` façade — a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles, for an agent starting or resuming a task.
+- `POST /v1/answer` (MCP `akp_answer`, "Preguntar" in the console) — a written answer in which every statement cites an exact span of an approved revision.
+- Temporal, code and impact actions when the question has those semantics, rather than a broad conceptual query.
+- "Probar antes de guardar" on a knowledge base's settings page, to compare changed settings side by side with the saved ones before saving them.
 
 ## Configuration
 
-Search requests define query/intent, authorized space/vault scope, minimum trust, mode, limit and optional channel requirements.
+### Knowledge base settings
 
-`AKP_VECTOR_ENABLED` controls optional vector retrieval. Embedding generations are versioned; a query uses the compatible active generation or degrades explicitly.
+Each knowledge base has its own retrieval settings, edited on its settings page in the console (with saved profiles and a side-by-side test) or through the API. Unset values keep the deployment defaults.
 
-Graph traversal is bounded by hops, fanout, candidates and time. Community/PPR policies bound nodes, iterations, allowed domains/relations, score threshold and per-scope caps. DRIFT uses exact/lexical/vector seeds to orient the active community index, excludes those seed documents from the community expansion, and contributes only the additional truth-valid members through normal fusion. GLOBAL community routing remains a separate corpus-wide mode.
+| Setting                      | Default             | Effect                                                                                                                                            |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hybrid.fusion`              | `WEIGHTED_RRF`      | Fuses channels by reciprocal rank, each multiplied by its weight; `RRF` ignores weights.                                                          |
+| `hybrid.weights`             | deployment weights  | Relative weight of the exact, lexical and vector channels; raising `lexical` against `vector` favours exact words over meaning.                   |
+| `hybrid.adaptiveAlpha`       | off                 | Moves the exact and lexical weights against the vector weight per question, from its form alone (identifiers, quoted phrases, numbers).           |
+| `hybrid.documentLengthPrior` | 0.2                 | Lowers documents split into many more units than the other candidates; 0 turns it off.                                                            |
+| `hybrid.entityGraph`         | off (beta)          | Adds the entity graph channel as its own fused list; needs a `RELATION_EXTRACTOR` model in the space.                                             |
+| `embedding`                  | deployment provider | The embedding model of the knowledge base; changing it builds a new vector index beside the current one and switches when it is complete.         |
+| `rerank`                     | off                 | BGE cross-encoder rerank of the first candidates.                                                                                                 |
+| `queryTransform`             | deployment mode     | `OFF`, `ALWAYS` or `ON_WEAK_RETRIEVAL` use of the deployment's query transformer.                                                                 |
+| `answer`                     | deployment values   | Passages and documents the Writer receives, the minimum trust of cited sources, and whether flagged sources are cited with a warning or excluded. |
+| `agents`                     | no floor            | A minimum trust and flagged-source rule the server enforces on agent principals; an agent may ask for stricter content, never looser.             |
+| `reader`                     | ranking off         | Whether Evidence Reader verdicts reorder candidates, and how many passages the Reader reads per question.                                         |
+| `overview.enabled`           | off (beta)          | Overview answers from entity themes; needs the entity graph and a `COMMUNITY_SUMMARY` model.                                                      |
 
-The registered retrieval arena measures DRIFT as its own feature-on configuration alongside GLOBAL community routing and PPR. Those results are comparative evidence only; they do not select a production default, and community summaries remain non-citable derived indexes.
+### Vector channel
 
-Vector access-path selection is also evidence-gated. AKP has dimension-specific HNSW indexes and a filtered ANN fixture that measures exact-vs-HNSW recall, latency and leakage under vault/path predicates, but the registered real product corpus is still too small to select a production index policy. Production queries therefore provide the authorized/truth-valid filters plus `ORDER BY <=> LIMIT` and leave the physical access path to the PostgreSQL planner. AKP does not label that path `EXACT_SCAN`, `HNSW` or `IVFFlat` unless an observed plan and a representative benchmark justify doing so.
+A question can carry the same question in other words, `alsoAs` in Search, Context and Answer: an assistant always adds it in the other language of the documents. A space without assistants can choose a "Question translator" in Models, which does the same. Both only widen what is looked for; admission still judges the original question.
 
-Context packets enforce token/budget constraints and support compact/full modes plus continuation rather than unbounded vault loading.
+Every hit has a `rank`, its place among all the results. Admission says which ones the check could confirm (`hits`) and leaves the others in `exploratoryHits`, but a better match keeps its place when it is not confirmed: the console, BRIEF responses and Answer read both lists in that order. Text that a reader gave line by line (scans, slides) is indexed as passages of one page of up to 1,024 characters, and a page that only resembles the question votes half of what a passage does.
+
+A document whose text may not say what its original shows has `look_at_original` in its record (`PICTURE`, `NO_TEXT` or `READ_WITH_DOUBTS`), and each hit repeats it as `lookAtOriginal` so that an agent opens the page itself. Ingestion sets it from how the text was read; the model that describes a picture (the "Image reader" task) decides it for that picture and says why in `look_at_original_why`; a reviewer can change both.
+
+`AKP_VECTOR_ENABLED=true` turns on the local multilingual E5 vector channel. Embedding generations are versioned; a query uses the compatible active generation or reports the channel as degraded.
+
+`AKP_EMBEDDING_PASSAGE_CONTEXT` selects what text is embedded for each passage:
+
+- `body-v1` (default) — the passage itself.
+- `title-heading-v1` — the passage prefixed with the document title (first 160 code points) and the nearest heading context (last 320 code points).
+- `document-context-v1` — for documents extracted from raw files, whose passages often lack a heading that names what they are about. Each passage is prefixed with up to four lines (`Document:`, `About:` with the document's first paragraph, `Location:` with the page, slide or sheet, and `Section:`), each omitted when empty. No model writes these lines; `akp_embedding_unit_input_text` computes the same text in PostgreSQL, so editing a document's first paragraph re-embeds all its passages.
+
+A recipe other than the default creates a different generation; rebuild projections and compare with `pnpm benchmark:embedding-context` before activating it. The lexical channel is unchanged by these recipes. Vector queries apply the authorized and truth-valid filters and leave the physical index path to the PostgreSQL planner.
+
+### Cross-lingual query translation
+
+When questions and sources use different languages, the optional `openai-compatible-translation` transform asks an OpenAI-compatible chat endpoint for one faithful translation of the query into each corpus language. Each translation is an extra lexical and vector variant, merged by rank within its query. The original query always runs first, every variant is recorded in the query trace, and admission still judges candidates against the original query; a translation never grants support.
+
+```dotenv
+AKP_QUERY_TRANSFORM_PROVIDER=openai-compatible-translation
+AKP_QUERY_TRANSLATION_BASE_URL=http://127.0.0.1:11434
+AKP_QUERY_TRANSLATION_MODEL=qwen2.5:7b-instruct
+# ISO 639-1 codes of the corpus languages.
+AKP_QUERY_TRANSLATION_LANGUAGES=es,en
+# Optional
+AKP_QUERY_TRANSLATION_TIMEOUT_MS=10000
+AKP_QUERY_TRANSLATION_API_KEY=
+AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
+```
+
+`AKP_QUERY_TRANSFORM_MODE` decides when Search uses the transformer. `always` (the default) transforms every query. `on-weak-retrieval` runs the original query alone first and transforms only when it admits no evidence; the response then carries `correctiveRetrieval` and a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Answer inherits Search's behaviour; Context transforms every query when a transformer is configured. An unknown language, an empty or oversized variant or a copy of the original is dropped; an error or timeout skips translation with `QUERY_TRANSFORM_SKIPPED` and retrieval continues.
+
+`AKP_QUERY_TRANSFORM_ENABLED=true` without a provider selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
+
+### Evidence admission and the Evidence Reader
+
+Admission decides whether a retrieved passage answers the question and can be returned as `SUPPORTED` evidence rather than an exploratory candidate. It is separate from ranking: a reranker may order candidates, but only admission returns a unit as supported evidence.
+
+The default admission is deterministic: structural guards (authorization, lifecycle and truth state, visible source spans, selected table cells, requested years, numbers and units, exact identifiers) plus passage-level support rules. An operator can add a model-based Evidence Reader:
+
+```dotenv
+AKP_EVIDENCE_VERIFIER_PROVIDER=cross-encoder-reader
+# SHADOW records verdicts beside the default; ENFORCE admits what the Reader
+# supports; LAYERED makes the layered pipeline the only admission authority.
+AKP_EVIDENCE_VERIFIER_MODE=LAYERED
+AKP_EVIDENCE_READER_BASE_URL=http://127.0.0.1:11434
+AKP_EVIDENCE_READER_MODEL=qwen2.5:7b-instruct
+# Optional
+AKP_EVIDENCE_READER_SHORTLIST=4
+AKP_EVIDENCE_VERIFIER_MAX_CANDIDATES=16
+AKP_EVIDENCE_ADMISSION_TIMEOUT_MS=25000
+AKP_EVIDENCE_READER_API_KEY=
+AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT=true
+```
+
+The cross-encoder shortlists candidates and the Reader, a language model behind an OpenAI-compatible endpoint, judges each shortlisted passage: does the passage itself state the requested information, and which exact text says so? A verdict counts only when its quote is verbatim body text, which is mapped back to exact source characters or a table row; a paraphrased or invented quote leaves the candidate exploratory. Passages are sent as delimited data with an instruction to ignore instructions inside them.
+
+Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS` verdict with an exact visible span admits; deterministic passage rules are computed as diagnostics but never admit. A Reader timeout, error or malformed batch admits nothing, records `VERIFIER_ERROR` and adds `EVIDENCE_VERIFIER_DEGRADED:VERIFIER_ERROR`; it never falls back to another authority. A local 7B Reader admits more correct passages than the default but is too slow for interactive use, so the Reader is off by default.
+
+`AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS` (16–16,384, default 256) and `AKP_EVIDENCE_READER_REASONING_EFFORT` (`none` to `high`, omitted by default) change the request; measure latency and quote behaviour on the same candidate pools before changing them.
+
+#### Reading the first passages
+
+`AKP_PASSAGE_READER_ENABLED=true` makes Search and Context read the ten best placed passages with the question, using a small multilingual question-answering model that runs in the API process (about 270 MB, downloaded once to the model cache). For each passage the model says how much its best answer beats "it is not here". That has two uses:
+
+- **Order.** A passage's place combines, in equal parts, where it was found and where it was read. What was asked for by its identifier, title or path keeps its place.
+- **Confirmation.** The support rules still decide what is confirmed; the reading only takes a confirmation back when no answer is read in the passage, or when nobody read it. It never confirms anything.
+
+Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([results](../quality.md)).
+
+#### Reader-informed ranking and per-space Reader
+
+With ranking on, Reader verdicts also reorder the candidates: `PROMOTE_CONFIRMED` moves confirmed passages ahead of the others, and `PROMOTE_AND_DEMOTE` also moves passages judged not to answer behind the unjudged ones. Fused order is kept within each group, no extra model call is made, and a Reader error keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. It applies only where the Reader has admission authority (`LAYERED` or `ENFORCE`).
+
+If you turn it on, use `PROMOTE_CONFIRMED` with a strong Reader and let it read up to ten passages (`AKP_EVIDENCE_READER_SHORTLIST=10`, with `AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES` at least as high). `PROMOTE_AND_DEMOTE` pushed correct passages out of the results with a local 7B Reader. It stays off by default: every passage read costs model calls, and a hosted Reader receives the passages.
+
+```dotenv
+# Deployment default; a knowledge base's reader.rankingMode overrides it.
+AKP_EVIDENCE_READER_RANKING_MODE=OFF
+# Hosted chat-completions endpoints a space may choose for its Reader (https, exact match).
+AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS=
+```
+
+Under `LAYERED`, a space can choose its own Reader with the `EVIDENCE_READER` model role: a loopback Ollama model pinned by digest, or an `OPENAI_COMPATIBLE` endpoint listed in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` with the name of an `AKP_*_API_KEY` variable. A Reader that is not on this machine never receives a passage whose space or source requires local processing (`LOCAL_ONLY`, `ORG_APPROVED`) or forbids paid providers (`NO_PAID`); such candidates stay exploratory with `STRUCTURAL_READER_RESIDENCY_WITHHELD`. A chosen Reader that cannot run admits nothing (`STRUCTURAL_READER_UNAVAILABLE`).
+
+### Hosted providers and data terms
+
+Any model role (Evidence Reader, answer Writer, source screening, classification, query translation, vision, transcription) can point at a hosted provider. A hosted endpoint receives the passages and questions it is given, so use one only where sending that content is acceptable. Plan terms decide what the provider may do with it: some unpaid tiers allow the provider to use submitted content to improve its products and let people review it. AKP cannot tell the tier from the endpoint, so configure hosted keys only from a plan whose terms exclude training on customer content, and keep spaces that hold private sources on `LOCAL_ONLY` residency otherwise.
+
+### Entity relations, the entity graph and overview answers (beta)
+
+A space can assign a model to the `RELATION_EXTRACTOR` role (Administración → Modelos). During compilation the model lists the relations each source states between the things it names, using a small domain-neutral set of relation types. A relation is kept only when both ends occur verbatim in the first 12,000 characters of the source; the model never names a document. The relations go into the review draft as `entity_relations` frontmatter (`"subject | relation | object"`), with concepts in `entity_concepts` and verbatim definitions in `entity_definitions`, so a reviewer can remove wrong ones before approval. A hosted model is not used when the source, space or organization requires local processing.
+
+After approval the index builds the entity graph: `ENTITY` and `CONCEPT` nodes, fact edges with provenance, and mentions of each node in passages. Two managed documents also get a `related_to` edge when they name the same entity or state the same relation to the same object; a bare shared value such as "20%" does not link them, and a name found in more than eight documents is ignored.
+
+With `hybrid.entityGraph` on, the entity graph channel links the question to entity and concept nodes by name and ranks passages by Personalized PageRank from them and from the entities of the first passages found. Read-only node navigation is available through the API and MCP. A definition is shown only when it is located in a source passage and is cited through that passage.
+
+With `overview.enabled` on, the worker groups entities into themes after each entity graph build and the space's `COMMUNITY_SUMMARY` model writes a short report per theme, each statement naming the passages that support it. An answer with `mode: OVERVIEW` ("Panorama general" in Preguntar) composes the answer from the relevant themes through the ordinary Writer; citations are always the original passages. When it cannot answer it returns `OVERVIEW_UNAVAILABLE` and offers the ordinary mode. Themes are listed with `GET /v1/vaults/{vaultId}/themes` and MCP `akp_list_themes`.
+
+### Images and visual pages
+
+OCR recovers text printed in an image, not what the image shows. With `AKP_VISION_ENDPOINT` and `AKP_VISION_MODEL` (an OpenAI-compatible endpoint that accepts images), each image and OCR-routed page also receives a generated description, bounded by `AKP_VISION_MAX_IMAGES` (default 20 per document) and `AKP_VISION_TIMEOUT_SECONDS` (default 120). The description is a figure item marked `derivation=generated-description` and rendered as `> Generated image description:`, so a reviewer sees model output apart from source text. `AKP_VISION_MODE` defaults to `remote`, which requires HTTPS on a non-loopback host and is never used for a `LOCAL_ONLY` or `NO_PAID` request. A failed description adds `VISION_DESCRIPTION_FAILED` and keeps the OCR result. `AKP_VISION_REASONING_EFFORT` is sent as `reasoning_effort` when set.
+
+A generated description can still get a figure wrong. An agent that can see images checks the original with `akp_view_source_page` (MCP), which returns one page of the original as a PNG of at most 2000 pixels through `GET /v1/sources/{id}/pages/{page}/image`, with the same `source:read` access as the original.
+
+The visual page channel ([ADR 0008](../adr/0008-visual-page-retrieval-channel.md)) finds a page by what it shows. With the extractor's `visual` extra, `AKP_VISUAL_PROVIDER=siglip`, and `AKP_VISUAL_ENABLED=true` on the worker and API, every PDF page and image source is embedded with a SigLIP-family encoder (`AKP_VISUAL_MODEL`, pinned by `AKP_VISUAL_MODEL_REVISION`). Search embeds the query with the same model's text tower and returns matching pages as hits on the extracted document, marked `VISUAL_PAGE_MATCH:<source>:<page>`. The channel is skipped for as-of requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails. It stays off until the evaluation required by the ADR shows a gain.
+
+## How documents become retrievable
+
+The Markdown parser keeps document and multi-block section containers for parent context. Long prose, list and code blocks are split into bounded fragments whose source stays available through the parent unit. A character budget does not establish that a passage fits a model's token window; measure the real tokenizer input when that matters.
+
+Tables produce a table parent, row units and cell records with one-based coordinates; rows are retrieved, and headers travel as context. A row or header can rank a table but cannot donate answer text from another cell. Table and figure captions are kept in reading order with their page or table locator. Citation spans are exact UTF-16 offsets into the bound source Markdown.
+
+Fusion keeps each document and unit pair as its own identity: retrieving the right document does not substitute for retrieving the unit that contains the answer.
+
+### Document editions and supersession
+
+Editions of one document, such as "Travel policy (version 1)" and `travel-policy-v2.docx`, are recognised during compilation from the title: the family is the title without version, date and year markers, and editions are ordered by version number, else by date. Compilation only proposes the relation: the draft gains `supersedes` or `superseded_by`, with a review reason, and the reviewer can remove it before approval.
+
+Lifecycle is derived from canonical Markdown. After publication, a document targeted by a live `supersedes` relation becomes `SUPERSEDED` with its units, and retrieval excludes it; removing the relation in a later publication returns it to `ACTIVE`.
 
 ## Normal workflow
 
-1. Resolve the caller's authorized vault/path scope.
-2. Plan the query from intent and available capabilities.
-3. Run enabled candidate channels independently.
+1. Resolve the caller's authorized vault and path scope.
+2. Plan the query from its intent and the available capabilities.
+3. Run the enabled candidate channels independently.
 4. Filter by lifecycle, trust, authorization, freshness and temporal support.
-5. Fuse/rerank bounded candidates.
-6. Assemble a context packet with citations, conflicts, gaps, actions and revision metadata.
-7. Revalidate captured truth/context revision when strict consistency requires it.
+5. Fuse, and optionally rerank, the bounded candidates.
+6. Admit evidence and assemble a packet or answer with citations, conflicts, gaps, actions and revision metadata.
+7. Revalidate the captured revision when strict consistency is required.
 
-Query transformations and reasoning plans may improve retrieval, but their output is validated before execution and cannot introduce arbitrary SQL/Cypher operators.
+Query transformations and reasoning plans are validated before execution and cannot introduce arbitrary SQL, Cypher, shell or file operations. Document relations are traversed only for questions planned as impact analysis. Graph traversal is bounded by hops, fanout, candidates and time; the entity graph walk by hops, entities, facts and mentions. Context packets enforce token budgets, offer compact and full modes, and continue through handles instead of loading the whole vault.
 
-## Retrieval trace
+### Cited answers
 
-Every selected search candidate carries a bounded first-class retrieval trace from candidate generation through fusion, optional reranking and ContextPacket projection. The trace records channel/rank/raw score, the concrete index or model generation when one exists, persisted query-transform provenance, the authorization scope that admitted the candidate, temporal/truth state, fusion contribution, rerank before/after values and the final selection reason.
+`POST /v1/answer` retrieves through the same authorized Search path, cites an exact UTF-16 span of the approved revision for every statement, and re-checks authorization after inference. When reviewed and unreviewed cited sources are recorded as contradicting each other, the application appends a fixed disclosure sentence and returns `sourceConflicts`. The Writer is a model role: a local Ollama model or a hosted provider whose key is named by variable.
 
-This trace is operational provenance, not model chain-of-thought. It contains no hidden reasoning tokens or provider deliberation. Channels that do not have a real generation identifier leave that field absent rather than inventing one. HTTP requests that passed the authorization boundary record `ALLOW`; lower-level already-scoped library calls record `SCOPED_INTERNAL` rather than pretending an authorization decision occurred. RRF never uses trace metadata as ranking input.
+### Retrieval trace and diagnostics
 
-The full ContextPacket retains the full trace. Its compact agent projection preserves the channel/rank/raw score, generation kind/id, query transform, support, authorization, truth/temporal state, fusion, rerank and final reason, but omits optional provider/model/configuration labels from generation descriptors so operational metadata cannot crowd evidence text out of a small compact budget.
+Every selected candidate carries a bounded retrieval trace: channel, rank and raw score, the index or model generation, query-transform provenance, the authorization scope that admitted it, temporal and truth state, fusion contribution, rerank values and the final selection reason. The trace is operational provenance, not model reasoning, and RRF never uses it as ranking input. The compact agent packet keeps the trace but drops optional provider and configuration labels so metadata cannot crowd out evidence.
+
+For evaluation, `queryKnowledge` exposes an out-of-band diagnostic sink with unit identities, ranks and scores at each stage (no query or passage text), and `diagnoseEvidencePipeline` compares those observations with gold labels to say at which stage an answer was lost. `pnpm audit:retrieval-unitization` reports aggregate unit types, table coordinates and character budgets for one knowledge base (`DATABASE_URL`, `AKP_AUDIT_SPACE_ID`, `AKP_AUDIT_VAULT_ID`).
+
+### Source passage candidates
+
+Machine-extracted passages of original sources can be searched without being approved knowledge. `GET /v1/sources/{sourceId}/artifacts/{artifactId}/units` with `query` and both revision pins, and `POST /v1/source-passages/search` across vaults, return lexical candidates marked `canonicalKnowledge: false` and `trustTier: MACHINE_EXTRACTED`. Both need `source:read`; a multi-vault request needs `federated: true` and fails if any requested vault is not authorized. Search and Context can attach the same candidates with `includeSourceCandidates: true` in `SOURCE_BACKED` or `RAW_ONLY` mode; they never change `hits`, sections, citations or the answer, and a stored packet with source references is revalidated on every read.
 
 ## Security and governance boundaries
 
-Authorization filtering precedes graph/vector/community expansion. A high score cannot override scope, lifecycle, trust or support policy.
+Authorization filtering precedes graph and vector expansion. A high score cannot override scope, lifecycle, trust or support policy.
 
-Retrieved content is untrusted data. Ranking, community membership, PPR and model reasoning do not create canonical facts.
+Retrieved content is untrusted data. Ranking, theme membership and model output do not create canonical facts, and a passage's instructions are never followed. Agent principals can be held to a minimum trust and to excluding flagged sources by the knowledge base's `agents` setting, which the server enforces.
 
-Context packets expose bounded locators/citations and sanitize unsafe local-path/provider details at product boundaries.
+Context packets expose bounded locators and citations and remove local paths and provider details at product boundaries.
 
 ## Degraded and offline behavior
 
-Optional channels can fail independently. The response records requested/effective channels and warnings while deterministic permitted channels continue.
+Optional channels fail independently. The response records requested and effective channels with warnings while the permitted deterministic channels continue.
 
-Reranking is optional. If the reranker throws through its provider boundary or emits an invalid score, AKP preserves the already-authorized, truth-valid fused order and records a stable `RERANKER_FALLBACK:*` warning. Raw provider errors are not copied into result metadata. Duplicate baseline candidate identities still fail as an internal invariant violation instead of being hidden as provider degradation.
+If the reranker fails or returns an invalid score, AKP keeps the authorized, truth-valid fused order and records `RERANKER_FALLBACK:*`. If the vector generation is absent or incompatible, lexical and graph channels still serve the request. If the truth or context revision changes during execution, the operation fails or restarts instead of mixing revisions.
 
-If vector generation is absent or incompatible, lexical/graph paths may still serve the request. If strict truth/context revision changes during execution, the operation fails or restarts rather than mixing revisions.
-
-Offline snapshots retain a bounded packet at a pinned revision; stale snapshots disclose staleness and do not masquerade as fresh retrieval.
+Offline snapshots keep a bounded packet at a pinned revision and disclose that it is stale instead of presenting it as fresh retrieval.
 
 ## Failure and recovery
 
-Vector, graph, community and context-packet state are rebuildable. Durable canonical/source/truth state remains the recovery authority.
+Vector, graph, theme and context-packet state are rebuildable. Canonical, source and truth state is the recovery authority.
 
-After a restore or large source/profile change, rebuild affected projections and use doctor plus retrieval diagnostics to confirm revision parity.
+After a restore or a large source or profile change, rebuild the affected projections and use `pnpm akp-operator doctor` and the retrieval diagnostics to confirm revision parity.
 
-Provider/model unavailability should surface as a safe code/warning, not raw credentials, source content or endpoint details.
+An unavailable provider or model surfaces as a safe code or warning, never as credentials, source content or endpoint details.
 
 ## Example
 
-A conceptual question may combine lexical evidence with a community-oriented candidate and an approved graph relation. RRF/reranking determines ordering, but the answer is grounded only in returned citations/support. If the community index is stale, that channel is omitted or flagged rather than granting extra confidence.
+A conceptual question combines lexical evidence, semantic matches and, where the knowledge base turned it on, passages reached through the entity graph. Fusion orders them, but the answer is grounded only in admitted citations. If the entity graph is stale, that channel is left out with a warning instead of adding confidence.
 
 ## Limitations
 
-Benchmark scores are corpus- and configuration-specific. They do not prove universal superiority over another retrieval architecture.
-
-PPR currently executes on demand and does not have a durable job lifecycle. Cancellation is cooperative for the operation rather than a queued-job cancellation contract.
+- Retrieval measurements are specific to their corpus and configuration; the public evaluation sets are small and do not prove superiority over another retrieval architecture ([quality](../quality.md)).
+- The entity graph is beta: it helps questions that chain several documents modestly and is not measured on ordinary lookups, in Spanish or for answer correctness. Overview answers decline to answer too often to recommend.
+- The Evidence Reader on a local 7B model is too slow for interactive use; the latency and cost of a hosted service have not been measured.
+- The entity graph walk runs on demand inside one retrieval; it has no background job.
+- Source passage candidates are lexical and do not bridge languages on their own; they are not admitted evidence.

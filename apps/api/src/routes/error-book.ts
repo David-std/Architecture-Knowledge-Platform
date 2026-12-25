@@ -1,5 +1,13 @@
 import type { FastifyInstance } from "fastify";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  createErrorBookEntry,
+  readErrorBookEntry,
+  resolveAuthorizedVaultScope,
+  resolveErrorBookEntry,
+  setErrorBookRegressionReference,
+  upsertErrorBookRegressionCase,
+  type Postgres,
+} from "@akp/postgres";
 import {
   actorOf,
   audit,
@@ -122,23 +130,17 @@ export function registerErrorBookRoutes(
       if (!ERROR_TYPES.has(errorType)) {
         return reply.code(400).send({ code: "INVALID_ERROR_BOOK_TYPE" });
       }
-      const result = await db.pool.query(
-        `
-        insert into error_book(space_id,vault_id,error_type,root_cause,correction,metadata)
-        select $1,$2,$3,$4,$5,$6::jsonb
-          from vaults where id=$2 and space_id=$1 and enabled=true
-        returning *
-        `,
-        [
-          spaceId,
-          vaultId,
-          errorType,
-          request.body?.rootCause?.trim() || null,
-          request.body?.correction?.trim() || null,
-          JSON.stringify(sanitizeErrorMetadata(request.body?.metadata ?? {})),
-        ],
-      );
-      if (!result.rowCount) {
+      const created = await createErrorBookEntry(db, {
+        spaceId,
+        vaultId,
+        errorType,
+        rootCause: request.body?.rootCause?.trim() || null,
+        correction: request.body?.correction?.trim() || null,
+        metadataJson: JSON.stringify(
+          sanitizeErrorMetadata(request.body?.metadata ?? {}),
+        ),
+      });
+      if (!created) {
         return reply.code(404).send({ code: "VAULT_SCOPE_NOT_FOUND" });
       }
       await audit(
@@ -146,13 +148,11 @@ export function registerErrorBookRoutes(
         request,
         "error_book.create",
         "error_book",
-        String(result.rows[0]?.id),
+        String(created.id),
         { vaultId },
         spaceId,
       );
-      return reply
-        .code(201)
-        .send(sanitizedErrorRow(result.rows[0] as Record<string, unknown>));
+      return reply.code(201).send(sanitizedErrorRow(created));
     },
   );
 
@@ -169,16 +169,15 @@ export function registerErrorBookRoutes(
     "/v1/error-book/:id/regression",
     { preHandler: requirePermission("eval:run") },
     async (request, reply) => {
-      const error = await db.pool.query(
-        "select * from error_book where id=$1 and space_id=any($2::uuid[])",
-        [
-          request.params.id,
-          unrestrictedSpaceIdsForPermission(actorOf(request), "eval:run"),
-        ],
-      );
-      if (!error.rowCount)
+      const errorRow = await readErrorBookEntry(db, {
+        id: request.params.id,
+        spaceIds: unrestrictedSpaceIdsForPermission(
+          actorOf(request),
+          "eval:run",
+        ),
+      });
+      if (!errorRow)
         return reply.code(404).send({ code: "ERROR_BOOK_ENTRY_NOT_FOUND" });
-      const errorRow = error.rows[0] as Record<string, unknown>;
       if (
         !(await authorizedVault(
           db,
@@ -207,28 +206,19 @@ export function registerErrorBookRoutes(
           .filter(Boolean),
         error_book_id: request.params.id,
       };
-      await db.pool.query(
-        `
-        insert into eval_cases(id,space_id,vault_id,category,query,expected,critical,active)
-        values($1,$2,$3,$4,$5,$6::jsonb,$7,true)
-        on conflict(id) do update set
-          category=excluded.category,query=excluded.query,expected=excluded.expected,
-          critical=excluded.critical,active=true
-        `,
-        [
-          caseId,
-          errorRow.space_id,
-          errorRow.vault_id,
-          request.body?.category?.trim() || "error-book-regression",
-          query,
-          JSON.stringify(expected),
-          request.body?.critical ?? true,
-        ],
-      );
-      await db.pool.query(
-        "update error_book set regression_reference=$2 where id=$1",
-        [request.params.id, caseId],
-      );
+      await upsertErrorBookRegressionCase(db, {
+        caseId,
+        spaceId: errorRow.space_id,
+        vaultId: errorRow.vault_id,
+        category: request.body?.category?.trim() || "error-book-regression",
+        query,
+        expectedJson: JSON.stringify(expected),
+        critical: request.body?.critical ?? true,
+      });
+      await setErrorBookRegressionReference(db, {
+        id: request.params.id,
+        caseId,
+      });
       await audit(
         db,
         request,
@@ -257,17 +247,13 @@ export function registerErrorBookRoutes(
       if (!verificationResult) {
         return reply.code(400).send({ code: "VERIFICATION_RESULT_REQUIRED" });
       }
-      const current = await db.pool.query<Record<string, unknown>>(
-        "select * from error_book where id=$1 and space_id=any($2::uuid[])",
-        [
-          request.params.id,
-          unrestrictedSpaceIdsForPermission(
-            actorOf(request),
-            "knowledge:review",
-          ),
-        ],
-      );
-      const currentRow = current.rows[0];
+      const currentRow = await readErrorBookEntry(db, {
+        id: request.params.id,
+        spaceIds: unrestrictedSpaceIdsForPermission(
+          actorOf(request),
+          "knowledge:review",
+        ),
+      });
       if (
         !currentRow ||
         !(await authorizedVault(
@@ -280,19 +266,13 @@ export function registerErrorBookRoutes(
       ) {
         return reply.code(404).send({ code: "ERROR_BOOK_ENTRY_NOT_FOUND" });
       }
-      const result = await db.pool.query(
-        `
-        update error_book set status='RESOLVED',verification_result=$3,resolved_at=now()
-         where id=$1 and space_id=$2 and vault_id=$4 returning *
-        `,
-        [
-          request.params.id,
-          currentRow.space_id,
-          verificationResult,
-          currentRow.vault_id,
-        ],
-      );
-      if (!result.rowCount)
+      const resolved = await resolveErrorBookEntry(db, {
+        id: request.params.id,
+        spaceId: currentRow.space_id,
+        verificationResult,
+        vaultId: currentRow.vault_id,
+      });
+      if (!resolved)
         return reply.code(404).send({ code: "ERROR_BOOK_ENTRY_NOT_FOUND" });
       await audit(
         db,
@@ -300,10 +280,10 @@ export function registerErrorBookRoutes(
         "error_book.resolve",
         "error_book",
         request.params.id,
-        { vaultId: String(result.rows[0]?.vault_id) },
-        String(result.rows[0]?.space_id),
+        { vaultId: String(resolved.vault_id) },
+        String(resolved.space_id),
       );
-      return sanitizedErrorRow(result.rows[0] as Record<string, unknown>);
+      return sanitizedErrorRow(resolved);
     },
   );
 }

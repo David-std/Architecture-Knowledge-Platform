@@ -1,5 +1,10 @@
+import { t } from "../../lib/i18n";
 import Link from "next/link";
+import { Icon, type IconName } from "../components/icons";
+import { Authority, Notice, PageHeader, Section } from "../components/ui";
 import { akpOptional } from "../../lib/api";
+import { quantity } from "../../lib/work-labels";
+import { stepStates } from "./steps";
 
 interface PlatformStatus {
   status: string;
@@ -22,9 +27,13 @@ interface PlatformStatus {
   }>;
 }
 
-function stateLabel(done: boolean): string {
-  return done ? "Listo" : "Pendiente";
-}
+type Step = {
+  icon: IconName;
+  title: string;
+  body: string;
+  href: string;
+  action: string;
+};
 
 export default async function GettingStartedPage() {
   const status = await akpOptional<PlatformStatus>("/v1/status");
@@ -40,145 +49,118 @@ export default async function GettingStartedPage() {
       Boolean(index.lexical_revision) &&
       ["CONSISTENT", "READY"].includes(String(index.status ?? "")),
   );
-  const hasSources = Number(status?.corpus?.sources ?? 0) > 0;
 
-  const steps = [
+  const documents = Number(status?.corpus?.documents ?? 0);
+
+  const steps: Step[] = [
     {
-      done: hasVault,
-      title: "1. Tener un vault autorizado",
+      icon: "base",
+      title: t("Tener una base"),
       body: hasVault
-        ? `Ves ${vaults.length} vault(s): ${vaults
-            .map((vault) => vault.name)
-            .join(", ")}.`
-        : "No hay un vault visible para esta sesión. Registrar/importar un vault es una operación local de operador; después se concede acceso al usuario.",
+        ? t`Puedes ver ${quantity(vaults.length, t("base"), t("bases"))}.`
+        : t("Crea una, o pide a tu equipo que te invite a la suya."),
       href: "/admin/spaces",
-      action: "Revisar espacios y acceso",
+      action: hasVault ? t("Ver las bases") : t("Crear una base"),
     },
     {
-      done: hasImportedCorpus,
-      title: "2. Importar o capturar material",
+      icon: "source",
+      title: t("Añadir material"),
       body: hasImportedCorpus
-        ? `El alcance visible contiene ${Number(
-            status?.corpus?.documents ?? 0,
-          )} documento(s).`
-        : "Si ya existe un vault Markdown, el operador puede registrarlo/importarlo en modo de solo lectura. Para una fuente nueva usa Ingesta y sigue su job.",
+        ? t`Hay ${quantity(documents, t("documento"), t("documentos"))} a tu alcance.`
+        : t("De cada documento sale una propuesta para revisar."),
       href: "/ingest",
-      action: "Abrir ingesta",
+      action: t("Añadir fuentes"),
     },
     {
-      done: hasSearchableIndex,
-      title: "3. Comprobar que el corpus es consultable",
+      icon: "review",
+      title: t("Aprobar lo que vale"),
       body: hasSearchableIndex
-        ? "Existe al menos un índice léxico alineado con una revisión de corpus."
-        : "Todavía no aparece un índice léxico consistente. Revisa Salud antes de interpretar una búsqueda vacía como ausencia de conocimiento.",
-      href: "/admin/health",
-      action: "Revisar salud",
+        ? t("Lo aprobado ya se puede buscar.")
+        : t("Solo se busca y se cita lo aprobado."),
+      href: "/reviews",
+      action: t("Ver las revisiones"),
     },
     {
-      done: hasImportedCorpus && hasSearchableIndex,
-      title: "4. Hacer la primera consulta",
-      body: "La búsqueda recupera fuentes y evidencia autorizadas. No confunde el ranking con una respuesta final generada.",
-      href: "/search",
-      action: "Encontrar fuentes",
+      icon: "ask",
+      title: t("Preguntar"),
+      body: t("La respuesta enseña de dónde sale cada cosa."),
+      href: "/ask",
+      action: t("Hacer una pregunta"),
     },
     {
-      done: hasSources,
-      title: "5. Abrir la fuente y su procedencia",
-      body: hasSources
-        ? `Hay ${Number(status?.corpus?.sources ?? 0)} fuente(s) visible(s) para inspeccionar.`
-        : "Cuando exista una fuente visible, abre su detalle para diferenciar bytes/origen, extracción, evidencia y conocimiento aprobado.",
-      href: "/sources",
-      action: "Ver fuentes",
+      icon: "agent",
+      title: t("Conectar tu asistente"),
+      body: t("Consulta y propone desde la aplicación que ya usas."),
+      href: "/agents#conectar",
+      action: t("Conectar un asistente"),
     },
   ];
-
+  const states = stepStates([hasVault, hasImportedCorpus, hasSearchableIndex]);
   return (
     <main>
-      <p className="muted">
-        Recorrido basado en el estado que el servidor autoriza para esta sesión
-      </p>
-      <h1>Primeros pasos</h1>
-
+      <PageHeader
+        title={t("Primeros pasos")}
+        description={
+          states[3] === "next"
+            ? t("Todo está preparado: ya puedes preguntar.")
+            : null
+        }
+      />
       {!status ? (
-        <div className="card" role="status">
-          <h2>No hay estado de conocimiento visible</h2>
+        <Notice
+          tone="attention"
+          title={t("No se ve el estado de ninguna base")}
+        >
           <p>
-            Esto puede significar que la sesión todavía no tiene un espacio o
-            vault con permiso de lectura. La Web no intenta registrar rutas
-            locales ni elevar permisos por su cuenta.
+            {t(
+              "Puede que tu cuenta todavía no tenga permiso de lectura en ninguna. Pídelo a quien administra el equipo.",
+            )}
           </p>
-        </div>
+        </Notice>
       ) : null}
 
-      <section>
-        <h2>Preparar y comprobar el recorrido</h2>
-        <div className="grid">
-          {steps.map((step) => (
-            <article className="card" key={step.title}>
-              <p>
-                <span className="badge">{stateLabel(step.done)}</span>
-              </p>
-              <h3>{step.title}</h3>
-              <p>{step.body}</p>
-              <Link href={step.href}>{step.action}</Link>
-            </article>
+      <ol className="path">
+        {steps.map((step, index) => {
+          const state = states[index]!;
+          return (
+            <li key={step.title} className={`is-${state}`}>
+              <span className="flow-icon">
+                <Icon name={state === "done" ? "approved" : step.icon} />
+              </span>
+              <div>
+                <p className="row-title">{step.title}</p>
+                <p className="muted">
+                  {state === "done" ? <strong>{t("Hecho.")} </strong> : null}
+                  {step.body}
+                </p>
+              </div>
+              <Link
+                className={state === "next" ? "button-primary" : "button"}
+                href={step.href}
+              >
+                {step.action}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+
+      <Section id="authority" title={t("Qué valor tiene cada texto")}>
+        <ul className="boxes">
+          {(
+            [
+              ["source", t("El original. Nadie lo ha aprobado todavía.")],
+              ["draft", t("Una propuesta que espera revisión.")],
+              ["approved", t("Revisado y publicado: es lo que se cita.")],
+            ] as const
+          ).map(([kind, meaning]) => (
+            <li className="box" key={kind}>
+              <Authority kind={kind} />
+              <p className="muted">{meaning}</p>
+            </li>
           ))}
-        </div>
-      </section>
-
-      <section className="card" style={{ marginTop: 20 }}>
-        <h2>Qué autoridad tiene cada cosa</h2>
-        <dl>
-          <dt>
-            <strong>Fuente externa</strong>
-          </dt>
-          <dd>
-            Material capturado/importado. Conserva procedencia; por sí solo no
-            es conocimiento aprobado.
-          </dd>
-          <dt>
-            <strong>Extracción o evidencia derivada</strong>
-          </dt>
-          <dd>
-            Texto, estructura, OCR o locator producido desde una fuente. Debe
-            seguir enlazado a su origen y revisión.
-          </dd>
-          <dt>
-            <strong>Propuesta en revisión</strong>
-          </dt>
-          <dd>
-            Cambio candidato. Puede ser generado o asistido, pero aún no es
-            canónico.
-          </dd>
-          <dt>
-            <strong>Conocimiento aprobado</strong>
-          </dt>
-          <dd>
-            Markdown gobernado y publicado mediante la política de revisión.
-          </dd>
-          <dt>
-            <strong>Índice, grafo o resumen derivado</strong>
-          </dt>
-          <dd>
-            Ayuda a recuperar y navegar. Su score o relación no convierte una
-            afirmación en verdadera ni más autorizada.
-          </dd>
-        </dl>
-      </section>
-
-      <section className="card" style={{ marginTop: 20 }}>
-        <h2>Operación local frente a cliente</h2>
-        <p>
-          La Web, MCP y los comandos cliente usan la autorización del API. El
-          registro/importación de un vault local y el diagnóstico directo del
-          nodo son operaciones de operador y pueden requerir acceso local al
-          servidor y a su base de datos.
-        </p>
-        <p className="muted">
-          No pegues una ruta de tu PC en Ingesta si el API/worker corre en otra
-          máquina: la ruta debe ser visible desde el servidor.
-        </p>
-      </section>
+        </ul>
+      </Section>
     </main>
   );
 }

@@ -12,8 +12,6 @@ export type QueryIntent =
 export type RetrievalChannel =
   "context-pack" | "exact" | "lexical" | "vector" | "graph" | "raw" | "code";
 
-export type RetrievalStrategy = "LOCAL" | "GLOBAL" | "DRIFT" | "ASSOCIATIVE";
-
 export interface QueryShape {
   exactIdentifier: boolean;
   naturalLanguageConceptual: boolean;
@@ -39,7 +37,6 @@ export interface QueryShape {
 export interface QueryPlannerCapabilities {
   vectorAvailable: boolean;
   graphConsistent: boolean;
-  communityAvailable: boolean;
   rawAllowed: boolean;
   codeAdapterAvailable: boolean;
   contextPackAvailable: boolean;
@@ -60,7 +57,6 @@ export interface QueryPlannerOptions extends Partial<QueryPlannerCapabilities> {
 export interface QueryPlan {
   intent: QueryIntent;
   shape: QueryShape;
-  strategy: RetrievalStrategy;
   channels: RetrievalChannel[];
   maxGraphHops: number;
   requireEvidence: boolean;
@@ -80,6 +76,25 @@ const exactPattern =
 
 const codeShapePattern =
   /(?:[/\\][\w.-]+\.(?:md|ts|tsx|js|jsx|java|cs|py|go|rs)|\b[A-Z][A-Za-z0-9]+(?:Service|Controller|Repository|Client|Handler)\b|\b[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*|\.[A-Za-z_][A-Za-z0-9_]*)+\b)/;
+
+function looksLikeProjectCodeRequest(query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (codeShapePattern.test(query)) return true;
+
+  if (
+    /\b(repository|repositorio|class|clase|symbol|simbolo|símbolo|function|funcion|función|method|metodo|método|file|archivo|path|ruta|commit)\b/u.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+
+  if (!/\b(code|codigo|código)\b/u.test(normalized)) return false;
+
+  return /\b(show|find|locate|inspect|open|read|trace|implementation|implement|implemented|implements|call|calls|called|reference|references|referenced|where|line|lines|source file|source code|mostrar|buscar|ubicar|inspeccionar|abrir|leer|trazar|implementacion|implementación|implementa|llama|llamadas|referencia|referencias|donde|dónde|linea|línea|lineas|líneas)\b/u.test(
+    normalized,
+  );
+}
 
 const QUERY_SHAPE_KEYS: readonly (keyof QueryShape)[] = [
   "exactIdentifier",
@@ -115,7 +130,6 @@ const QUERY_INTENTS: ReadonlySet<QueryIntent> = new Set([
 export const DEFAULT_QUERY_PLANNER_CAPABILITIES: QueryPlannerCapabilities = {
   vectorAvailable: false,
   graphConsistent: false,
-  communityAvailable: false,
   rawAllowed: false,
   codeAdapterAvailable: false,
   contextPackAvailable: false,
@@ -134,10 +148,6 @@ function normalizeCapabilities(
     graphConsistent: capability(
       input?.graphConsistent,
       DEFAULT_QUERY_PLANNER_CAPABILITIES.graphConsistent,
-    ),
-    communityAvailable: capability(
-      input?.communityAvailable,
-      DEFAULT_QUERY_PLANNER_CAPABILITIES.communityAvailable,
     ),
     rawAllowed: capability(
       input?.rawAllowed,
@@ -167,13 +177,32 @@ function intentChannels(
       ? ["exact", "lexical", "vector"]
       : ["exact", "lexical"],
     WORKFLOW_EXECUTION: ["context-pack", "exact", "lexical"],
-    SOURCE_VERIFICATION: ["exact", "lexical", "graph", "raw"],
-    PROJECT_CODE: ["context-pack", "exact", "lexical", "graph", "code"],
-    GLOBAL_SYNTHESIS: ["lexical", "vector", "graph"],
+    SOURCE_VERIFICATION: ["exact", "lexical", "raw"],
+    PROJECT_CODE: ["context-pack", "exact", "lexical", "code"],
+    GLOBAL_SYNTHESIS: ["lexical", "vector"],
+    // The only intent that traverses document relations: there they are the
+    // answer, while on ordinary questions they lowered the ranking
+    // (docs/quality.md).
     IMPACT_ANALYSIS: ["exact", "graph"],
     NO_RETRIEVAL_REQUIRED: [],
   };
-  return [...channelsByIntent[intent]];
+  const channels = [...channelsByIntent[intent]];
+  if (intent === "NO_RETRIEVAL_REQUIRED") return channels;
+  // Intent selects additional tools; it never suppresses a base retriever.
+  // Exact and lexical are the local fallback of every retrieval intent, and an
+  // available semantic retriever stays on: the router misroutes ordinary
+  // lookups (evals/generic/query-routing), and a misrouted question must cost
+  // extra channels, never recall. Capability checks still gate optional ones.
+  if (!channels.includes("exact")) {
+    channels.splice(channels.indexOf("context-pack") + 1, 0, "exact");
+  }
+  if (!channels.includes("lexical")) {
+    channels.splice(channels.indexOf("exact") + 1, 0, "lexical");
+  }
+  if (capabilities.vectorAvailable && !channels.includes("vector")) {
+    channels.push("vector");
+  }
+  return channels;
 }
 
 function channelIsAvailable(
@@ -225,14 +254,16 @@ export function classifyQueryShape(
         normalized,
       ),
     codeSymbolOrPath:
-      intent === "PROJECT_CODE" ||
-      codeShapePattern.test(query) ||
-      /\b(code|codigo|código|symbol|simbolo|símbolo|class|clase|function|funcion|función|method|metodo|método|file|archivo|path|ruta|repository|repositorio)\b/u.test(
-        normalized,
-      ),
+      intent === "PROJECT_CODE" || looksLikeProjectCodeRequest(query),
     multiHop:
       intent === "IMPACT_ANALYSIS" ||
       /\b(multi[- ]?hop|trace|traverse|dependency path|dependency chain|impact|impacto|afecta|dependenc|cadena|recorrido)\b/u.test(
+        normalized,
+      ) ||
+      /\b(impact|impacto|affect|affects|affected|afecta|afectan|afectado|afectada|afectados|afectadas|blast radius|downstream|upstream|dependent|dependents|dependiente|dependientes)\b/u.test(
+        normalized,
+      ) ||
+      /\b(change|modify|cambiar|modificar|cambio)\b[^\n]{0,80}\b(dependency|dependencies|dependencia|dependencias)\b/u.test(
         normalized,
       ),
     corpusGlobalSynthesis:
@@ -261,6 +292,27 @@ export function classifyQueryShape(
         normalized,
       ),
   };
+}
+
+/**
+ * Derive a retrieval intent from the text-inferred query shape.
+ *
+ * Intent has no vocabulary of its own: it is a structural precedence over the
+ * shape signals, so routing and shape cannot disagree. A literal identifier is
+ * the strongest signal; a relation chain, an explicit comparison and a
+ * corpus-wide request outrank the code, source and work-process signals,
+ * whose cue words also occur in ordinary lookups. Runtime-supplied shape
+ * signals add context to a plan but do not select its intent.
+ */
+function intentFromShape(shape: QueryShape): QueryIntent {
+  if (shape.exactIdentifier) return "EXACT_LOOKUP";
+  if (shape.multiHop) return "IMPACT_ANALYSIS";
+  if (shape.comparison) return "COMPARISON";
+  if (shape.corpusGlobalSynthesis) return "GLOBAL_SYNTHESIS";
+  if (shape.codeSymbolOrPath) return "PROJECT_CODE";
+  if (shape.sourceVerification) return "SOURCE_VERIFICATION";
+  if (shape.ticketWorkProcess) return "WORKFLOW_EXECUTION";
+  return "CONCEPTUAL";
 }
 
 function addRuntimeShapeSignals(
@@ -305,10 +357,6 @@ export function planQuery(
       directCapabilities.graphConsistent =
         requestedIntentOrOptions.graphConsistent;
     }
-    if (requestedIntentOrOptions.communityAvailable !== undefined) {
-      directCapabilities.communityAvailable =
-        requestedIntentOrOptions.communityAvailable;
-    }
     if (requestedIntentOrOptions.rawAllowed !== undefined) {
       directCapabilities.rawAllowed = requestedIntentOrOptions.rawAllowed;
     }
@@ -328,35 +376,11 @@ export function planQuery(
       ? (requestedIntentOrOptions.capabilities ?? {})
       : {}),
   });
-  const normalized = query.toLowerCase();
   const explicitIntent = requestedIntent?.trim().toUpperCase();
-  let intent: QueryIntent;
-  if (explicitIntent && QUERY_INTENTS.has(explicitIntent as QueryIntent)) {
-    intent = explicitIntent as QueryIntent;
-  } else if (/\b(impact|impacto|afecta|dependenc)/.test(normalized))
-    intent = "IMPACT_ANALYSIS";
-  else if (
-    /\b(source|fuente|evidencia|verify|verifica|citation|cita)\b/.test(
-      normalized,
-    )
-  )
-    intent = "SOURCE_VERIFICATION";
-  else if (
-    /\b(repository|repositorio|code|codigo|clase|symbol|commit)\b/.test(
-      normalized,
-    )
-  )
-    intent = "PROJECT_CODE";
-  else if (
-    /\b(compare|comparison|comparar|versus| vs |diferencia)\b/.test(normalized)
-  )
-    intent = "COMPARISON";
-  else if (/\b(workflow|flujo|pasos|proceso|ejecuta)\b/.test(normalized))
-    intent = "WORKFLOW_EXECUTION";
-  else if (/\b(global|sintesis|panorama|todo el corpus)\b/.test(normalized))
-    intent = "GLOBAL_SYNTHESIS";
-  else if (exactPattern.test(query)) intent = "EXACT_LOOKUP";
-  else intent = "CONCEPTUAL";
+  const intent: QueryIntent =
+    explicitIntent && QUERY_INTENTS.has(explicitIntent as QueryIntent)
+      ? (explicitIntent as QueryIntent)
+      : intentFromShape(classifyQueryShape(query));
 
   const inferredShape = classifyQueryShape(query, intent);
   const suppliedShape =
@@ -377,19 +401,9 @@ export function planQuery(
       ? 3
       : 1
     : 0;
-  const strategy: RetrievalStrategy =
-    intent === "IMPACT_ANALYSIS" && capabilities.graphConsistent
-      ? "ASSOCIATIVE"
-      : intent === "GLOBAL_SYNTHESIS" && capabilities.communityAvailable
-        ? "GLOBAL"
-        : (intent === "CONCEPTUAL" || intent === "COMPARISON") &&
-            capabilities.communityAvailable
-          ? "DRIFT"
-          : "LOCAL";
   return {
     intent,
     shape,
-    strategy,
     channels,
     maxGraphHops,
     requireEvidence: intent === "SOURCE_VERIFICATION",

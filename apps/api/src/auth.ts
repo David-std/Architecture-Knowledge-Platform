@@ -1,12 +1,29 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { Postgres } from "@akp/postgres";
+import {
+  spaceGovernancePolicyDecisions,
+  withImpliedPermissions,
+  type Postgres,
+} from "@akp/postgres";
+import {
+  PERSON_TOKEN_GOVERNANCE_DENIED,
+  governanceRouteAction,
+  mayRunGovernanceActions,
+  personTokenGovernanceAllowed,
+  personTokenGovernanceDetail,
+} from "@akp/contracts";
+import {
+  AGENT_WRITE_CREDENTIAL_BLOCKED,
+  findCredentials,
+  isWriteAction,
+} from "./agent-write-policy.js";
 
 export type Permission =
   | "knowledge:read"
   | "source:read"
   | "source:write"
   | "knowledge:propose"
+  | "knowledge:curate"
   | "knowledge:review"
   | "eval:run"
   | "admin";
@@ -80,13 +97,20 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
   ],
-  REVIEWER: ["knowledge:read", "source:read", "knowledge:review"],
+  REVIEWER: [
+    "knowledge:read",
+    "source:read",
+    "knowledge:curate",
+    "knowledge:review",
+  ],
   ARCHITECT: [
     "knowledge:read",
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
   ],
@@ -95,6 +119,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "source:read",
     "source:write",
     "knowledge:propose",
+    "knowledge:curate",
     "knowledge:review",
     "eval:run",
     "admin",
@@ -151,7 +176,9 @@ function intersectPathPrefixes(
 }
 
 function permissionsForMembership(membership: Actor["memberships"][number]) {
-  return membership.permissions ?? ROLE_PERMISSIONS[membership.role] ?? [];
+  return withImpliedPermissions(
+    membership.permissions ?? ROLE_PERMISSIONS[membership.role] ?? [],
+  );
 }
 
 function isPermission(value: unknown): value is Permission {
@@ -162,6 +189,7 @@ function isPermission(value: unknown): value is Permission {
       "source:read",
       "source:write",
       "knowledge:propose",
+      "knowledge:curate",
       "knowledge:review",
       "eval:run",
       "admin",
@@ -178,7 +206,7 @@ function parseTokenScopes(value: unknown): PersistedTokenScope[] {
     const scope = candidate as Record<string, unknown>;
     if (typeof scope.spaceId !== "string") return [];
     const permissions = Array.isArray(scope.permissions)
-      ? scope.permissions.filter(isPermission)
+      ? withImpliedPermissions(scope.permissions.filter(isPermission))
       : [];
     if (!permissions.length) return [];
     const pathPrefix =
@@ -234,7 +262,7 @@ function scopeMemberships(
  * session is a bearer credential in its own right, so it must carry this
  * least-privilege snapshot instead of expanding back to every user membership.
  */
-export function serializeEffectiveScopes(actor: Actor): {
+export function serializeEffectiveScopes(actor: Pick<Actor, "memberships">): {
   spaces: PersistedTokenScope[];
 } {
   const seen = new Set<string>();
@@ -528,10 +556,7 @@ export function unrestrictedSpaceIdsForPermission(
   );
 }
 
-export function hasPrincipalAction(
-  actor: Actor | null,
-  action: string,
-): boolean {
+function hasPrincipalAction(actor: Actor | null, action: string): boolean {
   return Boolean(
     actor &&
     (actor.principalAllowedActions.includes("*") ||
@@ -569,11 +594,18 @@ export function requirePermission(
   };
 }
 
-function agentProcessRouteAction(
+/** What of an uploaded file is text, so that it is screened like the rest. */
+function screenableBody(body: unknown): unknown {
+  if (!Buffer.isBuffer(body)) return body;
+  const head = body.subarray(0, 1024 * 1024);
+  return head.includes(0) ? null : head.toString("utf8");
+}
+
+export function agentProcessRouteAction(
   method: string,
   requestPath: string,
 ): string | null {
-  if (requestPath === "/v1/auth/session" && ["GET", "POST"].includes(method)) {
+  if (requestPath === "/v1/auth/session" && method === "GET") {
     return "workspace:read";
   }
   if (requestPath === "/v1/sessions" && method === "GET") {
@@ -590,6 +622,61 @@ function agentProcessRouteAction(
     method === "POST"
   ) {
     return "workspace:read";
+  }
+  // An agent reads the ticket and work references linked to its own session;
+  // recording them stays with people.
+  if (
+    /^\/v1\/sessions\/[^/]+\/external-refs$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "workspace:read";
+  }
+  // Reading one document by id; the route applies the agent's vault and its
+  // trust and screening floor, as retrieval does.
+  if (/^\/v1\/documents\/[^/]+$/.test(requestPath) && method === "GET") {
+    return "knowledge:read";
+  }
+  // What a search hit leads to: the passage around it, its evidence, the page
+  // of the original, what depends on it. Each route keeps the agent's vault
+  // and leaves out what is under its floor. Stored context packets are not
+  // here: an agent does not redeem what may have been built for somebody else.
+  if (
+    method === "GET" &&
+    (/^\/v1\/documents\/[^/]+\/(?:evidence|units\/[^/]+\/window)$/.test(
+      requestPath,
+    ) ||
+      /^\/v1\/sources\/[^/]+\/pages\/[^/]+\/image$/.test(requestPath) ||
+      /^\/v1\/(?:impact|context-packs)\/[^/]+$/.test(requestPath) ||
+      /^\/v1\/vaults\/[^/]+\/(?:themes|entity-graph\/nodes(?:\/[^/]+)?)$/.test(
+        requestPath,
+      ))
+  ) {
+    return "knowledge:read";
+  }
+  // What the agent itself asked, for when it was cut before the answer.
+  if (/^\/v1\/questions(?:\/[^/]+)?$/.test(requestPath)) {
+    return "knowledge:read";
+  }
+  // The map of a repository: made and sent from the agent's own machine.
+  if (requestPath === "/v1/projects/maps" && method === "POST") {
+    return "source:add";
+  }
+  if (
+    /^\/v1\/projects\/(?:maps|[^/]+\/map(?:\/[a-z]+)?)$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  // Its own vault, so that an agent knows the ids it has to pass.
+  if (requestPath === "/v1/vaults" && method === "GET") {
+    return "workspace:read";
+  }
+  // The list of its own base; the route leaves the others out.
+  if (
+    /^\/v1\/vaults\/[^/]+\/documents$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
   }
   if (
     /^\/v1\/sessions\/[^/]+\/promotions$/.test(requestPath) &&
@@ -668,15 +755,148 @@ function agentProcessRouteAction(
     return "knowledge:propose";
   }
   if (
-    ["/v1/search", "/v1/context"].includes(requestPath) &&
+    ["/v1/search", "/v1/context", "/v1/answer"].includes(requestPath) &&
     method === "POST"
   ) {
     return "knowledge:read";
   }
+  if (
+    /^\/v1\/vaults\/[^/]+\/retrieval-settings$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/spaces\/[^/]+\/model-roles$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/vaults\/[^/]+\/screening$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  if (
+    /^\/v1\/sources\/[^/]+\/classification$/.test(requestPath) &&
+    method === "GET"
+  ) {
+    return "knowledge:read";
+  }
+  // A file from the agent's own machine. A path on the server stays with
+  // people: it would let an agent read what the server can.
+  if (
+    (requestPath === "/v1/ingest/upload" && method === "POST") ||
+    (/^\/v1\/sources\/[^/]+\/read-again$/.test(requestPath) &&
+      method === "POST") ||
+    (/^\/v1\/ingest(?:\/[^/]+)?$/.test(requestPath) && method === "GET")
+  ) {
+    return "source:add";
+  }
+  // Model work the space gave to assistants; people see what waits.
+  if (
+    (/^\/v1\/model-tasks(?:\/[^/]+\/image)?$/.test(requestPath) &&
+      method === "GET") ||
+    (/^\/v1\/model-tasks\/(?:next|[^/]+\/answer)$/.test(requestPath) &&
+      method === "POST")
+  ) {
+    return "model:serve";
+  }
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
+  // Issued only on request; the team policy (REVIEW_DECISION) still decides
+  // whether the agent may decide, and the review must be in its vault.
+  if (
+    (requestPath === "/v1/reviews" && method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+$/.test(requestPath) && method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+\/decision$/.test(requestPath) && method === "POST")
+  ) {
+    return "knowledge:review";
+  }
+  if (
+    /^\/v1\/sessions\/[^/]+\/ticket-actions$/.test(requestPath) &&
+    method === "POST"
+  ) {
+    return "tickets:write";
+  }
   return null;
+}
+
+/**
+ * Whether the team policy lets this person's API token run governance
+ * actions: every space the token reaches must allow
+ * PERSON_TOKEN_GOVERNANCE. Any other credential: false (it does not apply).
+ */
+export async function personTokenGovernanceAllowedFor(
+  db: Postgres,
+  actor: Pick<Actor, "principalKind" | "authenticationKind" | "spaceIds">,
+): Promise<boolean> {
+  if (
+    actor.principalKind !== "HUMAN" ||
+    actor.authenticationKind !== "API_TOKEN"
+  )
+    return false;
+  const decisions = await spaceGovernancePolicyDecisions(db.pool, {
+    spaceIds: actor.spaceIds,
+    action: "PERSON_TOKEN_GOVERNANCE",
+  });
+  return personTokenGovernanceAllowed(decisions, actor.spaceIds);
+}
+
+/**
+ * Routes that create a Web session by interactive sign-in, or refuse the
+ * removed token exchange. They are reachable without a credential.
+ */
+const PUBLIC_SIGN_IN_ROUTES = new Set([
+  "GET /v1/auth/methods",
+  "POST /v1/auth/sign-in/password",
+  "POST /v1/auth/oidc/start",
+  "POST /v1/auth/oidc/callback",
+  "POST /v1/auth/session",
+  // Whoever makes an account on their own, where the operator allows it.
+  "POST /v1/auth/sign-up",
+  // The holder of an invitation has no account yet.
+  "POST /v1/invitations/preview",
+  "POST /v1/invitations/accept",
+  // A program that signs in shows a code and has no credential yet; with a
+  // connection it asks for a credential of one base. They check their own.
+  "POST /v1/connections/device",
+  "POST /v1/connections/device/token",
+  "POST /v1/connections/token",
+  "POST /v1/connections/oauth/clients",
+  "POST /v1/connections/oauth/authorizations",
+  "POST /v1/connections/oauth/token",
+  "GET /v1/connections/self",
+  "GET /v1/connections/self/sessions",
+  "DELETE /v1/connections/self",
+]);
+
+export function isPublicSignInRoute(method: string, path: string): boolean {
+  return PUBLIC_SIGN_IN_ROUTES.has(`${method.toUpperCase()} ${path}`);
+}
+
+/** The session scope of a person who just signed in: their memberships. */
+export async function membershipScopesForUser(
+  db: Postgres,
+  userId: string,
+): Promise<{ spaces: PersistedTokenScope[] }> {
+  const result = await db.pool.query<{
+    space_id: string;
+    role: string;
+    path_prefix: string | null;
+  }>(
+    "select space_id::text,role,path_prefix from memberships where user_id=$1",
+    [userId],
+  );
+  return serializeEffectiveScopes({
+    memberships: result.rows.map((row) => ({
+      spaceId: row.space_id,
+      role: row.role,
+      pathPrefix: row.path_prefix,
+    })),
+  });
 }
 
 export function registerAuthentication(
@@ -685,6 +905,10 @@ export function registerAuthentication(
 ): void {
   app.addHook("preHandler", async (request, reply) => {
     if (!request.url.startsWith("/v1/")) return;
+    // Interactive sign-in routes run before a person has a credential; they
+    // authenticate the person themselves and ignore any bearer token.
+    if (isPublicSignInRoute(request.method, request.url.split("?")[0] ?? ""))
+      return;
     const authorization = request.headers.authorization;
     const bearer = authorization?.startsWith("Bearer ")
       ? authorization.slice(7).trim()
@@ -712,6 +936,7 @@ export function registerAuthentication(
                scopes token_scopes,null::uuid,null::bigint,array['*']::text[]
           from web_sessions
          where revoked_at is null and expires_at > now() and token_hash=$1
+           and last_seen_at > now() - make_interval(mins => idle_timeout_minutes)
         union all
         select id token_id,user_id,token_hash,null::text,null::uuid,
                'PRINCIPAL_TOKEN'::text,scopes,principal_id,policy_revision,allowed_actions
@@ -819,10 +1044,10 @@ export function registerAuthentication(
         ];
       },
     );
-    // Both API tokens and web sessions are credentials with persisted scopes.
-    // A session is created from an already-intersected API-token actor and is
-    // re-intersected with current memberships on every request. This prevents
-    // a narrow token from being exchanged for the user's broader web role.
+    // API tokens and web sessions are credentials with persisted scopes. A
+    // session records the person's memberships at sign-in and is
+    // re-intersected with current memberships on every request, so a revoked
+    // or narrowed membership takes effect at once.
     const memberships = scopeMemberships(databaseMemberships, row.token_scopes);
     // Include every vault in the actor's effective spaces, not only explicit
     // grants. TEAM/CENTRAL access can be inherited from a space membership,
@@ -899,6 +1124,19 @@ export function registerAuthentication(
         });
         return;
       }
+      if (isWriteAction(requiredAction)) {
+        const findings = findCredentials(screenableBody(request.body));
+        if (findings.length) {
+          await reply.code(422).send({
+            code: AGENT_WRITE_CREDENTIAL_BLOCKED,
+            action: requiredAction,
+            findings,
+            detail:
+              "Agents may not write credentials. Refer to where the credential is kept instead of its value.",
+          });
+          return;
+        }
+      }
     }
     if (
       actor.principalKind === "MAINTENANCE_JOB" &&
@@ -906,6 +1144,35 @@ export function registerAuthentication(
     ) {
       await reply.code(403).send({
         code: "MAINTENANCE_PRINCIPAL_MUTATION_DENIED",
+      });
+      return;
+    }
+    // Owner decision 2026-12-14: a person's API token (HTTP or CLI) does not
+    // run a governance action; the shared rule is the one the MCP server
+    // applies. A person runs these in a Web session, an agent with its own
+    // principal (limited above by its route allowlist). Owner decision
+    // 2026-12-20: a team may allow person tokens (PERSON_TOKEN_GOVERNANCE).
+    const governanceAction = governanceRouteAction(
+      request.method,
+      request.url.split("?")[0] ?? request.url,
+    );
+    if (
+      governanceAction &&
+      !mayRunGovernanceActions({
+        principalKind: actor.principalKind,
+        authenticationKind: actor.authenticationKind,
+        personTokenGovernanceAllowed: await personTokenGovernanceAllowedFor(
+          db,
+          actor,
+        ),
+      })
+    ) {
+      await reply.code(403).send({
+        code: PERSON_TOKEN_GOVERNANCE_DENIED,
+        action: governanceAction,
+        detail: personTokenGovernanceDetail(
+          `${request.method} ${request.url.split("?")[0] ?? request.url}`,
+        ),
       });
       return;
     }
@@ -927,8 +1194,121 @@ export async function audit(
   metadata: Record<string, unknown> = {},
   spaceId?: string,
 ): Promise<void> {
+  await writeAuditEvent(
+    db,
+    request,
+    actorOf(request),
+    action,
+    resourceType,
+    resourceId,
+    metadata,
+    spaceId,
+  );
+}
+
+/**
+ * Audits an action of a person who has no request credential yet: a sign-in.
+ * Skipped when the person has no space through which to attribute it; the
+ * authentication trail still records the sign-in.
+ */
+export async function auditSignedInPerson(
+  db: Postgres,
+  request: FastifyRequest,
+  person: { id: string; principalId: string | null; spaceIds: string[] },
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown> = {},
+): Promise<void> {
+  if (!person.spaceIds.length) return;
+  await writeAuditEvent(
+    db,
+    request,
+    person,
+    action,
+    resourceType,
+    resourceId,
+    metadata,
+  );
+}
+
+/**
+ * Audits an action on an organization itself, which has no space, or one of
+ * a person who has just joined it and has no credential yet.
+ */
+export async function auditInOrganization(
+  db: Postgres,
+  request: FastifyRequest,
+  organizationId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown> = {},
+  userId: string | null = actorOf(request)?.id ?? null,
+): Promise<void> {
+  await db.pool.query(
+    `insert into audit_events(
+       organization_id,space_id,actor_id,principal_id,action,resource_type,
+       resource_id,metadata,trace_id
+     ) values($1,null,$2,
+              coalesce($3::uuid,(select id from principals
+                                  where kind='HUMAN' and user_id=$2 limit 1)),
+              $4,$5,$6,$7::jsonb,$8)`,
+    [
+      organizationId,
+      userId,
+      actorOf(request)?.principalId ?? null,
+      action,
+      resourceType,
+      resourceId,
+      JSON.stringify(sanitizeAuditMetadata(metadata)),
+      request.id,
+    ],
+  );
+}
+
+/**
+ * Audits what a person does with their own access, in every organization it
+ * reaches: whoever runs one has to be able to see it.
+ */
+export async function auditInSpaces(
+  db: Postgres,
+  request: FastifyRequest,
+  userId: string,
+  action: string,
+  resourceType: string,
+  resourceId: string,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  const organizations = await db.pool.query<{ organization_id: string }>(
+    `select distinct s.organization_id
+       from memberships m join spaces s on s.id=m.space_id where m.user_id=$1`,
+    [userId],
+  );
+  for (const { organization_id } of organizations.rows)
+    await auditInOrganization(
+      db,
+      request,
+      organization_id,
+      action,
+      resourceType,
+      resourceId,
+      metadata,
+      userId,
+    );
+}
+
+async function writeAuditEvent(
+  db: Postgres,
+  request: FastifyRequest,
+  actor: { id: string; principalId: string | null; spaceIds: string[] } | null,
+  action: string,
+  resourceType: string,
+  resourceId?: string,
+  metadata: Record<string, unknown> = {},
+  spaceId?: string,
+): Promise<void> {
   const sanitizedMetadata = sanitizeAuditMetadata(metadata);
-  const actor = actorOf(request);
   const body =
     request.body && typeof request.body === "object"
       ? (request.body as Record<string, unknown>)

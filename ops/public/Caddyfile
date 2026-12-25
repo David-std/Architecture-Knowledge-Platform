@@ -1,0 +1,21 @@
+{
+	email {$AKP_CONTACT_EMAIL}
+}
+
+{$AKP_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 60MB
+	}
+	# The console also carries the API, MCP and the command line.
+	reverse_proxy web:3000 {
+		# Answers of MCP arrive as they are written.
+		flush_interval -1
+	}
+}

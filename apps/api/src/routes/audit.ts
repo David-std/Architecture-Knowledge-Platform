@@ -1,5 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import { resolveAuthorizedVaultScope, type Postgres } from "@akp/postgres";
+import {
+  administeredOrganizationIds,
+  listAuditEvents,
+  resolveAuthorizedVaultScope,
+  type Postgres,
+} from "@akp/postgres";
 import {
   actorOf,
   requirePermission,
@@ -56,11 +61,11 @@ export function registerAuditRoutes(app: FastifyInstance, db: Postgres): void {
         actorOf(request),
         "admin",
       );
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       if (!spaceIds.length) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
-      const actor = actorOf(request);
-      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       const vaultIds = new Set<string>();
       for (const spaceId of spaceIds) {
         try {
@@ -82,39 +87,23 @@ export function registerAuditRoutes(app: FastifyInstance, db: Postgres): void {
           // records in the audit stream.
         }
       }
-      if (!vaultIds.size) return { events: [], nextBefore: null };
-      const result = await db.pool.query(
-        `
-        select id,organization_id,space_id,actor_id,principal_id,action,
-               resource_type,resource_id,metadata,trace_id,created_at,vault_id
-          from audit_events
-         where space_id=any($1::uuid[])
-           and vault_id=any($2::uuid[])
-           and ($3::bigint is null or id < $3)
-           and ($4::text is null or action=$4)
-           and ($5::text is null or resource_type=$5)
-           and ($6::text is null or resource_id=$6)
-         order by id desc limit $7
-        `,
-        [
-          spaceIds,
-          [...vaultIds],
-          before,
-          action,
-          resourceType,
-          resourceId,
-          limit,
-        ],
-      );
+      const rows = await listAuditEvents(db, {
+        spaceIds,
+        vaultIds: [...vaultIds],
+        organizationIds: await administeredOrganizationIds(db, actor.id),
+        before,
+        action,
+        resourceType,
+        resourceId,
+        limit,
+      });
       return {
-        events: result.rows.map((event) => ({
+        events: rows.map((event) => ({
           ...event,
           metadata: sanitizeAuditMetadata(event.metadata),
         })),
         nextBefore:
-          result.rows.length === limit
-            ? String(result.rows[result.rows.length - 1]?.id)
-            : null,
+          rows.length === limit ? String(rows[rows.length - 1]?.id) : null,
       };
     },
   );

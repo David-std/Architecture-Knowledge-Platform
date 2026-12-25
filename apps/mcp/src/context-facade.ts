@@ -1,4 +1,4 @@
-import { QueryIntent } from "@akp/contracts";
+import { QueryIntent, OtherPhrasings } from "@akp/contracts";
 import { z } from "zod";
 import {
   AGENT_INSTRUCTION_BUNDLE,
@@ -10,7 +10,6 @@ export const AkpContextAction = z.enum([
   "SEARCH",
   "EXPLAIN",
   "IMPACT",
-  "CODE",
   "TEMPORAL",
   "GLOBAL",
   "VERIFY",
@@ -20,50 +19,7 @@ export const AkpContextAction = z.enum([
 ]);
 export type AkpContextAction = z.infer<typeof AkpContextAction>;
 
-const UUID = z.string().uuid();
-
-const CodeSelector = z
-  .object({
-    repository: z.string().trim().min(1).max(2048),
-    commitSha: z
-      .string()
-      .regex(/^[a-f0-9]{40}$/i)
-      .optional(),
-    path: z.string().trim().min(1).max(4096).optional(),
-    qualifiedName: z.string().trim().min(1).max(2048).optional(),
-    name: z.string().trim().min(1).max(1024).optional(),
-    kind: z.string().trim().min(1).max(120).optional(),
-    signature: z.string().trim().min(1).max(4096).optional(),
-  })
-  .strict()
-  .refine(
-    (value) =>
-      Boolean(
-        value.path || value.qualifiedName || value.name || value.signature,
-      ),
-    {
-      message:
-        "At least one of path, qualifiedName, name, or signature is required.",
-    },
-  );
-
-const CodeOptions = z
-  .object({
-    relationTypes: z
-      .array(z.string().trim().min(1).max(160))
-      .max(100)
-      .optional(),
-    maxHops: z.number().int().min(1).max(16).optional(),
-    maxFanout: z.number().int().min(1).max(1000).optional(),
-    maxCandidates: z.number().int().min(1).max(10000).optional(),
-    timeBudgetMs: z.number().int().min(1).max(60000).optional(),
-    direction: z.enum(["outgoing", "incoming", "both"]).optional(),
-    includeTests: z.boolean().optional(),
-    includeCatalogBridges: z.boolean().optional(),
-    includeRulesDecisions: z.boolean().optional(),
-    includeRuntimeObservations: z.boolean().optional(),
-  })
-  .strict();
+const UUID = z.string().guid();
 
 const CaptureInput = z
   .object({
@@ -75,7 +31,7 @@ const CaptureInput = z
       "DECISION_CANDIDATE",
       "NOTE",
     ]),
-    payload: z.record(z.unknown()).default({}),
+    payload: z.record(z.string(), z.unknown()).default({}),
     claimId: UUID.optional(),
     fencingToken: z.number().int().min(1).optional(),
   })
@@ -121,9 +77,11 @@ export const AkpContextInput = z
     sessionId: UUID.optional(),
     spaceId: UUID.optional(),
     vaultId: UUID.optional(),
+    projectId: UUID.optional(),
     vaultIds: z.array(UUID).max(20).default([]),
     federated: z.boolean().default(false),
     query: z.string().trim().min(1).max(4096).optional(),
+    alsoAs: OtherPhrasings,
     intent: QueryIntent.optional(),
     limit: z.number().int().min(1).max(50).default(10),
     maxTokens: z.number().int().min(256).max(32000).default(6000),
@@ -133,32 +91,6 @@ export const AkpContextInput = z
     resourceId: z.string().trim().min(1).max(2048).optional(),
     depth: z.number().int().min(1).max(5).default(2),
     idempotencyKey: z.string().min(8).max(200).optional(),
-    codeOperation: z
-      .enum([
-        "SYMBOL",
-        "CALLERS",
-        "CALLEES",
-        "PATH",
-        "IMPACT",
-        "CHANGE_IMPACT",
-        "TESTS",
-        "EXPLAIN_PATH",
-      ])
-      .default("SYMBOL"),
-    selector: CodeSelector.optional(),
-    sourceSelector: CodeSelector.optional(),
-    targetSelector: CodeSelector.optional(),
-    repository: z.string().trim().min(1).max(2048).optional(),
-    commitSha: z
-      .string()
-      .regex(/^[a-f0-9]{40}$/i)
-      .optional(),
-    changedPaths: z
-      .array(z.string().trim().min(1).max(4096))
-      .min(1)
-      .max(500)
-      .optional(),
-    codeOptions: CodeOptions.optional(),
     temporal: TemporalInput.optional(),
     capture: CaptureInput.optional(),
     task: TaskInput.optional(),
@@ -201,23 +133,15 @@ function contextBody(
 ) {
   return {
     query: required(input.query, "AKP_CONTEXT_QUERY_REQUIRED"),
+    ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
     spaceId: required(input.spaceId, "AKP_CONTEXT_SPACE_REQUIRED"),
     vaultIds: scopedVaultIds(input),
     federated: input.federated,
     intent,
+    ...(input.projectId ? { projectId: input.projectId } : {}),
     maxTokens: input.maxTokens,
     packetMode: input.packetMode,
     limit: input.limit,
-  };
-}
-
-function codeScope(input: AkpContextInput) {
-  return {
-    spaceId: required(input.spaceId, "AKP_CONTEXT_SPACE_REQUIRED"),
-    ...(input.vaultId ? { vaultId: input.vaultId } : {}),
-    vaultIds: input.vaultIds,
-    federated: input.federated,
-    freshnessPolicy: "FRESH_ONLY" as const,
   };
 }
 
@@ -262,8 +186,7 @@ function enrichBootstrapResult(value: unknown): Record<string, unknown> {
     }),
     codeOrientation: {
       projectId,
-      mode: projectId ? "PROJECT_SCOPED_TARGETED" : "TARGETED_ON_DEMAND",
-      action: "CODE",
+      tool: "akp_code_map",
     },
     instructionBundle: {
       resourceUri: AGENT_INSTRUCTION_RESOURCE_URI,
@@ -273,7 +196,7 @@ function enrichBootstrapResult(value: unknown): Record<string, unknown> {
   };
 }
 
-type AkpContextStatus = "OK" | "NO_ANSWER" | "DEGRADED" | "ERROR";
+type AkpContextStatus = "OK" | "NO_ANSWER" | "ERROR";
 
 interface FacadeFailure {
   code: string;
@@ -331,14 +254,13 @@ function envelope(
 function failureEnvelope(
   action: AkpContextAction,
   delegatedTo: string,
-  status: Extract<AkpContextStatus, "DEGRADED" | "ERROR">,
   failure: FacadeFailure,
   diagnostics: Record<string, unknown>,
 ) {
   return {
     schemaVersion: 1,
     action,
-    status,
+    status: "ERROR" as const,
     delegatedTo,
     result: null,
     error: {
@@ -348,11 +270,6 @@ function failureEnvelope(
     diagnostics,
   };
 }
-
-const OPTIONAL_CODE_GRAPH_FAILURES = new Set([
-  "CODE_GRAPH_NOT_READY",
-  "CODE_GRAPH_SOURCE_REVISION_STALE",
-]);
 
 const STRICT_REVISION_FAILURES = new Set([
   "CONTEXT_REVISION_CHANGED",
@@ -396,7 +313,6 @@ export async function dispatchAkpContext(
           return failureEnvelope(
             input.action,
             "akp_bootstrap_session_context",
-            "ERROR",
             failure,
             {
               pinPolicy: "STRICT",
@@ -417,10 +333,12 @@ export async function dispatchAkpContext(
           method: "POST",
           body: JSON.stringify({
             query: required(input.query, "AKP_CONTEXT_QUERY_REQUIRED"),
+            ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
             spaceId: required(input.spaceId, "AKP_CONTEXT_SPACE_REQUIRED"),
             vaultIds: scopedVaultIds(input),
             federated: input.federated,
             intent: input.intent ?? "CONCEPTUAL",
+            ...(input.projectId ? { projectId: input.projectId } : {}),
             limit: input.limit,
           }),
         }),
@@ -516,163 +434,6 @@ export async function dispatchAkpContext(
         await deps.api(`/v1/truth/facts?${params.toString()}`),
         "temporal_truth",
       );
-    }
-
-    case "CODE": {
-      const scope = codeScope(input);
-      const options = input.codeOptions;
-      const call = async (
-        route: string,
-        body: unknown,
-        delegatedTo: string,
-      ) => {
-        try {
-          return envelope(
-            input.action,
-            await deps.api(route, {
-              method: "POST",
-              body: JSON.stringify(body),
-            }),
-            delegatedTo,
-          );
-        } catch (error) {
-          const failure = facadeFailure(error);
-          if (OPTIONAL_CODE_GRAPH_FAILURES.has(failure.code)) {
-            return failureEnvelope(
-              input.action,
-              delegatedTo,
-              "DEGRADED",
-              failure,
-              {
-                optionalChannel: "CODE_GRAPH",
-                freshnessPolicy: "FRESH_ONLY",
-                retryAfterRefresh: true,
-                expertToolsUnaffected: true,
-              },
-            );
-          }
-          throw error;
-        }
-      };
-
-      switch (input.codeOperation) {
-        case "SYMBOL":
-          return call(
-            "/v1/code/symbol",
-            {
-              ...scope,
-              selector: required(
-                input.selector,
-                "AKP_CONTEXT_CODE_SELECTOR_REQUIRED",
-              ),
-            },
-            "akp_find_code_symbol",
-          );
-        case "CALLERS":
-          return call(
-            "/v1/code/callers",
-            {
-              ...scope,
-              selector: required(
-                input.selector,
-                "AKP_CONTEXT_CODE_SELECTOR_REQUIRED",
-              ),
-            },
-            "akp_find_code_callers",
-          );
-        case "CALLEES":
-          return call(
-            "/v1/code/callees",
-            {
-              ...scope,
-              selector: required(
-                input.selector,
-                "AKP_CONTEXT_CODE_SELECTOR_REQUIRED",
-              ),
-            },
-            "akp_find_code_callees",
-          );
-        case "PATH":
-          return call(
-            "/v1/code/path",
-            {
-              ...scope,
-              source: required(
-                input.sourceSelector,
-                "AKP_CONTEXT_CODE_SOURCE_REQUIRED",
-              ),
-              target: required(
-                input.targetSelector,
-                "AKP_CONTEXT_CODE_TARGET_REQUIRED",
-              ),
-              ...(options ? { options } : {}),
-            },
-            "akp_find_code_path",
-          );
-        case "IMPACT":
-          return call(
-            "/v1/code/impact",
-            {
-              ...scope,
-              selector: required(
-                input.selector,
-                "AKP_CONTEXT_CODE_SELECTOR_REQUIRED",
-              ),
-              ...(options ? { options } : {}),
-            },
-            "akp_analyze_code_impact",
-          );
-        case "CHANGE_IMPACT":
-          return call(
-            "/v1/code/change-impact",
-            {
-              ...scope,
-              repository: required(
-                input.repository,
-                "AKP_CONTEXT_CODE_REPOSITORY_REQUIRED",
-              ),
-              commitSha: required(
-                input.commitSha,
-                "AKP_CONTEXT_CODE_COMMIT_REQUIRED",
-              ),
-              changedPaths: required(
-                input.changedPaths,
-                "AKP_CONTEXT_CODE_CHANGED_PATHS_REQUIRED",
-              ),
-              ...(options ? { options } : {}),
-            },
-            "akp_analyze_code_change_impact",
-          );
-        case "TESTS":
-          return call(
-            "/v1/code/tests",
-            {
-              ...scope,
-              selector: required(
-                input.selector,
-                "AKP_CONTEXT_CODE_SELECTOR_REQUIRED",
-              ),
-            },
-            "akp_find_code_tests",
-          );
-        case "EXPLAIN_PATH":
-          return call(
-            "/v1/code/explain",
-            {
-              ...scope,
-              source: required(
-                input.sourceSelector,
-                "AKP_CONTEXT_CODE_SOURCE_REQUIRED",
-              ),
-              target: required(
-                input.targetSelector,
-                "AKP_CONTEXT_CODE_TARGET_REQUIRED",
-              ),
-              ...(options ? { options } : {}),
-            },
-            "akp_explain_code_path",
-          );
-      }
     }
 
     case "CAPTURE": {

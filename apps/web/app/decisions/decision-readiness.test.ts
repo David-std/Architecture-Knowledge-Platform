@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decisionReadiness } from "./decision-readiness";
+import { nextStep, selectionRequirements } from "./decision-requirements";
 
 describe("decisionReadiness", () => {
   it("does not count an unaccepted agent suggestion as considered", () => {
@@ -57,5 +58,51 @@ describe("decisionReadiness", () => {
       captureReady: true,
       promotionReady: true,
     });
+  });
+});
+
+describe("what a decision needs next", () => {
+  const readiness = (
+    considered: number,
+    responded: number,
+    open: number,
+    candidateStatus = "CONSULTATION",
+  ) =>
+    decisionReadiness({
+      candidateStatus,
+      alternatives: Array.from({ length: considered }, () => ({
+        status: "CONSIDERED",
+      })),
+      objections: Array.from({ length: open }, () => ({ status: "OPEN" })),
+      consultations: Array.from({ length: responded }, () => ({
+        status: "RESPONDED",
+      })),
+    });
+
+  it("marks each requirement by the same rule that lets the person choose", () => {
+    for (const [considered, responded, open] of [
+      [2, 1, 0],
+      [1, 1, 0],
+      [2, 0, 0],
+      [2, 1, 1],
+    ] as const) {
+      const state = readiness(considered, responded, open);
+      expect(
+        selectionRequirements(state).every((requirement) => requirement.met),
+      ).toBe(state.selectionReady);
+    }
+  });
+
+  it("names one next step", () => {
+    const step = (state: ReturnType<typeof readiness>) =>
+      nextStep("CONSULTATION", state, null);
+    expect(step(readiness(0, 0, 0))).toMatch(/alternativas/u);
+    expect(step(readiness(2, 0, 0))).toMatch(/opinión/u);
+    expect(step(readiness(2, 1, 1))).toMatch(/objeciones/u);
+    expect(step(readiness(2, 1, 0))).toMatch(/ya puede elegir/u);
+    const chosen = readiness(2, 1, 0, "READY_FOR_REVIEW");
+    expect(nextStep("READY_FOR_REVIEW", chosen, null)).toMatch(/evidencia/u);
+    expect(nextStep("READY_FOR_REVIEW", chosen, "42")).toMatch(/revisión/u);
+    expect(nextStep("APPROVED", readiness(2, 1, 0, "APPROVED"), "42")).toBe("");
   });
 });

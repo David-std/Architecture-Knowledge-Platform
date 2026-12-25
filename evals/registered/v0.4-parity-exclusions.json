@@ -14,14 +14,6 @@
           "rationale": "AKP ships a revisioned CODE projection, bounded graph substrate, symbol/change-impact queries, failure semantics and recovery evidence."
         },
         {
-          "id": "graphify-adapter",
-          "title": "Graphify extraction adapter",
-          "classification": "ADAPTER_PROVIDED",
-          "requiredCapabilities": ["code-context"],
-          "reference": "Graphify 0.9.63",
-          "rationale": "AKP executes the pinned Graphify adapter in remote CI while keeping Graphify optional and derived-state only."
-        },
-        {
           "id": "external-code-graph-families",
           "title": "GitNexus / GraphCoder / RepoGraph same-task parity",
           "classification": "DEFERRED_WITH_REASON",

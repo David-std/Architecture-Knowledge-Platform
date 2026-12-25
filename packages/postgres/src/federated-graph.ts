@@ -4,6 +4,12 @@ import {
   normalizeVaultPathPrefix,
   pathMatchesVaultPrefix,
 } from "./vault-registry.js";
+import {
+  GRAPH_ROWS_AT_ONCE,
+  persistGraphEdges,
+  persistGraphNodes,
+  type GraphEdgeRow,
+} from "./graph-projection-rows.js";
 import { appendOutboxEvent } from "./outbox.js";
 import type { Postgres, PostgresPoolClient } from "./index.js";
 
@@ -1140,250 +1146,98 @@ export class PostgresFederatedGraphStore
         }
 
         const nodeIds = new Map<string, string>();
-        for (const node of input.nodes) {
-          const identity = parseGraphNodeIdentity(node.identity);
-          const normalizedPath = authorizationPath(node.authorizationPath);
-          const payloadHash = sha256(stableJson(node.payload));
-          const inserted = await client.query<{
-            id: string;
-            payload_hash: string;
-            vault_id: string | null;
-            authorization_path: string | null;
-          }>(
-            `insert into federated_graph_nodes(
-               space_id,vault_id,graph_domain,scope_id,kind,canonical_key,
-               revision,authorization_path,payload,payload_hash
-             ) values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
-             on conflict(space_id,graph_domain,scope_id,kind,canonical_key,revision)
-             do nothing
-             returning id,payload_hash,vault_id,authorization_path`,
-            [
-              input.spaceId,
-              node.vaultId,
-              identity.graphDomain,
-              identity.scopeId,
-              identity.kind,
-              identity.canonicalKey,
-              identity.revision,
-              normalizedPath,
-              JSON.stringify(node.payload),
-              payloadHash,
-            ],
+        for (
+          let start = 0;
+          start < input.nodes.length;
+          start += GRAPH_ROWS_AT_ONCE
+        ) {
+          const rows = input.nodes
+            .slice(start, start + GRAPH_ROWS_AT_ONCE)
+            .map((node) => {
+              const identity = parseGraphNodeIdentity(node.identity);
+              return {
+                identity,
+                row: {
+                  graph_domain: identity.graphDomain,
+                  scope_id: identity.scopeId,
+                  kind: identity.kind,
+                  canonical_key: identity.canonicalKey,
+                  revision: identity.revision,
+                  vault_id: node.vaultId,
+                  authorization_path: authorizationPath(node.authorizationPath),
+                  payload: node.payload,
+                  payload_hash: sha256(stableJson(node.payload)),
+                },
+              };
+            });
+          const ids = await persistGraphNodes(
+            client,
+            input.spaceId,
+            locked.id,
+            rows.map(({ row }) => row),
           );
-          let persisted = inserted.rows[0];
-          if (!persisted) {
-            const existing = await client.query<{
-              id: string;
-              payload_hash: string;
-              vault_id: string | null;
-              authorization_path: string | null;
-            }>(
-              `select id,payload_hash,vault_id,authorization_path
-                 from federated_graph_nodes
-                where space_id=$1 and graph_domain=$2 and scope_id=$3
-                  and kind=$4 and canonical_key=$5 and revision=$6`,
-              [
-                input.spaceId,
-                identity.graphDomain,
-                identity.scopeId,
-                identity.kind,
-                identity.canonicalKey,
-                identity.revision,
-              ],
-            );
-            persisted = existing.rows[0];
-          }
-          if (
-            !persisted ||
-            persisted.payload_hash !== payloadHash ||
-            persisted.vault_id !== node.vaultId ||
-            persisted.authorization_path !== normalizedPath
-          ) {
-            throw graphError("GRAPH_NODE_IDENTITY_CONFLICT");
-          }
-          nodeIds.set(graphNodeIdentityKey(identity), persisted.id);
-          await client.query(
-            `insert into federated_graph_projection_nodes(
-               projection_revision_id,node_id
-             ) values($1,$2)
-             on conflict do nothing`,
-            [locked.id, persisted.id],
-          );
+          rows.forEach(({ identity }, position) => {
+            const id = ids[position];
+            if (!id) throw graphError("GRAPH_NODE_IDENTITY_CONFLICT");
+            nodeIds.set(graphNodeIdentityKey(identity), id);
+          });
         }
 
-        for (const edge of input.edges) {
-          const fromIdentity = parseGraphNodeIdentity(edge.from);
-          const toIdentity = parseGraphNodeIdentity(edge.to);
-          const provenance = parseGraphProvenanceEnvelope(edge.provenance);
-          const fromId = await resolveNodeId(
-            client,
-            input.spaceId,
-            fromIdentity,
-            nodeIds,
-          );
-          const toId = await resolveNodeId(
-            client,
-            input.spaceId,
-            toIdentity,
-            nodeIds,
-          );
-          const relation = edge.relation.trim();
-          const edgePath = authorizationPath(edge.authorizationPath ?? null);
-          const provenanceHash = sha256(stableJson(provenance));
-          const assertionLifecycle = parseGraphRelationshipLifecycle(
-            edge.assertionLifecycle ?? "ACTIVE",
-          );
-          const assertionInserted = await client.query<{
-            id: string;
-            authorization_path: string | null;
-            lifecycle: GraphRelationshipLifecycle;
-          }>(
-            `insert into federated_graph_relationship_assertions(
-               space_id,owner_graph_domain,from_node_id,to_node_id,
-               relation_type,authorization_path,lifecycle,derivation,source_ids,
-               evidence_ids,locator_refs,provenance_revision,support_set_id,
-               confidence,valid_from,valid_to,recorded_at,assertion_hash
-             ) values(
-               $1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12,
-               $13,$14,$15,$16,$17,$18
-             )
-             on conflict(
-               space_id,owner_graph_domain,from_node_id,to_node_id,
-               relation_type,assertion_hash
-             ) do nothing
-             returning id,authorization_path,lifecycle`,
-            [
-              input.spaceId,
-              input.graphDomain,
-              fromId,
-              toId,
-              relation,
-              edgePath,
-              assertionLifecycle,
-              provenance.derivation,
-              JSON.stringify(provenance.sourceIds),
-              JSON.stringify(provenance.evidenceIds),
-              JSON.stringify(provenance.locatorRefs),
-              provenance.revision,
-              provenance.supportSetId ?? null,
-              provenance.confidence ?? null,
-              provenance.validFrom ?? null,
-              provenance.validTo ?? null,
-              provenance.recordedAt,
-              provenanceHash,
-            ],
-          );
-          let persistedAssertion = assertionInserted.rows[0];
-          if (!persistedAssertion) {
-            const existingAssertion = await client.query<{
-              id: string;
-              authorization_path: string | null;
-              lifecycle: GraphRelationshipLifecycle;
-            }>(
-              `select id,authorization_path,lifecycle
-                 from federated_graph_relationship_assertions
-                where space_id=$1 and owner_graph_domain=$2
-                  and from_node_id=$3 and to_node_id=$4
-                  and relation_type=$5 and assertion_hash=$6`,
-              [
+        for (
+          let start = 0;
+          start < input.edges.length;
+          start += GRAPH_ROWS_AT_ONCE
+        ) {
+          const rows: GraphEdgeRow[] = [];
+          for (const edge of input.edges.slice(
+            start,
+            start + GRAPH_ROWS_AT_ONCE,
+          )) {
+            const provenance = parseGraphProvenanceEnvelope(edge.provenance);
+            rows.push({
+              from_node_id: await resolveNodeId(
+                client,
                 input.spaceId,
-                input.graphDomain,
-                fromId,
-                toId,
-                relation,
-                provenanceHash,
-              ],
-            );
-            persistedAssertion = existingAssertion.rows[0];
+                parseGraphNodeIdentity(edge.from),
+                nodeIds,
+              ),
+              to_node_id: await resolveNodeId(
+                client,
+                input.spaceId,
+                parseGraphNodeIdentity(edge.to),
+                nodeIds,
+              ),
+              relation_type: edge.relation.trim(),
+              authorization_path: authorizationPath(
+                edge.authorizationPath ?? null,
+              ),
+              lifecycle: parseGraphRelationshipLifecycle(
+                edge.assertionLifecycle ?? "ACTIVE",
+              ),
+              derivation: provenance.derivation,
+              source_ids: provenance.sourceIds,
+              evidence_ids: provenance.evidenceIds,
+              locator_refs: provenance.locatorRefs,
+              provenance_revision: provenance.revision,
+              support_set_id: provenance.supportSetId ?? null,
+              confidence: provenance.confidence ?? null,
+              valid_from: provenance.validFrom ?? null,
+              valid_to: provenance.validTo ?? null,
+              recorded_at: provenance.recordedAt,
+              provenance_hash: sha256(stableJson(provenance)),
+            });
           }
-          if (
-            !persistedAssertion ||
-            persistedAssertion.authorization_path !== edgePath ||
-            persistedAssertion.lifecycle !== assertionLifecycle
-          ) {
+          const conflicts = await persistGraphEdges(
+            client,
+            input.spaceId,
+            input.graphDomain,
+            locked.id,
+            rows,
+          );
+          if (conflicts.assertions.length)
             throw graphError("GRAPH_RELATIONSHIP_ASSERTION_CONFLICT");
-          }
-
-          const inserted = await client.query<{
-            id: string;
-            authorization_path: string | null;
-            assertion_id: string;
-          }>(
-            `insert into federated_graph_edges(
-               space_id,owner_graph_domain,from_node_id,to_node_id,
-               relation_type,authorization_path,assertion_id,derivation,source_ids,
-               evidence_ids,locator_refs,provenance_revision,support_set_id,
-               confidence,valid_from,valid_to,recorded_at,provenance_hash
-             ) values(
-               $1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12,
-               $13,$14,$15,$16,$17,$18
-             )
-             on conflict(
-               space_id,owner_graph_domain,from_node_id,to_node_id,
-               relation_type,provenance_revision,derivation,provenance_hash
-             ) do nothing
-             returning id,authorization_path,assertion_id`,
-            [
-              input.spaceId,
-              input.graphDomain,
-              fromId,
-              toId,
-              relation,
-              edgePath,
-              persistedAssertion.id,
-              provenance.derivation,
-              JSON.stringify(provenance.sourceIds),
-              JSON.stringify(provenance.evidenceIds),
-              JSON.stringify(provenance.locatorRefs),
-              provenance.revision,
-              provenance.supportSetId ?? null,
-              provenance.confidence ?? null,
-              provenance.validFrom ?? null,
-              provenance.validTo ?? null,
-              provenance.recordedAt,
-              provenanceHash,
-            ],
-          );
-          let persisted = inserted.rows[0];
-          if (!persisted) {
-            const existing = await client.query<{
-              id: string;
-              authorization_path: string | null;
-              assertion_id: string;
-            }>(
-              `select id,authorization_path,assertion_id
-                 from federated_graph_edges
-                where space_id=$1 and owner_graph_domain=$2
-                  and from_node_id=$3 and to_node_id=$4
-                  and relation_type=$5 and provenance_revision=$6
-                  and derivation=$7 and provenance_hash=$8`,
-              [
-                input.spaceId,
-                input.graphDomain,
-                fromId,
-                toId,
-                relation,
-                provenance.revision,
-                provenance.derivation,
-                provenanceHash,
-              ],
-            );
-            persisted = existing.rows[0];
-          }
-          if (
-            !persisted ||
-            persisted.authorization_path !== edgePath ||
-            persisted.assertion_id !== persistedAssertion.id
-          ) {
+          if (conflicts.edges.length)
             throw graphError("GRAPH_EDGE_IDENTITY_CONFLICT");
-          }
-          await client.query(
-            `insert into federated_graph_projection_edges(
-               projection_revision_id,edge_id
-             ) values($1,$2)
-             on conflict do nothing`,
-            [locked.id, persisted.id],
-          );
         }
 
         const organization = await client.query<{
@@ -1512,6 +1366,70 @@ export class PostgresFederatedGraphStore
     next: GraphProjectionArtifact;
   }): Promise<GraphProjectionRevision> {
     return this.build(input.next, input.baseRevision);
+  }
+
+  /**
+   * Removes the replaced revisions of a scope that can be made again from its
+   * source. What another graph still points at, such as the code a reviewed
+   * decision was linked to, stays.
+   */
+  async dropRetired(
+    domain: GraphDomain,
+    spaceId: string,
+    scopeId: string,
+  ): Promise<number> {
+    parseGraphDomain(domain);
+    return withTransaction(this.db, async (client) => {
+      await client.query(
+        "select pg_advisory_xact_lock(hashtextextended($1,0))",
+        [`${spaceId}|${domain}|${scopeId}`],
+      );
+      const retired = await client.query<{ revision: string }>(
+        `delete from federated_graph_projection_revisions
+          where space_id=$1 and graph_domain=$2 and scope_id=$3
+            and lifecycle='RETIRED'
+          returning revision`,
+        [spaceId, domain, scopeId],
+      );
+      if (!retired.rows.length) return 0;
+      const scope = [
+        spaceId,
+        domain,
+        scopeId,
+        retired.rows.map(({ revision }) => revision),
+      ];
+      const nodes = `select id from federated_graph_nodes
+          where space_id=$1 and graph_domain=$2 and scope_id=$3
+            and revision=any($4::text[])`;
+      await client.query(
+        `delete from federated_graph_edges e
+          where e.space_id=$1 and e.owner_graph_domain=$2
+            and e.from_node_id in (${nodes})
+            and not exists (select 1 from federated_graph_projection_edges p
+                             where p.edge_id=e.id)`,
+        scope,
+      );
+      await client.query(
+        `delete from federated_graph_relationship_assertions a
+          where a.space_id=$1 and a.owner_graph_domain=$2
+            and a.from_node_id in (${nodes})
+            and not exists (select 1 from federated_graph_edges e
+                             where e.assertion_id=a.id)`,
+        scope,
+      );
+      await client.query(
+        `delete from federated_graph_nodes n
+          where n.id in (${nodes})
+            and not exists (select 1 from federated_graph_projection_nodes p
+                             where p.node_id=n.id)
+            and not exists (select 1 from federated_graph_relationship_assertions a
+                             where a.space_id=$1 and a.from_node_id=n.id)
+            and not exists (select 1 from federated_graph_relationship_assertions a
+                             where a.space_id=$1 and a.to_node_id=n.id)`,
+        scope,
+      );
+      return retired.rows.length;
+    });
   }
 
   async markStale(

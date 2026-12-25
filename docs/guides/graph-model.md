@@ -66,7 +66,7 @@ Graph projection revisions record source revision, provider, provider/configurat
 5. Return revision metadata and provenance with the path.
 6. Mark an old projection stale when its source authority changes and rebuild it through the supported projection path.
 
-Retrieval may combine graph candidates with exact, lexical, vector, code and community channels using bounded ranking/fusion.
+Retrieval traverses document relations only for questions planned as impact analysis; ordinary questions do not read them. There it may combine graph candidates with exact, lexical, vector and code channels using bounded ranking/fusion.
 
 ## Security and governance boundaries
 
@@ -82,13 +82,13 @@ Relationships that carry evidence, temporal validity, confidence or review state
 
 `FRESH_ONLY` queries exclude stale graph revisions. When graph state is unavailable or stale, retrieval can continue through other permitted channels and must report degradation rather than fabricate graph evidence.
 
-Community and PPR results are derived orientation/ranking signals. They do not create evidence, trust or publication authority.
+Community summaries and entity graph scores are derived orientation/ranking signals. They do not create evidence, trust or publication authority.
 
 ## Failure and recovery
 
 A failed graph build does not replace the active good revision. The revision lifecycle separates requested, built, active, stale and failed states.
 
-Graph projections are rebuildable from canonical/source state. The integration recovery fixture deletes projection rows, nodes, edges and relationship assertions, rebuilds the same deterministic source artifact, and requires normalized semantic graph equivalence; generated database UUIDs are not treated as graph meaning. Backup manifests classify graph nodes/edges and community projections as derived state; after restore, run the supported projection rebuild and verify graph-domain health with `pnpm akp doctor --format human`.
+Graph projections are rebuildable from canonical/source state. The integration recovery fixture deletes projection rows, nodes, edges and relationship assertions, rebuilds the same deterministic source artifact, and requires normalized semantic graph equivalence; generated database UUIDs are not treated as graph meaning. Backup manifests classify graph nodes/edges and community projections as derived state; after restore, run the supported projection rebuild and verify graph-domain health with `pnpm akp-operator doctor --format human`.
 
 ## Example
 
@@ -96,6 +96,6 @@ A change-impact request can seed a CODE symbol, follow a typed dependency path i
 
 ## Limitations
 
-Graph coverage depends on available projection providers and source structure. The current Graphify adapter covers code extraction but does not make every language/runtime relation provable.
+Graph coverage depends on available projection providers and source structure. The code comes from the map each project sends (see [Code Context](code-context.md)); no map proves every relation of every language or of run time.
 
 Derived graph history is retained for reproducibility and recovery; AKP does not delete historical edges merely to make a stale condition disappear.

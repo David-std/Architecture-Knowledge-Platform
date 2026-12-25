@@ -12,7 +12,7 @@ import {
   QueryEmbeddingService,
   type ActiveEmbeddingGenerationDescriptor,
 } from "@akp/retrieval";
-import { queryKnowledge } from "../src/routes/search.js";
+import { queryKnowledge } from "@akp/retrieval-engine";
 
 const databaseUrl = process.env.DATABASE_URL;
 const realModelTestsEnabled =

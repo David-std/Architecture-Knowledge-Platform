@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  inertMarkdown,
+  unsafeGeneratedMarkup,
   validateGovernedTrustBoundary,
   validateMarkdownDocument,
 } from "../src/index.js";
@@ -76,4 +78,52 @@ describe("generated Markdown safety", () => {
       expect(validateGovernedTrustBoundary(candidate)).toEqual([]);
     },
   );
+});
+
+describe("a document that teaches code", () => {
+  it.each([
+    '```html\n<script src="x"></script>\n<body onload="go()">\n```',
+    "Use `<iframe>` or `javascript:go()` with care.",
+    '    <form action="x">\n    </form>',
+    "The only = 5 case and one=1 are plain words.",
+  ])("may show it: %s", (text) => {
+    expect(unsafeGeneratedMarkup(`# Lesson\n\n${text}\n`)).toBeNull();
+  });
+
+  it.each([
+    "```html\nsafe\n```\n<script>alert(1)</script>",
+    "`code` <img src=x onerror=alert(1)>",
+    "``` not closed on the line ``` <iframe src=x>",
+    "> <svg onload=alert(1)>",
+  ])("may not run it: %s", (text) => {
+    expect(unsafeGeneratedMarkup(`# Lesson\n\n${text}\n`)).not.toBeNull();
+  });
+});
+
+describe("a document with something that could act", () => {
+  it.each([
+    '<html>\n<meta charset="UTF-8" />\n<body onload="go()">',
+    "< script >alert(1)</script><svg/onload=alert(1)>",
+    "[a](javascript:go()) and <a href='vbscript:x'>",
+    "```html\n<script>shown</script>\n```\n\n<iframe src=x>",
+  ])("reads the same and does nothing: %s", (text) => {
+    const inert = inertMarkdown(text);
+    expect(unsafeGeneratedMarkup(inert)).toBeNull();
+    const shown = inert
+      .replaceAll("&lt;", "<")
+      .replaceAll("&#61;", "=")
+      .replaceAll("&#58;", ":");
+    expect(shown).toBe(text);
+  });
+
+  it("keeps its code as it was written", () => {
+    expect(
+      inertMarkdown("```html\n<script>shown</script>\n```\n\n<iframe>"),
+    ).toContain("<script>shown</script>");
+  });
+
+  it("is not touched when there is nothing to fear", () => {
+    const text = "a < b, only = 5, <https://example.test>, <div>, x: 1";
+    expect(inertMarkdown(text)).toBe(text);
+  });
 });

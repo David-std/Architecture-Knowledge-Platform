@@ -1,62 +1,111 @@
 # Product status
 
-Architecture Knowledge Platform is under active pre-1.0 development. The v0.4 tree is a governed local-first Context Workspace / Context Fabric for humans and agents. It connects approved knowledge, software, work and runtime context while keeping provenance, authorization, revisioning and human review explicit.
+Architecture Knowledge Platform (AKP) is pre-1.0 software under active development. It is a governed, local-first context workspace for software teams and their coding agents: approved knowledge lives as Markdown in a managed Git repository, and AKP connects it to sources, code, work items and team coordination with explicit authorization, revisioning and human review.
+
+This page says what is on by default, what an operator can turn on, what is beta and where the limits are. The figures behind the defaults are in [quality](quality.md).
 
 ## Supported today
 
-- Multi-vault spaces, path-scoped authorization, human/service/agent principals and explicit revocation.
-- Versioned Knowledge Profiles with validation, compatibility/impact analysis, activation and review-first interoperability.
-- Team Context sessions with pinned revisions, claims, lease/fencing, structured handoffs, offline snapshots and governed promotion.
+- Multi-vault spaces, path-scoped authorization, human, service and agent principals, and explicit revocation.
+- Versioned Knowledge Profiles with validation, compatibility and impact analysis, activation and review-first interoperability.
+- Team Context sessions with pinned revisions, work claims with lease and fencing, structured handoffs, offline snapshots and governed promotion of findings.
 - A first-party Software Delivery Workspace Profile covering work, software, decisions, incidents, builds, deployments and tests.
-- Read-only vault import, immutable source ingestion and structured Document Intelligence with optional provider adapters.
-- Exact/alias and lexical retrieval, optional multilingual semantic retrieval, typed graph/code traversal, reranking and bounded ContextPackets.
-- Federated graph domains for epistemic, software catalog, code, runtime, temporal, work and rebuildable community projections.
-- Deterministic Code Graph querying for symbols, callers/callees, paths, explanation, impact, change-impact and tests.
-- Append-only bi-temporal truth, point-in-time queries, support validation, supersession/invalidation and stale-derived suppression before fusion.
-- Community/PPR, GLOBAL and DRIFT-style retrieval as derived orientation channels that never become citation authority.
-- Typed bounded reasoning plans with allowlisted operators and deterministic fallback when a planner model is unavailable.
-- Git-backed proposals, collaborative decision/review workflows, validation, publication and rollback.
-- Continuous Assurance for grounding, freshness, contradictions, access boundaries and related maintenance findings.
-- Generic connector capability contracts plus authenticated webhook/inbox ingestion, checkpoints, deletion and permission-fidelity semantics.
-- Bounded federation with remote provenance, scope/version checks, timeout/circuit behavior and partial-result semantics.
-- Role-aware model routing and residency policy with explicit fail-closed/degraded behavior.
-- Human workspace views for active work, services, agent sessions, reviews, decisions, graph/temporal context, team administration and health.
-- API, CLI and MCP surfaces over the same governed application rules.
-- OpenTelemetry instrumentation, audit export, backup/restore, scale/concurrency and reproducible quality/evaluation workflows.
+- Read-only vault import, immutable source ingestion from the browser, CLI or API, and structured document extraction with OCR.
+- Exact, alias and lexical retrieval by default; optional multilingual semantic retrieval; an optional entity graph (beta); typed graph traversal for impact analysis; code traversal; bounded ContextPackets and cited answers.
+- A map of each repository, made on the computer that has it and sent without its source: symbols and their uses, paths, what a change reaches and its tests.
+- Append-only bi-temporal truth, point-in-time queries, support validation and suppression of stale derived state before ranking.
+- Git-backed proposals, review, validation, publication and rollback, with team policies that decide what agents and people may approve.
+- Continuous Assurance for grounding, freshness, contradictions and access boundaries.
+- Read connectors for Jira Cloud, Linear and GitHub, and governed write-back to them (off by default).
+- Bounded federation between nodes with remote provenance, scope and version checks and partial-result semantics.
+- Role-aware model routing with residency and cost policies that fail closed.
+- A Web console in Spanish and English, an HTTP API, a CLI and an MCP server over the same application rules.
+- OpenTelemetry instrumentation, audit export, backup and restore, and reproducible evaluation tooling.
+
+## Capabilities
+
+**Default** is on in an installation that configures nothing. **Optional** works and stays off until an operator or an administrator turns it on. **Beta** is optional, with a narrower or weaker result.
+
+### Search and answers
+
+| Capability                            | Availability                                                                    | Good to know                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Search by identifier, alias and words | Default                                                                         | Combined by rank, with a slight preference for concise documents (`hybrid.documentLengthPrior`) |
+| Search by meaning, across languages   | Optional (`AKP_VECTOR_ENABLED`)                                                 | Runs on the server's processor                                                                  |
+| Reading of the first passages         | Optional (`AKP_PASSAGE_READER_ENABLED`); on in `.env.example` and the team node | Orders better and takes back doubtful confirmations. Adds about two seconds on a laptop         |
+| Query router                          | Default                                                                         | Only adds channels; never takes away the exact and lexical ones                                 |
+| Translation of the question           | Optional (`AKP_QUERY_TRANSFORM_PROVIDER`), per base                             | An assistant gets the same by sending the question in both languages (`alsoAs`)                 |
+| Answers with exact citations          | Optional; written by each person's assistant, a local model or a paid service   | Every statement cites its passage and is checked before it is shown                             |
+| Search at a past date                 | Default, for requests that send `asOf`                                          | Only over published knowledge                                                                   |
+| Document relations                    | Default for impact, navigation, replacements and conflicts                      | They do not order ordinary searches                                                             |
+| Entity graph                          | **Beta**, per base (`hybrid.entityGraph`)                                       | Needs a model that extracts relations, and a person who approves them                           |
+| Overview answers                      | **Beta**, per base (`overview.enabled`)                                         | Not recommended yet: they decline to answer too often                                           |
+| Evidence Reader                       | Optional (`AKP_EVIDENCE_READER_*`), also per space                              | A local 7B model is too slow for people who wait                                                |
+| Reordering with BGE                   | Optional (`AKP_BGE_RERANK_ENABLED`)                                             | A small gain for much more time                                                                 |
+| Search by image of pages and figures  | Optional (`AKP_VISUAL_PROVIDER`, `AKP_VISUAL_ENABLED`)                          | Its benefit has not been measured ([decision](adr/0008-visual-page-retrieval-channel.md))       |
+| Code maps                             | Per project, once someone sends its map                                         | See the [guide](guides/code-context.md)                                                         |
+| Federation with other nodes           | Optional                                                                        | Bounded, and with each node's own rules                                                         |
+
+### Documents
+
+| Capability                                         | Availability                                             | Good to know                                             |
+| -------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| Text, Markdown, HTML, PDF, Word, PowerPoint, Excel | Default                                                  | What cannot be read whole goes to review with the reason |
+| OCR of scans and images (Tesseract)                | Default in the extractor image                           | Keeps the page of each passage                           |
+| Tables and complex layouts (Docling)               | Optional (`docling` or `docling-cpu`)                    | The only one that gives the cells of a table             |
+| Description of images                              | Optional (`AKP_VISION_ENDPOINT` or a model of the space) | Marked as generated; can be taken out in review          |
+| Transcription of audio and video                   | Optional (`AKP_TRANSCRIPTION_ENDPOINT`)                  | Its quality has not been measured                        |
+| Proposal of the kind of document                   | Optional (`DOCUMENT_CLASSIFIER` role)                    | A reviewer accepts or changes it                         |
+| Warning of planted instructions                    | Optional (`SOURCE_SCREENING` role)                       | Agents do not receive flagged documents by default       |
+
+### Team, identity and connections
+
+| Capability                                   | Availability                                      | Good to know                                                                                           |
+| -------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Sign-in with a password                      | Default                                           | An API token never opens a Web session                                                                 |
+| Sign-in with the company (OIDC)              | Optional (`AKP_OIDC_ISSUER`)                      | Tested against a test provider                                                                         |
+| People create their own account              | Optional (`AKP_SIGN_UP=open`)                     | Not beside a company sign-in                                                                           |
+| Organizations, spaces, bases and invitations | Default                                           | An invitation works once and expires                                                                   |
+| Agents of each member                        | Default                                           | Never with more permission than their person                                                           |
+| Claims, handoffs and sessions                | Default                                           |                                                                                                        |
+| Team policies, per base and per agent        | Default, with cautious values                     | Changed in "Políticas del equipo"                                                                      |
+| Reading Jira Cloud, Linear and GitHub        | Optional                                          | Checked with real test projects ([connectors](guides/connector-contract.md))                           |
+| Writing to Jira Cloud, Linear and GitHub     | Optional; starts by only showing what it would do | Each write needs approval unless the policy allows it. Creating issues and merging were only simulated |
+| Models of outside services                   | Optional, with your key                           | A key goes only to the official address of its service                                                 |
 
 ## Defaults and optional capabilities
 
-The platform is conservative by default. Optional model, vector and document-intelligence providers are not silently enabled. Provider endpoints and credentials are deployment configuration, not source content. A provider may be available without being selected as the production default.
+The platform is conservative by default. Optional model, vector and document-intelligence providers are never enabled silently. Provider endpoints and credentials are deployment configuration, not source content, and a provider may be available without being the default.
 
-Graph, vector, community and model enhancements do not override authorization, lifecycle, temporal validity or support/truth checks. If an optional channel cannot satisfy those boundaries it is omitted or reported as degraded.
+Graph, vector and model enhancements never override authorization, lifecycle, temporal validity or support checks. An optional channel that cannot satisfy those boundaries is left out of the result or reported as degraded.
 
-Imported vaults and connector payloads are external inputs. Source-specific curation belongs in explicit profiles, connector mappings or fixtures and must not alter generic platform behavior.
+Imported vaults and connector payloads are external inputs. Curation for a particular source belongs in explicit profiles, connector mappings or fixtures and never changes generic platform behaviour.
 
-## v0.4 release limitations
+## Limits of the product
 
-The v0.4 product surface is intentionally bounded. These limitations are part of the release contract rather than hidden follow-up work:
+These limits are part of what AKP is today:
 
-- The connector framework ships real local/Git and authenticated generic webhook/inbox paths. Additional vendor-specific live connectors remain optional integrations and are not implied by the generic connector contract.
-- Community/global retrieval is implemented and benchmarked, but the registered public product corpus is small. Those measurements do not establish a universal production default or broad-corpus community quality guarantee.
-- Code Graph extraction through Graphify is pinned to the provider version exercised by CI. Language coverage and extraction behavior are therefore version-bound to that tested provider rather than claimed for arbitrary Graphify releases.
-- Federation proves bounded node discovery, remote query, provenance, scope enforcement, timeout/circuit behavior and a real two-node path. It is not a claim of multi-region high availability or globally replicated control-plane consensus.
-- Late-interaction retrieval is not retained as a production channel in the registered v0.4 matrix. No latency, storage or quality advantage is claimed for a channel that was not adopted and comparably executed.
-- Optional model and document providers remain environment-dependent. An unavailable optional provider must stay explicitly degraded or unproven rather than becoming a synthetic PASS.
+- The vendor-specific live connectors are limited to Jira Cloud, Linear and GitHub issues and pull requests. Their read adapters were verified live against sandbox projects; CI covers them with simulated providers. Linear supports its signed webhook path; Jira Cloud and GitHub are polling-only. An ambiguous point-read absence withholds the projection from every serving path (lifecycle `WITHHELD`, content kept and rechecked) instead of treating it as a deletion; Linear trashed or archived issues and GitHub 410 deletions become tombstones, and Jira declares deletion propagation `NONE`. Write-back is off by default on every provider.
+- Document communities, PageRank over documents and the GLOBAL and DRIFT retrieval modes were measured and removed, but the registered public product corpus is small; those measurements do not establish what such channels would do on a broad corpus.
+- The code map ties uses to types only in the languages whose types AKP reads; in the rest it goes by names and leaves uses out. Every map lists what it could not read, and no completeness is claimed for reflection, generated names or calls between repositories.
+- Federation proves bounded node discovery, remote query, provenance, scope enforcement, timeout and circuit behaviour and a real two-node path. It is not a claim of multi-region high availability or globally replicated control-plane consensus.
+- Late-interaction retrieval is not retained as a production channel. No latency, storage or quality advantage is claimed for a channel that was not adopted.
+- Optional model and document providers depend on the environment. An unavailable optional provider stays explicitly degraded or unproven; it never becomes a synthetic pass.
 
-## Known operational limits
+## Operational limits
 
-- The default deployment is local-first and binds services to loopback. Direct hostile multi-tenant or internet exposure requires additional deployment controls.
-- Authorization is enforced at the application layer; database row-level security is not the primary isolation boundary.
-- Backup encryption, remote replication, WORM storage, OIDC/MFA and public-edge hardening remain deployment responsibilities.
-- Federation evidence covers bounded team/organization nodes, not multi-region HA or global consensus.
-- Registered public evaluation corpora are intentionally small and do not establish universal retrieval/agent superiority.
-- PPR is an on-demand bounded retrieval operation rather than a durable background service.
-- Late interaction is excluded from the production matrix rather than silently represented by another retrieval channel.
-- Optional retrieval, model and extraction quality depends on the selected provider and corpus; unexecuted comparisons stay unmeasured.
-- Human review remains the authority for canonical publication; generated content and provider responses are untrusted until validated and approved.
+- The general request limit (`AKP_RATE_LIMIT_MAX`) is not applied yet. Sign-in and account creation have limits of their own. Put a limit in the proxy before exposing a node to the internet.
+- The default deployment is local-first and binds services to loopback. Exposure to hostile multi-tenant or internet traffic needs additional deployment controls.
+- Authorization is enforced in the application layer; database row-level security is not the primary isolation boundary.
+- Web sign-in is interactive only (local password or OIDC). Backup encryption, remote replication, WORM storage, multi-factor authentication beyond an OIDC provider's, and public-edge hardening are deployment responsibilities.
+- Federation covers bounded team and organization nodes, not multi-region high availability or global consensus.
+- The registered public evaluation corpora are small and do not establish general retrieval or agent superiority.
+- Personalized PageRank runs only inside the optional entity graph channel, bounded and per request.
+- Quality of optional retrieval, model and extraction providers depends on the provider and the corpus; comparisons that were not run stay unmeasured.
+- Human review is the authority for canonical publication; generated content and provider responses are untrusted until validated and approved.
 
 ## Verification
 
-Repository gates cover formatting, contracts, documentation, repository hygiene, type/unit checks, integration behavior, secret scanning and production builds. Additional maintained workflows exercise semantic retrieval, domain quality, Document Intelligence, team-node behavior, concurrency, resilience, scale, federation, long-context placement, agent behavior, recovery and same-revision release assurance.
+Every change passes formatting, contract, documentation, repository hygiene, retrieval generality, type, lint, unit and package boundary checks, the PostgreSQL integration suites on fresh databases, a browser end-to-end test with an accessibility scan, the MCP and runtime verifications, the extractor checks, a secret scan, a dependency audit and an SBOM. Maintained workflows add semantic retrieval, document intelligence, Team Node topology, concurrency, resilience, scale, federation, recovery and release assurance. How to run them is in [CONTRIBUTING](../CONTRIBUTING.md) and the [local operations runbook](runbooks/local-operations.md).
 
-For the operating model, see the [Workspace Operating Model](guides/workspace-operating-model.md). For setup and operations, see [Operations & Recovery](guides/operations-recovery.md). For trust boundaries and residual risks, see the [threat model](security/threat-model.md).
+For the operating model see the [Workspace Operating Model](guides/workspace-operating-model.md); for setup and operations, [Operations and Recovery](guides/operations-recovery.md); for trust boundaries and residual risks, the [threat model](security/threat-model.md).

@@ -3,8 +3,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_KNOWLEDGE_PROFILE_V1 } from "@akp/contracts/knowledge-profile";
 import { Postgres, claimNextIngestJob } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
+import {
+  personWebSessionHeaders,
+  setTestPassword,
+} from "./support/person-web-session.js";
 
 const defaultSpace = "00000000-0000-0000-0000-000000000003";
 const secondSpace = "00000000-0000-0000-0000-000000000099";
@@ -20,6 +25,42 @@ let db: Postgres;
 let allowedRoot: string;
 let defaultVaultId: string;
 let secondVaultId: string;
+
+/**
+ * A person with one membership in the default space (and the matching grant
+ * on its vault) and a local password, as an operator would set it up.
+ */
+async function createPerson(
+  role: string,
+  pathPrefix: string | null,
+): Promise<{ id: string; email: string; password: string }> {
+  const id = randomUUID();
+  const email = `person-${id}@security-integration.test`;
+  await db.pool.query(
+    "insert into users(id,email,display_name) values($1,$2,'Security person')",
+    [id, email],
+  );
+  await db.pool.query(
+    "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,$3,$4)",
+    [id, defaultSpace, role, pathPrefix],
+  );
+  await db.pool.query(
+    `insert into vault_memberships(user_id,vault_id,role,path_prefix,permissions)
+     values($1,$2,$3,$4,$5::jsonb)`,
+    [
+      id,
+      defaultVaultId,
+      role,
+      pathPrefix,
+      JSON.stringify(
+        role === "VIEWER"
+          ? ["knowledge:read", "source:read"]
+          : ["knowledge:read", "source:read", "knowledge:review", "eval:run"],
+      ),
+    ],
+  );
+  return { id, email, password: await setTestPassword(email) };
+}
 
 beforeAll(async () => {
   if (!process.env.DATABASE_URL)
@@ -227,6 +268,8 @@ describe("API security boundaries", () => {
     const vaultKey = `scope-boundary-${vaultId.slice(0, 8)}`;
     const reviewId = randomUUID();
     const privateDocumentId = randomUUID();
+    const visibleDocumentId = randomUUID();
+    const visibleExternalId = `S2-EXPLICIT-VAULT-${suffix}`;
     const privateExternalId = `PRIVATE-PERSONAL-${suffix}`;
     await db.pool.query(
       `
@@ -331,6 +374,54 @@ describe("API security boundaries", () => {
         `,
         [admin, vaultId],
       );
+      await db.pool.query(
+        `insert into knowledge_documents(
+           id,space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,
+           current_revision,body_cache,frontmatter,aliases,layer,content_hash,
+           token_estimate,raw_links,refresh_status
+         ) values($1,$2,$3,'public/narrowed-federation.md',$4,
+           'Narrow federation fixture','note','ACTIVE','HUMAN_REVIEWED',
+           'fixture:explicit-vault',$5,'{}'::jsonb,'{}','concept',$6,10,
+           '[]'::jsonb,'CURRENT')`,
+        [
+          visibleDocumentId,
+          defaultSpace,
+          vaultId,
+          visibleExternalId,
+          visibleExternalId,
+          createHash("sha256").update(visibleExternalId).digest("hex"),
+        ],
+      );
+      const federatedQuery = (vaultIds: string[]) =>
+        app.inject({
+          method: "POST",
+          url: "/v1/search",
+          headers,
+          payload: {
+            query: visibleExternalId,
+            spaceId: defaultSpace,
+            vaultIds,
+            federated: true,
+            types: [],
+            minimumTrust: "UNVERIFIED",
+            mode: "COMPILED_ONLY",
+            limit: 10,
+          },
+        });
+      const narrowed = await federatedQuery([defaultVaultId]);
+      expect(narrowed.statusCode, narrowed.body).toBe(200);
+      expect(narrowed.json().scope.vaultIds).toEqual([defaultVaultId]);
+      expect(narrowed.json().hits).toHaveLength(0);
+      const bothVaults = await federatedQuery([defaultVaultId, vaultId]);
+      expect(bothVaults.statusCode, bothVaults.body).toBe(200);
+      expect(bothVaults.json().scope.vaultIds).toEqual(
+        expect.arrayContaining([defaultVaultId, vaultId]),
+      );
+      expect(bothVaults.json().hits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ documentId: visibleDocumentId }),
+        ]),
+      );
       const outsidePrefix = await app.inject({
         method: "POST",
         url: "/v1/proposals",
@@ -352,7 +443,7 @@ describe("API security boundaries", () => {
       const pathScopedReindex = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,
@@ -384,18 +475,24 @@ describe("API security boundaries", () => {
         "update vault_memberships set enabled=false where user_id=$1 and vault_id=$2",
         [admin, vaultId],
       );
+      const revokedFederation = await federatedQuery([defaultVaultId, vaultId]);
+      expect(revokedFederation.statusCode).toBe(403);
+      expect(revokedFederation.json()).toMatchObject({
+        code: "VAULT_ACCESS_DENIED",
+      });
       const reviewerWithoutGrant = await app.inject({
         method: "POST",
         url: `/v1/reviews/${reviewId}/decision`,
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { decision: "APPROVE", reason: "must be denied" },
       });
       expect(reviewerWithoutGrant.statusCode).toBe(403);
       expect(reviewerWithoutGrant.json().code).toBe("PATH_SCOPE_DENIED");
     } finally {
-      await db.pool.query("delete from knowledge_documents where id=$1", [
-        privateDocumentId,
-      ]);
+      await db.pool.query(
+        "delete from knowledge_documents where id=any($1::uuid[])",
+        [[privateDocumentId, visibleDocumentId]],
+      );
       await db.pool.query("delete from review_comments where review_id=$1", [
         reviewId,
       ]);
@@ -930,32 +1027,12 @@ describe("API security boundaries", () => {
     }
   });
 
-  it("preserves a narrow token scope when it is exchanged for a web session", async () => {
+  it("limits a signed-in person's Web session to that person's own path-scoped membership", async () => {
     const suffix = randomUUID();
-    const token = `akp-session-scope-${suffix}`;
-    const hash = createHash("sha256").update(token).digest("hex");
+    const person = await createPerson("VIEWER", "shared");
     const allowedId = `E2E-SESSION-ALLOWED-${suffix}`;
     const deniedId = `E2E-SESSION-DENIED-${suffix}`;
     const documentIds = [randomUUID(), randomUUID()];
-    await db.pool.query(
-      `
-      insert into api_tokens(user_id,token_hash,label,scopes)
-      values($1,$2,'limited session integration token',$3::jsonb)
-      `,
-      [
-        admin,
-        hash,
-        JSON.stringify({
-          spaces: [
-            {
-              spaceId: defaultSpace,
-              pathPrefix: "shared",
-              permissions: ["knowledge:read"],
-            },
-          ],
-        }),
-      ],
-    );
     await db.pool.query(
       `
       insert into knowledge_documents(
@@ -984,9 +1061,8 @@ describe("API security boundaries", () => {
     try {
       const created = await app.inject({
         method: "POST",
-        url: "/v1/auth/session",
-        headers: { authorization: `Bearer ${token}` },
-        payload: { durationMinutes: 10 },
+        url: "/v1/auth/sign-in/password",
+        payload: { email: person.email, password: person.password },
       });
       expect(created.statusCode).toBe(201);
       sessionId = created.json().id as string;
@@ -1044,10 +1120,10 @@ describe("API security boundaries", () => {
       ).toBe(403);
     } finally {
       if (sessionId)
-        await db.pool.query("delete from web_sessions where id=$1", [
-          sessionId,
-        ]);
-      await db.pool.query("delete from api_tokens where token_hash=$1", [hash]);
+        await db.pool.query(
+          "update web_sessions set revoked_at=now() where id=$1",
+          [sessionId],
+        );
       await db.pool.query(
         "delete from knowledge_documents where id=any($1::uuid[])",
         [documentIds],
@@ -1256,7 +1332,7 @@ describe("API security boundaries", () => {
     const outside = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
@@ -1269,7 +1345,7 @@ describe("API security boundaries", () => {
     const remote = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
@@ -1295,13 +1371,13 @@ describe("API security boundaries", () => {
     const first = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload,
     });
     const second = await app.inject({
       method: "POST",
       url: "/v1/ingest",
-      headers,
+      headers: await personWebSessionHeaders(app, headers),
       payload,
     });
     expect(first.statusCode).toBe(202);
@@ -1399,9 +1475,32 @@ describe("API security boundaries", () => {
         sources.json().sources as Array<Record<string, unknown>>
       ).find((row) => row.id === sourceId);
       expect(listedSource).toBeTruthy();
+      // Hiding raw fields must not empty the dates that stay.
+      expect(listedSource?.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T/u);
       expect(listedSource).not.toHaveProperty("source_uri");
       expect(JSON.stringify(listedSource)).not.toContain(sourcePath);
       expect(JSON.stringify(listedSource)).not.toContain(objectKey);
+
+      // Every list may be asked for one base only.
+      for (const list of ["sources", "ingest", "reviews"]) {
+        const ask = (vaultId: string) =>
+          app.inject({
+            method: "GET",
+            url: `/v1/${list}?vaultId=${vaultId}`,
+            headers,
+          });
+        expect((await ask("not-an-id")).statusCode).toBe(400);
+        const elsewhere = await ask(secondVaultId);
+        expect(elsewhere.statusCode).toBe(200);
+        expect(elsewhere.body).not.toContain(sourceId);
+        expect(elsewhere.body).not.toContain(jobId);
+      }
+      const ofBase = await app.inject({
+        method: "GET",
+        url: `/v1/sources?vaultId=${defaultVaultId}`,
+        headers,
+      });
+      expect(ofBase.body).toContain(sourceId);
 
       const source = await app.inject({
         method: "GET",
@@ -1986,7 +2085,7 @@ describe("API security boundaries", () => {
       const missingVault = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { spaceId: defaultSpace },
       });
       expect(missingVault.statusCode).toBe(400);
@@ -1997,7 +2096,7 @@ describe("API security boundaries", () => {
       const missingConfirmation = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: { spaceId: defaultSpace, vaultId },
       });
       expect(missingConfirmation.statusCode).toBe(409);
@@ -2008,7 +2107,7 @@ describe("API security boundaries", () => {
       const rebuilt = await app.inject({
         method: "POST",
         url: "/v1/reindex",
-        headers,
+        headers: await personWebSessionHeaders(app, headers),
         payload: {
           spaceId: defaultSpace,
           vaultId,
@@ -2149,12 +2248,12 @@ describe("API security boundaries", () => {
     }
   });
 
-  it("exchanges an authorized token for a revocable HttpOnly session with CSRF enforcement", async () => {
+  it("signs a person in with a password to a revocable HttpOnly session with CSRF enforcement", async () => {
+    const person = await createPerson("ARCHITECT", null);
     const created = await app.inject({
       method: "POST",
-      url: "/v1/auth/session",
-      headers,
-      payload: { durationMinutes: 10 },
+      url: "/v1/auth/sign-in/password",
+      payload: { email: person.email, password: person.password },
     });
     expect(created.statusCode).toBe(201);
     const sessionId = created.json().id as string;
@@ -2167,7 +2266,19 @@ describe("API security boundaries", () => {
       .map((line) => line.split(";", 1)[0])
       .find((line) => line?.startsWith("akp_session="));
     expect(sessionPair).toBeTruthy();
-    expect(cookieLines.join(";")).toContain("HttpOnly");
+    const sessionCookieLine = cookieLines.find((line) =>
+      line.startsWith("akp_session="),
+    );
+    const csrfCookieLine = cookieLines.find((line) =>
+      line.startsWith("akp_csrf="),
+    );
+    expect(sessionCookieLine).toContain("HttpOnly");
+    expect(sessionCookieLine).toContain("SameSite=Strict");
+    expect(sessionCookieLine).toContain("Path=/");
+    expect(csrfCookieLine).toContain("SameSite=Strict");
+    expect(csrfCookieLine).not.toContain("HttpOnly");
+    // Plain-HTTP test request without AKP_COOKIE_SECURE: no Secure flag.
+    expect(sessionCookieLine).not.toContain("Secure");
 
     const authenticated = await app.inject({
       method: "GET",
@@ -2219,10 +2330,12 @@ describe("API security boundaries", () => {
       headers: { cookie: String(sessionPair) },
     });
     expect(afterRevoke.statusCode).toBe(401);
-    await db.pool.query("delete from web_sessions where id=$1", [sessionId]);
+    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
-  it("dry-runs a candidate schema without mutating the canonical corpus", async () => {
+  it("dry-runs a candidate profile without mutating the canonical corpus", async () => {
+    const candidate = structuredClone(DEFAULT_KNOWLEDGE_PROFILE_V1);
+    candidate.version = `integration-${randomUUID()}`;
     const response = await app.inject({
       method: "POST",
       url: "/v1/schema/dry-run",
@@ -2230,13 +2343,11 @@ describe("API security boundaries", () => {
       payload: {
         spaceId: defaultSpace,
         vaultId: defaultVaultId,
-        candidateVersion: `integration-${randomUUID()}`,
-        requiredFrontmatterFields: ["id", "integration_required_field"],
+        profile: candidate,
       },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json().compatibilityStatus).toBe("MIGRATION_REQUIRED");
-    expect(response.json().affectedDocumentCount).toBeGreaterThan(0);
+    expect(response.json().profileRevisionStatus).not.toBe("ACTIVE");
     expect(response.json().corpusUnchanged).toBe(true);
     expect(response.json().corpusFingerprintAfter).toBe(
       response.json().corpusFingerprintBefore,
@@ -2244,6 +2355,10 @@ describe("API security boundaries", () => {
     await db.pool.query("delete from schema_dry_runs where id=$1", [
       response.json().id,
     ]);
+    await db.pool.query(
+      "delete from knowledge_profile_revisions where id=$1 and status<>'ACTIVE'",
+      [response.json().profileRevisionId],
+    );
   });
 
   it("turns an Error Book entry into an active regression eval and resolves it", async () => {
@@ -2613,6 +2728,44 @@ describe("API security boundaries", () => {
         [continuedDocumentId],
       );
 
+      // A previously valid private-vault continuation must fail closed after
+      // its membership is revoked, even though the bearer token is unchanged.
+      await db.pool.query(
+        "update vault_memberships set enabled=false where user_id=$1 and vault_id=$2",
+        [admin, vaultId],
+      );
+      const membershipRevokedContinuation = await app.inject({
+        method: "GET",
+        url: `/v1/generated-context-packets/${packetId}/continuations/${handle}`,
+        headers: packetHeaders,
+      });
+      expect(membershipRevokedContinuation.statusCode).toBe(404);
+      expect(membershipRevokedContinuation.json()).toMatchObject({
+        code: "CONTEXT_CONTINUATION_NOT_FOUND",
+      });
+      expect(
+        JSON.stringify(membershipRevokedContinuation.json()),
+      ).not.toContain(marker);
+      const membershipRevokedPacket = await app.inject({
+        method: "GET",
+        url: `/v1/generated-context-packets/${packetId}`,
+        headers: packetHeaders,
+      });
+      expect(membershipRevokedPacket.statusCode).toBe(404);
+      await db.pool.query(
+        "update vault_memberships set enabled=true where user_id=$1 and vault_id=$2",
+        [admin, vaultId],
+      );
+      const restoredMemberContinuation = await app.inject({
+        method: "GET",
+        url: `/v1/generated-context-packets/${packetId}/continuations/${handle}`,
+        headers: packetHeaders,
+      });
+      expect(
+        restoredMemberContinuation.statusCode,
+        restoredMemberContinuation.body,
+      ).toBe(200);
+
       await db.pool.query(
         `update api_tokens
             set scopes=$2::jsonb
@@ -2664,6 +2817,233 @@ describe("API security boundaries", () => {
         vaultId,
       ]);
       await db.pool.query("delete from vaults where id=$1", [vaultId]);
+    }
+  });
+
+  it("identity check bounds document discovery to the credential path and rejects revoked tokens", async () => {
+    const suffix = randomUUID();
+    const scopedToken = "identity-scoped-" + suffix;
+    const scopedHash = createHash("sha256").update(scopedToken).digest("hex");
+    const scopedHeaders = { authorization: "Bearer " + scopedToken };
+    const allowedId = randomUUID();
+    const deniedId = randomUUID();
+    const allowedExternal = "S2-IDENTITY-ALLOWED-" + suffix;
+    const deniedExternal = "S2-IDENTITY-RESTRICTED-" + suffix;
+    await db.pool.query(
+      "insert into api_tokens(user_id,token_hash,label,scopes) values($1,$2,'scoped identity regression',$3::jsonb)",
+      [
+        admin,
+        scopedHash,
+        JSON.stringify({
+          spaces: [
+            {
+              spaceId: defaultSpace,
+              pathPrefix: "shared",
+              permissions: ["knowledge:read"],
+            },
+          ],
+        }),
+      ],
+    );
+    try {
+      for (const entry of [
+        {
+          id: allowedId,
+          path: "shared/identity-" + suffix + ".md",
+          externalId: allowedExternal,
+        },
+        {
+          id: deniedId,
+          path: "restricted/identity-" + suffix + ".md",
+          externalId: deniedExternal,
+        },
+      ]) {
+        await db.pool.query(
+          "insert into knowledge_documents(" +
+            "id,space_id,vault_id,path,external_id,title,type,lifecycle," +
+            "trust_tier,current_revision,body_cache,frontmatter,aliases," +
+            "layer,content_hash,token_estimate,raw_links,refresh_status)" +
+            " values($1,$2,$3,$4,$5,$5,'note','ACTIVE','HUMAN_REVIEWED'," +
+            "'fixture:identity-path',$6,'{}'::jsonb,'{}','concept',$7,40,'[]'::jsonb,'CURRENT')",
+          [
+            entry.id,
+            defaultSpace,
+            defaultVaultId,
+            entry.path,
+            entry.externalId,
+            "Knowledge entry " + entry.externalId,
+            createHash("sha256").update(entry.externalId).digest("hex"),
+          ],
+        );
+      }
+      const check = (
+        query: string,
+        authHeaders = scopedHeaders,
+        opts: object = {},
+      ) =>
+        app.inject({
+          method: "POST",
+          url: "/v1/identity/check",
+          headers: authHeaders,
+          payload: {
+            query,
+            spaceId: defaultSpace,
+            vaultIds: [defaultVaultId],
+            federated: false,
+            ...opts,
+          },
+        });
+      const permitted = await check(allowedExternal);
+      expect(permitted.statusCode, permitted.body).toBe(200);
+      expect(permitted.json().candidates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ documentId: allowedId }),
+        ]),
+      );
+      const restricted = await check(deniedExternal);
+      expect(restricted.statusCode, restricted.body).toBe(200);
+      expect(restricted.json()).toMatchObject({
+        classification: "DISTINCT_CONCEPT",
+        candidates: [],
+      });
+      const fullScope = await check(deniedExternal, headers);
+      expect(fullScope.statusCode, fullScope.body).toBe(200);
+      expect(fullScope.json().candidates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ documentId: deniedId }),
+        ]),
+      );
+      const crossSpace = await check(deniedExternal, scopedHeaders, {
+        spaceId: secondSpace,
+        vaultIds: [secondVaultId],
+      });
+      expect(crossSpace.statusCode).toBe(403);
+      expect(crossSpace.json()).toMatchObject({ code: "SPACE_ACCESS_DENIED" });
+      await db.pool.query(
+        "update api_tokens set revoked_at=now() where token_hash=$1",
+        [scopedHash],
+      );
+      const revoked = await check(allowedExternal);
+      expect(revoked.statusCode).toBe(401);
+    } finally {
+      await db.pool.query(
+        "delete from knowledge_documents where id=any($1::uuid[])",
+        [[allowedId, deniedId]],
+      );
+      await db.pool.query("delete from api_tokens where token_hash=$1", [
+        scopedHash,
+      ]);
+    }
+  });
+
+  it("benchmark diagnostic requires unrestricted eval scope and does not turn eval runs into release gates", async () => {
+    const person = await createPerson("VIEWER", null);
+    const token = "akp-benchmark-eval-" + randomUUID();
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    let createdRunId: string | undefined;
+    const evalHeaders = { authorization: "Bearer " + token };
+    const grant = async (role: string, prefix: string | null) => {
+      await db.pool.query(
+        "update memberships set role=$2,path_prefix=$3 where user_id=$1 and space_id=$4",
+        [person.id, role, prefix, defaultSpace],
+      );
+      await db.pool.query(
+        "update vault_memberships set role=$2,path_prefix=$3,permissions=$4::jsonb where user_id=$1",
+        [
+          person.id,
+          role,
+          prefix,
+          JSON.stringify(["knowledge:read", "source:read", "eval:run"]),
+        ],
+      );
+    };
+    const runWith = (headers: Record<string, string>) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/evals/run",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId: defaultVaultId,
+          evalPack: "generic",
+        },
+      });
+    // A person runs evaluations in a Web session opened by signing in with
+    // their memberships as they stand now; their API token never runs them.
+    let lastSession: Record<string, string> = {};
+    const call = async () => {
+      const session = await app.inject({
+        method: "POST",
+        url: "/v1/auth/sign-in/password",
+        payload: { email: person.email, password: person.password },
+      });
+      expect(session.statusCode).toBe(201);
+      const cookie = ([] as string[])
+        .concat(session.headers["set-cookie"] ?? [])
+        .map((value) => /^akp_session=([^;]+)/u.exec(value)?.[1])
+        .find(Boolean);
+      lastSession = {
+        authorization: `Bearer ${decodeURIComponent(String(cookie))}`,
+        "x-csrf-token": String(session.json().csrfToken),
+      };
+      return runWith(lastSession);
+    };
+    await db.pool.query(
+      "insert into api_tokens(user_id,token_hash,label,scopes) values($1,$2,'benchmark-only',$3::jsonb)",
+      [
+        person.id,
+        tokenHash,
+        JSON.stringify({
+          spaces: [
+            {
+              spaceId: defaultSpace,
+              pathPrefix: null,
+              permissions: ["knowledge:read", "eval:run"],
+            },
+          ],
+        }),
+      ],
+    );
+    try {
+      await grant("ARCHITECT", null);
+      const personToken = await runWith(evalHeaders);
+      expect(personToken.statusCode).toBe(403);
+      expect(personToken.json()).toMatchObject({
+        code: "PERSON_TOKEN_GOVERNANCE_DENIED",
+        action: "eval:run",
+      });
+      await grant("VIEWER", null);
+      const noEvalPermission = await call();
+      expect(noEvalPermission.statusCode).toBe(403);
+      await grant("ARCHITECT", "shared");
+      const pathScoped = await call();
+      expect(pathScoped.statusCode).toBe(403);
+      expect(pathScoped.json()).toMatchObject({ code: "SPACE_ACCESS_DENIED" });
+      await grant("ARCHITECT", null);
+      const allowed = await call();
+      expect(allowed.statusCode, allowed.body.slice(0, 600)).toBe(200);
+      expect(allowed.json()).toMatchObject({
+        authorityMode: "EVAL_RUN_UNRESTRICTED_VAULT",
+        independentSemanticGoldVerified: false,
+        releaseGateAccepted: false,
+      });
+      expect(allowed.json()).toHaveProperty("runId");
+      createdRunId = String(allowed.json().runId);
+      await db.pool.query(
+        "update web_sessions set revoked_at=now() where user_id=$1",
+        [person.id],
+      );
+      const revoked = await runWith(lastSession);
+      expect(revoked.statusCode).toBe(401);
+    } finally {
+      if (createdRunId) {
+        await db.pool.query("delete from eval_runs where id=$1", [
+          createdRunId,
+        ]);
+      }
+      await db.pool.query("delete from api_tokens where token_hash=$1", [
+        tokenHash,
+      ]);
     }
   });
 });

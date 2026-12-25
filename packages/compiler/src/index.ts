@@ -13,7 +13,7 @@ export const ProposedFileChange = z.object({
 });
 
 export const CompilationPlan = z.object({
-  sourceId: z.string().uuid(),
+  sourceId: z.string().guid(),
   corpusRevision: z.string().min(1),
   disposition: Disposition,
   summary: z.string(),
@@ -42,4 +42,4 @@ export * from "./grounding.js";
 export * from "./knowledge-profile.js";
 export * from "./openai-compatible.js";
 export * from "./provider-registry.js";
-export * from "./model-role-runtime.js";
+export * from "./version-family.js";

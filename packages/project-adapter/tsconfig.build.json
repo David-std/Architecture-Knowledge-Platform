@@ -4,6 +4,7 @@
     "outDir": "dist",
     "rootDir": "src",
     "paths": {
+      "@akp/code-map/server": ["packages/code-map/dist/server.d.ts"],
       "@akp/contracts": ["packages/contracts/dist/index.d.ts"]
     }
   }

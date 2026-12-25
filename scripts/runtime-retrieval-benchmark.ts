@@ -4,17 +4,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import {
-  aggregateBenchmarkRun,
   RETRIEVAL_BENCHMARK_MATRIX,
   V03_RETRIEVAL_BASELINE,
   type BenchmarkConfiguration,
   type BenchmarkObservation,
 } from "../packages/evaluation/src/index.js";
+import { buildEmbeddingIndex } from "../packages/indexing/src/index.js";
 import {
-  buildEmbeddingIndex,
-  rebuildCommunityIndex,
-} from "../packages/indexing/src/index.js";
-import { Postgres } from "../packages/postgres/src/index.js";
+  assertSyntheticFixtureDatabaseSafety,
+  Postgres,
+} from "../packages/postgres/src/index.js";
 import {
   assessRetrievalAnswerability,
   DeterministicQueryDecomposer,
@@ -24,8 +23,13 @@ import {
   QueryEmbeddingService,
   retrievalAnswerabilityCandidateKey,
   type ActiveEmbeddingGenerationDescriptor,
+  type EvidenceRetrievalStageSnapshot,
 } from "../packages/retrieval/src/index.js";
-import { queryKnowledge } from "../apps/api/src/routes/search.js";
+import { queryKnowledge } from "../packages/retrieval-engine/src/index.js";
+import {
+  aggregateObservedBenchmarkRun,
+  diagnoseSingleUnitCorpusCase,
+} from "./retrieval-stage-observation.js";
 
 type ManifestDocument = {
   id: string;
@@ -76,6 +80,7 @@ type Fixture = {
 type QueryHit = Awaited<ReturnType<typeof queryKnowledge>>[number];
 
 type RuntimeObservation = BenchmarkObservation & {
+  stageDiagnostics: ReturnType<typeof diagnoseSingleUnitCorpusCase>;
   warnings: string[];
   availableChannels: string[];
   rankedVaultIds: string[];
@@ -83,9 +88,15 @@ type RuntimeObservation = BenchmarkObservation & {
   candidateSignals: ReturnType<
     typeof assessRetrievalAnswerability
   >["candidateSignals"];
-  answerability: Omit<
+  answerability: Pick<
     ReturnType<typeof assessRetrievalAnswerability>,
-    "candidateSignals"
+    | "supported"
+    | "reason"
+    | "topVectorScore"
+    | "secondVectorScore"
+    | "thirdVectorScore"
+    | "vectorMargin"
+    | "vectorNeighborhoodMargin"
   >;
 };
 
@@ -101,12 +112,15 @@ type StorageSnapshot = {
   documentsBytes: number;
   unitsBytes: number;
   relationsBytes: number;
-  communityBytes: number;
   embeddingsBytes: number;
 };
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error("DATABASE_URL is required");
+const databaseUrl = (() => {
+  const value = process.env.DATABASE_URL;
+  if (!value) throw new Error("DATABASE_URL is required");
+  return value;
+})();
+assertSyntheticFixtureDatabaseSafety(databaseUrl);
 
 const fixtureRoot = path.resolve("evals/fixtures");
 const manifestPath = path.join(fixtureRoot, "curated-level-b-manifest.json");
@@ -163,11 +177,6 @@ async function storageSnapshot(db: Postgres): Promise<StorageSnapshot> {
       pg_total_relation_size('public.knowledge_documents'::regclass)::bigint documents_bytes,
       pg_total_relation_size('public.knowledge_units'::regclass)::bigint units_bytes,
       pg_total_relation_size('public.knowledge_relations'::regclass)::bigint relations_bytes,
-      (
-        pg_total_relation_size('public.community_index_revisions'::regclass) +
-        pg_total_relation_size('public.community_index_communities'::regclass) +
-        pg_total_relation_size('public.community_index_memberships'::regclass)
-      )::bigint community_bytes,
       pg_total_relation_size('public.unit_embeddings'::regclass)::bigint embeddings_bytes
     `,
   );
@@ -178,7 +187,6 @@ async function storageSnapshot(db: Postgres): Promise<StorageSnapshot> {
     documentsBytes: numeric(row.documents_bytes),
     unitsBytes: numeric(row.units_bytes),
     relationsBytes: numeric(row.relations_bytes),
-    communityBytes: numeric(row.community_bytes),
     embeddingsBytes: numeric(row.embeddings_bytes),
   };
 }
@@ -189,7 +197,6 @@ function storageDelta(after: StorageSnapshot, before: StorageSnapshot) {
     documentsBytes: after.documentsBytes - before.documentsBytes,
     unitsBytes: after.unitsBytes - before.unitsBytes,
     relationsBytes: after.relationsBytes - before.relationsBytes,
-    communityBytes: after.communityBytes - before.communityBytes,
     embeddingsBytes: after.embeddingsBytes - before.embeddingsBytes,
   };
 }
@@ -201,8 +208,6 @@ function resourceRequirements(configuration: BenchmarkConfiguration) {
     typedGraph: configuration.channels.includes("graph"),
     contextPack: configuration.channels.includes("context-pack"),
     rerank: Boolean(configuration.deterministicRerank),
-    associativePpr: Boolean(configuration.associativePpr),
-    communityGlobal: Boolean(configuration.communityGlobal),
     queryDecomposition: Boolean(configuration.queryDecomposition),
   };
 }
@@ -448,24 +453,6 @@ async function seedFixture(
   }
 }
 
-async function buildCommunityIndexes(
-  db: Postgres,
-  manifest: CuratedManifest,
-  fixture: Fixture,
-): Promise<void> {
-  for (const vault of manifest.vaults) {
-    const vaultId = fixture.vaultIds.get(vault.id);
-    if (!vaultId) {
-      throw new Error(`Missing runtime vault mapping for ${vault.id}`);
-    }
-    await rebuildCommunityIndex(db, {
-      spaceId: fixture.spaceId,
-      vaultId,
-      graphRevision: fixture.corpusRevision,
-    });
-  }
-}
-
 async function cleanupFixture(db: Postgres, fixture: Fixture): Promise<void> {
   const vaultIds = [...fixture.vaultIds.values()];
   await db.pool.query("delete from knowledge_relations where space_id=$1", [
@@ -507,13 +494,12 @@ function benchmarkConfigurations(): BenchmarkConfiguration[] {
     "vector-only",
     "graph-only",
     "lexical+vector",
+    "exact+lexical+vector",
     "lexical+graph",
     "vector+graph",
     "context-pack+lexical+graph",
     "full-hybrid-rrf",
     "full-hybrid+rerank",
-    "lexical+vector+graph+ppr",
-    "lexical+vector+graph+community-global",
     "lexical+vector+query-decomposition",
   ]);
   return RETRIEVAL_BENCHMARK_MATRIX.filter((configuration) =>
@@ -684,6 +670,7 @@ async function executeCase(
   >();
   const started = performance.now();
   let answerabilityCandidates: readonly QueryHit[] | undefined;
+  let candidateStages: EvidenceRetrievalStageSnapshot | undefined;
   const rawHits = await queryKnowledge(
     db,
     {
@@ -702,25 +689,6 @@ async function executeCase(
       channels: [...configuration.channels],
       allowVectorForBenchmark: Boolean(configuration.allowVectorForBenchmark),
       deterministicRerank: Boolean(configuration.deterministicRerank),
-      ...(configuration.associativePpr
-        ? {
-            retrievalPolicy: {
-              graphMode: "ASSOCIATIVE" as const,
-              channels: {
-                GRAPH_PPR: { enabled: true, weight: 1.1 },
-              },
-            },
-          }
-        : configuration.communityGlobal
-          ? {
-              retrievalPolicy: {
-                graphMode: "GLOBAL" as const,
-                channels: {
-                  COMMUNITY: { enabled: true, weight: 1.1 },
-                },
-              },
-            }
-          : {}),
       ...(configuration.queryDecomposition
         ? { queryTransformer: new DeterministicQueryDecomposer() }
         : {}),
@@ -729,6 +697,9 @@ async function executeCase(
       availableChannelSink: availableChannels,
       answerabilityCandidateSink: (candidates) => {
         answerabilityCandidates = candidates;
+      },
+      stageDiagnosticSink: (snapshot) => {
+        candidateStages = snapshot;
       },
       graphScopes: [{ vaultId, pathPrefix: null }],
       graphPolicy: { maxHops: 3, directionPolicy: "both" },
@@ -764,6 +735,18 @@ async function executeCase(
   );
   const retrievedCitations = hits.flatMap((hit) => hit.citations);
   return {
+    stageDiagnostics: diagnoseSingleUnitCorpusCase({
+      caseId: testCase.id,
+      goldDocuments: testCase.gold_documents,
+      expectNoAnswer: testCase.expect_no_answer === true,
+      documentIds: fixture.documentIds,
+      unitIds: fixture.unitIds,
+      candidateStages,
+      shortlist: rawHits,
+      shortlistLimit: 10,
+      admitted: hits,
+      assessment: answerability,
+    }),
     configurationName: configuration.name,
     caseId: testCase.id,
     slice: testCase.slice ?? testCase.category,
@@ -785,7 +768,7 @@ async function executeCase(
       (sum, hit) => sum + Math.ceil(hit.excerpt.length / 4),
       0,
     ),
-    critical: testCase.critical,
+    ...(testCase.critical !== undefined ? { critical: testCase.critical } : {}),
     warnings: [...new Set(warnings)],
     availableChannels: [...availableChannels].sort(),
     rankedVaultIds: [...new Set(hits.map((hit) => hit.vaultId))],
@@ -826,12 +809,6 @@ async function main(): Promise<void> {
     const memoryAfterFixture = memorySnapshot();
     const storageAfterFixture = await storageSnapshot(db);
 
-    const communityBuildStarted = performance.now();
-    await buildCommunityIndexes(db, dataset.manifest, fixture);
-    const communityBuildMs = performance.now() - communityBuildStarted;
-    const memoryAfterCommunities = memorySnapshot();
-    const storageAfterCommunities = await storageSnapshot(db);
-
     await adapter.load();
     const embeddingBuildStarted = performance.now();
     const generations = await buildRealEmbeddings(
@@ -854,7 +831,9 @@ async function main(): Promise<void> {
     );
     const configurations = benchmarkConfigurations();
     const filteredAnnEvidence = await loadFilteredAnnEvidence();
-    const runs = [];
+    const runs: Array<
+      ReturnType<typeof aggregateObservedBenchmarkRun<RuntimeObservation>>
+    > = [];
     for (const configuration of configurations) {
       const observations: RuntimeObservation[] = [];
       for (const testCase of dataset.cases) {
@@ -868,7 +847,7 @@ async function main(): Promise<void> {
           ),
         );
       }
-      runs.push(aggregateBenchmarkRun(configuration, observations));
+      runs.push(aggregateObservedBenchmarkRun(configuration, observations));
     }
 
     const baselineRun = runs.find(
@@ -900,29 +879,19 @@ async function main(): Promise<void> {
         },
         resourceRequirements: resourceRequirements(configuration),
         indexBuildUpdate: {
-          buildEvidence:
-            configuration.channels.includes("vector") ||
-            configuration.communityGlobal
-              ? {
-                  measured: true,
-                  sharedEmbeddingBuildMs: configuration.channels.includes(
-                    "vector",
-                  )
-                    ? embeddingBuildMs
-                    : null,
-                  sharedCommunityBuildMs: configuration.communityGlobal
-                    ? communityBuildMs
-                    : null,
-                  attribution:
-                    "Shared fixture component build evidence; not isolated per query.",
-                }
-              : {
-                  measured: false,
-                  sharedEmbeddingBuildMs: null,
-                  sharedCommunityBuildMs: null,
-                  reason:
-                    "This harness seeds lexical/graph fixture projections directly; no isolated build timer exists for this option.",
-                },
+          buildEvidence: configuration.channels.includes("vector")
+            ? {
+                measured: true,
+                sharedEmbeddingBuildMs: embeddingBuildMs,
+                attribution:
+                  "Shared fixture component build evidence; not isolated per query.",
+              }
+            : {
+                measured: false,
+                sharedEmbeddingBuildMs: null,
+                reason:
+                  "This harness seeds lexical/graph fixture projections directly; no isolated build timer exists for this option.",
+              },
           updateEvidence: configuration.channels.includes("vector")
             ? {
                 ...incrementalEmbeddingUpdate,
@@ -940,25 +909,14 @@ async function main(): Promise<void> {
           measured: true,
           sharedProjectionStorageBytes: {
             fixture: storageDelta(storageAfterFixture, storageBeforeFixture),
-            communities: storageDelta(
-              storageAfterCommunities,
-              storageAfterFixture,
-            ),
             embeddings: storageDelta(
               storageAfterEmbeddings,
-              storageAfterCommunities,
+              storageAfterFixture,
             ),
           },
           sharedProcessMemoryBytes: {
             fixture: memoryDelta(memoryAfterFixture, memoryBeforeFixture),
-            communities: memoryDelta(
-              memoryAfterCommunities,
-              memoryAfterFixture,
-            ),
-            embeddings: memoryDelta(
-              memoryAfterEmbeddings,
-              memoryAfterCommunities,
-            ),
+            embeddings: memoryDelta(memoryAfterEmbeddings, memoryAfterFixture),
           },
           attribution:
             "Shared fixture/component evidence; not presented as isolated per-query memory.",
@@ -1042,7 +1000,8 @@ async function main(): Promise<void> {
       runtime: {
         node: process.version,
         postgres: "DATABASE_URL-backed disposable PostgreSQL",
-        queryImplementation: "apps/api/src/routes/search.ts#queryKnowledge",
+        queryImplementation:
+          "packages/retrieval-engine/src/query-knowledge.ts#queryKnowledge",
       },
       dataset: {
         name: dataset.manifest.name,

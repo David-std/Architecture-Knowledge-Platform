@@ -21,9 +21,6 @@ function fakeDatabase(options: FakeDatabaseOptions): {
   const client = {
     query: vi.fn(async (sql: string, args?: unknown[]) => {
       calls.push({ sql, args });
-      if (sql.includes("insert into community_index_revisions")) {
-        return { rows: [{ id: "community-revision-a" }], rowCount: 1 };
-      }
       return { rows: [], rowCount: 0 };
     }),
     release: vi.fn(),

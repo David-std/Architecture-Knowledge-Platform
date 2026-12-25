@@ -5,6 +5,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import pg from "pg";
+import { applySchemaMigrations } from "../packages/postgres/src/schema-migrations.js";
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "..");
@@ -105,8 +106,12 @@ try {
   await seedClient.end();
 }
 
-process.env.DATABASE_URL = targetUrl;
-await import("./migrate.ts");
+await applySchemaMigrations({
+  databaseUrl: targetUrl,
+  migrationsDirectory: path.join(root, "db/migrations"),
+  log: (message) => console.log(message),
+  warn: (message) => console.warn(message),
+});
 
 const currentMigrationNames = (await readdir(path.join(root, "db/migrations")))
   .filter((name) => /^\d+_.+\.sql$/u.test(name))

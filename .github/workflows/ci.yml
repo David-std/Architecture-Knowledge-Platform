@@ -20,7 +20,6 @@ jobs:
       AKP_API_URL: http://127.0.0.1:8080
       PORT: 8080
       AKP_INGEST_ROOTS: ${{ github.workspace }}/test/fixtures
-      AKP_PROJECT_ROOTS: ${{ github.workspace }}
       AKP_MANAGED_REPO: /tmp/akp-managed-knowledge
       AKP_EXTRACTOR_TOKEN: akp-ci-extractor-token-not-for-production
       AKP_RAW_SECRET_KEY: akp-ci-minio-secret-not-for-production
@@ -33,7 +32,21 @@ jobs:
           node-version: 24.20.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - name: Verify patched MinIO URI decoder interoperability
+        run: node --test scripts/minio-query-string-interop.test.mjs
+      - name: Verify document classification benchmark scoring
+        run: pnpm classification:benchmark:test
+      - name: Verify deployment provider usage report
+        run: pnpm providers:usage:test
       - run: pnpm audit --audit-level high
+      - name: Check the reference MCP agents
+        working-directory: examples/mcp-agents
+        run: |
+          pnpm install --ignore-workspace --frozen-lockfile
+          pnpm audit --audit-level high
+          node --run check
+      - name: Verify the frozen source-span set
+        run: node scripts/validate-s2-span-holdout.mjs --self-test
       - name: Check repository formatting
         shell: bash
         run: |
@@ -59,7 +72,9 @@ jobs:
           git -C "$AKP_MANAGED_REPO" config user.name "AKP CI"
           git -C "$AKP_MANAGED_REPO" config user.email "akp-ci@localhost"
           git -C "$AKP_MANAGED_REPO" commit --allow-empty -m "chore: initialize managed knowledge for CI"
-      - run: pnpm db:migrate
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
+      - run: pnpm akp-operator db migrate
       - name: Verify frozen v0.3 schema upgrade
         env:
           AKP_UPGRADE_DATABASE_URL: postgres://akp:akp@localhost:55432/akp_upgrade
@@ -68,9 +83,127 @@ jobs:
           docker compose exec -T postgres dropdb -U akp --if-exists akp_upgrade
           docker compose exec -T postgres createdb -U akp akp_upgrade
           pnpm verify:upgrade-migrations
-      - run: pnpm auth:provision
+      - run: pnpm akp-operator token provision
       - name: Run pnpm check
         run: pnpm check
+      - name: Verify overview batch requests match live model requests
+        run: pnpm overview:batch:test
+      - name: Run requested answer slot family-disjoint projection
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'experiment/requested-answer-slot-projection'
+        env:
+          AKP_REQUESTED_SLOT_REPORT: reports/ci/requested-answer-slot-projection.json
+        run: pnpm exec tsx scripts/requested-answer-slot-projection-experiment.ts
+      - name: Run structured proposition family-disjoint holdout
+        run: pnpm benchmark:structured-proposition-family-disjoint
+      - name: Verify lexical ranking, source-cited answers, uploads, screening and classification on an isolated database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_structured_row_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_structured_row_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_structured_row_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_structured_row_database EXIT
+          cleanup_structured_row_database
+          docker compose exec -T postgres createdb -U akp akp_structured_row_test
+          pnpm akp-operator db migrate
+          pnpm --filter @akp/api exec vitest run             --config vitest.integration.config.ts             test/lexical-ranking.integration.test.ts             test/answer-route.integration.test.ts             test/source-to-tool-security.integration.test.ts             test/source-upload.integration.test.ts             --no-file-parallelism
+          pnpm --filter @akp/worker exec vitest run test/source-screening.integration.test.ts test/source-classification.integration.test.ts
+      - name: Verify governed proposition shadow admission on an isolated database
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'experiment/governed-proposition-shadow-admission'
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_governed_shadow_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_governed_shadow_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_governed_shadow_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_governed_shadow_database EXIT
+          cleanup_governed_shadow_database
+          docker compose exec -T postgres createdb -U akp akp_governed_shadow_test
+          pnpm akp-operator db migrate
+          pnpm --filter @akp/api exec vitest run \
+            --config vitest.integration.config.ts \
+            test/governed-proposition-shadow.integration.test.ts \
+            --no-file-parallelism
+      - name: Run PostgreSQL persistence integration on an isolated database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_postgres_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_postgres_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_postgres_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_postgres_database EXIT
+          cleanup_postgres_database
+          docker compose exec -T postgres createdb -U akp akp_postgres_test
+          pnpm akp-operator db migrate
+          mkdir -p reports/ci
+          pnpm --filter @akp/postgres test:integration \
+            --reporter=default --reporter=junit \
+            --outputFile.junit=../../reports/ci/postgres-integration-junit.xml
+      - name: Measure S2 frozen source-unit recall with real PostgreSQL
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_s2_baseline_test
+          AKP_S2_SPAN_BASELINE: "1"
+          AKP_S2_BRANCH_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_s2_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_s2_baseline_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_s2_database EXIT
+          cleanup_s2_database
+          docker compose exec -T postgres createdb -U akp akp_s2_baseline_test
+          pnpm akp-operator db migrate
+          mkdir -p reports/ci
+          pnpm --filter @akp/api exec vitest run \
+            --config vitest.integration.config.ts \
+            test/source-span.integration.test.ts \
+            --no-file-parallelism \
+            --reporter=default --reporter=junit \
+            --outputFile.junit=../../reports/ci/s2-postgres-retrieval-junit.xml
+      - name: Verify imported source identity on a fresh disposable database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_importer_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_importer_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_importer_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_importer_database EXIT
+          cleanup_importer_database
+          docker compose exec -T postgres createdb -U akp akp_importer_test
+          pnpm akp-operator db migrate
+          mkdir -p reports/ci
+          pnpm --filter @akp/vault-importer test:integration \
+            --reporter=default --reporter=junit \
+            --outputFile.junit=../../reports/ci/importer-identity-integration-junit.xml
+      - name: Verify raw Markdown source spans on a fresh disposable database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_source_span_test
+          AKP_SOURCE_SPAN_DATABASE_URL: postgres://akp:akp@localhost:55432/akp_source_span_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup_source_span_database() {
+            docker compose exec -T postgres dropdb -U akp --if-exists akp_source_span_test >/dev/null 2>&1 || true
+          }
+          trap cleanup_source_span_database EXIT
+          cleanup_source_span_database
+          docker compose exec -T postgres createdb -U akp akp_source_span_test
+          pnpm akp-operator db migrate
+          mkdir -p reports/ci
+          pnpm --filter @akp/indexing exec vitest run \
+            test/source-span-provenance.integration.test.ts \
+            --no-file-parallelism \
+            --reporter=default --reporter=junit \
+            --outputFile.junit=../../reports/ci/source-span-provenance-junit.xml
       - name: Run reasoning adversarial verification
         run: |
           pnpm --filter @akp/api exec vitest run test/reasoning-runtime.test.ts
@@ -86,17 +219,16 @@ jobs:
       - name: Run model routing and residency verification
         run: |
           pnpm --filter @akp/contracts exec vitest run test/model-role-policy.test.ts
-          pnpm --filter @akp/compiler exec vitest run test/model-role-runtime.test.ts
           pnpm --filter @akp/worker exec vitest run \
             test/source-model-residency.test.ts \
             test/document-intelligence-request.test.ts \
             test/compilation-stage.test.ts
-          pnpm --filter @akp/indexing exec vitest run \
-            test/community-index.integration.test.ts
+          pnpm --filter @akp/worker exec vitest run \
+            test/theme-reports.integration.test.ts
       - name: Run code graph failure verification
         run: |
           pnpm --filter @akp/project-adapter exec vitest run \
-            test/code-graph-lifecycle.test.ts
+            test/code-graph-from-map.test.ts
           pnpm --filter @akp/worker exec vitest run \
             test/code-graph-refresh.test.ts
       - name: Run federation contract verification
@@ -129,13 +261,26 @@ jobs:
       - run: pnpm contracts:validate
       - run: pnpm docs:validate
       - run: pnpm hygiene:validate
+      - run: pnpm retrieval:generality:validate
       - run: pnpm build
       - run: pnpm security:secrets
       - name: Install pinned Chromium for browser E2E
         run: pnpm exec playwright install --with-deps chromium
+      - name: Prepare disposable browser E2E database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_browser_e2e
+        run: |
+          docker compose exec -T postgres dropdb -U akp --if-exists akp_browser_e2e
+          docker compose exec -T postgres createdb -U akp akp_browser_e2e
+          pnpm akp-operator db migrate
+          pnpm akp-operator token provision
       - name: Run critical browser E2E
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_browser_e2e
         run: pnpm test:browser
-      - name: Re-run critical browser E2E on the same database
+      - name: Re-run critical browser E2E on the same disposable database
+        env:
+          DATABASE_URL: postgres://akp:akp@localhost:55432/akp_browser_e2e
         run: pnpm test:browser
       - name: Run temporal truth maintenance integration
         run: |
@@ -152,10 +297,18 @@ jobs:
             --reporter=default --reporter=junit \
             --outputFile.junit=../../reports/ci/api-integration-junit.xml
       - run: >-
-          pnpm akp vault import
+          pnpm akp-operator vault import
           --vault-path test/fixtures/vault
           --space-id 00000000-0000-0000-0000-000000000003
           --read-only
+      - name: Grant the provisioned token access to the imported vault
+        shell: bash
+        run: |
+          set -euo pipefail
+          query() { docker compose exec -T postgres psql -U akp -d akp -Atq -v ON_ERROR_STOP=1 -c "$1"; }
+          user_id=$(query "select user_id from api_tokens where revoked_at is null order by created_at desc limit 1")
+          vault_id=$(query "select id from vaults order by created_at desc limit 1")
+          pnpm akp-operator vault grant-access --user-id "$user_id" --vault-id "$vault_id" --role ADMIN
       - run: pnpm verify:runtime
       - name: Run operator doctor diagnostics
         shell: bash
@@ -170,8 +323,8 @@ jobs:
           trap cleanup_doctor_database EXIT
           cleanup_doctor_database
           docker compose exec -T postgres createdb -U akp "$doctor_database"
-          DATABASE_URL="$doctor_url" pnpm db:migrate
-          DATABASE_URL="$doctor_url" pnpm akp doctor --format json 2>&1 |
+          DATABASE_URL="$doctor_url" pnpm akp-operator db migrate
+          DATABASE_URL="$doctor_url" pnpm akp-operator doctor --format json 2>&1 |
             tee reports/ci/doctor-runtime.json
       - name: Verify Worker OpenTelemetry export
         shell: bash
@@ -254,9 +407,8 @@ jobs:
         if: always()
         run: docker compose down -v --remove-orphans
 
-  code-graph-graphify:
+  sbom:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -265,39 +417,26 @@ jobs:
         with:
           node-version: 24.20.0
           cache: pnpm
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - uses: astral-sh/setup-uv@v9.0.0
         with:
           version: 0.12.7
           enable-cache: true
-      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
-      - name: Build Code Graph contract dependency
-        run: pnpm --filter @akp/contracts build
-      - name: Install pinned real Graphify provider
-        run: uv tool install graphifyy==0.9.63
-      - name: Verify real Graphify adapter
-        shell: bash
-        run: |
-          set -o pipefail
-          mkdir -p reports/ci
-          GRAPHIFY_BIN="$(uv tool dir --bin)/graphify"
-          "$GRAPHIFY_BIN" --version | tee reports/ci/graphify-version.txt
-          grep -Eq '0\.9\.63' reports/ci/graphify-version.txt
-          AKP_REAL_GRAPHIFY=1 \
-          AKP_GRAPHIFY_EXECUTABLE="$GRAPHIFY_BIN" \
-            pnpm --filter @akp/project-adapter exec vitest run \
-              test/graphify-real.integration.test.ts \
-              --reporter=default --reporter=junit \
-              --outputFile.junit=../../reports/ci/graphify-real-junit.xml
-      - name: Upload Graphify evidence
-        if: always()
+          cache-dependency-glob: apps/extractor/uv.lock
+      - name: Install the extractor default environment for license metadata
+        working-directory: apps/extractor
+        run: uv sync --locked
+      - name: Generate CycloneDX SBOMs and check the license audit versions
+        run: pnpm sbom:generate --out reports/sbom --check-audit
+      - name: Upload SBOMs
         uses: actions/upload-artifact@v7
         with:
-          name: ci-diagnostics-${{ github.run_id }}-${{ github.job }}
-          path: reports/ci
-          if-no-files-found: ignore
-          retention-days: 14
+          name: sbom-${{ github.sha }}
+          path: reports/sbom
+          if-no-files-found: error
+          retention-days: 90
 
   python:
     runs-on: ubuntu-latest
@@ -361,13 +500,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/extractor/uv.lock
       - name: Sync the locked opt-in Docling profile
-        run: uv sync --locked --extra docling
+        run: uv sync --locked --extra docling-cpu
+      - name: Verify the locked CPU runtime
+        run: uv run --locked --extra docling-cpu python -c "import torch; print(torch.__version__); assert torch.version.cuda is None"
       - name: Execute the real Docling provider against a structured fixture
         shell: bash
         run: |
           set -o pipefail
           mkdir -p ../../reports/ci
-          uv run --locked --extra docling pytest -p no:cacheprovider \
+          uv run --locked --extra docling-cpu pytest -p no:cacheprovider \
             tests/test_docling_runtime.py -q 2>&1 \
             | tee ../../reports/ci/python-docling.txt
       - name: Upload Docling diagnostics
@@ -380,8 +521,11 @@ jobs:
           retention-days: 14
   document-intelligence-ocr-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
+      # server.ts auto-listens unless NODE_ENV=test; without this the
+      # imported module creates a second, unowned HTTP server on port 8080.
+      NODE_ENV: test
       DATABASE_URL: postgres://akp:akp@localhost:55432/akp
       AKP_API_TOKEN: akp-ci-integration-token-not-for-production
       AKP_API_TOKEN_SCOPES: >-
@@ -413,35 +557,43 @@ jobs:
           cache-dependency-glob: apps/extractor/uv.lock
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - run: docker compose up -d --wait postgres minio
-      - run: pnpm db:migrate
-      - run: pnpm auth:provision
+      - name: Build the operator's workspace dependencies
+        run: pnpm --filter "@akp/cli^..." build
+      - run: pnpm akp-operator db migrate
+      - run: pnpm akp-operator token provision
       - name: Install locked Docling provider
         working-directory: apps/extractor
-        run: uv sync --locked --extra docling
+        run: uv sync --locked --extra docling-cpu
+      - name: Install and verify local Tesseract CLI OCR
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+          tesseract --version
+          tesseract --list-langs | grep -qx eng
+      - name: Verify the locked CPU runtime
+        working-directory: apps/extractor
+        run: uv run --locked --extra docling-cpu python -c "import torch; print(torch.__version__); assert torch.version.cuda is None"
       - name: Create a raster-only scanned PDF fixture
         working-directory: apps/extractor
         run: |
           mkdir -p "$AKP_INGEST_ROOTS" "${AKP_MANAGED_REPO}"
-          uv run --locked --extra docling python - <<'PY'
+          uv run --locked --extra docling-cpu python - <<'PY'
           import os
           from pathlib import Path
           from PIL import Image, ImageDraw, ImageFont
 
           target = Path(os.environ["AKP_INGEST_ROOTS"]) / "scanned-ocr.pdf"
-          image = Image.new("RGB", (1654, 2339), "white")
+          image = Image.new("RGB", (1240, 1754), "white")
           draw = ImageDraw.Draw(image)
-          font = ImageFont.truetype(
-              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-              64,
-          )
+          font = ImageFont.load_default(size=48)
           draw.multiline_text(
-              (120, 260),
+              (90, 200),
               "AKP OCR PROBE 739241\n"
               "Durable document intelligence\n"
               "Native provenance must survive extraction.",
               fill="black",
               font=font,
-              spacing=36,
+              spacing=26,
           )
           image.save(target, "PDF", resolution=150.0)
           print(target)
@@ -451,7 +603,7 @@ jobs:
           mkdir -p reports/ci
           (
             cd apps/extractor
-            nohup uv run --locked --extra docling uvicorn app.main:app \
+            nohup uv run --locked --extra docling-cpu uvicorn app.main:app \
               --host 127.0.0.1 --port 8090 \
               > ../../reports/ci/document-ocr-extractor.log 2>&1 &
             echo $! > ../../reports/ci/document-ocr-extractor.pid
@@ -464,8 +616,11 @@ jobs:
           done
           cat reports/ci/document-ocr-extractor.log
           exit 1
+      - name: Build API and worker dependencies for OCR E2E
+        run: pnpm build
       - name: Prove durable OCR ingest through API, worker, artifact and evidence
         run: |
+          set -euo pipefail
           cat > apps/api/test/.document-ocr-e2e.runtime.ts <<'TS'
           import { createHash, randomUUID } from "node:crypto";
           import { execFile } from "node:child_process";
@@ -477,6 +632,7 @@ jobs:
             grantVaultMembership,
             registerVault,
           } from "@akp/postgres";
+          import { personWebSessionHeaders } from "./support/person-web-session.js";
 
           const execFileAsync = promisify(execFile);
           const root = process.cwd();
@@ -566,10 +722,16 @@ jobs:
 
             const { buildServer } = await import("../src/server.js");
             app = buildServer();
+            process.stderr.write("OCR_E2E phase=api-ingest-start\n");
+            // Submitting a source is a governance action: the person submits
+            // it from a Web session, not with their API token.
+            const session = await personWebSessionHeaders(app, {
+              authorization: `Bearer ${token}`,
+            });
             const response = await app.inject({
               method: "POST",
               url: "/v1/ingest",
-              headers: { authorization: `Bearer ${token}` },
+              headers: session,
               payload: {
                 spaceId: defaultSpace,
                 vaultId: vault.id,
@@ -581,6 +743,8 @@ jobs:
                   complexity: "scanned",
                   extractor: "docling",
                   ocr: true,
+                  ocrEngine: "tesseract_cli",
+                  forceFullPageOcr: true,
                   timeoutSeconds: 300,
                 },
                 policy: "REVIEW_REQUIRED",
@@ -590,6 +754,7 @@ jobs:
             const body = response.json() as { jobId?: string; state?: string };
             assert(body.jobId && body.state === "RECEIVED", "ingest was not accepted");
             const jobId = body.jobId;
+            process.stderr.write("OCR_E2E phase=api-ingest-accepted\n");
 
             await db.pool.query(
               `insert into event_consumers(consumer_name,enabled,max_attempts,lease_seconds)
@@ -618,6 +783,7 @@ jobs:
 
             const tsx = path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
             const worker = path.join(root, "apps", "worker", "src", "worker.ts");
+            process.stderr.write("OCR_E2E phase=worker-drain-start\n");
             const workerResult = await execFileAsync(process.execPath, [tsx, worker], {
               cwd: root,
               timeout: 300_000,
@@ -629,6 +795,7 @@ jobs:
                 AKP_EVENT_CONSUMER: eventConsumer,
               },
             });
+            process.stderr.write("OCR_E2E phase=worker-drain-finished\n");
             assert(
               !workerResult.stderr.includes("UnhandledPromiseRejection"),
               workerResult.stderr,
@@ -670,6 +837,10 @@ jobs:
             const configuration = artifact.configuration as Record<string, unknown>;
             assert(configuration?.native_structure === true, "native structure was not preserved");
             assert(configuration?.ocr_requested === true, "OCR was not requested by Docling");
+            assert(
+              configuration?.ocr_engine === "tesseract_cli",
+              "Docling did not use the requested local Tesseract CLI",
+            );
             const artifactText = JSON.stringify(artifact).toUpperCase();
             assert(
               artifactText.includes("AKP OCR PROBE 739241"),
@@ -679,7 +850,7 @@ jobs:
             const routing = metadata.routing as Record<string, unknown>;
             assert(routing?.selected_adapter === "docling", "routing did not select Docling");
             assert(
-              routing?.selection_reason === "explicit-configuration",
+              routing?.selection_reason === "explicit-or-benchmark-selection",
               "routing was not explicit",
             );
             assert(routing?.fallback === false, "OCR ingest unexpectedly used fallback");
@@ -726,11 +897,24 @@ jobs:
               })}\n`,
             );
           } finally {
+            process.stderr.write("OCR_E2E phase=app-close-start\n");
             if (app) await app.close();
+            process.stderr.write("OCR_E2E phase=app-close-finished\n");
             await db.close();
+            process.stderr.write("OCR_E2E phase=db-close-finished\n");
           }
+          // NODE_ENV=test prevents server.ts from spawning another API
+          // listener. A real test assertion/cleanup failure must propagate
+          // as nonzero, rather than being hidden by process.exit(0).
+          process.stderr.write(
+            "OCR_E2E phase=completed " +
+            JSON.stringify({ resources: process.getActiveResourcesInfo() }) +
+            "\n",
+          );
           TS
-          pnpm exec tsx apps/api/test/.document-ocr-e2e.runtime.ts | tee reports/ci/document-ocr-e2e.json
+          timeout --signal=TERM --kill-after=10s 900s \
+            pnpm exec tsx apps/api/test/.document-ocr-e2e.runtime.ts \
+            | tee reports/ci/document-ocr-e2e.json
           rm -f apps/api/test/.document-ocr-e2e.runtime.ts
       - name: Capture document OCR diagnostics
         if: always()

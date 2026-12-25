@@ -12,10 +12,10 @@ import type {
   GraphProvenanceEnvelope,
 } from "../packages/contracts/src/index.js";
 import {
+  assertSyntheticFixtureDatabaseSafety,
   Postgres,
   PostgresFederatedGraphStore,
 } from "../packages/postgres/src/index.js";
-import { CodeGraphQueryService } from "../packages/project-adapter/src/index.js";
 import {
   detectLeidenCommunities,
   personalizedPageRank,
@@ -23,6 +23,7 @@ import {
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required.");
+assertSyntheticFixtureDatabaseSafety(databaseUrl);
 
 const outputPath = path.resolve(
   process.env.AKP_REGISTERED_GRAPH_CODE_METRICS_REPORT ??
@@ -183,7 +184,6 @@ function artifact(input: {
 
 const db = new Postgres(databaseUrl);
 const store = new PostgresFederatedGraphStore(db);
-const code = new CodeGraphQueryService(store);
 const organizationId = randomUUID();
 const spaceId = randomUUID();
 const vaultId = randomUUID();
@@ -572,6 +572,34 @@ try {
     "Coverage measures membership coverage, not semantic quality of community labels.",
   );
 
+  const named = (qualifiedName: string) =>
+    store.findNodes({
+      authorization,
+      domains: ["CODE"],
+      payloadContains: { repository, commitSha, qualifiedName },
+      freshnessPolicy: "FRESH_ONLY",
+      limit: 100,
+    });
+  const reached = async (
+    seed: GraphNodeIdentity,
+    relations: string[],
+    direction: "outgoing" | "incoming" | "both",
+    maxHops: number,
+    domains: GraphDomain[] = ["CODE"],
+  ) =>
+    new Set(
+      (
+        await store.impact({
+          authorization,
+          domains,
+          relationAllowlist: relations,
+          direction,
+          freshnessPolicy: "FRESH_ONLY",
+          bounds: { ...graphBounds, maxHops },
+          seed: { identity: seed },
+        })
+      ).affected.map((entry) => entry.target.identity.canonicalKey),
+    );
   const symbolSelectors = [
     { qualifiedName: "Service.handle", expected: "code:service" },
     { qualifiedName: "Auth.validate", expected: "code:auth" },
@@ -579,10 +607,7 @@ try {
   ];
   let symbolCorrect = 0;
   for (const sample of symbolSelectors) {
-    const result = await code.symbol(
-      { authorization, freshnessPolicy: "FRESH_ONLY" },
-      { repository, commitSha, qualifiedName: sample.qualifiedName },
-    );
+    const result = await named(sample.qualifiedName);
     if (
       result.length === 1 &&
       result[0]?.identity.canonicalKey === sample.expected
@@ -593,121 +618,79 @@ try {
   const symbolResolution = rate(
     symbolCorrect,
     symbolSelectors.length,
-    "CodeGraphQueryService.symbol against three registered exact symbol selectors",
+    "PostgresFederatedGraphStore.findNodes against three registered exact names",
     "The fixture covers exact qualified-name resolution, not fuzzy reconciliation.",
   );
 
   const [callers, callees] = await Promise.all([
-    code.callers(
-      { authorization, freshnessPolicy: "FRESH_ONLY" },
-      { repository, commitSha, qualifiedName: "Auth.validate" },
-    ),
-    code.callees(
-      { authorization, freshnessPolicy: "FRESH_ONLY" },
-      { repository, commitSha, qualifiedName: "Service.handle" },
-    ),
+    reached(auth, ["calls"], "incoming", 1),
+    reached(service, ["calls"], "outgoing", 1),
   ]);
-  const callerCorrect =
-    callers.length === 1 &&
-    callers[0]?.target.identity.canonicalKey === "code:service";
-  const calleeCorrect =
-    callees.length === 1 &&
-    callees[0]?.target.identity.canonicalKey === "code:auth";
+  const only = (found: ReadonlySet<string>, expected: string) =>
+    Number(found.size === 1 && found.has(expected));
   const callersCalleesCorrectness = rate(
-    Number(callerCorrect) + Number(calleeCorrect),
+    only(callers, "code:service") + only(callees, "code:auth"),
     2,
-    "CodeGraphQueryService callers/callees over persisted calls edges",
+    "PostgresFederatedGraphStore.impact one hop over persisted calls edges",
     "Two directional call assertions are measured in the registered fixture.",
   );
 
-  const dependencies = await code.dependencies(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    { repository, commitSha, qualifiedName: "Service.handle" },
-  );
-  const dependencyTargets = new Set(
-    dependencies.map((entry) => entry.target.identity.canonicalKey),
-  );
-  const dependencyExpected = new Set(["code:repository"]);
+  const dependencyTargets = await reached(service, ["imports"], "outgoing", 1);
   const dependencyPathPrecision = rate(
-    intersectionCount(dependencyTargets, dependencyExpected),
+    intersectionCount(dependencyTargets, new Set(["code:repository"])),
     Math.max(1, dependencyTargets.size),
-    "CodeGraphQueryService.dependencies over persisted imports edges",
+    "PostgresFederatedGraphStore.impact over persisted imports edges",
     "Precision covers one registered dependency edge.",
   );
 
-  const blast = await code.impact(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    { repository, commitSha, qualifiedName: "Auth.validate" },
-    { direction: "incoming", relationTypes: ["calls"], maxHops: 2 },
-  );
-  const blastTargets = new Set(
-    blast.affected.map((entry) => entry.target.identity.canonicalKey),
-  );
   const blastExpected = new Set(["code:service"]);
   const blastRadiusRecall = rate(
-    intersectionCount(blastTargets, blastExpected),
+    intersectionCount(
+      await reached(auth, ["calls"], "incoming", 2),
+      blastExpected,
+    ),
     blastExpected.size,
-    "CodeGraphQueryService.impact incoming calls",
+    "PostgresFederatedGraphStore.impact incoming calls",
     "Blast-radius recall is measured on one known dependent in the fixture.",
   );
 
-  const changed = await code.changeImpact(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    {
-      repository,
-      commitSha,
-      changedPaths: ["src/auth.ts"],
-      options: {
-        direction: "incoming",
-        relationTypes: ["calls"],
-        maxHops: 2,
-      },
-    },
-  );
-  const changedTargets = new Set(
-    changed.impacts.flatMap((impact) =>
-      impact.affected.map((entry) => entry.target.identity.canonicalKey),
-    ),
-  );
+  const changedNodes = await store.findNodes({
+    authorization,
+    domains: ["CODE"],
+    payloadContains: { repository, commitSha, path: "src/auth.ts" },
+    freshnessPolicy: "FRESH_ONLY",
+    limit: 100,
+  });
+  const changedTargets = new Set<string>();
+  for (const node of changedNodes)
+    for (const target of await reached(node.identity, ["calls"], "incoming", 2))
+      changedTargets.add(target);
   const changeImpactRecall = rate(
     intersectionCount(changedTargets, blastExpected),
     blastExpected.size,
-    "CodeGraphQueryService.changeImpact from an exact changed path",
+    "PostgresFederatedGraphStore.impact from every node of a changed path",
     "The fixture has one changed source path and one expected dependent.",
   );
 
-  const tests = await code.tests(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    { repository, commitSha, qualifiedName: "Service.handle" },
-  );
-  const testTargets = new Set(
-    tests.map((entry) => entry.target.identity.canonicalKey),
-  );
-  const testExpected = new Set(["code:test"]);
+  const testTargets = await reached(service, ["tests"], "both", 2);
   const testLinkageAccuracy = rate(
-    intersectionCount(testTargets, testExpected),
-    Math.max(1, Math.max(testTargets.size, testExpected.size)),
-    "CodeGraphQueryService.tests over a persisted tests relation",
+    intersectionCount(testTargets, new Set(["code:test"])),
+    Math.max(1, testTargets.size),
+    "PostgresFederatedGraphStore.impact over a persisted tests relation",
     "Accuracy covers one explicit registered test linkage.",
   );
 
-  const governed = await code.impact(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    { repository, commitSha, qualifiedName: "Service.handle" },
-    {
-      direction: "outgoing",
-      relationTypes: [],
-      includeRulesDecisions: true,
-      maxHops: 1,
-    },
-  );
-  const governedTargets = new Set(
-    governed.affected.map((entry) => entry.target.identity.canonicalKey),
+  const governedTargets = await reached(
+    service,
+    ["rationale_ref", "governed_by", "applies_to"],
+    "outgoing",
+    1,
+    ["CODE", "EPISTEMIC"],
   );
   const ruleDecisionBridgePrecision = rate(
     intersectionCount(governedTargets, expectedBridgeTargets),
     Math.max(1, governedTargets.size),
-    "CodeGraphQueryService rule/decision bridge traversal",
+    "PostgresFederatedGraphStore.impact rule/decision bridge traversal",
     "Precision covers one CODE -> EPISTEMIC governed_by bridge.",
   );
 
@@ -717,10 +700,7 @@ try {
     codeScope,
     "REGISTERED stale detection fixture",
   );
-  const staleSymbols = await code.symbol(
-    { authorization, freshnessPolicy: "FRESH_ONLY" },
-    { repository, commitSha, qualifiedName: "Service.handle" },
-  );
+  const staleSymbols = await named("Service.handle");
   const staleRejected = staleSymbols.length === 0;
   const staleDetection = rate(
     staleRejected ? 1 : 0,
@@ -781,12 +761,12 @@ try {
     buildTimeMs: duration(
       codeProjectionBuildMs,
       "PostgresFederatedGraphStore.build for the registered CODE projection",
-      "This is projection persistence/build time; real Graphify extraction timing is separate evidence.",
+      "This is projection build time; making the map is not included.",
     ),
     incrementalUpdateTimeMs: duration(
       incrementalUpdateMs,
       "PostgresFederatedGraphStore.update for the registered CODE projection",
-      "This is projection replacement time; real Graphify incremental extraction timing is separate evidence.",
+      "This is projection replacement time; making the map is not included.",
     ),
     staleDetection,
   };

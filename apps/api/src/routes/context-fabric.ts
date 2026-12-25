@@ -23,10 +23,15 @@ import {
   getWorkspaceSessionForParticipant,
   getActiveKnowledgeProfileRevision,
   getContextFabricPeerRuntime,
+  listActiveProviderPullObjects,
   listContextFabricPeers,
+  readContextFabricVaultSpaceId,
+  readSpaceOrganizationId,
+  readVaultIndexCorpusRevisions,
   markContextFabricPeerQueryFailure,
   markContextFabricPeerQuerySuccess,
   listExternalObjectRefsForSession,
+  linkProviderObjectRef,
   isWorkActivityAction,
   isWorkObjectClass,
   isWorkActivityDerivation,
@@ -49,6 +54,7 @@ import {
   actorOf,
   audit,
   requirePermission,
+  requirePrincipalAction,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
 
@@ -382,14 +388,18 @@ export function registerContextFabricRoutes(
       canonicalUrl?: string;
       sourceRevision?: string;
       title?: string;
-      authority?: "SYSTEM_OF_RECORD" | "REFERENCE" | "MIRRORED_PROJECTION";
       workObjectClass?: string;
       owners?: string[];
       metadata?: Record<string, unknown>;
     };
   }>(
     "/v1/sessions/:id/external-refs",
-    { preHandler: requirePermission("knowledge:read") },
+    {
+      preHandler: [
+        requirePermission("knowledge:propose"),
+        requirePrincipalAction("knowledge:propose"),
+      ],
+    },
     async (request, reply) => {
       const session = await authorizedSession(
         db,
@@ -430,12 +440,15 @@ export function registerContextFabricRoutes(
         canonicalUrl: request.body?.canonicalUrl ?? null,
         sourceRevision: request.body?.sourceRevision ?? null,
         title: request.body?.title ?? null,
-        ...(request.body?.authority
-          ? { authority: request.body.authority }
-          : {}),
         ...(workObjectClass ? { workObjectClass } : {}),
         owners,
-        metadata,
+        metadata: {
+          ...metadata,
+          _akpProvenance: {
+            observationSource: "RELAYED_CLIENT",
+            providerVerified: false,
+          },
+        },
       });
       await audit(
         db,
@@ -448,6 +461,127 @@ export function registerContextFabricRoutes(
           sessionId: session.id,
           provider,
           objectType,
+        },
+        session.spaceId,
+      );
+      return reply.code(201).send(ref);
+    },
+  );
+
+  app.get<{
+    Params: { id: string };
+    Querystring: { limit?: string };
+  }>(
+    "/v1/sessions/:id/provider-objects",
+    { preHandler: requirePermission("knowledge:read") },
+    async (request, reply) => {
+      const session = await authorizedSession(
+        db,
+        request,
+        reply,
+        request.params.id,
+      );
+      if (!session) return;
+      const parsedLimit = Number(request.query.limit ?? 50);
+      const limit = Number.isFinite(parsedLimit)
+        ? Math.max(1, Math.min(100, Math.trunc(parsedLimit)))
+        : 50;
+      const objects = await listActiveProviderPullObjects(db, {
+        spaceId: session.spaceId,
+        vaultId: session.vaultId,
+        limit,
+      });
+      return {
+        objects: objects.map((row) => {
+          const metadata = boundedObject(row.metadata ?? {}) ?? {};
+          const externalId =
+            (typeof metadata.key === "string" && metadata.key.trim()) ||
+            (typeof metadata.identifier === "string" &&
+              metadata.identifier.trim()) ||
+            String(row.object_id);
+          return {
+            connectorId: String(row.connector_id),
+            provider: String(row.provider),
+            objectId: String(row.object_id),
+            objectType: String(row.object_type),
+            externalId,
+            sourceRevision: String(row.source_version),
+            title: row.title ? String(row.title) : null,
+            canonicalUrl:
+              typeof metadata.canonicalUrl === "string"
+                ? metadata.canonicalUrl
+                : null,
+            providerHealth: String(row.provider_health ?? "AVAILABLE"),
+            providerLastErrorCode: row.provider_last_error_code
+              ? String(row.provider_last_error_code)
+              : null,
+            lifecycle: String(row.lifecycle),
+            observedAt: new Date(String(row.observed_at)).toISOString(),
+            metadata,
+          };
+        }),
+      };
+    },
+  );
+
+  app.post<{
+    Params: { id: string };
+    Body: {
+      connectorId?: string;
+      objectId?: string;
+      workObjectClass?: string;
+    };
+  }>(
+    "/v1/sessions/:id/provider-refs",
+    {
+      preHandler: [
+        requirePermission("knowledge:propose"),
+        requirePrincipalAction("knowledge:propose"),
+      ],
+    },
+    async (request, reply) => {
+      const session = await authorizedSession(
+        db,
+        request,
+        reply,
+        request.params.id,
+      );
+      if (!session) return;
+      const actor = actorOf(request);
+      if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
+      const connectorId = safeText(request.body?.connectorId, 64);
+      const objectId = safeText(request.body?.objectId, 2048);
+      if (!connectorId || !UUID_PATTERN.test(connectorId) || !objectId) {
+        return reply.code(400).send({ code: "INVALID_PROVIDER_OBJECT_REF" });
+      }
+      const requestedClass = request.body?.workObjectClass
+        ?.trim()
+        .toUpperCase();
+      if (requestedClass && !isWorkObjectClass(requestedClass)) {
+        return reply.code(400).send({ code: "INVALID_WORK_OBJECT_CLASS" });
+      }
+      const ref = await linkProviderObjectRef(db, {
+        sessionId: session.id,
+        actorId: actor.id,
+        connectorId,
+        objectId,
+        ...(requestedClass && isWorkObjectClass(requestedClass)
+          ? { workObjectClass: requestedClass }
+          : {}),
+      });
+      await audit(
+        db,
+        request,
+        "context_fabric.provider_ref.link",
+        "external_object_ref",
+        ref.id,
+        {
+          vaultId: session.vaultId,
+          sessionId: session.id,
+          connectorId,
+          provider: ref.provider,
+          objectType: ref.objectType,
+          authority: ref.authority,
         },
         session.spaceId,
       );
@@ -1003,17 +1137,12 @@ export function registerContextFabricRoutes(
       }
 
       if (parsed.data.revisionPreferences.length) {
-        const revisions = await db.pool.query<{
-          vault_id: string;
-          corpus_revision: string;
-        }>(
-          `select vault_id,corpus_revision
-             from vault_index_revisions
-            where space_id=$1 and vault_id=any($2::uuid[])`,
-          [parsed.data.scope.spaceId, parsed.data.scope.vaultIds],
-        );
+        const revisions = await readVaultIndexCorpusRevisions(db, {
+          spaceId: parsed.data.scope.spaceId,
+          vaultIds: parsed.data.scope.vaultIds,
+        });
         const byVault = new Map(
-          revisions.rows.map((row) => [row.vault_id, row.corpus_revision]),
+          revisions.map((row) => [row.vault_id, row.corpus_revision]),
         );
         const mismatch = parsed.data.revisionPreferences.some(
           (preference) =>
@@ -1543,11 +1672,7 @@ export function registerContextFabricRoutes(
       if (!spaces.length) {
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
-      const organization = await db.pool.query<{ organization_id: string }>(
-        "select organization_id from spaces where id=$1",
-        [spaces[0]],
-      );
-      const organizationId = organization.rows[0]?.organization_id;
+      const organizationId = await readSpaceOrganizationId(db, spaces[0]!);
       if (!organizationId) {
         return reply.code(404).send({ code: "ORGANIZATION_NOT_FOUND" });
       }
@@ -1565,11 +1690,7 @@ export function registerContextFabricRoutes(
         if (!UUID_PATTERN.test(vaultId)) {
           return reply.code(400).send({ code: "INVALID_VAULT_ID" });
         }
-        const vault = await db.pool.query<{ space_id: string }>(
-          "select space_id from vaults where id=$1 and enabled=true",
-          [vaultId],
-        );
-        const vaultSpaceId = vault.rows[0]?.space_id;
+        const vaultSpaceId = await readContextFabricVaultSpaceId(db, vaultId);
         if (!vaultSpaceId || !spaces.includes(vaultSpaceId)) {
           return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
         }
@@ -1684,11 +1805,7 @@ export function registerContextFabricRoutes(
       ) {
         return reply.code(403).send({ code: "SPACE_SCOPE_DENIED" });
       }
-      const organization = await db.pool.query<{ organization_id: string }>(
-        "select organization_id from spaces where id=$1",
-        [spaceId],
-      );
-      const organizationId = organization.rows[0]?.organization_id;
+      const organizationId = await readSpaceOrganizationId(db, spaceId);
       if (!organizationId) {
         return reply.code(404).send({ code: "ORGANIZATION_NOT_FOUND" });
       }

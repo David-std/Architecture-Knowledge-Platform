@@ -13,11 +13,20 @@ import {
   type OpenAICompatibleInputStrategy,
 } from "./openai-compatible-embedding.js";
 
+import {
+  baseEmbeddingInputStrategy,
+  EMBEDDING_PASSAGE_CONTEXTS,
+  embeddingPassageContext,
+  embeddingPassageContextSuffix,
+  type EmbeddingPassageContext,
+} from "./embedding-input.js";
+
 export type ConfiguredEmbeddingProviderKind =
   "local-multilingual-e5" | "openai-compatible" | "deterministic-test";
 
 export interface EmbeddingProviderEnvironment {
   readonly AKP_EMBEDDING_PROVIDER?: string;
+  readonly AKP_EMBEDDING_PASSAGE_CONTEXT?: string;
   readonly AKP_EMBEDDING_BASE_URL?: string;
   readonly AKP_EMBEDDING_MODEL?: string;
   readonly AKP_EMBEDDING_MODEL_REVISION?: string;
@@ -126,6 +135,48 @@ export function configurationHashForEmbeddingDescriptor(
       ),
     )
     .digest("hex");
+}
+
+/** Passage assembly belongs to indexers; queries keep the base model's role/prefix. */
+export function withEmbeddingPassageContext(
+  provider: EmbeddingProvider,
+  context: EmbeddingPassageContext,
+): EmbeddingProvider {
+  if (context === "body-v1") return provider;
+  const current = embeddingPassageContext(provider.descriptor.inputStrategy);
+  if (current === context) return provider;
+  if (current !== "body-v1")
+    throw new EmbeddingProviderUnavailableError(
+      "The embedding provider already applies a different passage context",
+    );
+  const configurationHash = createHash("sha256")
+    .update(
+      JSON.stringify([
+        context,
+        configurationHashForEmbeddingDescriptor(provider.descriptor),
+      ]),
+    )
+    .digest("hex");
+  return {
+    descriptor: {
+      ...provider.descriptor,
+      inputStrategy: `${provider.descriptor.inputStrategy}${embeddingPassageContextSuffix(context)}`,
+      configurationHash,
+    },
+    embed: (texts, request) => provider.embed(texts, request),
+  };
+}
+
+function configuredPassageContext(
+  env: EmbeddingProviderEnvironment,
+): EmbeddingPassageContext {
+  const value = env.AKP_EMBEDDING_PASSAGE_CONTEXT?.trim() || "body-v1";
+  if (!(EMBEDDING_PASSAGE_CONTEXTS as readonly string[]).includes(value)) {
+    throw new EmbeddingProviderUnavailableError(
+      "AKP_EMBEDDING_PASSAGE_CONTEXT is unsupported",
+    );
+  }
+  return value as EmbeddingPassageContext;
 }
 
 function descriptorDifference(
@@ -265,6 +316,61 @@ function configuredOpenAIProvider(
   });
 }
 
+/** Loopback Ollama endpoints a knowledge base may choose for embeddings. */
+export const LOCAL_EMBEDDING_BASE_URLS = [
+  "http://127.0.0.1:11434",
+  "http://127.0.0.1:11439",
+] as const;
+const OLLAMA_CONFIGURATION_PREFIX = "ollama-local-v1@";
+
+export interface VaultOllamaEmbeddingChoice {
+  model: string;
+  modelDigest: string;
+  baseUrl: string;
+  dimensions: number;
+}
+
+/**
+ * A knowledge base's chosen local Ollama embedding model. The endpoint is
+ * part of the generation's configuration version, so the index records which
+ * server and model produced its vectors and queries can reach the same one.
+ */
+export function createOllamaEmbeddingProvider(
+  choice: VaultOllamaEmbeddingChoice,
+  env: EmbeddingProviderEnvironment = process.env,
+): OpenAICompatibleEmbeddingAdapter {
+  if (
+    !(LOCAL_EMBEDDING_BASE_URLS as readonly string[]).includes(choice.baseUrl)
+  )
+    throw new EmbeddingProviderUnavailableError(
+      "Ollama embedding models must be served on a loopback endpoint",
+    );
+  return new OpenAICompatibleEmbeddingAdapter({
+    baseUrl: choice.baseUrl,
+    model: choice.model,
+    modelRevision: choice.modelDigest,
+    dimensions: choice.dimensions,
+    normalization: "l2",
+    inputStrategy: "none",
+    configurationVersion: `${OLLAMA_CONFIGURATION_PREFIX}${choice.baseUrl}`,
+    timeoutMs: positiveInteger(
+      env.AKP_EMBEDDING_TIMEOUT_MS,
+      "AKP_EMBEDDING_TIMEOUT_MS",
+      30_000,
+    ),
+    maxBatchSize: positiveInteger(
+      env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+      "AKP_EMBEDDING_MAX_BATCH_SIZE",
+      64,
+    ),
+    maxRetries: nonNegativeInteger(
+      env.AKP_EMBEDDING_MAX_RETRIES,
+      "AKP_EMBEDDING_MAX_RETRIES",
+      2,
+    ),
+  });
+}
+
 /**
  * Resolve the explicitly selected indexing provider. There is deliberately no
  * production default: an unset provider means that vector generation is not
@@ -276,18 +382,25 @@ export function createConfiguredEmbeddingProvider(
   const kind = env.AKP_EMBEDDING_PROVIDER?.trim() as
     ConfiguredEmbeddingProviderKind | undefined;
   if (!kind) return null;
+  const context = configuredPassageContext(env);
   if (kind === "local-multilingual-e5") {
-    return new LocalSemanticEmbeddingAdapter({
-      ...(env.AKP_MODEL_CACHE_DIR ? { cacheDir: env.AKP_MODEL_CACHE_DIR } : {}),
-      localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
-      maxBatchSize: positiveInteger(
-        env.AKP_EMBEDDING_MAX_BATCH_SIZE,
-        "AKP_EMBEDDING_MAX_BATCH_SIZE",
-        16,
-      ),
-    });
+    return withEmbeddingPassageContext(
+      new LocalSemanticEmbeddingAdapter({
+        ...(env.AKP_MODEL_CACHE_DIR
+          ? { cacheDir: env.AKP_MODEL_CACHE_DIR }
+          : {}),
+        localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
+        maxBatchSize: positiveInteger(
+          env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+          "AKP_EMBEDDING_MAX_BATCH_SIZE",
+          16,
+        ),
+      }),
+      context,
+    );
   }
-  if (kind === "openai-compatible") return configuredOpenAIProvider(env);
+  if (kind === "openai-compatible")
+    return withEmbeddingPassageContext(configuredOpenAIProvider(env), context);
   if (kind === "deterministic-test") {
     if (
       env.NODE_ENV === "production" ||
@@ -298,7 +411,10 @@ export function createConfiguredEmbeddingProvider(
         "Deterministic embeddings are unavailable in production and require an explicit test/benchmark opt-in",
       );
     }
-    return new DeterministicEmbeddingAdapter();
+    return withEmbeddingPassageContext(
+      new DeterministicEmbeddingAdapter(),
+      context,
+    );
   }
   throw new EmbeddingProviderUnavailableError(
     `Unsupported AKP_EMBEDDING_PROVIDER: ${String(kind)}`,
@@ -321,8 +437,27 @@ export function createEmbeddingProviderForGeneration(
         16,
       ),
     });
+  } else if (
+    generation.provider === "openai-compatible-http" &&
+    generation.configurationVersion.startsWith(OLLAMA_CONFIGURATION_PREFIX)
+  ) {
+    // A knowledge base's own Ollama choice: the index names its endpoint.
+    provider = createOllamaEmbeddingProvider(
+      {
+        model: generation.model,
+        modelDigest: generation.modelRevision,
+        baseUrl: generation.configurationVersion.slice(
+          OLLAMA_CONFIGURATION_PREFIX.length,
+        ),
+        dimensions: generation.dimensions,
+      },
+      env,
+    );
   } else if (generation.provider === "openai-compatible-http") {
-    provider = configuredOpenAIProvider(env, generation);
+    provider = configuredOpenAIProvider(env, {
+      ...generation,
+      inputStrategy: baseEmbeddingInputStrategy(generation.inputStrategy),
+    });
   } else if (generation.provider === "local-deterministic") {
     if (
       env.NODE_ENV === "production" ||
@@ -339,14 +474,66 @@ export function createEmbeddingProviderForGeneration(
       `No embedding provider is registered for ${generation.provider}`,
     );
   }
+  provider = withEmbeddingPassageContext(
+    provider,
+    embeddingPassageContext(generation.inputStrategy),
+  );
   assertEmbeddingDescriptorCompatible(generation, provider.descriptor);
   return provider;
 }
 
+/**
+ * Reuses one provider per embedding configuration, so a local model is loaded
+ * once per process instead of once per query. The key is the model and
+ * preprocessing configuration only: generations and corpus revisions that
+ * share it embed queries identically. Failed resolutions are not cached, and
+ * the least recently used configuration is dropped beyond `maxEntries`.
+ */
+export function cachedEmbeddingProviderResolver(
+  resolve: EmbeddingProviderResolver = createEmbeddingProviderForGeneration,
+  maxEntries = 4,
+): EmbeddingProviderResolver {
+  const cache = new Map<string, Promise<EmbeddingProvider>>();
+  return (generation) => {
+    const key = JSON.stringify(
+      canonicalize({
+        provider: generation.provider,
+        model: generation.model,
+        modelRevision: generation.modelRevision,
+        dimensions: generation.dimensions,
+        normalization: generation.normalization,
+        inputStrategy: generation.inputStrategy,
+        configurationVersion: generation.configurationVersion,
+        configurationHash: generation.configurationHash ?? null,
+      }),
+    );
+    const cached = cache.get(key);
+    if (cached) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached;
+    }
+    const pending = Promise.resolve().then(() => resolve(generation));
+    cache.set(key, pending);
+    pending.catch(() => {
+      if (cache.get(key) === pending) cache.delete(key);
+    });
+    while (cache.size > maxEntries) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+    return pending;
+  };
+}
+
+/** Process-wide resolver behind the default QueryEmbeddingService. */
+const sharedEmbeddingProviderResolver = cachedEmbeddingProviderResolver();
+
 /** Embeds queries with the exact provider and preprocessing of a generation. */
 export class QueryEmbeddingService {
   constructor(
-    private readonly resolveProvider: EmbeddingProviderResolver = createEmbeddingProviderForGeneration,
+    private readonly resolveProvider: EmbeddingProviderResolver = sharedEmbeddingProviderResolver,
   ) {}
 
   async embedQuery(
@@ -375,5 +562,34 @@ export class QueryEmbeddingService {
       }
     }
     return vector;
+  }
+
+  /**
+   * Passage vectors for text that is not in the index (for example a
+   * document's text at an earlier revision), from the same provider and with
+   * the same checks as a query vector.
+   */
+  async embedPassages(
+    passages: readonly string[],
+    generation: ActiveEmbeddingGenerationDescriptor,
+    signal?: AbortSignal,
+  ): Promise<number[][]> {
+    if (!passages.length) return [];
+    const provider = await this.resolveProvider(generation);
+    assertEmbeddingDescriptorCompatible(generation, provider.descriptor);
+    const vectors = await provider.embed(passages, {
+      role: "passage",
+      ...(signal ? { signal } : {}),
+    });
+    if (
+      vectors.length !== passages.length ||
+      vectors.some(
+        (vector) =>
+          vector.length !== generation.dimensions ||
+          vector.some((value) => !Number.isFinite(value)),
+      )
+    )
+      throw new Error("EMBEDDING_PASSAGE_VECTOR_INVALID");
+    return vectors;
   }
 }

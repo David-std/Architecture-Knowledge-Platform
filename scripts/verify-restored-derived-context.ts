@@ -2,11 +2,10 @@ import "dotenv/config";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { allReaders, buildCodeMap } from "../packages/code-map/src/index.js";
 import {
-  GraphifyCodeGraphAdapter,
-  createCodeSnapshot,
-  defaultCodeGraphOptions,
-  planCodeGraphProjection,
+  codeGraphFromMap,
+  codeGraphProjection,
 } from "../packages/project-adapter/src/index.js";
 import {
   Postgres,
@@ -29,10 +28,7 @@ if (!repositoryPath || !commit || !spaceId || !vaultId) {
   throw new Error("--repo, --commit, --space-id and --vault-id are required.");
 }
 const databaseUrl = process.env.DATABASE_URL;
-const graphifyExecutable = process.env.AKP_GRAPHIFY_EXECUTABLE;
-if (!databaseUrl || !graphifyExecutable) {
-  throw new Error("DATABASE_URL and AKP_GRAPHIFY_EXECUTABLE are required.");
-}
+if (!databaseUrl) throw new Error("DATABASE_URL is required.");
 const outputPath = path.resolve(
   process.env.AKP_RESTORED_DERIVED_REPORT ??
     "reports/ci/restored-derived-context.json",
@@ -106,31 +102,28 @@ try {
     throw new Error("RESTORED_EPISTEMIC_GRAPH_NOT_ACTIVE");
   }
 
-  const snapshot = await createCodeSnapshot({ repositoryPath, commit });
-  const adapter = new GraphifyCodeGraphAdapter({
-    executable: graphifyExecutable,
-    incremental: false,
+  const map = await buildCodeMap({
+    root: repositoryPath,
+    repository: "restored",
+    extractors: allReaders(),
   });
-  const artifact = await adapter.analyze(snapshot, {
-    ...defaultCodeGraphOptions(),
-    timeoutMs: 180000,
+  if (map.commit !== commit) throw new Error("RESTORED_COMMIT_MISMATCH");
+  const artifact = codeGraphFromMap(map, {
+    repository: "restored",
+    buildHash: sha256(JSON.stringify(map)),
+    madeAt: new Date(),
   });
-  if (
-    artifact.provider !== "graphify" ||
-    artifact.providerVersion !== "0.9.63" ||
-    artifact.nodes.length === 0 ||
-    artifact.edges.length === 0
-  ) {
+  if (artifact.nodes.length === 0 || artifact.edges.length === 0) {
     throw new Error("RESTORED_CODE_GRAPH_ARTIFACT_INCOMPLETE");
   }
   const codeScope = `recovery:code:${vaultId}`;
-  const codePlan = planCodeGraphProjection({
+  const codeGraph = codeGraphProjection({
     artifact,
     spaceId,
     vaultId,
     scopeId: codeScope,
   });
-  const codeActive = await graphStore.build(codePlan.projection);
+  const codeActive = await graphStore.build(codeGraph);
   if (codeActive.lifecycle !== "ACTIVE" || codeActive.freshness !== "FRESH") {
     throw new Error("RESTORED_CODE_GRAPH_NOT_ACTIVE");
   }
@@ -266,7 +259,6 @@ try {
       freshness: codeActive.freshness,
       nodes: byDomain.get("CODE")?.nodes ?? 0,
       edges: byDomain.get("CODE")?.edges ?? 0,
-      skippedCandidateEdges: codePlan.skippedCandidateEdgeIds.length,
     },
     agentContext: {
       status: "PROVEN",

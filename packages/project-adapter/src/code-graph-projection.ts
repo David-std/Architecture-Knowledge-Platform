@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type {
   CodeGraphArtifact,
-  CodeGraphEdge,
   GraphProjectionArtifact,
   GraphProjectionEdgeInput,
   GraphProjectionNodeInput,
@@ -13,22 +12,6 @@ export interface CodeGraphProjectionInput {
   vaultId: string | null;
   scopeId: string;
   authorizationPathPrefix?: string;
-}
-
-export interface CodeGraphCandidateEdge {
-  id: string;
-  sourceId: string;
-  targetId: string;
-  relation: CodeGraphEdge["relation"];
-  derivation: Extract<CodeGraphEdge["derivation"], "INFERRED" | "AMBIGUOUS">;
-  confidence?: number;
-  locator?: CodeGraphEdge["locator"];
-}
-
-export interface CodeGraphProjectionPlan {
-  projection: GraphProjectionArtifact;
-  skippedCandidateEdgeIds: string[];
-  candidateEdges: CodeGraphCandidateEdge[];
 }
 
 function sha256(value: string): string {
@@ -103,16 +86,12 @@ function locatorRef(input: {
   );
 }
 
-export function codeGraphProjectionRevision(
-  artifact: Pick<CodeGraphArtifact, "commitSha" | "configurationHash">,
-): string {
-  return artifact.commitSha + ":" + artifact.configurationHash;
-}
-
-export function planCodeGraphProjection(
+/** The code of a project as one revision of the federated graph. */
+export function codeGraphProjection(
   input: CodeGraphProjectionInput,
-): CodeGraphProjectionPlan {
-  const revision = codeGraphProjectionRevision(input.artifact);
+): GraphProjectionArtifact {
+  const revision =
+    input.artifact.commitSha + ":" + input.artifact.configurationHash;
   const nodeById = new Map(input.artifact.nodes.map((node) => [node.id, node]));
   const nodes: GraphProjectionNodeInput[] = input.artifact.nodes.map(
     (node) => ({
@@ -147,28 +126,8 @@ export function planCodeGraphProjection(
     }),
   );
 
-  const skippedCandidateEdgeIds: string[] = [];
-  const candidateEdges: CodeGraphCandidateEdge[] = [];
   const edges: GraphProjectionEdgeInput[] = [];
   for (const edge of input.artifact.edges) {
-    if (
-      edge.derivation !== "EXTRACTED" &&
-      edge.derivation !== "STATICALLY_RESOLVED"
-    ) {
-      skippedCandidateEdgeIds.push(edge.id);
-      candidateEdges.push({
-        id: edge.id,
-        sourceId: edge.sourceId,
-        targetId: edge.targetId,
-        relation: edge.relation,
-        derivation: edge.derivation,
-        ...(edge.confidence === undefined
-          ? {}
-          : { confidence: edge.confidence }),
-        ...(edge.locator ? { locator: edge.locator } : {}),
-      });
-      continue;
-    }
     const from = nodeById.get(edge.sourceId);
     const to = nodeById.get(edge.targetId);
     if (!from || !to) {
@@ -248,23 +207,17 @@ export function planCodeGraphProjection(
   );
 
   return {
-    projection: {
-      graphDomain: "CODE",
-      spaceId: input.spaceId,
-      vaultId: input.vaultId,
-      scopeId: input.scopeId,
-      revision,
-      sourceRevision: input.artifact.commitSha,
-      sourceHash,
-      provider: input.artifact.provider,
-      providerVersion: input.artifact.providerVersion,
-      configurationVersion: input.artifact.configurationHash,
-      nodes,
-      edges,
-    },
-    skippedCandidateEdgeIds: skippedCandidateEdgeIds.sort(),
-    candidateEdges: candidateEdges.sort((left, right) =>
-      left.id.localeCompare(right.id),
-    ),
+    graphDomain: "CODE",
+    spaceId: input.spaceId,
+    vaultId: input.vaultId,
+    scopeId: input.scopeId,
+    revision,
+    sourceRevision: input.artifact.commitSha,
+    sourceHash,
+    provider: input.artifact.provider,
+    providerVersion: input.artifact.providerVersion,
+    configurationVersion: input.artifact.configurationHash,
+    nodes,
+    edges,
   };
 }

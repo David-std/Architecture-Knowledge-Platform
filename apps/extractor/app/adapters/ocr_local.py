@@ -16,18 +16,29 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+import httpx
+from PIL import Image, ImageFilter, ImageOps
 
-from ..models import ArtifactItem, BoundingBox, DocumentArtifact, PageArtifact, StructuralLocator
+from ..models import (
+    ArtifactItem,
+    BoundingBox,
+    DocumentArtifact,
+    PageArtifact,
+    PageBox,
+    StructuralLocator,
+)
 from ..ports import (
     AdapterAvailability,
     CapabilityNotConfigured,
     CapabilityStatus,
+    CostPolicy,
     DocumentExtractionRequest,
     DocumentIntelligenceError,
     DocumentIntelligencePort,
+    PrivacyPolicy,
 )
 from .base import infer_media_type, sha256_path
+from .vision import configured_vision_describer
 
 
 class _OcrWord(dict[str, Any]):
@@ -65,6 +76,57 @@ def _render_pdf(path: Path, directory: Path, dpi: int) -> list[Path]:
     return pages
 
 
+# ISO 639-1 document language -> Tesseract model, with English kept for the
+# identifiers, codes and loanwords that technical documents mix in.
+_TESSERACT_LANGUAGES = {"es": "spa+eng", "en": "eng"}
+_CONFIDENT_WORD = 60.0
+
+
+def _installed_tesseract_languages() -> set[str]:
+    executable = _tool("tesseract")
+    if executable is None:
+        return set()
+    process = subprocess.run(
+        [executable, "--list-langs"], capture_output=True, text=True, check=False, timeout=30
+    )
+    lines = (process.stdout or "").splitlines()
+    return {line.strip() for line in lines[1:] if line.strip()}
+
+
+def _ocr_language(configured: str | None, document_language: str | None) -> str | None:
+    """The explicit OCR language, else the model for the document language when
+    every model it needs is installed."""
+
+    if configured:
+        return configured
+    wanted = _TESSERACT_LANGUAGES.get((document_language or "").lower())
+    if not wanted:
+        return None
+    installed = _installed_tesseract_languages()
+    return wanted if all(part in installed for part in wanted.split("+")) else None
+
+
+def _layout_image(path: Path, directory: Path) -> Path:
+    """A copy of the page for layout OCR: grey, full contrast, and without the
+    thin dark rules (box borders, table lines, arrows) that make Tesseract
+    discard the labels they enclose. Word boxes keep the page's coordinates."""
+
+    target = directory / f"layout-{path.stem}.png"
+    with Image.open(path) as image:
+        grey = ImageOps.autocontrast(image.convert("L"))
+        grey.filter(ImageFilter.MaxFilter(3)).save(target, format="PNG")
+    return target
+
+
+def _confident_words(words: list[_OcrWord]) -> int:
+    return sum(
+        1
+        for word in words
+        if float(word["confidence"]) >= _CONFIDENT_WORD
+        and sum(character.isalnum() for character in str(word["text"])) >= 2
+    )
+
+
 def _tesseract_tsv(path: Path, *, language: str | None, psm: int) -> list[_OcrWord]:
     executable = _tool("tesseract")
     if executable is None:
@@ -83,7 +145,11 @@ def _tesseract_tsv(path: Path, *, language: str | None, psm: int) -> list[_OcrWo
         raise DocumentIntelligenceError(
             f"Tesseract OCR failed: {process.stderr.strip() or 'unknown error'}"
         )
-    reader = csv.DictReader(process.stdout.splitlines(), delimiter="\t")
+    # Tesseract never quotes its columns: a quotation mark is a character it
+    # read, and taking it as CSV quoting swallows the words that follow.
+    reader = csv.DictReader(
+        process.stdout.split("\n"), delimiter="\t", quoting=csv.QUOTE_NONE
+    )
     words: list[_OcrWord] = []
     for row in reader:
         text = str(row.get("text", "") or "").strip()
@@ -135,7 +201,12 @@ def _line_bbox(words: list[_OcrWord]) -> BoundingBox:
 
 
 def _page_items(
-    words: list[_OcrWord], *, source_hash: str, source_ref: str, page: int
+    words: list[_OcrWord],
+    *,
+    source_hash: str,
+    source_ref: str,
+    page: int,
+    page_size: tuple[int, int],
 ) -> tuple[list[ArtifactItem], list[BoundingBox], list[float]]:
     grouped: dict[tuple[int, int, int], list[_OcrWord]] = defaultdict(list)
     for word in words:
@@ -160,6 +231,16 @@ def _page_items(
         confidence = (
             sum(valid_confidences) / len(valid_confidences) if valid_confidences else None
         )
+        # The line's word boxes are in the rasterized page's pixels; the
+        # normalized box places it on any rendering of the same page.
+        page_box = PageBox.from_edges(
+            box.x,
+            box.y,
+            box.x + box.width,
+            box.y + box.height,
+            page_width=page_size[0],
+            page_height=page_size[1],
+        )
         locator = StructuralLocator(
             kind="paragraph",
             source_hash=source_hash,
@@ -167,6 +248,7 @@ def _page_items(
             page=page,
             index=index,
             region=box,
+            page_boxes=[page_box] if page_box else [],
         )
         items.append(
             ArtifactItem(
@@ -212,6 +294,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
             provider="tesseract",
             benchmark_required=False,
             ocr=True,
+            visual_captioning=available and configured_vision_describer() is not None,
         )
 
     def extract(self, request: DocumentExtractionRequest) -> DocumentArtifact:
@@ -221,7 +304,12 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         source_ref = request.source_uri or request.source_id
         media_type = infer_media_type(request.source_path, request.media_type)
         language_raw = request.configuration.get("ocr_language")
-        language = str(language_raw).strip() if language_raw else None
+        language_code = request.configuration.get("language")
+        description_language = str(language_code).strip() if language_code else None
+        language = _ocr_language(
+            str(language_raw).strip() if language_raw else None, description_language
+        )
+        layout_pass = request.configuration.get("ocr_layout_pass", True) is not False
         psm_raw = request.configuration.get("ocr_psm", 6)
         try:
             psm = int(psm_raw)
@@ -237,7 +325,17 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         if dpi < 72 or dpi > 600:
             raise DocumentIntelligenceError("ocr_pdf_dpi must be between 72 and 600")
 
+        describer = configured_vision_describer()
+        if describer is not None and describer.mode == "remote" and (
+            request.privacy_policy == PrivacyPolicy.LOCAL_ONLY
+            or request.cost_policy == CostPolicy.NO_PAID
+        ):
+            # A remote provider may not see this source, or may charge for it.
+            describer = None
         paragraphs: list[ArtifactItem] = []
+        figures: list[ArtifactItem] = []
+        ordered: list[ArtifactItem] = []
+        vision_failures = 0
         pages: list[PageArtifact] = []
         boxes: list[BoundingBox] = []
         confidences: list[float] = []
@@ -270,19 +368,58 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                     )
                 )
                 page_words = _tesseract_tsv(page_path, language=language, psm=psm)
+                ocr_pass = "configured"
+                if layout_pass:
+                    # Figures, forms and diagrams place labels in boxes and
+                    # columns that a uniform-block pass misses. The layout
+                    # pass wins only when it reads more confident words.
+                    layout_words = _tesseract_tsv(
+                        _layout_image(page_path, temporary), language=language, psm=3
+                    )
+                    if _confident_words(layout_words) > _confident_words(page_words):
+                        page_words, ocr_pass = layout_words, "layout"
+                pages[-1].metadata["ocr_pass"] = ocr_pass
                 items, page_boxes, page_confidences = _page_items(
                     page_words,
                     source_hash=source_hash,
                     source_ref=source_ref,
                     page=page_number,
+                    page_size=(width, height),
                 )
                 paragraphs.extend(items)
+                ordered.extend(items)
                 boxes.extend(page_boxes)
                 confidences.extend(page_confidences)
+                if describer is not None and len(figures) < describer.max_images:
+                    try:
+                        description = describer.describe(
+                            page_path,
+                            language=description_language,
+                            recognised_text=" ".join(
+                                item.text or "" for item in items
+                            ),
+                        )
+                    except (httpx.HTTPError, OSError, ValueError):
+                        # A description enriches OCR; its absence never
+                        # fails the extraction.
+                        vision_failures += 1
+                    else:
+                        figure = describer.item(
+                            description,
+                            source_hash=source_hash,
+                            source_ref=source_ref,
+                            page=page_number,
+                        )
+                        figures.append(figure)
+                        ordered.append(figure)
 
         warnings: list[str] = []
         if not paragraphs:
             warnings.append("OCR_NO_TEXT_DETECTED")
+        if vision_failures:
+            warnings.append("VISION_DESCRIPTION_FAILED")
+        if figures and describer is not None and describer.mode == "remote":
+            warnings.append("REMOTE_VISION_PROVIDER_USED")
         if confidences and min(confidences) < 40:
             warnings.append("OCR_LOW_CONFIDENCE_WORDS_PRESENT")
         average_confidence = (
@@ -291,7 +428,7 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
         source_locator = StructuralLocator(
             kind="source", source_hash=source_hash, path=source_ref
         )
-        locators = [source_locator, *[page.locator for page in pages], *[item.locator for item in paragraphs]]
+        locators = [source_locator, *[page.locator for page in pages], *[item.locator for item in ordered]]
         return DocumentArtifact(
             source_id=request.source_id,
             source_hash=source_hash,
@@ -303,14 +440,18 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 "ocr_executed": True,
                 "ocr_language": language,
                 "ocr_psm": psm,
+                "ocr_layout_pass": layout_pass,
                 "ocr_pdf_dpi": dpi,
+                "visual_captioning": bool(figures),
+                **({"vision_model": describer.model} if figures and describer else {}),
                 **request.configuration,
             },
             pages=pages,
-            blocks=list(paragraphs),
+            blocks=list(ordered),
             paragraphs=paragraphs,
+            figures=figures,
             bounding_boxes=boxes,
-            reading_order=[item.id for item in paragraphs if item.id],
+            reading_order=[item.id for item in ordered if item.id],
             locators=locators,
             warnings=warnings,
             quality="OCR_EXECUTED",
@@ -319,5 +460,6 @@ class TesseractOcrAdapter(DocumentIntelligencePort):
                 "ocr_lines": len(paragraphs),
                 "ocr_words": len(confidences),
                 "average_confidence": average_confidence,
+                "generated_descriptions": len(figures),
             },
         )

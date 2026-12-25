@@ -1,6 +1,7 @@
 import type { Postgres, PostgresPoolClient } from "./index.js";
 import { workspaceContextRevisionState } from "./context-revision-set.js";
 import { appendOutboxEvent } from "./outbox.js";
+import { SERVABLE_EXTERNAL_REF_PREDICATE } from "./source-connectors.js";
 import { appendWorkspaceEventInTransaction } from "./workspace-coordination.js";
 
 export type ExternalObjectAuthority =
@@ -205,7 +206,6 @@ export async function upsertExternalObjectRef(
     canonicalUrl?: string | null;
     sourceRevision?: string | null;
     title?: string | null;
-    authority?: ExternalObjectAuthority;
     workObjectClass?: WorkObjectClass | null;
     owners?: string[];
     metadata?: Record<string, unknown>;
@@ -228,7 +228,7 @@ export async function upsertExternalObjectRef(
        ) values(
          $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14
        )
-       on conflict(vault_id,provider,object_type,external_id) do update
+       on conflict(vault_id,session_id,provider,object_type,external_id)\n         where session_id is not null do update
          set session_id=excluded.session_id,
              canonical_url=excluded.canonical_url,
              source_revision=excluded.source_revision,
@@ -250,7 +250,7 @@ export async function upsertExternalObjectRef(
         input.canonicalUrl?.trim() || null,
         input.sourceRevision?.trim() || null,
         input.title?.trim() || null,
-        input.authority ?? "SYSTEM_OF_RECORD",
+        "REFERENCE",
         JSON.stringify(input.metadata ?? {}),
         JSON.stringify(input.owners ?? []),
         input.observedAt ?? new Date(),
@@ -291,6 +291,154 @@ export async function upsertExternalObjectRef(
   }
 }
 
+export async function linkProviderObjectRef(
+  db: Postgres,
+  input: {
+    sessionId: string;
+    actorId: string;
+    connectorId: string;
+    objectId: string;
+    workObjectClass?: WorkObjectClass | null;
+  },
+): Promise<ExternalObjectRefRecord> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const scope = await requireSessionParticipant(
+      client,
+      input.sessionId,
+      input.actorId,
+    );
+    const providerObject = await client.query<Record<string, unknown>>(
+      `select r.id connector_id,r.source_system,r.connector_mode,r.state,
+              o.object_id,o.object_type,o.source_version,o.lifecycle,o.title,
+              o.metadata,o.observed_at,c.provider_health,
+              c.provider_last_error_code
+         from source_connector_registrations r
+         join source_connector_objects o on o.connector_id=r.id
+         join source_connector_checkpoints c on c.connector_id=r.id
+        where r.id=$1 and o.object_id=$2
+          and r.space_id=$3 and r.vault_id=$4
+          and r.connector_mode='PROVIDER_PULL'
+          and r.state='ACTIVE'
+        limit 1`,
+      [input.connectorId, input.objectId, scope.spaceId, scope.vaultId],
+    );
+    const providerRow = providerObject.rows[0];
+    if (!providerRow) throw fabricError("PROVIDER_OBJECT_NOT_FOUND", 404);
+    if (String(providerRow.lifecycle) !== "ACTIVE") {
+      throw fabricError("PROVIDER_OBJECT_NOT_ACTIVE", 409);
+    }
+
+    const sourceMetadata = recordObject(providerRow.metadata);
+    const externalId =
+      (typeof sourceMetadata.key === "string" && sourceMetadata.key.trim()) ||
+      (typeof sourceMetadata.identifier === "string" &&
+        sourceMetadata.identifier.trim()) ||
+      String(providerRow.object_id);
+    const canonicalUrl =
+      typeof sourceMetadata.canonicalUrl === "string" &&
+      sourceMetadata.canonicalUrl.trim()
+        ? sourceMetadata.canonicalUrl.trim()
+        : null;
+    const providerHealth = String(providerRow.provider_health ?? "AVAILABLE");
+    const metadata = {
+      ...sourceMetadata,
+      _akpProvenance: {
+        observationSource: "AUTHENTICATED_PROVIDER_ADAPTER",
+        providerVerified: true,
+        connectorId: input.connectorId,
+        providerObjectId: String(providerRow.object_id),
+        providerHealth,
+        providerLastErrorCode: providerRow.provider_last_error_code
+          ? String(providerRow.provider_last_error_code)
+          : null,
+        lifecycle: String(providerRow.lifecycle),
+      },
+    };
+    const result = await client.query<Record<string, unknown>>(
+      `insert into external_object_refs(
+         space_id,vault_id,session_id,provider,object_type,external_id,
+         canonical_url,source_revision,title,authority,metadata,owners,
+         observed_at,work_object_class
+       ) values(
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,'MIRRORED_PROJECTION',$10::jsonb,
+         '[]'::jsonb,$11,$12
+       )
+       on conflict(vault_id,session_id,provider,object_type,external_id)\n         where session_id is not null do update
+         set session_id=excluded.session_id,
+             canonical_url=excluded.canonical_url,
+             source_revision=excluded.source_revision,
+             title=excluded.title,
+             authority='MIRRORED_PROJECTION',
+             work_object_class=excluded.work_object_class,
+             metadata=excluded.metadata,
+             observed_at=excluded.observed_at,
+             updated_at=now()
+       returning *`,
+      [
+        scope.spaceId,
+        scope.vaultId,
+        input.sessionId,
+        String(providerRow.source_system),
+        String(providerRow.object_type),
+        externalId,
+        canonicalUrl,
+        String(providerRow.source_version),
+        providerRow.title ? String(providerRow.title) : null,
+        JSON.stringify(metadata),
+        providerRow.observed_at,
+        input.workObjectClass ?? null,
+      ],
+    );
+    const row = result.rows[0];
+    if (!row) throw fabricError("PROVIDER_OBJECT_REF_LINK_FAILED", 500);
+
+    await client.query(
+      `insert into external_object_provider_links(
+         external_ref_id,connector_id,object_id
+       ) values($1,$2,$3)
+       on conflict(external_ref_id) do update
+         set connector_id=excluded.connector_id,
+             object_id=excluded.object_id,
+             linked_at=now()`,
+      [row.id, input.connectorId, input.objectId],
+    );
+
+    await appendOutboxEvent(client, {
+      eventType: "ExternalObjectRefUpserted",
+      resourceId: String(row.id),
+      organizationId: scope.organizationId,
+      spaceId: scope.spaceId,
+      vaultId: scope.vaultId,
+      payload: {
+        sessionId: input.sessionId,
+        actorId: input.actorId,
+        provider: String(row.provider),
+        objectType: String(row.object_type),
+        externalId: String(row.external_id),
+        authority: "MIRRORED_PROJECTION",
+        providerVerified: true,
+        connectorId: input.connectorId,
+        providerObjectId: input.objectId,
+        workObjectClass: row.work_object_class
+          ? String(row.work_object_class)
+          : null,
+        sourceRevision: row.source_revision
+          ? String(row.source_revision)
+          : null,
+      },
+    });
+    await client.query("commit");
+    return normalizeExternalRef(row);
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function listExternalObjectRefsForSession(
   db: Postgres,
   sessionId: string,
@@ -301,9 +449,10 @@ export async function listExternalObjectRefsForSession(
     await client.query("begin isolation level repeatable read read only");
     await requireSessionParticipant(client, sessionId, actorId);
     const result = await client.query<Record<string, unknown>>(
-      `select * from external_object_refs
-        where session_id=$1
-        order by provider,object_type,external_id`,
+      `select r.* from external_object_refs r
+        where r.session_id=$1
+          and ${SERVABLE_EXTERNAL_REF_PREDICATE}
+        order by r.provider,r.object_type,r.external_id`,
       [sessionId],
     );
     await client.query("commit");
@@ -1173,4 +1322,69 @@ export async function listWorkActivityForSession(
   } finally {
     client.release();
   }
+}
+
+/** The active objects observed by a vault's active provider-pull connectors. */
+export async function listActiveProviderPullObjects(
+  db: Postgres,
+  input: { spaceId: string; vaultId: string; limit: number },
+): Promise<Record<string, unknown>[]> {
+  const result = await db.pool.query<Record<string, unknown>>(
+    `select r.id connector_id,r.source_system provider,
+                o.object_id,o.object_type,o.source_version,o.lifecycle,o.title,
+                o.metadata,o.observed_at,c.provider_health,
+                c.provider_last_error_code
+           from source_connector_registrations r
+           join source_connector_objects o on o.connector_id=r.id
+           join source_connector_checkpoints c on c.connector_id=r.id
+          where r.space_id=$1 and r.vault_id=$2
+            and r.connector_mode='PROVIDER_PULL'
+            and r.state='ACTIVE'
+            and o.lifecycle='ACTIVE'
+          order by o.observed_at desc,r.source_system,o.object_id
+          limit $3`,
+    [input.spaceId, input.vaultId, input.limit],
+  );
+  return result.rows;
+}
+
+/** The indexed corpus revision of each of the space's given vaults. */
+export async function readVaultIndexCorpusRevisions(
+  db: Postgres,
+  input: { spaceId: string; vaultIds: readonly string[] },
+): Promise<Array<{ vault_id: string; corpus_revision: string }>> {
+  const revisions = await db.pool.query<{
+    vault_id: string;
+    corpus_revision: string;
+  }>(
+    `select vault_id,corpus_revision
+             from vault_index_revisions
+            where space_id=$1 and vault_id=any($2::uuid[])`,
+    [input.spaceId, input.vaultIds],
+  );
+  return revisions.rows;
+}
+
+/** The organization a space belongs to. */
+export async function readSpaceOrganizationId(
+  db: Postgres,
+  spaceId: string,
+): Promise<string | undefined> {
+  const organization = await db.pool.query<{ organization_id: string }>(
+    "select organization_id from spaces where id=$1",
+    [spaceId],
+  );
+  return organization.rows[0]?.organization_id;
+}
+
+/** The space of an enabled vault, for a Context Fabric policy read. */
+export async function readContextFabricVaultSpaceId(
+  db: Postgres,
+  vaultId: string,
+): Promise<string | undefined> {
+  const vault = await db.pool.query<{ space_id: string }>(
+    "select space_id from vaults where id=$1 and enabled=true",
+    [vaultId],
+  );
+  return vault.rows[0]?.space_id;
 }
