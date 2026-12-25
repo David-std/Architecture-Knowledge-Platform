@@ -995,6 +995,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .string()
           .optional()
           .describe("Its name; not needed when there is only one."),
+        vaultId: z
+          .string()
+          .guid()
+          .optional()
+          .describe(
+            "Only the repositories of this knowledge base; all you reach without it.",
+          ),
         all: z
           .boolean()
           .default(false)
@@ -1003,35 +1010,66 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           ),
       },
     },
-    async ({ question, about, project, all }) => {
-      if (question === "repositories") {
-        const { projects } = (await api("/v1/projects/maps")) as {
-          projects: Array<{
-            slug: string;
-            repositoryUrl: string | null;
-            map: { commit: string; madeAt: string; files: number } | null;
-          }>;
-        };
+    async ({ question, about, project, vaultId, all }) => {
+      const { vaults } = (await api("/v1/vaults")) as {
+        vaults: Array<{ id: string; name: string }>;
+      };
+      const seen = new Set<string>();
+      const repositories = (
+        await Promise.all(
+          vaults
+            .filter(({ id }) => !vaultId || id === vaultId)
+            .map(async ({ id: base }) => {
+              const answer = (await api(
+                `/v1/projects/maps?vaultId=${encodeURIComponent(base)}`,
+              )) as {
+                projects: Array<{
+                  id: string;
+                  slug: string;
+                  vaultId: string;
+                  repositoryUrl: string | null;
+                  map: { commit: string; madeAt: string; files: number } | null;
+                }>;
+              };
+              return answer.projects;
+            }),
+        )
+      )
+        .flat()
+        .filter(({ id }) => !seen.has(id) && seen.add(id));
+      const inBase = (id: string) =>
+        vaults.find((vault) => vault.id === id)?.name ?? id;
+      const listed = repositories
+        .map(
+          ({ slug, vaultId: base, repositoryUrl, map }) =>
+            `${slug}${repositoryUrl ? ` ${repositoryUrl}` : ""}, in ${inBase(base)} (vaultId ${base}): ${
+              map
+                ? `${map.files} files at ${map.commit.slice(0, 10)}, mapped ${map.madeAt}`
+                : "no map yet; run akp project push in a copy of it"
+            }`,
+        )
+        .join("\n");
+      if (question === "repositories")
         return {
           content: [
             {
               type: "text" as const,
-              text: projects.length
-                ? projects
-                    .map(
-                      ({ slug, repositoryUrl, map }) =>
-                        `${slug}${repositoryUrl ? ` ${repositoryUrl}` : ""}: ${
-                          map
-                            ? `${map.files} files at ${map.commit.slice(0, 10)}, mapped ${map.madeAt}`
-                            : "no map yet; run akp project push in a copy of it"
-                        }`,
-                    )
-                    .join("\n")
-                : "No repository yet. Run akp project push inside one.",
+              text:
+                listed || "No repository yet. Run akp project push inside one.",
             },
           ],
         };
-      }
+      const asked = repositories.filter(
+        ({ id, slug, map }) =>
+          (project ? [id, slug].includes(project) : true) && map,
+      );
+      if (asked.length !== 1)
+        throw new Error(
+          asked.length
+            ? `AKP_REPOSITORY_REQUIRED: say which with project, and with vaultId when two have the same name. They are:\n${listed}`
+            : `AKP_REPOSITORY_NOT_MAPPED: there is no map of that. These are the repositories:\n${listed || "none"}`,
+        );
+      const [chosen] = asked;
       const names = {
         overview: [],
         find: ["q"],
@@ -1053,14 +1091,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         ["symbol", "file", "impact", "classes", "changes"].includes(question)
       )
         query.set("all", "true");
+      query.set("vaultId", chosen!.vaultId);
       const said = (await api(
-        `/v1/projects/${encodeURIComponent(project ?? "-")}/map/${question === "find" ? "search" : question}?${query}`,
+        `/v1/projects/${encodeURIComponent(chosen!.id)}/map/${question === "find" ? "search" : question}?${query}`,
       )) as { text: string; commit: string };
       return {
         content: [
           {
             type: "text" as const,
-            text: `${said.text}\n(map of ${said.commit.slice(0, 10)})`,
+            text: `${said.text}\n(map of ${chosen!.slug} at ${said.commit.slice(0, 10)})`,
           },
         ],
       };

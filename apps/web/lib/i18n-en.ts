@@ -2397,6 +2397,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Lo último que se añadió": "Latest added",
   "Lo último que se decidió": "Decided last",
   "Lo usan": "Used by",
+  "Los {0} repositorios": "The {0} repositories",
   "Los agentes añaden fuentes": "Agents add sources",
   "los agentes descartan pull requests abiertos.":
     "agents discard open pull requests.",
@@ -3551,6 +3552,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "It is searched by words. This server has no model to search by meaning.",
   "Se busca por palabras. Falló la preparación de la búsqueda por significado: prueba a reindexar la base.":
     "It is searched by words. Preparing the search by meaning failed: try indexing the base again.",
+  "Se busca por palabras. Para buscar también por significado, reindexa la base en su configuración.":
+    "It is searched by words. To search by meaning too, index the base again in its settings.",
   "Se calculó la huella del archivo":
     "The fingerprint of the file was calculated",
   "Se canceló": "It was cancelled",
@@ -3630,8 +3633,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Se publicó y después se retiraron sus cambios.":
     "It was published and its changes were withdrawn afterwards.",
   "Se puede buscar": "Can be searched",
-  "Se puede buscar por palabras en la última versión; por significado, todavía no.":
-    "It can be searched by words in the latest version; by meaning, not yet.",
   "Se puede buscar por palabras y por significado en la última versión.":
     "It can be searched by words and by meaning in the latest version.",
   "Se puede reintentar": "Can be retried",

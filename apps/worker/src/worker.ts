@@ -38,6 +38,7 @@ import {
   replaceSourceProjectionUnits,
   indexSourceProjectionE5,
   createSourceProjectionE5Adapter,
+  requestMissingVectors,
   resumeVectorBuild,
 } from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
@@ -1361,6 +1362,11 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     adopt: process.env.AKP_CONTEXT_FABRIC_NODE_ADOPT === "true",
   });
   await eventWorker.register();
+  if (
+    process.env.AKP_VECTOR_ENABLED === "true" &&
+    process.env.AKP_EMBEDDING_PROVIDER?.trim()
+  )
+    await requestMissingVectors(db);
   await runScheduledLintIfDue(process.env.AKP_LINT_RUN_ONCE === "true");
   if (!drain) await runProviderSyncIfDue(true);
   if (drain) {

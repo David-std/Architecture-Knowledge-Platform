@@ -1316,4 +1316,4 @@ export async function reconcileIncrementalIndex(
 export * from "./source-e5-index.js";
 
 export { vaultEmbeddingProvider } from "./vault-embedding-provider.js";
-export { resumeVectorBuild } from "./vector-build.js";
+export { requestMissingVectors, resumeVectorBuild } from "./vector-build.js";

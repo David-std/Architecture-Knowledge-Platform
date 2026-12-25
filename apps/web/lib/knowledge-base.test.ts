@@ -16,9 +16,12 @@ const index = (
 describe("indexState", () => {
   it("is current only when lexical search sees the corpus revision", () => {
     expect(indexState(index("r2", "r2")).label).toBe("Al día");
-    expect(indexState(index("r2", null)).detail).toMatch(
-      /por significado, todavía no/u,
-    );
+    // Not up to date: half of the search is missing.
+    expect(indexState(index("r2", null)).label).toBe("Solo por palabras");
+    expect(
+      indexState({ ...index("r2", null), warnings: ["VECTOR_BUILD_PENDING"] })
+        .label,
+    ).toBe("Indexando");
     expect(indexState(index("r1", "r1")).label).toBe("Desactualizado");
     expect(indexState(index("r2", "r2", "BUILDING")).label).toBe("Indexando");
     expect(indexState(undefined).label).toBe("Sin indexar");

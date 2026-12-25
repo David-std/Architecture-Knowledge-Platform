@@ -2755,3 +2755,9 @@ td.is-action {
   color: var(--text-secondary);
   text-align: center;
 }
+
+.graph-repository {
+  width: auto;
+  max-width: 16rem;
+  min-height: 36px;
+}

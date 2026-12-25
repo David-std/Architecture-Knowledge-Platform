@@ -42,6 +42,35 @@ export interface VectorBuildStep extends VaultScope {
 }
 
 /**
+ * Leaves waiting for vectors the vaults published before this server made
+ * them, so that nobody has to rebuild each one by hand. Returns how many.
+ */
+export async function requestMissingVectors(db: Postgres): Promise<number> {
+  const asked = await db.pool.query(
+    `update vault_index_revisions i
+        set warnings=(select coalesce(jsonb_agg(value),'[]'::jsonb)
+                        from jsonb_array_elements_text(i.warnings) value
+                       where value<>all($1::text[]))
+                     || '["VECTOR_BUILD_PENDING"]'::jsonb,
+            updated_at=now()
+      where i.vector_revision is null
+        and i.lexical_revision=i.corpus_revision
+        and i.warnings ?| $1::text[]
+        and exists(select 1 from knowledge_units u
+                    where u.vault_id=i.vault_id
+                      and u.corpus_revision=i.corpus_revision)`,
+    [
+      [
+        "VECTOR_PROVIDER_NOT_CONFIGURED",
+        "VECTOR_DISABLED",
+        "VECTOR_DISABLED_PENDING_BENCHMARK",
+      ],
+    ],
+  );
+  return asked.rowCount ?? 0;
+}
+
+/**
  * Continue the vectors of one vault for at most `sliceMs`. What is published
  * is found by its words at once; its vectors follow here, a slice at a time,
  * so that a large vault never holds back ingestion or other publications.
