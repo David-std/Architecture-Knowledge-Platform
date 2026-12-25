@@ -58,10 +58,13 @@ const NO_LINKS: MapLink[] = [];
 
 export function CodeScreen({
   projects: all,
+  managed,
   bases,
 }: {
-  /** With the ones whose map nobody has brought yet. */
+  /** Those of the base in use. */
   projects: readonly MappedProject[];
+  /** Those of every base, to add, open and take out. */
+  managed: readonly MappedProject[];
   bases: readonly CodeBase[];
 }) {
   const projects = useMemo(() => all.filter(({ map }) => map), [all]);
@@ -286,7 +289,7 @@ export function CodeScreen({
             </select>
           </label>
         ) : null}
-        <Repositories projects={all} bases={bases} />
+        <Repositories projects={managed} bases={bases} />
         <CodeSearch
           project={project}
           label={t("Buscar un archivo o una función")}

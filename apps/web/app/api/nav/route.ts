@@ -78,13 +78,12 @@ export async function GET(request: Request) {
     name: string;
     space_id: string;
   }>();
+  const only = chosen ? `?vaultId=${chosen}` : "";
   const [me, all, home, mine, team] = await Promise.all([
     akpOptional<OperatorMe>("/v1/operator/me"),
-    // Of the base in use, as the page they open.
-    akpOptional<{ reviews: Review[] }>(
-      `/v1/reviews${chosen ? `?vaultId=${chosen}` : ""}`,
-    ),
-    akpOptional<Home>("/v1/operator/workspace-home"),
+    // Of the base in use, as the pages they open.
+    akpOptional<{ reviews: Review[] }>(`/v1/reviews${only}`),
+    akpOptional<Home>(`/v1/operator/workspace-home${only}`),
     akpOptional<{ organizations: Organization[] }>("/v1/organizations"),
     // Only an administrator may read who has access.
     akpOptional<Team>("/v1/operator/team"),

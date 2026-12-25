@@ -1,5 +1,6 @@
 import { t } from "../../lib/i18n";
 import Link from "next/link";
+import { InBase } from "../components/base-menu";
 import { akpOptional, akpVaults } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
 import { keptQuestion } from "../../lib/ask-server";
@@ -125,6 +126,7 @@ export default async function AskPage({
               <p>{t("Esa pregunta ya no está guardada.")}</p>
             </Notice>
           ) : null}
+          <InBase id={kept?.vaultId} />
           <AskPanel
             key={kept?.id ?? "new"}
             kept={kept}

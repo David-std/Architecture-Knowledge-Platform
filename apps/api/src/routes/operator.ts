@@ -1,3 +1,4 @@
+import { wantedVault } from "../wanted-vault.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   getOpenTelemetryStatus,
@@ -487,6 +488,10 @@ export function registerOperatorRoutes(
       if (!scope.vaultIds.length) {
         return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       }
+      const wanted = wantedVault(request.query);
+      if (wanted === undefined)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
+      if (wanted) scope.vaultIds = scope.vaultIds.filter((id) => id === wanted);
 
       const {
         projects,

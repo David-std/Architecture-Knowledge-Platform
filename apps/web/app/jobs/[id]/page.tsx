@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import {
@@ -56,6 +57,7 @@ interface OperatorJobResponse {
     state: string;
     attempts: number;
     max_attempts: number;
+    vault_id?: string | null;
     lease_owner?: string | null;
     lease_expires_at?: string | null;
     heartbeat_at?: string | null;
@@ -95,6 +97,7 @@ export default async function JobPage({
 
   return (
     <main>
+      <InBase id={job.vault_id} />
       <PageHeader
         title={jobTitle(outbox) ?? t("Documento sin título registrado")}
         state={

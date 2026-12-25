@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { ConfirmSubmit } from "../../components/confirm-submit";
 import { Help } from "../../components/help";
 import { randomUUID } from "node:crypto";
@@ -209,6 +210,7 @@ export default async function ReviewPage({
 
   return (
     <main>
+      <InBase id={review.vault_id} />
       <PageHeader
         title={about.title}
         description={about.reason}

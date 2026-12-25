@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { RawData } from "../../components/raw-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -266,6 +267,7 @@ export default async function WorkObjectPage({
 
   return (
     <main>
+      <InBase id={object.vaultId} />
       <PageHeader
         title={title(object, object.id)}
         description={t`${kind} de ${provider}, vinculado a una sesión de trabajo.`}

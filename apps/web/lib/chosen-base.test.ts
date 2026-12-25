@@ -28,4 +28,14 @@ describe("the chosen base", () => {
     );
     expect(addressFor("/ask", "", B)).toBeNull();
   });
+
+  it("never leaves something of one base open under another", () => {
+    expect(addressFor(`/sessions/${A}`, "", B)).toBe("/");
+    expect(addressFor(`/reviews/${A}`, "?result=X", B)).toBe("/reviews");
+    expect(addressFor(`/documents/${A}`, "", B)).toBe(`/knowledge-bases/${B}`);
+    expect(addressFor("/decisions", `?sessionId=${A}`, B)).toBe(
+      `/decisions?vaultId=${B}`,
+    );
+    expect(addressFor("/reviews", "?grupo=pendientes", B)).toBeNull();
+  });
 });

@@ -4672,7 +4672,22 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/assets/code.webp",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/assets/knowledge-cycle.svg",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/assets/relations.webp",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/assets/search.webp",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },

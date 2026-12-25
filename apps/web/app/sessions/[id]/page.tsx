@@ -1,4 +1,5 @@
 import { t } from "../../../lib/i18n";
+import { InBase } from "../../components/base-menu";
 import { Help } from "../../components/help";
 import Link from "next/link";
 import { Notice, PageHeader, Status } from "../../components/ui";
@@ -316,6 +317,7 @@ export default async function SessionObjectPage({
 
   return (
     <main>
+      <InBase id={state.session.vaultId} />
       <PageHeader
         title={session.purpose}
         state={

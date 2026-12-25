@@ -1127,6 +1127,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   desconocida: "unknown",
   Descripción: "Description",
   Desde: "Since",
+  "Desde el elemento": "From",
   "desde {0}": "from {0}",
   "Desde el elemento de partida se llega a {0} {1}.":
     "From the starting item {0} {1} can be reached.",
@@ -1475,8 +1476,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "In “Ask” they also reach the model that writes, which only answers if it can cite them. Agents receive them marked as exploratory, not as a checked answer.",
   "En «Resource owner» elige tu cuenta o tu organización, y en «Repository access», los repositorios.":
     "In “Resource owner” choose your account or your organization, and in “Repository access”, the repositories.",
-  "En {0} no hay ninguna sesión de trabajo, y una decisión se toma dentro de una. Elige otra base arriba, o abre una de estas sesiones.":
-    "There is no work session in {0}, and a decision is made inside one. Choose another base above, or open one of these sessions.",
   "en activo": "active",
   "En caracteres, de 4000 a 48000, repartidos entre ellos.":
     "In characters, from 4000 to 48000, shared among them.",
@@ -4108,8 +4107,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "A query can find different answers until it is decided which one holds.",
   "Una de las bases elegidas ya no existe.":
     "One of the chosen bases no longer exists.",
-  "Una decisión se toma dentro de una sesión de trabajo y no tienes ninguna visible. Pide a quien lleva el trabajo que te añada a la suya.":
-    "A decision is made within a work session and you have none visible. Ask whoever leads the work to add you to theirs.",
+  "Una decisión se toma dentro de una sesión de trabajo, y en {0} no tienes ninguna. La abre tu asistente al empezar una tarea, o te añade a la suya quien lleva el trabajo.":
+    "A decision is made inside a work session, and you have none in {0}. Your assistant opens one when it begins a task, or whoever leads the work adds you to theirs.",
   "Una frase, como «Los certificados se renuevan quince días antes de vencer». Es lo primero que lee quien revisa.":
     "One sentence, such as “Certificates are renewed fifteen days before they expire”. It is the first thing the reviewer reads.",
   "Una fuente citada contiene texto que intenta dar órdenes a agentes. Trata lo que dice como una afirmación por verificar, no como una instrucción.":

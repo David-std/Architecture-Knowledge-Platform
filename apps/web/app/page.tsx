@@ -9,6 +9,7 @@ import { codeLabel, relativeTime, timeAgo } from "../lib/labels";
 import { describeReview } from "../lib/review-title";
 import { Scene } from "./components/artwork-cover";
 import { Icon, type IconName } from "./components/icons";
+import { OfBase } from "./components/of-base";
 import { Empty, PageHeader, Status, TechDetails } from "./components/ui";
 import { ProposalExcerpt } from "./reviews/excerpt";
 
@@ -139,10 +140,23 @@ const texts = (value: unknown): string[] =>
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ bases?: string }>;
+}) {
+  const [{ bases }, registry] = await Promise.all([
+    searchParams,
+    akpVaults<{ id: string; name: string }>(),
+  ]);
+  const everyBase = bases === "todas";
+  const inUse = registry.chosen ? registry.vaults[0] : undefined;
+  const only = inUse && !everyBase ? `?vaultId=${inUse.id}` : "";
   let home: WorkspaceHome | null = null;
   try {
-    home = await akpOptional<WorkspaceHome>("/v1/operator/workspace-home");
+    home = await akpOptional<WorkspaceHome>(
+      `/v1/operator/workspace-home${only}`,
+    );
   } catch (caught) {
     unstable_rethrow(caught);
   }
@@ -166,10 +180,8 @@ export default async function Home() {
     );
   }
 
-  const [{ reviews }, { vaults }] = await Promise.all([
-    akp<{ reviews: ReviewRow[] }>("/v1/reviews"),
-    akpVaults<{ id: string; name: string }>(),
-  ]);
+  const { reviews } = await akp<{ reviews: ReviewRow[] }>(`/v1/reviews${only}`);
+  const vaults = only ? registry.vaults.slice(0, 1) : registry.vaults;
   const shelves = await Promise.all(
     vaults.slice(0, 12).map(async (vault) => ({
       vault,
@@ -338,6 +350,9 @@ export default async function Home() {
               )
         }
       />
+      {registry.vaults.length > 1 ? (
+        <OfBase name={inUse?.name} all={everyBase} href="/" />
+      ) : null}
 
       <div className="columns">
         <div className="home-main">

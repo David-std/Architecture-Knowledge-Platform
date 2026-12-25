@@ -26,6 +26,17 @@ export function BaseMemory() {
   return null;
 }
 
+/**
+ * What this page shows is of that base, which becomes the one in use: the
+ * menu never names one while another is on the screen.
+ */
+export function InBase({ id }: { id: string | null | undefined }) {
+  useEffect(() => {
+    if (id) rememberBase(id);
+  }, [id]);
+  return null;
+}
+
 /** The base in use, and the way to another. Every page starts from it. */
 export function BaseMenu({ bases }: { bases: readonly MenuBase[] }) {
   const router = useRouter();
