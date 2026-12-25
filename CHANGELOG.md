@@ -21,12 +21,12 @@ To update from 0.4.0, make a backup, run `pnpm akp-operator db migrate` and read
 
 ### A new installation that works from the first minute
 
-Added on 26 December 2026, after installing it from nothing and going through every page with every role.
+Added on 25 December 2026, after installing it from nothing and going through every page with every role.
 
-**Upgrade**, for whoever installed 0.5.0 before that day:
+**Upgrade**, for whoever installed 0.5.0 before these changes:
 
 - Without `AKP_MANAGED_REPO`, it kept the approved knowledge in the temporary folder of the system, which it may empty. It now lives in `.akp`, in your personal folder. API and worker stop and say what to move if they find the old one. Servers set `AKP_MANAGED_REPO` and are not affected.
-- Add `AKP_EMBEDDING_PROVIDER=local-multilingual-e5` to `.env` and rebuild the index of each base in its settings: `.env.example` lacked it, and approved documents were found by words only.
+- Add `AKP_EMBEDDING_PROVIDER=local-multilingual-e5` to `.env`: `.env.example` lacked it, and approved documents were found by words only. The worker then prepares the search by meaning of each base by itself.
 - Answers are on, written by the assistant of whoever asks. `AKP_ANSWER_ENABLED=false` turns them off, and the console says so.
 
 New:
