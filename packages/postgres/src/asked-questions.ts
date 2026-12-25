@@ -218,12 +218,17 @@ async function forgetOldest(
   );
 }
 
+/**
+ * A person forgets their questions and those of their assistants; an
+ * assistant only its own, so that it cannot hide what others asked.
+ */
 export async function deleteQuestion(
   db: Postgres,
   input: { id: string; principalId: string },
 ): Promise<boolean> {
   const gone = await db.pool.query(
-    `delete from asked_questions where id=$2 and principal_id in ${FAMILY}`,
+    `delete from asked_questions where id=$2 and principal_id in (
+       select id from principals where id=$1 or parent_principal_id=$1)`,
     [input.principalId, input.id],
   );
   return Boolean(gone.rowCount);
