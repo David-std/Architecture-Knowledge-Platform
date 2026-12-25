@@ -1,0 +1,89 @@
+diff --git a/dist/esm/notification.mjs b/dist/esm/notification.mjs
+index 2fe075b73a9f98ece945993ebc151f601e0d52ee..c8e65db9507c369767d9ab298c13bd2f2a196fc1 100644
+--- a/dist/esm/notification.mjs
++++ b/dist/esm/notification.mjs
+@@ -15,9 +15,9 @@
+  */
+ 
+ import { EventEmitter } from 'eventemitter3';
+-import jsonLineParser from 'stream-json/jsonl/Parser.js';
++import { createInterface } from 'node:readline';
+ import { DEFAULT_REGION } from "./helpers.mjs";
+-import { pipesetup, uriEscape } from "./internal/helper.mjs";
++import { uriEscape } from "./internal/helper.mjs";
+ 
+ // TODO: type this
+ 
+@@ -176,8 +176,18 @@ export class NotificationPoller extends EventEmitter {
+       bucketName: this.bucketName,
+       query
+     }, '', [200], region).then(response => {
+-      const asm = jsonLineParser.make();
+-      pipesetup(response, asm).on('data', data => {
++      // One JSON document per line, read without a dependency.
++      const lines = createInterface({ input: response, crlfDelay: Infinity });
++      response.on('error', e => this.emit('error', e));
++      lines.on('line', line => {
++        if (!line.trim()) return;
++        let data;
++        try {
++          data = { value: JSON.parse(line) };
++        } catch (e) {
++          this.emit('error', e);
++          return;
++        }
+         // Data is flushed periodically (every 5 seconds), so we should
+         // handle it after flushing from the JSON parser.
+         let records = data.value.Records;
+@@ -195,7 +205,7 @@ export class NotificationPoller extends EventEmitter {
+         if (this.ending) {
+           response === null || response === void 0 ? void 0 : response.destroy();
+         }
+-      }).on('error', e => this.emit('error', e)).on('end', () => {
++      }).on('close', () => {
+         // Do it again, if we haven't cancelled yet.
+         process.nextTick(() => {
+           this.checkForChanges();
+diff --git a/dist/main/notification.js b/dist/main/notification.js
+index 8d8e8b389bc313de072c603b302e4c39d373d345..dae5bb5fe648f9fccd17af642f8661510a03f066 100644
+--- a/dist/main/notification.js
++++ b/dist/main/notification.js
+@@ -4,7 +4,7 @@ Object.defineProperty(exports, "__esModule", {
+   value: true
+ });
+ var _eventemitter = require("eventemitter3");
+-var _Parser = require("stream-json/jsonl/Parser.js");
++var _readline = require("node:readline");
+ var _helpers = require("./helpers.js");
+ var _helper = require("./internal/helper.js");
+ /*
+@@ -196,8 +196,18 @@ class NotificationPoller extends _eventemitter.EventEmitter {
+       bucketName: this.bucketName,
+       query
+     }, '', [200], region).then(response => {
+-      const asm = _Parser.make();
+-      (0, _helper.pipesetup)(response, asm).on('data', data => {
++      // One JSON document per line, read without a dependency.
++      const lines = _readline.createInterface({ input: response, crlfDelay: Infinity });
++      response.on('error', e => this.emit('error', e));
++      lines.on('line', line => {
++        if (!line.trim()) return;
++        let data;
++        try {
++          data = { value: JSON.parse(line) };
++        } catch (e) {
++          this.emit('error', e);
++          return;
++        }
+         // Data is flushed periodically (every 5 seconds), so we should
+         // handle it after flushing from the JSON parser.
+         let records = data.value.Records;
+@@ -215,7 +225,7 @@ class NotificationPoller extends _eventemitter.EventEmitter {
+         if (this.ending) {
+           response === null || response === void 0 ? void 0 : response.destroy();
+         }
+-      }).on('error', e => this.emit('error', e)).on('end', () => {
++      }).on('close', () => {
+         // Do it again, if we haven't cancelled yet.
+         process.nextTick(() => {
+           this.checkForChanges();
