@@ -61,8 +61,10 @@ const userMessage = (title: string) =>
   `Name of the file: ${title || "(none)"}\nWhat does this picture show?`;
 
 export interface ImageReadingMetadata {
-  status: "WAITING" | "PROPOSED" | "NONE" | "FAILED" | "WITHHELD";
-  model: string;
+  /** NOT_CONFIGURED: nobody has seen it, only its loose words were read. */
+  status:
+    "WAITING" | "PROPOSED" | "NONE" | "FAILED" | "WITHHELD" | "NOT_CONFIGURED";
+  model?: string;
   taskId?: string;
 }
 
@@ -94,7 +96,7 @@ export async function requestImageReading(
 ): Promise<ImageReadingMetadata | undefined> {
   if (!input.vaultId || !MEDIA_TYPES.has(input.mediaType)) return undefined;
   const setting = await imageReader(db, input.spaceId);
-  if (!setting) return undefined;
+  if (!setting) return { status: "NOT_CONFIGURED" };
   if (
     !isModelResidencyCompatible(input.residency, modelRoleResidency(setting)) ||
     (input.costPolicy === "NO_PAID" && setting.providerKind !== "ASSISTANT")
@@ -130,6 +132,31 @@ export function withDescription(content: string, described: string): string {
   return extract < 0
     ? `${content.trimEnd()}\n\n${section}`
     : content.slice(0, extract) + section + content.slice(extract);
+}
+
+/**
+ * A picture nobody has described is not what text recognition read in it:
+ * whoever finds it is sent to the original until someone says what it shows.
+ */
+export function withUnseenPicture(
+  plan: CompilationPlan,
+  sourceId: string,
+): CompilationPlan {
+  const draft = sourceDraft(plan, sourceId);
+  if (!draft) return plan;
+  return {
+    ...plan,
+    proposedChanges: plan.proposedChanges.map((change) =>
+      change === draft
+        ? {
+            ...change,
+            content: withLookingAdvice(change.content, {
+              lookAtOriginal: true,
+            }),
+          }
+        : change,
+    ),
+  };
 }
 
 interface PictureAnswer {

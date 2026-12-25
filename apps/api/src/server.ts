@@ -17,7 +17,6 @@ import {
   createRequestReaderResolver,
 } from "./evidence-reader-runtime.js";
 import "./instrumentation.js";
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadApiRuntimeConfig } from "./runtime-config.js";
@@ -37,6 +36,7 @@ import {
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
   type ActiveTrace,
+  loadRepositoryEnvironment,
 } from "@akp/observability";
 import {
   CONTEXTUAL_CROSS_ENCODER_DEFAULT_SUPPORT_SCORE,
@@ -111,12 +111,7 @@ import {
   type AnswerWriterProvider,
 } from "./answer-writer-ollama.js";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 export interface ApiServerDependencies {
   /** Explicit evaluation-only sink; absent in normal deployment. */
@@ -131,8 +126,7 @@ export interface ApiServerDependencies {
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
   evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
-  /** Pinned Writer for POST /v1/answer; when absent the route is not registered
-   * unless AKP_ANSWER_ENABLED=true configures the local pinned Writer. */
+  /** Writer for POST /v1/answer; by default the one the settings name. */
   answerWriterProvider?: AnswerWriterProvider;
   /** Immutable raw source store; defaults to the configured MinIO bucket. */
   rawObjectStore?: ObjectStore;
@@ -544,7 +538,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     answer: {
       enabled:
         !!dependencies.answerWriterProvider ||
-        process.env.AKP_ANSWER_ENABLED === "true",
+        process.env.AKP_ANSWER_ENABLED !== "false",
       expandedDocuments: runtimeConfig.answerExpandedDocuments,
       contextChars: runtimeConfig.answerContextChars,
     },
@@ -557,12 +551,13 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerContextRoutes(app, db, retrievalRouteDependencies);
-  // Source-cited answers are opt-in. The Writer is a local model pinned by
-  // digest (default) or, when explicitly selected, a hosted Anthropic model.
+  // Who writes answers where a space has not chosen: a model named here, or
+  // the assistant of whoever asks, which needs neither a key nor a model.
   const answerWriterProvider =
-    process.env.AKP_ANSWER_WRITER_PROVIDER ?? "ollama";
+    process.env.AKP_ANSWER_WRITER_PROVIDER ||
+    (process.env.AKP_ANSWER_WRITER_MODEL ? "ollama" : "assistant");
   if (
-    process.env.AKP_ANSWER_ENABLED === "true" &&
+    process.env.AKP_ANSWER_ENABLED !== "false" &&
     answerWriterProvider !== "ollama" &&
     answerWriterProvider !== "anthropic" &&
     answerWriterProvider !== "assistant"
@@ -581,7 +576,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     );
   const answerWriter =
     dependencies.answerWriterProvider ??
-    (process.env.AKP_ANSWER_ENABLED !== "true"
+    (process.env.AKP_ANSWER_ENABLED === "false"
       ? undefined
       : answerWriterProvider === "assistant"
         ? new AssistantAnswerWriter(process.env.AKP_BUILD_COMMIT_SHA ?? "")
@@ -618,6 +613,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           : "EXTERNAL_ALLOWED",
       ),
     });
+  // Turned off on purpose: said as it is, not as a page that does not exist.
+  else
+    app.post("/v1/answer", async (_request, reply) =>
+      reply.code(503).send({ code: "ANSWERS_TURNED_OFF" }),
+    );
   registerSourceScreeningRoutes(app, db);
   registerModelRoleRoutes(app, db, {
     answerWriter: answerWriter

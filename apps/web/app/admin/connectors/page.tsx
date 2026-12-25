@@ -1,3 +1,4 @@
+import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import Link from "next/link";
@@ -14,7 +15,6 @@ import {
 import { dateTimeLabel, relativeTime } from "../../../lib/labels";
 import { Empty, PageHeader, Status, TechDetails } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { ConnectForm, ConnectionActions, WritingForm } from "./tool-form";
 
 type Vault = {
@@ -86,7 +86,7 @@ export default async function ConnectionsPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Conexiones")} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="bridges" />
       </main>
     );
 

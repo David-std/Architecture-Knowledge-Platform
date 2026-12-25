@@ -8,8 +8,7 @@ import { usePreference } from "../../lib/preferences";
 import { Icon } from "../components/icons";
 import { Row, Rows, Status, type Tone } from "../components/ui";
 import {
-  ACCEPTED_UPLOADS,
-  ACCEPTED_UPLOADS_LABEL,
+  acceptedUploads,
   formatBytes,
   uploadErrorMessage,
   type UploadStatus,
@@ -41,10 +40,14 @@ const STATUS: Record<UploadStatus, [label: string, tone: Tone]> = localized(
 export function UploadPanel({
   vaults,
   initialVaultId,
+  audio,
 }: {
   vaults: Vault[];
   initialVaultId?: string;
+  /** Whether this server writes down what is said in a recording. */
+  audio: boolean;
 }) {
+  const accepted = acceptedUploads(audio);
   const [vaultId, setVaultId] = useState(
     vaults.some((vault) => vault.id === initialVaultId)
       ? initialVaultId!
@@ -189,14 +192,14 @@ export function UploadPanel({
             ref={input}
             type="file"
             multiple
-            accept={ACCEPTED_UPLOADS}
+            accept={accepted.types}
             hidden
             onChange={(event) => {
               void uploadAll([...(event.target.files ?? [])]);
               event.target.value = "";
             }}
           />
-          <p className="muted">{ACCEPTED_UPLOADS_LABEL()}.</p>
+          <p className="muted">{accepted.label}.</p>
         </div>
         {items.length ? (
           <Rows>

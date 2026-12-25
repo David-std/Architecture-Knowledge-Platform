@@ -2,7 +2,6 @@ import { briefSearchText, isBriefSearchResponse } from "./brief-text.js";
 import "./instrumentation.js";
 import { createAkpApi, type AkpApi } from "./api.js";
 import { ConnectionApi } from "./connection-api.js";
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -38,14 +37,12 @@ import { findOperations, requestOf } from "./operations.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { shutdownOpenTelemetry } from "@akp/observability";
+import {
+  shutdownOpenTelemetry,
+  loadRepositoryEnvironment,
+} from "@akp/observability";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 assertNoPersonTokenGovernanceOverride();
 

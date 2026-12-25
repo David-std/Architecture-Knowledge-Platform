@@ -1,3 +1,5 @@
+import type { SceneName } from "../../lib/scenes";
+import { Scene } from "./artwork-cover";
 import { localized, t } from "../../lib/i18n";
 import type { ReactNode } from "react";
 import { isReference } from "../../lib/facts";
@@ -198,12 +200,16 @@ const NOTICE_ICONS = {
 export function Empty({
   children,
   action,
+  scene,
 }: {
   children: ReactNode;
   action?: ReactNode;
+  /** For a whole page without anything yet: an illustration, and centred. */
+  scene?: SceneName;
 }) {
   return (
-    <div className="empty" role="status">
+    <div className={scene ? "empty is-page" : "empty"} role="status">
+      {scene ? <Scene name={scene} /> : null}
       <p>{children}</p>
       {action ? <p>{action}</p> : null}
     </div>

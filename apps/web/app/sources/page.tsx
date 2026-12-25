@@ -1,3 +1,4 @@
+import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
 import { FileMark } from "../components/file-mark";
@@ -49,6 +50,13 @@ export default async function SourcesPage({
     searchParams,
     akpVaults<{ id: string; name: string }>(),
   ]);
+  if (!registry.vaults.length)
+    return (
+      <main>
+        <PageHeader title={t("Fuentes")} />
+        <NoBase scene="counter" />
+      </main>
+    );
   const all = which === "todas";
   const inUse = registry.chosen ? registry.vaults[0] : undefined;
   const only = inUse && !all ? `?vaultId=${inUse.id}` : "";
@@ -125,6 +133,7 @@ export default async function SourcesPage({
         </div>
       ) : (
         <Empty
+          scene="counter"
           action={
             <Link className="button-primary" href="/ingest">
               {t("Añadir la primera")}

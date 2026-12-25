@@ -1,4 +1,3 @@
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MinioObjectStore } from "@akp/object-store";
@@ -7,15 +6,11 @@ import {
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
   withSpan,
+  loadRepositoryEnvironment,
 } from "@akp/observability";
 import { recordExtractionActivation } from "./extraction-activation.js";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 bootstrapOpenTelemetry({ serviceName: "akp-worker" });
 

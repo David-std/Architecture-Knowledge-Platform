@@ -226,6 +226,7 @@ export default async function JobsPage({
         </>
       ) : (
         <Empty
+          scene="workshop"
           action={
             <Link className="button-primary" href="/ingest">
               {t("Añadir una fuente")}

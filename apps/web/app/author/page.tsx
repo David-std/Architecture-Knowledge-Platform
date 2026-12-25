@@ -1,3 +1,4 @@
+import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { knownReferences } from "../../lib/known-references";
 import { akpVaults } from "../../lib/api";
@@ -31,11 +32,7 @@ export default async function AuthorPage() {
       {result.vaults.length ? (
         <AuthoringForm vaults={result.vaults} known={known} />
       ) : (
-        <Empty>
-          {t(
-            "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
-          )}
-        </Empty>
+        <NoBase scene="workshop" />
       )}
     </main>
   );

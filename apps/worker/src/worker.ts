@@ -1,9 +1,9 @@
+import { loadRepositoryEnvironment } from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
   visualEmbeddingEnabled,
 } from "./visual-pages.js";
-import { config } from "dotenv";
 import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, extname } from "node:path";
@@ -44,6 +44,7 @@ import { ModelResidency } from "@akp/contracts";
 import {
   GitKnowledgeStore,
   ManagedRepositoryUnavailableError,
+  configuredManagedRepository,
   repositoryPublicationKey,
 } from "@akp/git-store";
 import { validateMarkdownDocument } from "@akp/validation";
@@ -120,12 +121,7 @@ import {
   parseDocumentIntelligenceOptions,
 } from "./document-intelligence-request.js";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
@@ -138,8 +134,7 @@ const workerId = `${hostname()}:${process.pid}`;
 /** How long vectors may hold the loop before events and jobs get a turn. */
 const VECTOR_SLICE_MS = 15_000;
 const db = new Postgres(databaseUrl);
-const managedRepository =
-  process.env.AKP_MANAGED_REPO || path.join(tmpdir(), "akp-managed-knowledge");
+const managedRepository = configuredManagedRepository();
 const git = new GitKnowledgeStore(managedRepository, {
   commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
 });

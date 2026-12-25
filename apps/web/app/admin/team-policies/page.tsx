@@ -1,3 +1,4 @@
+import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import { Drawer } from "../../components/drawer";
@@ -23,7 +24,6 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { ExceptionForm } from "./exception-form";
 import { resetTeamPolicy, saveAgentLifetime, saveTeamPolicy } from "./actions";
 
@@ -55,7 +55,7 @@ export default async function TeamPoliciesPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Políticas del equipo")} help={DESCRIPTION()} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="gate" />
       </main>
     );
   }

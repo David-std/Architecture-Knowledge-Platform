@@ -1,3 +1,4 @@
+import { NoBase } from "../../components/no-base";
 import { localized, t } from "../../../lib/i18n";
 import { Flow } from "../../components/flow";
 import { Field } from "../../components/field";
@@ -22,7 +23,6 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
 import { ItemRow } from "../item-row";
 import { decideTicketWrite, requestTicket } from "./actions";
@@ -129,7 +129,7 @@ export default async function TicketWriteBackPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Tickets")} help={DESCRIPTION()} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="counter" />
       </main>
     );
   }

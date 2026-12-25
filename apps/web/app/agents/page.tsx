@@ -1,3 +1,4 @@
+import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -113,17 +114,7 @@ export default async function MyAgentsPage() {
     return (
       <main>
         <PageHeader title={t("Mis agentes")} help={DESCRIPTION()} />
-        <Empty
-          action={
-            <Link className="button" href="/getting-started">
-              {t("Ver primeros pasos")}
-            </Link>
-          }
-        >
-          {t(
-            "Tu cuenta no puede emitir agentes en ninguna base de conocimiento. Pide permiso a quien administra el equipo.",
-          )}
-        </Empty>
+        <NoBase scene="workshop" />
       </main>
     );
   }

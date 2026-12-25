@@ -119,6 +119,7 @@ export default async function DecisionsPage({
           )}
         />
         <Empty
+          scene="ways"
           action={
             <Link className="button" href="/agents#conectar">
               {t("Conectar un asistente")}

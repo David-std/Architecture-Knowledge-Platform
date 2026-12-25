@@ -1127,8 +1127,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   desconocida: "unknown",
   Descripción: "Description",
   Desde: "Since",
-  "Desde el elemento": "From",
   "desde {0}": "from {0}",
+  "Desde el elemento": "From",
   "Desde el elemento de partida se llega a {0} {1}.":
     "From the starting item {0} {1} can be reached.",
   "Desde este elemento": "From this item",
@@ -1328,6 +1328,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "El modelo Lector {0} ({1})": "The Reader model {0} ({1})",
   "El modelo no está instalado en ese servidor local.":
     "The model is not installed on that local server.",
+  "El modelo no pudo describir esta imagen.":
+    "The model could not describe this picture.",
   "El modelo que redacta no está disponible o tardó demasiado. No dice nada sobre si la respuesta existe.":
     "The model that writes is not available or took too long. It says nothing about whether the answer exists.",
   "El modelo redactó un texto sin las citas exigidas. No se muestra porque no se podría comprobar.":
@@ -1443,6 +1445,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Elige otra base o pide acceso a quien administra el equipo.":
     "Choose another base or ask whoever administers the team for access.",
   "Elige por dónde empezar": "Choose where to start",
+  "Elige quién describe las imágenes en Administración → Modelos y pulsa «Volver a leer» en la fuente.":
+    "Choose who describes pictures in Administration → Models and press “Read again” in the source.",
   "Elige un agente": "Choose an agent",
   "Elige un documento": "Choose a document",
   "Elige un documento o una fuente": "Choose a document or a source",
@@ -1688,6 +1692,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Espacios: "Spaces",
   Español: "Spanish",
   espera: "awaits",
+  "Espera a que llegue: si la apruebas ahora, se publica sin ella.":
+    "Wait for it: if you approve now, it is published without it.",
   "Espera a que su autor la corrija.": "Waiting for its author to correct it.",
   "Espera a tu asistente": "Waiting for your assistant",
   "Espera aprobación": "Awaiting approval",
@@ -1716,6 +1722,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "This account sees none. Check the permissions of the token.",
   "Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie.":
     "It is saved apart from the published knowledge. Nobody has received it yet.",
+  "Esta imagen no se envió a describir: quien la subió puso límites que ese modelo no cumple.":
+    "This picture was not sent to be described: whoever added it set limits that the model does not meet.",
   "Esta invitación no se puede usar": "This invitation cannot be used",
   "Esta página es para quien administra todo el espacio. Si necesitas cambiar un acceso, pídeselo a esa persona.":
     "This page is for whoever administers the whole space. If you need access changed, ask that person.",
@@ -1748,8 +1756,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "This space has no bases you can see.",
   "Este modelo no se usará": "This model will not be used",
   "Este original ya se está leyendo.": "This original is already being read.",
+  "Este servidor no redacta respuestas": "This server does not write answers",
   "Este servidor no tiene activada la lectura.":
     "Reading is not turned on in this server.",
+  "Este servidor no transcribe audio.":
+    "This server does not transcribe audio.",
   "Este servidor no usa Lector de evidencia, así que no hay modelo que probar.":
     "This server does not use an Evidence reader, so there is no model to test.",
   "Este texto tiene partes que el formulario no escribe. Sigue en Markdown para no perderlas.":
@@ -1991,6 +2002,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Imagen descrita por un modelo": "Picture described by a model",
   "Imagen JPEG": "JPEG image",
   "Imagen PNG": "PNG image",
+  "Imagen sin describir": "Picture not described",
   "Imagen TIFF": "TIFF image",
   "Imagen WebP": "WebP image",
   Impacto: "Impact",
@@ -2076,6 +2088,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The password cannot contain your e-mail.",
   "La de ahora": "The current one",
   "La decisión completa": "The whole decision",
+  "La descripción de esta imagen todavía no ha llegado.":
+    "The description of this picture has not arrived yet.",
   "La dirección de ahora solo funciona en este ordenador.":
     "The current address only works on this computer.",
   "La dirección de ahora solo funciona en tu red.":
@@ -2219,6 +2233,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   lee: "reads",
   "Lee cada documento nuevo o modificado y marca el texto que intenta dar órdenes a los agentes que lo lean (ignorar reglas, aprobar o publicar por sí mismo, pedir secretos). Solo marca: nunca borra ni cambia el documento.":
     "Reads each new or changed document and flags text that tries to give orders to the agents that read it (ignore rules, approve or publish by themselves, ask for secrets). It only flags: it never deletes or changes the document.",
+  "Lee el original antes de decidir.": "Read the original before deciding.",
   "lee escaneados": "reads scans",
   "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el servidor tiene activada la comprobación con Lector; un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.":
     "Reads the retrieved passages and decides which answer the question, quoting the exact text. It is used only where the server has the Reader check switched on; an external model never reads passages from sources that only allow local processing.",
@@ -2485,6 +2500,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Nada, ya no entra": "Nothing, they no longer have access",
   "Nada: se le quitó el acceso": "Nothing: their access was removed",
   "Nadie ha creado agentes todavía.": "Nobody has created agents yet.",
+  "Nadie ha descrito esta imagen: solo se guardaron las palabras sueltas que se reconocieron en ella.":
+    "Nobody has described this picture: only the loose words recognised in it were kept.",
   "Nadie ha reservado trabajo sobre este elemento en la sesión.":
     "Nobody has claimed work on this item in the session.",
   "Nadie ha reservado trabajo.": "Nobody has claimed work.",
@@ -2884,6 +2901,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Pausar: "Pause",
   "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML":
     "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, text, CSV and HTML",
+  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML":
+    "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), Markdown, text, CSV and HTML",
   "Pedida hace": "Time since request",
   "Pedida por una persona": "Requested by a person",
   "Pedido. Si la política lo exige, espera aprobación aquí abajo.":
@@ -3133,6 +3152,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Pueden aprobar": "Can approve",
   "Puedes hacer la misma pregunta como pregunta puntual.":
     "You can ask the same thing as a specific question.",
+  "Puedes leer los pasajes en Buscar.": "You can read the passages in Search.",
   "Puedes salir de aquí: se termina igual y queda en el historial.":
     "You can leave: it is finished all the same and stays in the history.",
   "Puedes ver {0}.": "You can see {0}.",
@@ -3223,6 +3243,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Quién hizo qué y cuándo, empezando por lo más reciente. Este registro no se puede editar desde la consola.":
     "Who did what and when, most recent first. This record cannot be edited from the console.",
   "Quién lo cumple": "Fulfilled by",
+  "Quien lo instaló las dejó apagadas.": "Whoever installed it left them off.",
   "Quien lo reciba debe comprobar si lo que dice sigue siendo válido.":
     "Whoever receives it must check whether what it says still holds.",
   "Quién lo tiene": "Who has it",
@@ -3905,6 +3926,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Todavía no hay fuentes en las bases a las que tienes acceso.":
     "There are no sources yet in the bases you have access to.",
   "Todavía no hay ninguna base indexada.": "No base has been indexed yet.",
+  "Todavía no hay ninguna base. Crea la primera y añádele documentos.":
+    "There is no base yet. Create the first one and add documents to it.",
   "Todavía no hay ninguna.": "There are none yet.",
   "Todavía no hay ninguno vinculado.": "None is linked yet.",
   "Todavía no hay pasajes guardados para citar.":
@@ -3930,8 +3953,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Todavía no tiene documentos aprobados.": "It has no approved documents yet.",
   "Todavía no tiene ninguna base. Crea la primera.":
     "It has no bases yet. Create the first one.",
-  "Todavía no tienes acceso a ninguna base de conocimiento. Pídeselo a quien administra el equipo.":
-    "You do not have access to any knowledge base yet. Ask whoever administers the team.",
   "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.":
     "You do not have access to any base yet. Ask whoever administers the team.",
   Todo: "All",
@@ -3989,16 +4010,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tu asistente": "Your assistant",
   "Tu asistente trabajará en AKP como un agente tuyo: lee, propone y añade fuentes, y nunca puede más que tú. Lo apruebas una vez y lo desconectas cuando quieras.":
     "Your assistant will work in AKP as an agent of yours: it reads, proposes and adds sources, and can never do more than you. You approve it once and disconnect it whenever you like.",
-  "Tu cuenta no puede emitir agentes en ninguna base de conocimiento. Pide permiso a quien administra el equipo.":
-    "Your account cannot issue agents in any knowledge base. Ask whoever administers the team for permission.",
   "Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien administra el equipo.":
     "Your account cannot see the models of any space. Whoever administers the team chooses them.",
-  "Tu cuenta no puede ver ninguna base de conocimiento. Pide acceso a quien administra el equipo.":
-    "Your account cannot see any knowledge base. Ask whoever administers the team for access.",
   "Tu cuenta no tiene permiso de administración.":
     "Your account does not have administration permission.",
-  "Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide acceso a quien administra el equipo o sigue los primeros pasos.":
-    "Your account does not have access to any knowledge base yet. Ask whoever administers the team for access or follow the first steps.",
   "Tu equipo o proyecto": "Your team or project",
   "Tu nombre": "Your name",
   "Tu papel:": "Your role:",
@@ -4232,7 +4247,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ver los documentos": "See the documents",
   "Ver los otros {0} documentos": "See the other {0} documents",
   "Ver los pasajes en Buscar": "See the passages in Search",
-  "Ver los primeros pasos": "See the first steps",
   "Ver más": "See more",
   "Ver más (quedan {0})": "See more ({0} left)",
   "Ver más: {0}": "See more: {0}",

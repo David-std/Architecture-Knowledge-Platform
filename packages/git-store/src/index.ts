@@ -1,3 +1,4 @@
+export { configuredManagedRepository } from "./location.js";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -729,7 +730,28 @@ export class GitKnowledgeStore {
     };
   }
 
+  /** Repositories being made now, by path: the first files of a new
+   * installation arrive together and only one of them may make it. */
+  private static readonly starting = new Map<string, Promise<string>>();
+
   async ensureRepository(
+    authorName: string,
+    authorEmail: string,
+  ): Promise<string> {
+    const key = path.resolve(this.repositoryPath);
+    const before = GitKnowledgeStore.starting.get(key);
+    if (before) await before.catch(() => undefined);
+    const mine = this.openRepository(authorName, authorEmail);
+    GitKnowledgeStore.starting.set(key, mine);
+    try {
+      return await mine;
+    } finally {
+      if (GitKnowledgeStore.starting.get(key) === mine)
+        GitKnowledgeStore.starting.delete(key);
+    }
+  }
+
+  private async openRepository(
     authorName: string,
     authorEmail: string,
   ): Promise<string> {

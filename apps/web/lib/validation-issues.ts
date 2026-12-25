@@ -178,3 +178,53 @@ export const changeReasons = (impact: unknown): string[] =>
 export const shortWarnings = (warnings: readonly ReviewWarning[]): string[] => [
   ...new Set(warnings.map(({ short }) => short)),
 ];
+
+/** What is missing from the proposal of a picture that nobody has described. */
+export function pictureWarnings(compilation: unknown): ReviewWarning[] {
+  const reading = asRecord(asRecord(compilation).imageReading);
+  const [what, next] =
+    reading.status === "NOT_CONFIGURED"
+      ? [
+          t(
+            "Nadie ha descrito esta imagen: solo se guardaron las palabras sueltas que se reconocieron en ella.",
+          ),
+          t(
+            "Elige quién describe las imágenes en Administración → Modelos y pulsa «Volver a leer» en la fuente.",
+          ),
+        ]
+      : reading.status === "WAITING"
+        ? [
+            t("La descripción de esta imagen todavía no ha llegado."),
+            t(
+              "Espera a que llegue: si la apruebas ahora, se publica sin ella.",
+            ),
+          ]
+        : reading.status === "WITHHELD"
+          ? [
+              t(
+                "Esta imagen no se envió a describir: quien la subió puso límites que ese modelo no cumple.",
+              ),
+              t("Lee el original antes de decidir."),
+            ]
+          : reading.status === "FAILED"
+            ? [
+                t("El modelo no pudo describir esta imagen."),
+                t("Lee el original antes de decidir."),
+              ]
+            : [null, null];
+  return what
+    ? [
+        {
+          short: t("Imagen sin describir"),
+          what,
+          why: null,
+          next,
+          excerpt: null,
+          severity: "WARNING",
+          path: null,
+          code: null,
+          message: null,
+        },
+      ]
+    : [];
+}

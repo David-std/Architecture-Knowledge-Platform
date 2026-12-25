@@ -7,6 +7,8 @@ export type AnswerStatus =
   | "NO_CANDIDATES"
   | "WRITER_REJECTED"
   | "WRITER_UNAVAILABLE"
+  /** This server does not write answers. */
+  | "TURNED_OFF"
   | "OVERVIEW_UNAVAILABLE"
   /** Left for the assistant of whoever asked. */
   | "AWAITING_ASSISTANT"
@@ -161,6 +163,12 @@ export function answerProblem(
         action: t(
           "Vuelve a preguntar o lee los pasajes encontrados en Buscar.",
         ),
+      };
+    case "TURNED_OFF":
+      return {
+        title: t("Este servidor no redacta respuestas"),
+        meaning: t("Quien lo instaló las dejó apagadas."),
+        action: t("Puedes leer los pasajes en Buscar."),
       };
     case "WRITER_UNAVAILABLE":
       return {

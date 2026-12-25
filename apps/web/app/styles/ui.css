@@ -409,6 +409,42 @@ small {
 .empty p:last-child {
   margin-bottom: 0;
 }
+/* A whole page with nothing yet. */
+.empty.is-page {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  max-width: 620px;
+  margin: clamp(16px, 7vh, 88px) auto var(--space-6);
+  text-align: center;
+  animation: empty-in 480ms ease-out;
+}
+.empty.is-page > .scene {
+  width: min(100%, 560px);
+  aspect-ratio: 760 / 320;
+  border-radius: 18px;
+}
+.empty.is-page > p {
+  max-width: 46ch;
+  margin: 0;
+  font-size: var(--type-section);
+  text-wrap: balance;
+}
+.empty.is-page > p:last-child {
+  max-width: none;
+  font-size: inherit;
+}
+@keyframes empty-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .empty.is-page {
+    animation: none;
+  }
+}
 /* More of the same page, opened in place: a chevron that turns, and a rule
    that ties what appears to what opened it. */
 details > summary {

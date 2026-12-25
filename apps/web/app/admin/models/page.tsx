@@ -79,7 +79,7 @@ export default async function ModelsPage({
       ) : null}
 
       {!view ? (
-        <Empty>
+        <Empty scene="workshop">
           {t(
             "Tu cuenta no puede ver los modelos de ningún espacio. Los elige quien administra el equipo.",
           )}

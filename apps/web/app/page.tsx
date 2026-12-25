@@ -1,3 +1,4 @@
+import { NoBase } from "./components/no-base";
 import { t } from "../lib/i18n";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -165,17 +166,7 @@ export default async function Home({
     return (
       <main>
         <PageHeader title={t("Inicio")} />
-        <Empty
-          action={
-            <Link className="button-primary" href="/getting-started">
-              {t("Ver primeros pasos")}
-            </Link>
-          }
-        >
-          {t(
-            "Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide acceso a quien administra el equipo o sigue los primeros pasos.",
-          )}
-        </Empty>
+        <NoBase scene="gate" />
       </main>
     );
   }
