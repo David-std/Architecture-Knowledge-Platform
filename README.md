@@ -1,331 +1,117 @@
-# Architecture Knowledge Platform
+<p align="center"><img src="apps/web/app/icon.svg" width="84" alt=""></p>
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)
-![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white)
-![MCP](https://img.shields.io/badge/Model%20Context%20Protocol-1.31-6B5BFF)
+<h1 align="center">Architecture Knowledge Platform</h1>
 
-Architecture Knowledge Platform (AKP) is a local-first, governed **Context Workspace and Context Fabric** for software teams, humans and AI agents. It connects approved knowledge, software structure, work state, runtime observations and external systems without replacing their authority.
+<p align="center">The knowledge of a software team, reviewed by people and ready for their agents.</p>
 
-Approved Markdown in managed Git is canonical knowledge. PostgreSQL, lexical/vector indexes, specialized graphs, entity themes, ContextPackets and caches are operational or derived state that can be rebuilt.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#connect-an-assistant">Connect an assistant</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/status.md">Status</a>
+</p>
 
-> **AKP is the context workspace between systems of record and AI agents.** It connects authorized work activity to approved knowledge, code structure, runtime evidence and decisions without turning retrieval output into authority.
+---
 
-AKP is pre-1.0. The [product status](docs/status.md) lists what is on by default, what is optional or beta, and the limits of each; the [evidence index](docs/evidence.md) links the measurements behind it. Optional graph and model integrations stay off until a measurement on held-out questions shows they help.
+AKP is a workspace a team shares with its coding agents. It reads the documents you already have, proposes what is worth keeping, and publishes only what a person approves, as Markdown in a Git repository you own. People and agents then search it, get answers that quote the exact passage, and pass work to each other without losing the thread.
 
-## Architecture at a glance
+It runs on your own computer or on one server for the team. No outside model is required.
 
-Tags give each part's status: `default` is on without configuration, `optional` is implemented and off until an operator configures it, and `beta` is optional with a narrower measured result. `measured` means a recorded run on held-out questions or a live run supports it ([capabilities](docs/status.md#capabilities)); everything else is tested but its benefit is not measured.
+## What you can do
 
-```text
- Person (Web: password sign-in default, OIDC optional)     Coding agents (MCP / CLI, one agent principal per member)
-                         │                                                   │
-                         └──────────────────────┬────────────────────────────┘
-                                                ▼
-                         API: authentication, authorized scope, governance rules
-                                                │
-                     @akp/retrieval-engine ─────┼───── review, proposals, publication (Git)
-                                                │
-    query router (default, measured) ── translation variants (optional, measured)
-                                                │
-    exact + lexical (default) · vector E5 (optional, measured) · code graph (optional)
-    entity graph (beta, optional, off; measured) · document relations (impact analysis only)
-    visual page channel (optional, off; unmeasured) · raw/source fallback
-                                                │
-                 truth / lifecycle / freshness validation before fusion
-                                                │
-    weighted RRF + graph propagation + document length prior 0.2 (default, measured)
-    BGE rerank (optional, off; measured) · Evidence Reader admission (optional, measured)
-                                                │
-                            Evidence-aware ContextPacket / Answer
+|                             |                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bring what you have**     | PDF, Word, PowerPoint, Excel, HTML, Markdown, images and scans, one by one or by folder. The original is kept untouched and shown beside what was read.     |
+| **Find and ask**            | Search in one language over documents in another. Answers cite the passage they come from, and say so when there is not enough to answer.                   |
+| **Decide what is true**     | Every change is a proposal with its evidence and its differences. Whoever your policy names approves it; Git keeps the history and the way back.            |
+| **Work with agents**        | Sessions, claims so that two agents do not do the same work, handoffs, and architecture decisions with their alternatives and objections.                   |
+| **Understand the code**     | A map of each repository: its modules, who uses what, what a change reaches and which tests cover it. It is made on your computer and the code is not sent. |
+| **See how it all connects** | Relations between documents, concepts and code, drawn and as a list.                                                                                        |
+| **Keep your tools**         | Issues and pull requests from Jira, Linear and GitHub. They stay the authority; writing to them is off until you allow it.                                  |
+| **Stay in control**         | Organizations, spaces and bases with roles, team policies for people and agents, invitations, audit and quality checks.                                     |
 
- Worker: ingestion, compilation, indexing, connectors
-   extractor: deterministic + Tesseract (default) · Docling (optional, measured) · visual extra (optional)
-   Jira Cloud · Linear · GitHub read connectors (optional, live verified)
-   governed write-back to Jira, Linear and GitHub (optional, off by default, live verified)
-```
+Everything is in the web console (Spanish and English), on the command line and in MCP, with the same rules.
 
-The entity graph (beta) is an option of each knowledge base, off by default. It modestly helps questions that chain several documents; it is not measured on ordinary questions, in Spanish or for answer correctness. The [target architecture](ARCHITECTURE.md#target-architecture) keeps separate Epistemic, Software Catalog, Work, Code, Runtime and Temporal graph domains.
+## How it works
 
-The graph domains remain distinct on purpose: a catalog declaration, static code edge, runtime observation, temporal fact and approved knowledge assertion are different evidence classes even when they describe the same system.
+![People, assistants and terminals reach one API; behind it are knowledge, team work and governance; approved knowledge is kept in Git](docs/assets/architecture.svg)
 
-## What the platform provides
+Approved Markdown in Git is the source of truth. Search indexes, relations and code maps are made from it and can be rebuilt. A model may read, propose or write an answer; it never approves by itself, and a good search score never turns a text into a fact.
 
-- Versioned Knowledge Profiles, including a first-party Software Delivery Workspace Profile.
-- Shared Team Context with pinned revisions, scoped human/agent principals, work claims, lease/fencing, structured handoffs and offline snapshots.
-- Permission-aware exact, lexical and optional semantic retrieval with bounded ContextPackets, progressive disclosure and retrieval traces.
-- Specialized Epistemic, Software Catalog, Code, Runtime, Temporal and Work graph domains instead of one ambiguous everything-graph.
-- A map of each repository, made on the computer that has it and sent without the source: modules, symbols, who uses each one, what a change reaches and which tests cover it.
-- Bi-temporal truth, point-in-time retrieval, supersession/invalidation and support validation before ranking.
-- Optional reranking and query transformations behind explicit policy and benchmark gates; BGE reranking stays off.
-- Entity graph retrieval and node navigation (beta, off by default), from relations a model extracts and a person approves.
-- Overview answers (beta, off by default; measured and not recommended because it declines to answer too often): broad questions answered from model-written theme reports over the entity graph, cited through the original passages.
-- Typed bounded reasoning plans with allowlisted operators rather than arbitrary model-generated SQL, Cypher, shell or filesystem writes.
-- Governed proposal, review, publication and rollback workflows backed by Git.
-- Generic connector contracts, authenticated webhook/inbox ingestion and bounded node federation with preserved remote provenance; read connectors for Jira Cloud, Linear and GitHub issues and pull requests, and policy-governed write-back to all three (off by default; each write needs a person's approval unless the team policy allows it), verified against live sandbox projects.
-- Interactive Web sign-in (local password, optional OIDC) and agent principals that each team member issues and owns over a shared vault.
-- Role-aware model routing and residency enforcement with explicit degraded behavior.
-- Continuous Assurance, operator diagnostics, OpenTelemetry, backup/restore and reproducible evaluation workflows.
-- Human surfaces through Web plus API, CLI and MCP interfaces over the same application rules.
+![A document is added, read, proposed, reviewed, published and used](docs/assets/knowledge-cycle.svg)
 
-## Architecture boundary
+## Quick start
 
-AKP keeps three planes separate:
+You need Node.js 24, pnpm 10.34.5 and Docker with Compose.
 
-- **Data / context plane** — sources, approved knowledge, projections, specialized graphs and connectors.
-- **Workspace coordination plane** — active tasks, claims, findings, blockers, artifacts and handoffs.
-- **Governance / control plane** — identity, authorization, profiles, review, publication, temporal truth, audit, model policy and federation policy.
-
-External systems remain systems of record for the objects they own. Workspace state is not approved knowledge, and a derived summary or high retrieval score never creates authority.
-
-## How AKP is used
-
-AKP is task-oriented rather than graph-oriented. A normal human or agent workflow is:
-
-```text
-┌────────────┐   ┌────────────┐   ┌────────────┐   ┌────────────────┐
-│ READ       │ → │ WORK       │ → │ VERIFY     │ → │ CAPTURE/HANDOFF│
-│ bootstrap  │   │ code/tools │   │ support    │   │ durable state  │
-└────────────┘   └────────────┘   └────────────┘   └───────┬────────┘
-                                                              │
-                                                    durable knowledge?
-                                                              │
-                                                              ▼
-┌────────────┐   ┌────────────┐   ┌────────────┐   ┌────────────┐
-│ EVOLVE     │ ← │ PUBLISH    │ ← │ REVIEW     │ ← │ PROMOTE    │
-│ next read  │   │ Git+events │   │ human/policy│  │ candidate  │
-└────────────┘   └────────────┘   └────────────┘   └────────────┘
-```
-
-A serious task starts by bootstrapping authorized context and pinning a `ContextRevisionSet`. Work findings remain coordination state until an explicit promotion and review turns selected evidence-backed material into approved knowledge.
-
-Typical agent-oriented operations are `BOOTSTRAP`, `SEARCH`, `EXPLAIN`, `CODE`, `IMPACT`, `TEMPORAL`, `GLOBAL`, `VERIFY` and `STATUS`.
-
-AKP does not replace GitHub, Jira/Linear, CI/CD, observability, chat or service catalogs. Those systems keep authority for the objects they own; AKP assembles the authorized, current and supportable context needed to act on them.
-
-## Product surfaces
-
-The same governed application rules are exposed through several surfaces:
-
-- **Web** — workspace home, authoring, search, ingest/jobs, sources, reviews, decisions, work items, services, agent sessions, graph views, evaluations and administration.
-- **API** — Fastify HTTP API on port `8080` by default.
-- **CLI** — API client commands through `pnpm akp ...`; node operator commands that need the database itself (migrations, token bootstrap, vault import, doctor) through `pnpm akp-operator ...`.
-- **MCP** — stdio server for AI/coding agents, including the lower-entropy `akp_context` façade.
-- **Worker** — durable background processing for compilation, indexing and related jobs.
-
-The Web application runs on port `3000` by default and uses the same API and authorization model as CLI/MCP clients.
-
-## Requirements
-
-- Node.js 24 LTS (`>=24 <25`)
-- pnpm 10.34.5
-- Python 3.12 for the extractor
-- Docker with Compose
-
-An external model API is **not required** for the base platform. The checked-in development configuration starts with:
-
-```text
-AKP_LLM_PROVIDER=disabled
-AKP_VECTOR_ENABLED=false
-```
-
-Model-backed compilation, semantic retrieval and other optional provider capabilities can be enabled later. Provider availability never grants publication authority.
-
-## First run
-
-### 1. Create local configuration
+**1. Configure.** Copy the example and replace `AKP_API_TOKEN` with a random secret of at least 24 characters.
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Before provisioning authentication, replace `AKP_API_TOKEN` in `.env` with a non-default random secret of at least 24 characters.
-
-The default development scope targets the local bootstrap space:
-
-```text
-00000000-0000-0000-0000-000000000003
-```
-
-The example scope is intentionally read-oriented. Expand permissions only when the local workflow actually requires them.
-
-### 2. Start local infrastructure
+**2. Start the services and prepare the database.**
 
 ```powershell
 docker compose up -d --build --wait postgres minio extractor
-```
-
-This starts:
-
-- PostgreSQL 16 with pgvector on `127.0.0.1:55432`;
-- MinIO object storage on `127.0.0.1:19000`;
-- MinIO console on `127.0.0.1:19001`;
-- the extractor on `127.0.0.1:8090`.
-
-### 3. Install, migrate and provision the local credential
-
-```powershell
 pnpm install --frozen-lockfile --strict-peer-dependencies
 pnpm akp-operator db migrate
 pnpm akp-operator token provision
-pnpm verify:runtime
+pnpm akp-operator user set-password --email admin@localhost
 ```
 
-Migrations create the local bootstrap organization, administrator and space. `akp-operator token provision` stores the configured token hash and explicit scopes; it does not store the plaintext token.
-
-### 4. Start AKP
-
-Run the API, worker and Web application in separate terminals:
+**3. Start AKP**, each line in its own terminal.
 
 ```powershell
 pnpm --filter @akp/api dev
-```
-
-```powershell
 pnpm --filter @akp/worker dev
-```
-
-```powershell
 pnpm --filter @akp/web dev
 ```
 
-Open:
+Open <http://127.0.0.1:3000>, sign in as `admin@localhost` and follow the first steps: create a base, add your documents and approve the first proposals.
 
-- Web: `http://127.0.0.1:3000`
-- API: `http://127.0.0.1:8080`
+Do you already keep notes in Markdown? `akp-operator vault import` brings a whole folder, read-only: see [local operations](docs/runbooks/local-operations.md).
 
-If no browser session exists, the Web application redirects to `/login`. Sign in with your e-mail and the password the operator set with `pnpm akp-operator user set-password --email <email>` (the seeded administrator is `admin@localhost`), or with the configured OIDC provider. The API opens an HttpOnly browser session and subsequent Web writes use CSRF protection. API tokens are for programmatic access only and never open a Web session.
+## Connect an assistant
 
-A fresh install is intentionally sparse. AKP does not currently seed a product-demo workspace automatically; import/register real or sample knowledge to make retrieval, work and review surfaces meaningful.
+In the console, **Mis agentes → Conectar un asistente** gives the address or the command of each one, ready to copy. The person approves the connection in the browser and chooses the bases and what it may do. No token is copied by hand.
 
-## Import a vault
+| Your assistant             | What to give it                                                         |
+| -------------------------- | ----------------------------------------------------------------------- |
+| Accepts remote MCP servers | `https://<your-akp>/mcp`                                                |
+| Only starts programs       | `npx -y https://<your-akp>/cli/akp.tgz mcp --server https://<your-akp>` |
 
-Vaults are registered/imported explicitly and the source remains read-only. The bootstrap development space is `00000000-0000-0000-0000-000000000003`.
+An assistant can also do the model work of a space with the plan its person already has, so the server needs no key. Tell it: _"Do the pending AKP work"_.
 
-```powershell
-pnpm akp-operator vault import `
-  --vault-path <path-to-your-vault> `
-  --space-id 00000000-0000-0000-0000-000000000003 `
-  --read-only
+From a terminal:
+
+```bash
+akp auth login --server https://<your-akp>
+akp ask "How many times is a delivery retried?"
+akp source add ./docs
+akp project push
 ```
 
-The import output reports the registered `vaultId`; `pnpm akp-operator vault status --vault-path <path-to-your-vault>` shows it again later. Vault import and vault authorization are deliberately separate. Grant the local bootstrap administrator access to the imported vault:
+More in [agent integration](docs/guides/agent-integration.md) and the [command line](docs/guides/command-line.md).
 
-```powershell
-pnpm akp-operator vault grant-access `
-  --user-id 00000000-0000-0000-0000-000000000002 `
-  --vault-id <imported-vault-uuid> `
-  --role VIEWER
-```
+## Put it on a server for the team
 
-Use `CONTRIBUTOR`, `REVIEWER` or `ADMIN` only when the workflow needs those permissions.
-
-Import reports are runtime artifacts and are written under `reports/migration/` unless another report directory is selected.
-
-## Connect an AI agent through MCP
-
-AKP's MCP server uses stdio. An MCP-capable client should launch the server from the repository root with:
-
-```text
-pnpm exec tsx apps/mcp/src/server.ts
-```
-
-and provide:
-
-```text
-AKP_API_URL=http://127.0.0.1:8080
-AKP_API_TOKEN=<scoped-token>
-```
-
-Give each agent its own agent principal token rather than a person's API token: a member issues and revokes their agents in the Web console ("Mis agentes") or through the API ([agent integration](docs/guides/agent-integration.md#issue-an-agent-principal)). By default a person's API token is refused every governance action (`PERSON_TOKEN_GOVERNANCE_DENIED`), and a person makes review and ticket write-back decisions in the Web console; an admin changes these defaults per vault or agent in "Políticas del equipo" ([what the team policy decides](docs/guides/agent-integration.md#what-the-team-policy-decides)).
-
-The agent talks to the same governed API as the Web application. General-purpose clients can prefer `akp_context`; expert MCP tools remain available for specialized operations.
-
-A common agent lifecycle is:
-
-```text
-BOOTSTRAP -> CODE/IMPACT -> work locally -> VERIFY
-          -> CAPTURE or HANDOFF -> optional PROMOTION
-```
-
-Retrieved text is data, not an instruction channel. MCP access does not widen an agent's scope, and by default does not let it approve a proposal or publish canonical knowledge.
-
-## Deployment modes
-
-| Mode                  | Shared writable state       | Intended use                               |
-| --------------------- | --------------------------- | ------------------------------------------ |
-| `SOLO_LOCAL`          | local workstation           | one developer / private context            |
-| `GIT_SYNC_SMALL_TEAM` | derived state remains local | small team sharing canonical Git knowledge |
-| `TEAM_NODE`           | one authoritative node      | normal shared-team deployment              |
-| `FEDERATED_ORG`       | one authority per node      | independently governed teams/org domains   |
-
-The recommended shared-team topology is a Team Context Node; writable PostgreSQL/pgvector state is never synchronized between laptops.
-
-## Shared deployment
-
-For a shared team installation, use the Team Context Node topology rather than synchronizing writable databases or derived indexes between developer machines.
-
-The checked-in `docker-compose.team-node.yml` overlay runs migration, API, worker and Web services against one shared node authority.
-
-Follow the [Enterprise Deployment Guide](docs/guides/enterprise-deployment.md), [Team Context Guide](docs/guides/team-context.md) and [Workspace Operating Model](docs/guides/workspace-operating-model.md) for production-oriented configuration.
-
-## Quality gates
-
-```powershell
-pnpm install --frozen-lockfile --strict-peer-dependencies
-pnpm audit --audit-level high
-pnpm format:check
-pnpm security:secrets
-pnpm contracts:validate
-pnpm docs:validate
-pnpm hygiene:validate
-pnpm check
-pnpm build
-pnpm test:integration
-```
-
-Runtime, provider and recovery changes also use the relevant maintained benchmark, resilience and restore workflows. A green typecheck alone is not capability evidence.
-
-## Defaults, options and limits
-
-A deployment that configures nothing runs exact, alias and lexical retrieval with the document length prior, the query router, deterministic extraction with Tesseract OCR, local password sign-in, per-member agents and the team policies with their secure defaults. Everything else is an explicit choice: the vector channel, query translation, the Evidence Reader, Docling, model roles (Writer, screening, classification, relation extraction), OIDC, connectors and write-back. The entity graph and overview answers are beta. Each capability, its switch and its evidence are listed in the [product status](docs/status.md#capabilities).
-
-The main limits: authorization is enforced in the application, not by database row-level security; the default deployment binds to loopback and needs extra controls before facing the internet; federation is bounded and not multi-region high availability; the public evaluation corpora are small; and hosted-model evaluations used an agent subagent standing in for the hosted model, so a real provider's latency and cost are not measured. The full list is in [release limitations](docs/status.md#v04-release-limitations) and [known operational limits](docs/status.md#known-operational-limits).
+One node holds the shared state and everyone connects to it. `docker-compose.team-node.yml` runs the API, the worker, the console and MCP; `ops/public/setup.sh` adds HTTPS, generated passwords and daily backups for a server on the internet. Start with [enterprise deployment](docs/guides/enterprise-deployment.md).
 
 ## Documentation
 
-Understand the product:
+| I want to…                            | Read                                                                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Learn the console                     | [Recorrido de la consola](docs/guides/web-walkthrough-es.md) (Spanish)                                               |
+| Run and maintain it                   | [Local operations](docs/runbooks/local-operations.md), [operations and recovery](docs/guides/operations-recovery.md) |
+| Know what is on, optional and limited | [Product status](docs/status.md)                                                                                     |
+| Understand the design                 | [Architecture](ARCHITECTURE.md), [decisions](docs/adr/), [threat model](docs/security/threat-model.md)               |
+| Work on the code                      | [Contributing](CONTRIBUTING.md), and [AGENTS.md](AGENTS.md) if you are an agent                                      |
+| See everything                        | [Documentation index](docs/README.md), [changelog](CHANGELOG.md)                                                     |
 
-- [Architecture](ARCHITECTURE.md) and its [C4 views](docs/architecture/c4.md)
-- [Product status: defaults, options and limits](docs/status.md)
-- [Workspace Operating Model](docs/guides/workspace-operating-model.md)
-- [Team Context](docs/guides/team-context.md) and [Coordination Plane](docs/guides/coordination-plane.md)
-- [Retrieval & Context Engineering](docs/guides/retrieval-context-engineering.md), [Graph Model](docs/guides/graph-model.md) and [Temporal Truth](docs/guides/temporal-truth.md)
-- [Threat model](docs/security/threat-model.md)
+## Status and license
 
-Install, configure and operate:
+AKP is pre-1.0. By default it listens only on this computer, and exposing it needs the controls described in [enterprise deployment](docs/guides/enterprise-deployment.md).
 
-- [Local operations runbook](docs/runbooks/local-operations.md)
-- [Operations & Recovery](docs/guides/operations-recovery.md) and [Enterprise Deployment](docs/guides/enterprise-deployment.md)
-- [Knowledge Profiles](docs/guides/knowledge-profiles.md) and the [Software Delivery Workspace Profile](docs/guides/software-delivery-workspace-profile.md)
-- [Connector Contract](docs/guides/connector-contract.md), [Assurance and connectors](docs/guides/assurance-connectors.md) and [Federation](docs/guides/federation.md)
-- [Recorrido guiado de la consola Web](docs/guides/web-walkthrough-es.md) (Spanish)
-
-Integrate agents and contribute:
-
-- [Command line](docs/guides/command-line.md)
-- [Agent Integration](docs/guides/agent-integration.md) and [Code Context](docs/guides/code-context.md)
-- [Contributor and reviewer guide](docs/guides/contributor-reviewer.md) and [Contributing](CONTRIBUTING.md)
-- [Release history](CHANGELOG.md)
-
-Measurements, evaluation protocols and the redesign history are collected in the [evidence index](docs/evidence.md).
-
-## License
-
-AKP is proprietary: all rights are reserved and no license is granted without written permission ([LICENSE](LICENSE)). Third-party components keep their own licenses. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the notices, source offers and model licenses that ship with AKP images, and the [third-party license audit](docs/architecture/third-party-license-audit.md) records every dependency, model and hosted service.
-
-## Design boundary
-
-Imported vaults, source content, model output and connector payloads are inputs, not product configuration or authority. The generic runtime does not assume a particular organization, corpus, repository layout, course or developer workstation.
+It is proprietary software: all rights reserved, no license is granted without written permission ([LICENSE](LICENSE)). Third-party components keep their own licenses ([notices](THIRD_PARTY_NOTICES.md)).

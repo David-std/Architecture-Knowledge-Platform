@@ -1,5 +1,5 @@
 /**
- * Raw-file RAG benchmark (docs/architecture/rag-capability-review.md, Part 4).
+ * Raw-file RAG benchmark (docs/quality.md).
  *
  * Generates the files of evals/generic/multimodal-ingestion/pack.json, then
  * runs them through the product exactly as an operator would: ingest each file

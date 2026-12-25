@@ -281,7 +281,7 @@ const BALANCED: RagProfile["values"] = {
 /**
  * Starting points, told apart by what they do and what they ask of a server.
  * No times or scores here: ours come from one machine and one set of
- * documents (docs/architecture/rag-capability-review.md) and would mislead
+ * documents (docs/quality.md) and would mislead
  * anyone else. A team measures its own with "Probar antes de guardar".
  */
 export const RAG_PROFILES: Record<ProfileId, RagProfile> = localized(() => ({

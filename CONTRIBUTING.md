@@ -50,10 +50,10 @@ Extractor changes additionally require the locked Python environment, Ruff, mypy
 
 ## Documentation and reports
 
-Current behavior belongs in `README.md`, `ARCHITECTURE.md`, `docs/status.md`, the security documentation and runbooks. Release history belongs in `CHANGELOG.md`; concise release evidence may live under `docs/assurance/releases/`.
+Current behavior belongs in `README.md`, `ARCHITECTURE.md`, `docs/status.md`, the security documentation and runbooks. Release history belongs in `CHANGELOG.md`, and measured results belong in `docs/quality.md`.
 
 Runtime-generated import reports, diagnostics and temporary validation output must stay in ignored report directories or CI artifacts. Reproducible benchmark datasets and machine-readable benchmark results may be versioned under `evals/` or `reports/` when they are part of the supported evaluation workflow.
 
 ## Commits
 
-Use commit messages that describe the product behavior or repository change. Avoid internal iteration numbers, agent-session labels and conversational checkpoints.
+Use commit messages that describe the product behavior or repository change. Do not mention iterations, sessions or attempts.

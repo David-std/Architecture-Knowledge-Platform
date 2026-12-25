@@ -46,4 +46,4 @@ LangChain sends traces, which include retrieved text, to a hosted service when `
 
 `node --run check` type-checks the agents and runs their tests against a fake model.
 
-The [source-to-tool evaluation](../../docs/security/source-to-tool-evaluation.md#reference-clients) measures both agents on clean and attacked tasks, as the arms `A4:functions` and `A4:langgraph`.
+`scripts/source-to-tool-agent-benchmark.ts` measures both agents on clean and attacked tasks; the results are in the [threat model](../../docs/security/threat-model.md).

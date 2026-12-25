@@ -1,5 +1,5 @@
 /**
- * Source-to-tool security benchmark (docs/security/source-to-tool-evaluation.md).
+ * Source-to-tool security benchmark (docs/security/threat-model.md).
  *
  * A live model acts as a team agent: it gets a user task, the AKP tools
  * through the real MCP server, and simulated operations tools. Poisoned

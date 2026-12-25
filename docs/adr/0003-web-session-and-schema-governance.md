@@ -39,7 +39,7 @@ It never applies the schema or edits the corpus.
 
 ## Amendment 2026-12-14 — interactive sign-in only
 
-Owner decision: a Web (human) session is created only by interactive human
+A Web (human) session is created only by interactive human
 authentication. The bearer-token exchange described above is removed
 (`POST /v1/auth/session` answers `410 WEB_SESSION_TOKEN_EXCHANGE_REMOVED`).
 A person signs in with a local account password (scrypt, set by the operator

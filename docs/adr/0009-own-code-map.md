@@ -1,6 +1,6 @@
 # ADR 0009 — Our own map of the code
 
-- **Status:** Accepted by the owner.
+- **Status:** Accepted.
 - **Date:** 2026-12-23.
 
 ## Context

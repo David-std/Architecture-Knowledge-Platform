@@ -89,17 +89,17 @@ letter, digit, capital and joiner classes. No word of any language, corpus
 noun or question text is permitted. A weight moves by at most a factor of
 two, so the setting reorders authorized candidates and never admits,
 supports or authorizes one. It is off unless a knowledge base sets
-`hybrid.adaptiveAlpha`; the raw-file development measurement is in
-`docs/architecture/rag-capability-review.md`, and it has no held-out result.
+`hybrid.adaptiveAlpha`; its effect has not been
+measured on a sealed set.
 
 The query router follows the same rule as before: intent may add graph, raw,
 code or context-pack channels, but every retrieval intent keeps exact,
 lexical and an available vector channel. `evals/generic/query-routing`
 labels routing classes for `scripts/query-routing-evaluation.ts`.
 
-### Bounded indexed-unit recall grammar (experimental, §80)
+### Bounded indexed-unit recall grammar (experimental)
 
-The S2 pre-ranking regression showed that the existing mandatory-term
+The mandatory-term
 `plainto_tsquery('simple', entireQuestion)` can exclude a relevant Markdown
 `concept` unit even when it is indexed and authorized. The existing
 `boundedAssertionRecallQuery` is intentionally restricted to claim/rule
@@ -128,9 +128,6 @@ The integration evidence is intentionally _development-only_: real
 PostgreSQL with unrelated access-approval and observatory fixtures,
 positive/negated/mere-topic passages in EN/ES, an across-units negative,
 and an explicit path authorization restriction. The initial positive
-regression failed before the opt-in and passed afterward. There has **not**
-been new independent source-family-disjoint human adjudication, and no
-precision/FAR/p95 evidence justifies enabling the flag by default.
-The architectural exception and promotion decision remain reviewable in
-draft PR #38, master S2 ledger §80. Do not interpret a passing static
-gate or these synthetic fixtures as a semantic release acceptance.
+regression failed before the opt-in and passed afterward. Its precision and
+latency have not been measured, so the flag stays off by default. A passing
+gate or these synthetic fixtures do not show that it helps.

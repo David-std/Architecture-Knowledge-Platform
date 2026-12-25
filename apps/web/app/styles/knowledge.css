@@ -2655,3 +2655,46 @@ td.is-action {
   gap: 5px;
   align-items: center;
 }
+
+/* How the history will look, before there is any. */
+.kept-empty {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+.kept-questions .kept-empty ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  mask-image: linear-gradient(#000, transparent);
+}
+.kept-empty li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 72px;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--border-strong);
+}
+.kept-empty li > span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--selected);
+}
+.kept-empty li > span:nth-of-type(1) {
+  width: 62%;
+}
+.kept-empty li:nth-child(2) > span:nth-of-type(1) {
+  width: 46%;
+}
+.kept-questions .kept-empty p {
+  max-width: none;
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}

@@ -9,8 +9,6 @@ Este recorrido dura unos 40 minutos. Sirve para que una persona compruebe con su
 
 Las mismas jornadas las recorre de forma automática la prueba de navegador (`scripts/browser-e2e.test.mjs`) en cada pull request, incluida una página escaneada leída por OCR, una clasificación hecha por el modelo configurado y la cabecera en una pantalla de 320 px. Este recorrido añade el juicio de una persona: si las palabras, el orden y lo que se ve tienen sentido.
 
-La correspondencia entre cada paso, su página y la evidencia automática está en el [recorrido del operador J1–J4](../architecture/web-operator-walkthrough.md) (en inglés).
-
 ## Antes de empezar (5 minutos)
 
 1. Arranca la infraestructura local como indica el [runbook de operación local](../runbooks/local-operations.md):

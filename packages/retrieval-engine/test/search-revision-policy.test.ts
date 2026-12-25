@@ -77,7 +77,7 @@ describe("retrieval revision policy", () => {
         {
           kind: "source",
           path: "shared/source.md",
-          source_uri: "C:\\Users\\david\\Downloads\\secret.pdf",
+          source_uri: "C:\\Users\\someone\\Downloads\\secret.pdf",
         },
         isAllowed,
       ),

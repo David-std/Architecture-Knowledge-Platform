@@ -459,6 +459,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Aquí no hay clases ni interfaces.":
     "There are no classes or interfaces here.",
   "Aquí no hay nada que mostrar": "There is nothing to show here",
+  "Aquí verás lo que preguntes y busques, y lo que pregunten tus agentes.":
+    "What you ask and search for, and what your agents ask, will be here.",
   Archivar: "Archive",
   archivo: "file",
   Archivo: "File",

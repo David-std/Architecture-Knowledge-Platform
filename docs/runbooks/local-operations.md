@@ -255,7 +255,7 @@ $env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
 
 Optional cross-encoder reranking of Search candidates raises the share of
 questions whose evidence reaches the Writer
-([evidence](../evidence.md#retrieval)):
+([results](../quality.md)):
 
 ```powershell
 $env:AKP_BGE_RERANK_ENABLED = 'true'
@@ -288,8 +288,7 @@ without restarting the API:
   still win, except that an agent can never go below the agent floor.
   - The profiles **Equilibrado**, **Máxima precisión** and **Rápido** fill the
     fields; every field stays editable and the page says **Personalizado**
-    when the values differ. Their times quote the
-    [capability review](../architecture/rag-capability-review.md) or say
+    when the values differ. They show their measured time, or
     "Sin medir".
   - **Probar antes de guardar** runs one question with the stored and the
     edited values (`settingsTest` on `POST /v1/search`) and shows order,
@@ -309,8 +308,8 @@ is screened again, and failed attempts are retried after an hour. Results are
 listed per base under **Seguridad**, where a reviewer can record that a flagged
 document is not an attempt. Answers cite flagged documents with a warning, or
 leave them out when the base sets **Documentos marcados → Dejarlos fuera**. A
-local 7B screener misses more than half of the attempts in the held-out
-evaluation ([evidence](../evidence.md#ingestion-classification-and-security)),
+local 7B screener misses more than half of the attempts
+([threat model](../security/threat-model.md)),
 so prefer a hosted screener where the space's model residency allows it.
 
 Both changes need unrestricted admin on the space or base and are audited
