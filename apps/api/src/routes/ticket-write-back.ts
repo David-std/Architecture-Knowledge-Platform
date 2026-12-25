@@ -19,6 +19,7 @@ import {
   decideTicketWriteIntent,
   getTicketWriteIntent,
   listTicketWriteIntents,
+  listToolConnections,
   readTicketWriteConnector,
   requestTicketAction,
   resolveAuthorizedVaultScope,
@@ -79,9 +80,16 @@ const WriteBackBody = z
   })
   .strict();
 
+const NOTHING_CONNECTED = {
+  code: "TICKET_WRITE_CONNECTOR_NOT_ENABLED",
+  detail:
+    "No tool of this base may write tickets. Whoever administers the base connects Jira, Linear or GitHub in Administrar → Conexiones and lets it write.",
+  connections: [],
+};
+
 const TicketActionBody = z
   .object({
-    connectorId: UUID,
+    connectorId: UUID.optional(),
     action: z.enum(REQUESTED_TICKET_ACTIONS),
     externalRefId: UUID.optional(),
     target: z.string().min(1).max(160).optional(),
@@ -362,6 +370,28 @@ export function registerTicketWriteBackRoutes(
           .send({ code: "PERMISSION_DENIED", permission: "knowledge:propose" });
       }
       const body = parsed.data;
+      // Whoever asks is told where it can: an agent may not read connections.
+      const connections = (
+        await listToolConnections(db, { vaultIds: [session.vaultId] })
+      )
+        .filter(({ active, writing }) => active && writing?.enabled)
+        .map(({ id, provider, writing }) => ({
+          connectorId: id,
+          provider,
+          targets: writing!.targets,
+        }));
+      const connectorId =
+        body.connectorId ??
+        (connections.length === 1 ? connections[0]!.connectorId : null);
+      if (!connectorId)
+        return connections.length
+          ? reply.code(422).send({
+              code: "TICKET_WRITE_CONNECTOR_REQUIRED",
+              detail:
+                "Several tools are connected: say which with connectorId.",
+              connections,
+            })
+          : reply.code(404).send(NOTHING_CONNECTED);
       let parameters: Record<string, unknown>;
       try {
         parameters = parseTicketActionParameters(body.action, {
@@ -378,7 +408,7 @@ export function registerTicketWriteBackRoutes(
           db,
           {
             sessionId: session.id,
-            connectorId: body.connectorId,
+            connectorId,
             action: body.action,
             externalRefId: body.externalRefId ?? null,
             target: body.target ?? null,
@@ -398,6 +428,23 @@ export function registerTicketWriteBackRoutes(
           replayed,
         });
       } catch (error) {
+        const { code } = error as { code?: unknown };
+        if (code === "TICKET_WRITE_CONNECTOR_NOT_ENABLED")
+          return reply.code(404).send(
+            connections.length
+              ? {
+                  code,
+                  detail: "That connection cannot write. These can.",
+                  connections,
+                }
+              : NOTHING_CONNECTED,
+          );
+        if (code === "TICKET_CREATE_TARGET_NOT_ALLOWED")
+          return reply.code(422).send({
+            code,
+            detail: "Tickets are created in one of these targets, by its id.",
+            connections,
+          });
         return errorReply(reply, error);
       }
     },

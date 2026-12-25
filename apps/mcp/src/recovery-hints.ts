@@ -5,6 +5,12 @@ const RECOVERY_HINTS: Readonly<Record<string, string>> = {
     "pass vaultId; call akp_list_vaults to find the knowledge bases you can read.",
   FEDERATED_QUERY_REQUIRES_EXPLICIT_OPT_IN:
     "pass a single vaultId, or set federated to true to search several.",
+  TICKET_WRITE_CONNECTOR_NOT_ENABLED:
+    "tell your person that no tool is connected for writing, or use the tool's own MCP server if you have it; do not retry.",
+  TICKET_WRITE_CONNECTOR_REQUIRED:
+    "pass the connectorId of one of the connections in the answer.",
+  TICKET_CREATE_TARGET_NOT_ALLOWED:
+    "pass as target the id of one of the targets in the answer.",
   PRINCIPAL_VAULT_SCOPE_DENIED:
     "this agent token is bound to one knowledge base; omit vaultId or pass that one.",
   REVIEW_SELF_APPROVAL_DENIED:

@@ -7381,9 +7381,14 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [connectorId, action]
+              required: [action]
               properties:
-                connectorId: { type: string, format: uuid }
+                connectorId:
+                  {
+                    type: string,
+                    format: uuid,
+                    description: "Needed only when several tools may write; the refusal lists them with their targets.",
+                  }
                 action:
                   type: string
                   enum:

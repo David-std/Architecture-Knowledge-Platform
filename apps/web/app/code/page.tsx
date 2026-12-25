@@ -1,8 +1,9 @@
+import { headers } from "next/headers";
+import { consoleAddress } from "../../lib/pass-through";
 import { t } from "../../lib/i18n";
 import { akpOptional, akpVaults } from "../../lib/api";
 import type { MappedProject } from "../../lib/code-map";
 import { CopyValue } from "../components/copy-value";
-import Link from "next/link";
 import { Scene } from "../components/artwork-cover";
 import { InBase } from "../components/base-menu";
 import { Icon } from "../components/icons";
@@ -37,6 +38,11 @@ export default async function CodePage({
         <CodeScreen projects={projects} managed={every} bases={bases} />
       </>
     );
+  const sent = await headers();
+  const address = consoleAddress(sent, "http://127.0.0.1:3000");
+  const install = /Windows/iu.test(sent.get("user-agent") ?? "")
+    ? `irm ${address}/install.ps1 | iex`
+    : `curl -fsSL ${address}/install.sh | sh`;
   return (
     <main>
       <PageHeader
@@ -60,12 +66,14 @@ export default async function CodePage({
           <ol className="setup-steps">
             <li>
               <p>
-                {t("Entra desde la terminal de tu equipo.")}{" "}
-                <Link href="/agents#conectar">
-                  {t("Instalar la orden akp")}
-                </Link>
+                {t(
+                  "Pega esto en una terminal. Instala la orden akp e inicia sesión:",
+                )}
               </p>
-              <CopyValue value="akp auth login" label={t("la orden")} />
+              <CopyValue value={install} label={t("la orden")} />
+              <p className="muted">
+                {t("¿Ya la tienes? Entra con akp auth login.")}
+              </p>
             </li>
             <li>
               <p>{t("Ejecuta esto en la carpeta del repositorio.")}</p>

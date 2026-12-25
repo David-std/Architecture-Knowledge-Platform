@@ -56,6 +56,7 @@ export interface TicketWorkStateLabels {
 /** Per-connector settings of the requested actions. */
 export interface TicketActionSettingsRecord {
   createIssueTargets: string[];
+  createIssueTargetNames: Record<string, string>;
   jiraIssueType: string;
   mergeMethod: "merge" | "squash" | "rebase";
 }
@@ -245,11 +246,16 @@ function workStateLabelsOf(value: unknown): TicketWorkStateLabels | null {
   return inProgress && completed ? { inProgress, completed } : null;
 }
 
-function actionSettingsOf(value: unknown): TicketActionSettingsRecord {
+export function actionSettingsOf(value: unknown): TicketActionSettingsRecord {
   const settings = record(value);
   const mergeMethod = text(settings.mergeMethod);
   return {
     createIssueTargets: stringArray(settings.createIssueTargets),
+    createIssueTargetNames: Object.fromEntries(
+      Object.entries(record(settings.createIssueTargetNames)).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    ),
     jiraIssueType: text(settings.jiraIssueType) ?? "Task",
     mergeMethod:
       mergeMethod === "squash" || mergeMethod === "rebase"

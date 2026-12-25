@@ -279,16 +279,14 @@ export function ConnectionActions({
   return (
     <form action={act} className="tool-actions">
       <input type="hidden" name="id" value={connection.id} />
-      {writing ? (
-        <button
-          type="submit"
-          name="change"
-          value={writing.enabled ? "stop-writing" : "write"}
-          disabled={pending}
-        >
-          {writing.enabled ? t("Dejar de escribir") : t("Volver a escribir")}
-        </button>
-      ) : null}
+      <button
+        type="submit"
+        name="change"
+        value={writing?.enabled ? "stop-writing" : "write"}
+        disabled={pending}
+      >
+        {writing?.enabled ? t("Dejar de escribir") : t("Permitir que escriba")}
+      </button>
       <button
         type="submit"
         name="change"

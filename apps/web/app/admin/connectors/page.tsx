@@ -336,15 +336,13 @@ function ConnectedTool({
             ? t("Cambiar cuenta o selección")
             : t("Volver a conectar")}
         </Link>
-        {connection.connected ? (
+        {connection.writing ? (
           <Link
             className="button"
             href={`${here}&escribir=${connection.id}`}
             scroll={false}
           >
-            {connection.writing
-              ? t("Cambiar cuenta de escritura")
-              : t("Permitir que escriba")}
+            {t("Cambiar cuenta de escritura")}
           </Link>
         ) : null}
         {connection.connected ? (

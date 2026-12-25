@@ -147,6 +147,8 @@ export type GitHubMergeMethod = (typeof GITHUB_MERGE_METHODS)[number];
  */
 export interface TicketActionSettings {
   createIssueTargets: string[];
+  /** How its tool calls each target, when that is not its identifier. */
+  createIssueTargetNames: Record<string, string>;
   jiraIssueType: string;
   mergeMethod: GitHubMergeMethod;
 }
@@ -154,6 +156,7 @@ export interface TicketActionSettings {
 export const DEFAULT_TICKET_ACTION_SETTINGS: Readonly<TicketActionSettings> =
   Object.freeze({
     createIssueTargets: [],
+    createIssueTargetNames: {},
     jiraIssueType: "Task",
     mergeMethod: "merge",
   });
@@ -171,6 +174,7 @@ export function resolveTicketActionSettings(
   input:
     | {
         createIssueTargets?: readonly string[] | undefined;
+        createIssueTargetNames?: Readonly<Record<string, string>> | undefined;
         jiraIssueType?: string | undefined;
         mergeMethod?: string | undefined;
       }
@@ -203,6 +207,11 @@ export function resolveTicketActionSettings(
   }
   return {
     createIssueTargets: targets,
+    createIssueTargetNames: Object.fromEntries(
+      Object.entries(input?.createIssueTargetNames ?? {}).filter(([target]) =>
+        targets.includes(target),
+      ),
+    ),
     jiraIssueType,
     mergeMethod: mergeMethod as GitHubMergeMethod,
   };

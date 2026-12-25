@@ -172,10 +172,10 @@ export default async function TicketWriteBackPage({
   );
   const places = connected
     .filter(({ writing }) => writing?.enabled)
-    .flatMap(({ id, provider, places: own }) =>
-      own.map((place) => ({
-        value: `${id} ${place}`,
-        name: `${toolOf(provider)?.name}, ${place}`,
+    .flatMap(({ id, provider, writing }) =>
+      (writing?.targets ?? []).map((place) => ({
+        value: `${id} ${place.id}`,
+        name: `${toolOf(provider)?.name}, ${place.name}`,
       })),
     );
   const sessions = (home?.activeSessions ?? []).filter(

@@ -64,6 +64,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Reject the proposal? It is closed without publishing and this cannot be undone.",
   "¿Revocar «{0}»? Dejará de funcionar al momento y no se puede deshacer.":
     "Revoke “{0}”? It will stop working at once and this cannot be undone.",
+  "¿Ya la tienes? Entra con akp auth login.":
+    "Do you have it already? Sign in with akp auth login.",
   "¿Ya tienes cuenta?": "Already have an account?",
   ". Avisos automáticos:": ". Automatic notices:",
   ". Corresponde a la versión publicada el":
@@ -200,8 +202,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "abierto de gravedad alta o crítica": "open, high or critical severity",
   "abiertos de gravedad alta o crítica": "open, high or critical severity",
   "Abre {0} en la terminal y escribe:": "Open {0} in the terminal and type:",
-  "Abre {0}, escribe /mcp, elige {1} e inicia sesión.":
-    "Open {0}, type /mcp, choose {1} and sign in.",
   "Abre el original. Si es importante, añade una copia más nítida o escribe lo que muestra.":
     "Open the original. If it matters, add a sharper copy or write what it shows.",
   "Abre la decisión desde su sesión": "Open the decision from its session",
@@ -209,6 +209,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Open the passages, reword the search or use Ask, which writes an answer only if it can cite it.",
   "Abre tickets o incidencias en los proyectos, equipos o repositorios configurados.":
     "Opens tickets or issues in the configured projects, teams or repositories.",
+  "Abre una sesión nueva: las que ya había no lo ven.":
+    "Open a new session: the ones there were do not see it.",
   "Abriendo la invitación…": "Opening the invitation…",
   abril: "April",
   Abrir: "Open",
@@ -1162,6 +1164,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Desplegado: "Deployed",
   Despliegue: "Deployment",
   Después: "Next up",
+  "Después pega esta, que abre AKP para iniciar sesión:":
+    "Then paste this one, which opens AKP to sign in:",
   Destinatario: "Recipient",
   Detalle: "Detail",
   Detalles: "Details",
@@ -1581,8 +1585,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Sign in with it and you will come back here to accept.",
   "Entra con tu cuenta de {0} cuando te lo pida.":
     "Sign in with your {0} account when it asks you to.",
-  "Entra desde la terminal de tu equipo.":
-    "Sign in from the terminal of your computer.",
   "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.":
     "They sign in once and stay connected while you use them. If you stop using them, they disconnect on their own.",
   Entrar: "Sign in",
@@ -2056,7 +2058,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Instala la orden akp:": "Install the akp command:",
   "Instalaciones de AKP que {0} puede consultar.":
     "AKP installations that {0} can query.",
-  "Instalar la orden akp": "Install the akp command",
   Integración: "Integration",
   Integrado: "Integrated",
   "Inténtalo de nuevo. Tu pregunta sigue escrita.":
@@ -4380,7 +4381,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Volver: "Back",
   "Volver a automático": "Back to automatic",
   "Volver a conectar": "Connect again",
-  "Volver a escribir": "Write again",
   "Volver a la lista": "Back to the list",
   "Volver a leer": "Read again",
   "Volver a lo último": "Back to the latest",

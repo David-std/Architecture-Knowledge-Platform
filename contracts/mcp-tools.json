@@ -1851,7 +1851,7 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["sessionId", "connectorId", "action", "idempotencyKey"],
+        "required": ["sessionId", "action", "idempotencyKey"],
         "properties": {
           "sessionId": {
             "type": "string",

@@ -210,6 +210,7 @@ describe("tools connected from the console", () => {
       enabled: true,
       mode: "LIVE",
       account: "writer",
+      targets: [{ id: "team/app", name: "team/app" }],
     });
     // Turning it off and on again does not ask for the token.
     const off = await call(owner, "PUT", `/v1/tool-connections/${id}/writing`, {
@@ -255,6 +256,20 @@ describe("tools connected from the console", () => {
       account: "reader, Team",
       places: [TEAM],
     });
+    // Tickets can be created where they are read, by the name people know.
+    // Without a token it is the one it already has.
+    for (const [connected, access, target] of [
+      [jira, {}, { id: "PAY", name: "Payments (PAY)" }],
+      [linear, { token: READER }, { id: TEAM, name: "Core" }],
+    ] as const) {
+      const writing = await call(
+        owner,
+        "PUT",
+        `/v1/tool-connections/${connected.body.id}/writing`,
+        { enabled: true, ...access },
+      );
+      expect(writing.body.writing.targets).toEqual([target]);
+    }
   });
 
   it("sends a token nowhere but to its tool", async () => {
@@ -273,7 +288,7 @@ describe("tools connected from the console", () => {
   it("disconnects and leaves no credential behind", async () => {
     const gone = await call(owner, "DELETE", `/v1/tool-connections/${id}`);
     expect(gone.body.connected).toBe(false);
-    expect(await credentials()).toHaveLength(2);
+    expect(await credentials()).toHaveLength(4);
     const again = await call(owner, "PUT", `/v1/tool-connections/${id}`, {
       active: true,
     });

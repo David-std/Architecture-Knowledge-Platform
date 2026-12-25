@@ -19,6 +19,8 @@ export interface ToolConnection {
     enabled: boolean;
     mode: "DRY_RUN" | "LIVE";
     account: string | null;
+    /** Where it may create tickets. */
+    targets: Array<{ id: string; name: string }>;
   } | null;
 }
 
