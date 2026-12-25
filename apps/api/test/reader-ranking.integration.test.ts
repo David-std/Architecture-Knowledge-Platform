@@ -250,20 +250,21 @@ describe.skipIf(!databaseUrl)(
       expect(ranked.warnings).toContain(READER_RANKING_DEGRADED_WARNING);
     });
 
-    it("stores a hosted chat-completions choice for the Evidence Reader only", async () => {
+    it("stores a hosted chat-completions choice for any task", async () => {
       const insert = (role: string) =>
         db.pool.query(
           `insert into space_model_roles(space_id,role,provider_kind,model,base_url,credential_env)
          values($1,$2,'OPENAI_COMPATIBLE','hosted-reader','https://models.example.test/v1','AKP_READER_TEST_API_KEY')`,
           [fixture.spaceId, role],
         );
-      await expect(insert("ANSWER_WRITER")).rejects.toThrow();
+      await insert("ANSWER_WRITER");
       await insert("EVIDENCE_READER");
       const rows = await db.pool.query(
-        "select role,provider_kind from space_model_roles where space_id=$1",
+        "select role,provider_kind from space_model_roles where space_id=$1 order by role",
         [fixture.spaceId],
       );
       expect(rows.rows).toEqual([
+        { role: "ANSWER_WRITER", provider_kind: "OPENAI_COMPATIBLE" },
         { role: "EVIDENCE_READER", provider_kind: "OPENAI_COMPATIBLE" },
       ]);
       await db.pool.query("delete from space_model_roles where space_id=$1", [
