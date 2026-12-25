@@ -40,6 +40,8 @@ type KnownTicket = {
   updated_at: string;
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/iu;
+
 type Intent = {
   id: string;
   provider: string;
@@ -68,6 +70,7 @@ type Intent = {
   observed: Record<string, unknown> | null;
   providerRequest: Record<string, unknown> | null;
   providerStatusCode: number | null;
+  providerResponse?: Record<string, unknown> | null;
   evidenceRefs: unknown[];
   createdAt: string;
 };
@@ -87,6 +90,45 @@ const ACTION_LABEL: Record<Intent["actionType"], string> = localized(() => ({
  * marks its work with labels, and a verified completion closes an issue but
  * only relabels a pull request.
  */
+/** Where a request is for, by the name people know. */
+function placeName(
+  intent: Intent,
+  connections: readonly ToolConnection[],
+): string {
+  const place = connections
+    .flatMap(({ writing }) => writing?.targets ?? [])
+    .find(({ id }) => id === intent.ticketKey);
+  return `${ticketProvider(intent.provider)}, ${place?.name ?? intent.ticketKey}`;
+}
+
+/** The ticket a request created, and where to open it when that is known. */
+function createdTicket(
+  intent: Intent,
+  connections: readonly ToolConnection[],
+): { name: string; href: string | null } | null {
+  const { createdIssueKey, createdObjectId } = intent.providerResponse ?? {};
+  const name = createdIssueKey ?? createdObjectId;
+  if (typeof name !== "string") return null;
+  const [repository, number] = name.split("#");
+  if (intent.provider === "github")
+    return {
+      name: number ? `#${number}` : name,
+      href: number ? `https://github.com/${repository}/issues/${number}` : null,
+    };
+  const site = connections.find(
+    ({ provider, writing }) =>
+      provider === "jira" &&
+      writing?.targets.some(({ id }) => id === intent.ticketKey),
+  )?.site;
+  return {
+    name,
+    href:
+      intent.provider === "jira" && site
+        ? `https://${site}/browse/${encodeURIComponent(name)}`
+        : null,
+  };
+}
+
 function actionLabel(intent: Intent): string {
   if (
     intent.provider !== "github" ||
@@ -336,6 +378,7 @@ export default async function TicketWriteBackPage({
                     key={intent.id}
                     intent={intent}
                     vaultId={selected.id}
+                    place={placeName(intent, connected)}
                   />
                 ))}
               </>
@@ -365,7 +408,9 @@ export default async function TicketWriteBackPage({
                             {ticket.title?.trim() || ticket.external_id}
                           </Link>
                         </strong>
-                        <small>{ticket.external_id}</small>
+                        {UUID.test(ticket.external_id) ? null : (
+                          <small>{ticket.external_id}</small>
+                        )}
                       </td>
                       <td data-label={t("Herramienta")}>
                         {ticketProvider(ticket.provider)}
@@ -394,23 +439,40 @@ export default async function TicketWriteBackPage({
                 </thead>
                 {history.map((intent) => {
                   const [label, tone] = ticketStatus(intent.status);
+                  const { title } = intent.actionParameters;
+                  const created = createdTicket(intent, connected);
                   return (
                     <ItemRow
                       key={intent.id}
-                      name={`${intent.provider} ${intent.ticketKey}`}
+                      name={title ?? placeName(intent, connected)}
                       toggle={t("Detalle")}
                       columns={4}
                       cells={
                         <>
                           <td className="item-name">
-                            <strong>{actionLabel(intent)}</strong>
+                            <strong>{title ?? actionLabel(intent)}</strong>
                             <small>
-                              {ticketProvider(intent.provider)}{" "}
-                              {intent.ticketKey}
+                              {title ? `${actionLabel(intent)}. ` : null}
+                              {placeName(intent, connected)}
                             </small>
                           </td>
                           <td data-label={t("Resultado")}>
                             <Status tone={tone}>{label}</Status>
+                            {created ? (
+                              <small>
+                                {created.href ? (
+                                  <a
+                                    href={created.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    {created.name}
+                                  </a>
+                                ) : (
+                                  created.name
+                                )}
+                              </small>
+                            ) : null}
                             {intent.executionMode === "DRY_RUN" ? (
                               <small>{t("Modo de prueba")}</small>
                             ) : null}
@@ -443,7 +505,9 @@ export default async function TicketWriteBackPage({
 function PendingIntent({
   intent,
   vaultId,
+  place,
 }: {
+  place: string;
   intent: Intent;
   vaultId: string;
 }) {
@@ -452,8 +516,7 @@ function PendingIntent({
     <article className="setting intent">
       <div>
         <h3>
-          {actionLabel(intent)}: {ticketProvider(intent.provider)}{" "}
-          {intent.ticketKey}
+          {actionLabel(intent)}: {place}
         </h3>
         <p className="muted">
           {ticketReason(intent.reason)}

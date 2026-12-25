@@ -39,6 +39,7 @@ New:
 - Relations shows one repository or all of them, and says which one each part of the code is in.
 - A base searched by words only says so instead of "Al día", and the worker prepares by itself the search by meaning of the bases made before there was a model for it.
 - Code says where to run each command and how to download a repository first, and lists the repositories of the base in use only. `akp project push` finds the address of a repository kept in an included Git file.
+- The history of Tickets shows the title of each one, the name of its project or team, and the ticket that was created with its link.
 - Tickets are created in Jira projects made in another language, with their ordinary type ("Tarea") when nobody chose one.
 - Jira could not be read with every project chosen, and tickets could never be created in Jira or Linear from a connection made in the console. Asking for a ticket without a tool connected says so and what to do, and an agent no longer needs an identifier it had no way to know.
 - Jira, Linear and GitHub are connected with one token, choosing whether AKP only reads or also writes. Connecting failed in its second step, because the form had lost the token.
