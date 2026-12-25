@@ -182,7 +182,7 @@ function intentChannels(
     GLOBAL_SYNTHESIS: ["lexical", "vector"],
     // The only intent that traverses document relations: there they are the
     // answer, while on ordinary questions they lowered the ranking
-    // (rag-capability-review.md, seventh sealed set).
+    // (docs/quality.md).
     IMPACT_ANALYSIS: ["exact", "graph"],
     NO_RETRIEVAL_REQUIRED: [],
   };

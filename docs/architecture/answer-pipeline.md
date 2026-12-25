@@ -1,6 +1,6 @@
 # Retrieval and source-cited answer pipeline
 
-This note describes how AKP retrieves approved knowledge and answers a question with citations today. It replaces the two S2 planning diaries (the native retrieval core plan and the retrieval consolidation plan), which are kept in the [archive](archive/README.md) together with the other dated S2 narratives. The measured evidence and its history are in the [experiment ledger](s2-semantic-experiments-and-integration-ledger.md), sections 138–140; the decision for every S2 module, flag and document is in [S2 technique disposition](s2-technique-disposition.md).
+How AKP retrieves approved knowledge and answers a question with citations. What it achieves is in [quality](../quality.md).
 
 ## Request path
 
@@ -14,23 +14,15 @@ This note describes how AKP retrieves approved knowledge and answers a question 
 
 ## Module owners
 
-| Concern                                                          | Owner                                                                                            |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Scope resolution and post-inference re-check                     | `apps/api/src/retrieval/authorized-scope.ts`, `scope-policy.ts`                                  |
-| Retrieval engine and index readiness                             | `apps/api/src/retrieval/query-knowledge.ts`, `index-readiness.ts`, `answerability-assessment.ts` |
-| Retrieval channel, readiness, as-of and visual SQL               | `@akp/postgres` (`knowledge-retrieval-*.ts`, `context-packets.ts`)                               |
-| HTTP adapters                                                    | `apps/api/src/routes/search.ts`, `context.ts`, `answer.ts`                                       |
-| Ranking, fusion, answerability, packet assembly, Writer contract | `@akp/retrieval` (`answer-writer.ts`, `answer-writer-request.ts`, `answerability.ts`, `rrf.ts`)  |
-| Writer providers                                                 | `apps/api/src/answer-writer-ollama.ts`, `apps/api/src/answer-writer-anthropic.ts`                |
-| Lexical BM25 vectors                                             | migrations `096`, `106` and `135_knowledge_unit_bm25_headings.sql` (headings and body)           |
-| Offline scoring, review custody and replay                       | `@akp/evaluation` and `scripts/evaluation/`                                                      |
+| Concern                                                          | Owner                                                                                           |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Scope resolution and post-inference re-check                     | `apps/api/src/retrieval/authorized-scope.ts`, `scope-policy.ts`                                 |
+| Retrieval engine and index readiness                             | `@akp/retrieval-engine`                                                                         |
+| Retrieval channel, readiness, as-of and visual SQL               | `@akp/postgres` (`knowledge-retrieval-*.ts`, `context-packets.ts`)                              |
+| HTTP adapters                                                    | `apps/api/src/routes/search.ts`, `context.ts`, `answer.ts`                                      |
+| Ranking, fusion, answerability, packet assembly, Writer contract | `@akp/retrieval` (`answer-writer.ts`, `answer-writer-request.ts`, `answerability.ts`, `rrf.ts`) |
+| Writer providers                                                 | `apps/api/src/answer-writer-ollama.ts`, `apps/api/src/answer-writer-anthropic.ts`               |
+| Lexical BM25 vectors                                             | migrations `096`, `106` and `135_knowledge_unit_bm25_headings.sql` (headings and body)          |
+| Offline scoring, review custody and replay                       | `@akp/evaluation`                                                                               |
 
-Each retrieval channel's SQL is in `@akp/postgres` (`knowledge-retrieval-*.ts`), behind typed functions over one retrieval scope; `query-knowledge.ts` plans, fuses and wires admission and issues no SQL. The [runtime hygiene inventory](runtime-hygiene-inventory.md) lists the modules and the queries still in the API.
-
-## Measured quality
-
-On the 200-question development set (frozen answer key written before any system output), the pipeline answers 122 of 129 answerable questions correctly, with 2 false supports out of 59 unanswerable or trap questions. On the 72 never-used reserve questions it answered 41 of 43 answerable questions correctly (95.3%, Wilson 95% interval 0.845–0.987) with 0 false support out of 25. These runs used a single model grader over model-generated questions on 34 short notes; S2 release gates are unchanged.
-
-## Retired paths
-
-The source-discovery evaluation route, the reviewed-SOURCE proposition and Writer audit routes, their `AKP_S2_*` flags, the `/v1/context` evaluation knobs and the SECTION candidate shadow were retired once `/v1/answer` covered the journey. The changelog lists every removed route, flag and renamed setting under its upgrade notes.
+Each retrieval channel's SQL is in `@akp/postgres` (`knowledge-retrieval-*.ts`), behind typed functions over one retrieval scope; `query-knowledge.ts` plans, fuses and wires admission and issues no SQL.

@@ -46,7 +46,7 @@ export const DEFAULT_ENTITY_GRAPH_CHANNEL_POLICY: EntityGraphChannelPolicy =
     restartProbability: 0.5,
     maxNodes: 10000,
     maxPassages: 50,
-    // The measured setting (rag-capability-review.md, ninth sealed set).
+    // The measured setting (docs/quality.md).
     passageSeedWeight: 0.5,
     maxHops: 2,
     maxEntities: 200,

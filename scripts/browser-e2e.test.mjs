@@ -2069,7 +2069,14 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
         // caption quotes the passage for readers who do not see the boxes.
         const region = adminPage.locator("figure.source-region");
         await region.waitFor();
-        assert.equal(await region.locator(".source-region-box").count(), 2);
+        assert.equal(
+          await region.locator(".source-region-box").count(),
+          2,
+          "two lines are marked: " +
+            (await region.innerHTML()) +
+            " of " +
+            (await located.innerText()),
+        );
         const caption = await region.locator("figcaption").innerText();
         assert.match(caption, /Resaltado en la página 2/u);
         assert.match(caption, new RegExp("jitter " + marker));

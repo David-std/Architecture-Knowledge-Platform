@@ -67,7 +67,9 @@ export function EveryTask({
           ? choice(
               "ASSISTANT",
               t("El asistente de cada persona"),
-              t("Con la suscripción que ya tenéis, sin claves."),
+              t(
+                "Con la suscripción que ya tienen, sin claves. Cada respuesta espera a que se la pidas a tu asistente.",
+              ),
               null,
             )
           : null}

@@ -1,6 +1,6 @@
 # Provider activation and deployment usage
 
-This page describes how AKP records which optional providers a deployment actually uses, and keeps the record for this repository's default configuration. It answers two questions from the S4 stage of the [execution specification](core-redesign-execution-spec.md): how often each provider is selected, fails or falls back at runtime (S4.1), and which providers a deployment explicitly configures and uses (S4.2).
+This page describes how AKP records which optional providers a deployment actually uses, and keeps the record for this repository's default configuration. It tells how often each provider is chosen, fails or is replaced, and which ones the deployment configures.
 
 ## Runtime activation counters
 
@@ -56,7 +56,7 @@ The output goes to `reports/local/deployment-provider-usage.{json,md}`, which Gi
 
 ## Recorded state: repository default configuration
 
-Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs --env-file .env.example --no-process-env --stdout`, without an extractor or API (the default profile was not started for this record).
+Generated with `node scripts/report-deployment-provider-usage.mjs --env-file .env.example --no-process-env --stdout`.
 
 | Class           | Provider                           | Configured     |
 | --------------- | ---------------------------------- | -------------- |
@@ -78,6 +78,4 @@ Generated on 2026-12-13 with `node scripts/report-deployment-provider-usage.mjs 
 | model-route     | local-answer-writer                | NO             |
 | model-route     | model-role-policies                | NO             |
 
-Every optional provider is off unless a deployment configures it. The two `NOT_QUERIED` rows are settled by the default extractor image rather than by configuration: `apps/extractor/Dockerfile` installs `tesseract-ocr` and runs `uv sync --locked --no-dev` without extras, so Tesseract OCR is available and Docling is not installed (`DEPENDENCY_NOT_INSTALLED:docling`) until an operator builds with the `docling-cpu` extra. Marker and Chunkr no longer exist (S4.6). Graph and multi-vault federation have no switch of their own; whether a deployment uses them is what its counters show.
-
-No team deployment's counters are recorded here: no deployment's operator health was read for this record. A deployment that needs the S4.2 record runs the command above and keeps its output.
+Every optional provider is off unless a deployment configures it. The two `NOT_QUERIED` rows are settled by the default extractor image rather than by configuration: `apps/extractor/Dockerfile` installs `tesseract-ocr` and runs `uv sync --locked --no-dev` without extras, so Tesseract OCR is available and Docling is not installed (`DEPENDENCY_NOT_INSTALLED:docling`) until an operator builds with the `docling-cpu` extra. Graph and multi-vault federation have no switch of their own; whether a deployment uses them is what its counters show.

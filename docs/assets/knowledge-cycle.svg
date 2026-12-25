@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 250" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif"><title id="t">From a document to an answer</title><desc id="d">A document is added, read, proposed, reviewed by a person and published in Git. From there people and agents search and get answers with citations, and what they learn becomes a new proposal.</desc><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9" fill="none" stroke="#948875" stroke-width="1.8"/></marker></defs>
+<rect x="1" y="1" width="1118" height="248" rx="20" fill="#fdfcfa" stroke="#d8cebe"/>
+<rect x="34" y="40" width="160" height="124" rx="12" fill="#ffffff" stroke="#d8cebe"/>
+<g transform="translate(50 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></g>
+<text x="84" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Add</text>
+<text x="50" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">a file, a folder,</text>
+<text x="50" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">a ticket</text>
+<path d="M195 102H210" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="212" y="40" width="160" height="124" rx="12" fill="#ffffff" stroke="#d8cebe"/>
+<g transform="translate(228 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v14"/></g>
+<text x="262" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Read</text>
+<text x="228" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">text, tables,</text>
+<text x="228" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">scans, images</text>
+<path d="M373 102H388" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="390" y="40" width="160" height="124" rx="12" fill="#ffffff" stroke="#d8cebe"/>
+<g transform="translate(406 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-4 4v-4H4zM8 9h8M8 12h5"/></g>
+<text x="440" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Propose</text>
+<text x="406" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">the change, with</text>
+<text x="406" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">its evidence</text>
+<path d="M551 102H566" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="568" y="40" width="160" height="124" rx="12" fill="#f8ebe2" stroke="#dcbca8"/>
+<g transform="translate(584 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/></g>
+<text x="618" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Review</text>
+<text x="584" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">a person</text>
+<text x="584" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">decides</text>
+<path d="M729 102H744" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="746" y="40" width="160" height="124" rx="12" fill="#ffffff" stroke="#d8cebe"/>
+<g transform="translate(762 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.500"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="9" r="2.500"/><path d="M6 7.500v9M18 11.500c0 4-6 3-11 5.500"/></g>
+<text x="796" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Publish</text>
+<text x="762" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">approved Markdown</text>
+<text x="762" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">in Git</text>
+<path d="M907 102H922" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="924" y="40" width="160" height="124" rx="12" fill="#ffffff" stroke="#d8cebe"/>
+<g transform="translate(940 56)" fill="none" stroke="#a83a16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"/></g>
+<text x="974" y="74" font-size="16" fill="#1f1b18" font-weight="600" text-anchor="start">Use</text>
+<text x="940" y="112" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">search, answers,</text>
+<text x="940" y="134" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="start">agents at work</text>
+<path d="M1004 164V204H470V168" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="600" y="192" width="274" height="24" fill="#fdfcfa"/>
+<text x="737" y="209" font-size="13.5" fill="#6a6259" font-weight="400" text-anchor="middle">what is learned comes back as a proposal</text>
+</svg>

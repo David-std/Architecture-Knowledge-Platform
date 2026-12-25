@@ -83,7 +83,7 @@ export interface EvidenceReaderMessage {
  * Pointwise judgment with an explicit "related but not answering" outcome,
  * the needed fact named before the verdict, and the question last. This
  * follows the evidence judges of Onyx, PaperQA2 and Sufficient Context; see
- * docs/architecture/evidence-admission-research.md.
+ * docs/adr/0006-source-bound-answer-evidence-contract.md.
  */
 export function evidenceReaderMessages(
   input: EvidenceReaderInput,

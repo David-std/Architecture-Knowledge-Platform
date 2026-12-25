@@ -2282,6 +2282,24 @@ td.is-action {
 .file-mark {
   flex: none;
 }
+.ask-assistants {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-assistants li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ask-assistants svg {
+  color: var(--accent);
+}
+.ask-assistants small {
+  color: var(--text-muted);
+}
 .with-mark {
   display: flex;
   align-items: center;
@@ -2584,17 +2602,56 @@ td.is-action {
 .ask-leave {
   text-align: center;
 }
-.ask-awaiting {
+/* What is missing, at the corner of the question. */
+.ask-question:has(> .ask-mark) {
+  position: relative;
+}
+.ask-question:has(> .ask-mark) > textarea {
+  padding-left: 52px;
+}
+.ask-mark {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  left: 16px;
+}
+.ask-mark > summary {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--amber-text);
+  cursor: pointer;
+  list-style: none;
+}
+.ask-mark > summary::before,
+.ask-mark > summary::-webkit-details-marker {
+  display: none;
+}
+.ask-mark > summary:hover,
+.ask-mark[open] > summary {
+  background: var(--amber-bg);
+}
+/* Its panel already says it. */
+.ask-mark[open] > summary::after {
+  display: none;
+}
+.ask-mark > div {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
   display: grid;
   gap: 12px;
-  max-width: 640px;
-  margin: 24px auto;
-  padding: 26px 28px;
+  width: min(440px, calc(100vw - 72px));
+  padding: 20px 22px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
-.ask-awaiting :is(h2, p) {
+.ask-mark p {
   margin: 0;
 }
 .with-mark {
@@ -2654,4 +2711,47 @@ td.is-action {
   display: inline-flex;
   gap: 5px;
   align-items: center;
+}
+
+/* How the history will look, before there is any. */
+.kept-empty {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+.kept-questions .kept-empty ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  mask-image: linear-gradient(#000, transparent);
+}
+.kept-empty li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 72px;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--border-strong);
+}
+.kept-empty li > span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--selected);
+}
+.kept-empty li > span:nth-of-type(1) {
+  width: 62%;
+}
+.kept-empty li:nth-child(2) > span:nth-of-type(1) {
+  width: 46%;
+}
+.kept-questions .kept-empty p {
+  max-width: none;
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
 }

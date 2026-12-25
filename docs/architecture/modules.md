@@ -1,6 +1,6 @@
 # Module and dependency model
 
-AKP is a modular monolith: the **module dependency graph** is distinct from the **runtime request graph**. See [repository standards](repository-standards.md) and [core-product redesign roadmap](core-redesign-roadmap.md) for rules and known debt.
+AKP is a modular monolith: the **module dependency graph** is distinct from the **runtime request graph**. The rules are in the [repository standards](repository-standards.md).
 
 ```mermaid
 flowchart BT
@@ -27,7 +27,7 @@ flowchart BT
 
 The diagram is a **selected subset** of actual import dependencies, not a complete ownership or execution map. The MCP runtime communicates with the API over HTTP and imports only `@akp/contracts` and `@akp/observability` locally. The `akp` CLI is an API client; node operations that need the database itself (migrations, token bootstrap, passwords, vault import, doctor) are in `akp-operator` (`apps/cli/src/operator`), which imports `@akp/postgres`, `@akp/git-store` and `@akp/vault-importer`. The Web communicates with the API over HTTP. Retrieval orchestration lives in `@akp/retrieval-engine`; `apps/api` keeps authentication, the authorized scope, the post-inference and packet revision checks and response shaping.
 
-`dependency-cruiser.cjs` checks source imports; `scripts/validate-module-boundaries.mjs` checks declared internal package graph, cycles, missing packages and pure-module restrictions; `scripts/validate-import-surfaces.mjs` checks declared public subpath exports and prohibits relative cross-module production imports. All run via `pnpm boundaries`. The [S0 inventory](s0-architecture-inventory.md) records known large modules and possible dead exports; gates do not prove semantic business ownership.
+`dependency-cruiser.cjs` checks source imports; `scripts/validate-module-boundaries.mjs` checks declared internal package graph, cycles, missing packages and pure-module restrictions; `scripts/validate-import-surfaces.mjs` checks declared public subpath exports and prohibits relative cross-module production imports. All run via `pnpm boundaries`.
 
 A Python extractor is an external document-intelligence boundary; it must not duplicate publication authority. Splitting the monolith into extra microservices is not a design goal.
 

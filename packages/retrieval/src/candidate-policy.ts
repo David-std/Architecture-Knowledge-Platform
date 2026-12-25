@@ -85,7 +85,7 @@ const DEFAULT_CHANNELS: Record<
   // scales relevance propagated from each path's seed, not a ranked list.
   GRAPH_TYPED: { enabled: true, weight: 1.4 },
   // Beta, off by default: its sealed gain is on multi-document questions only
-  // (rag-capability-review.md, ninth sealed set). Enabled per knowledge base,
+  // (docs/quality.md). Enabled per knowledge base,
   // or by AKP_ENTITY_GRAPH_ENABLED for benchmarks.
   ENTITY_GRAPH: { enabled: false, weight: 1 },
   CODE: { enabled: true, weight: 1.2 },
@@ -104,7 +104,7 @@ export const DEFAULT_RETRIEVAL_POLICY: RetrievalPolicy = {
   // Progressive L0-L3 assembly semantics are governed by the context assembly policy.
   contextLevel: "L2",
   // Held-out: lookup R@1 17 -> 20 of 32, MRR 0.669 -> 0.727, near-miss
-  // admissions unchanged (rag-capability-review.md, eighth sealed set).
+  // admissions unchanged (docs/quality.md).
   documentLengthPrior: 0.2,
 };
 

@@ -1,7 +1,12 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { Postgres, grantVaultMembership } from "@akp/postgres";
+import {
+  Postgres,
+  deleteQuestion,
+  grantVaultMembership,
+  readQuestion,
+} from "@akp/postgres";
 import type { AnswerWriterProvider } from "../src/answer-writer-ollama.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -560,6 +565,20 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     expect(
       (await get(readerToken, `/${questionId}`)).json().question.state,
     ).toBe("INTERRUPTED");
+    // An assistant reads what its person asked and cannot make it disappear.
+    const {
+      rows: [helper],
+    } = await db.pool.query<{ id: string }>(
+      `insert into principals(kind,user_id,parent_principal_id,vault_id,
+         display_name,allowed_actions)
+       values('MAINTENANCE_JOB',$1,$2,$3,'Helper',array['knowledge:read'])
+       returning id`,
+      [readerId, person!.id, vaultId],
+    );
+    const asHelper = { id: questionId, principalId: helper!.id };
+    expect(await readQuestion(db, asHelper)).toBeTruthy();
+    expect(await deleteQuestion(db, asHelper)).toBe(false);
+    await db.pool.query("delete from principals where id=$1", [helper!.id]);
     expect(
       (
         await app.inject({

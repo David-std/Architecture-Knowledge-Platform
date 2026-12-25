@@ -1,6 +1,6 @@
 # Repository architecture and maintainability standard
 
-**Status:** working standard for new/refactored code; behavioral changes require tests, measured evidence and explicit migration.
+The rules for new and changed code. A change of behavior needs tests, evidence proportional to its claim and an explicit migration.
 
 ## Ownership
 
@@ -27,7 +27,7 @@ AKP is a **modular monolith** with API, worker, extractor, Web and operational M
 ## Dependencies and enforceable gates
 
 - Pure modules depend only on declared contracts/domain. No package imports an app. Declared internal package graph must have no cycles or missing targets.
-- `dependency-cruiser.cjs` validates source-level dependencies; `scripts/validate-module-boundaries.mjs` checks manifests, cycles and pure-core package boundaries; `scripts/validate-import-surfaces.mjs` parses TS/JS imports, enforces declared package subpath exports and bans cross-module relative production imports. All run under `pnpm boundaries`, including failure-injection tests. The [S0 audit](s0-architecture-inventory.md) documents the baseline and limitations.
+- `dependency-cruiser.cjs` validates source-level dependencies; `scripts/validate-module-boundaries.mjs` checks manifests, cycles and pure-core package boundaries; `scripts/validate-import-surfaces.mjs` parses TS/JS imports, enforces declared package subpath exports and bans cross-module relative production imports. All run under `pnpm boundaries`, including failure-injection tests.
 - Manifest checks are **not** proof of every implementation-level layering rule. Tighten as callers migrate; never add blanket permanent exceptions for historical violations.
 - Use intentional package exports, not arbitrary cross-package deep source imports. New external dependencies require a user journey, measured need, code/model-weight license, deployment/credential residency, test and removal plan.
 
@@ -61,5 +61,3 @@ AKP is a **modular monolith** with API, worker, extractor, Web and operational M
 ## PR checklist
 
 What core journey improves? What was removed or simplified? Which module owns the behavior? What are the target metrics and independent baseline? How are security/authority/revisions preserved? What is the migration and rollback procedure? Which focused and CI tests passed?
-
-See [core-redesign-roadmap.md](core-redesign-roadmap.md).

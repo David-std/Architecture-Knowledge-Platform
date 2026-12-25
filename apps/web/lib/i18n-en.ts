@@ -459,6 +459,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Aquí no hay clases ni interfaces.":
     "There are no classes or interfaces here.",
   "Aquí no hay nada que mostrar": "There is nothing to show here",
+  "Aquí verás lo que preguntes y busques, y lo que pregunten tus agentes.":
+    "What you ask and search for, and what your agents ask, will be here.",
   Archivar: "Archive",
   archivo: "file",
   Archivo: "File",
@@ -821,8 +823,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "con la pregunta en inglés": "with the question in English",
   "Con la revisión automática desactivada no se marca ningún documento. Eso no significa que se hayan comprobado.":
     "With automatic review off no document is flagged. That does not mean they have been checked.",
-  "Con la suscripción que ya tenéis, sin claves.":
-    "With the plan you already have, without keys.",
+  "Con la suscripción que ya tienen, sin claves. Cada respuesta espera a que se la pidas a tu asistente.":
+    "With the subscription they already have, without keys. Each answer waits until you ask your assistant for it.",
   "con permisos dudosos": "with doubtful permissions",
   "Con problemas": "With problems",
   "Con propuesta por revisar": "With a proposal to review",
@@ -1704,8 +1706,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Está activo, pero aún no ha recibido nada de {0}.":
     "It is active, but it has not received anything from {0} yet.",
   "esta base": "this base",
-  "Esta base deja las respuestas a tu asistente, y él no se entera solo. Díselo en la aplicación donde lo usas:":
-    "This base leaves answers to your assistant, which does not find out by itself. Tell it in the application where you use it:",
   "Esta base no tiene temas preparados para responder así.":
     "This base has no topics prepared to answer this way.",
   "Esta base solo busca por palabras.": "This base only searches by words.",
@@ -1818,6 +1818,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The key of the external service is missing",
   "Falta la clave del servicio: pégala y guarda.":
     "The key of the service is missing: paste it and save.",
+  "Falta un asistente": "An assistant is missing",
   Faltan: "Missing",
   febrero: "February",
   Fecha: "Date",
@@ -2125,6 +2126,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The policy of the space requires processing text locally; choose a local model.",
   "La política del espacio exige procesar los textos en local. Elige un modelo local.":
     "The policy of the space requires processing text locally. Choose a local model.",
+  "La pregunta queda guardada en el historial.":
+    "The question is kept in the history.",
   "La pregunta se busca en español y en inglés; lo encontrado se comprueba contra la original. Lo hace tu asistente al preguntar, o el modelo elegido en «Traductor de preguntas».":
     "The question is searched in Spanish and in English; what is found is checked against the original. Your assistant does it when you ask, or the model chosen in “Question translator”.",
   "La pregunta se envía al servicio que elijas.":
@@ -2191,6 +2194,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The rules saw the answer in {0} of them.",
   "Las relaciones entre código y sistemas son las que valían el {0}. Las relaciones entre documentos y los datos de cada elemento son los de ahora.":
     "Relations between code and systems are the ones valid on {0}. Relations between documents and the data of each item are the current ones.",
+  "Las respuestas de esta base las escribe tu asistente, y no tienes ninguno conectado.":
+    "Your assistant writes the answers of this base, and you have none connected.",
+  "Las respuestas de esta base las escribe tu asistente. Díselo en la aplicación donde lo usas:":
+    "Your assistant writes the answers of this base. Tell it in the application where you use it:",
   "Las respuestas están desactivadas": "Answers are switched off",
   "Las respuestas y los agentes podrán citarla enseguida.":
     "Answers and agents will be able to cite it straight away.",
@@ -3697,6 +3704,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Sin tipo": "No type",
   "Sin traza": "No trace",
   "Sin un pasaje comprobado en el texto.": "No passage verified in the text.",
+  "sin usar todavía": "not used yet",
   "Sin valorar": "Not assessed",
   "Sin verificar": "Not verified",
   "Sin versión fijada": "No pinned version",
@@ -4002,6 +4010,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tu sesión": "Your session",
   "Tu sistema": "Your system",
   "Tus ajustes": "Your settings",
+  "Tus asistentes conectados": "Your connected assistants",
   type: "type",
   Ubicación: "Location",
   "Última actividad": "Last activity",
@@ -4143,6 +4152,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "usa por referencia a": "refers to",
   Usada: "Used",
   "Usada {0}": "Used {0}",
+  "usado {0}": "used {0}",
   "Usar este modelo": "Use this model",
   "Usar otro token": "Use another token",
   "Usar para todo": "Use for everything",

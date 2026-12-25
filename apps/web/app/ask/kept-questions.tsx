@@ -55,7 +55,28 @@ export async function KeptQuestions({
   const questions =
     (await akpOptional<{ questions: Asked[] }>(`/v1/questions?${query}`))
       ?.questions ?? [];
-  if (!questions.length && !chosen && !words) return null;
+  if (!questions.length && !chosen && !words)
+    return (
+      <section className="topics kept-questions" aria-labelledby="ask-kept">
+        <h2 id="ask-kept">{t("Historial")}</h2>
+        <div className="kept-empty">
+          <ul aria-hidden="true">
+            {(["ask", "agent", "search"] as const).map((icon) => (
+              <li key={icon}>
+                <Icon name={icon} size={18} />
+                <span />
+                <span />
+              </li>
+            ))}
+          </ul>
+          <p>
+            {t(
+              "Aquí verás lo que preguntes y busques, y lo que pregunten tus agentes.",
+            )}
+          </p>
+        </div>
+      </section>
+    );
   const tab = (id: "PERSON" | "AGENT" | undefined, label: string) => (
     <Link
       href={`/ask?${new URLSearchParams({

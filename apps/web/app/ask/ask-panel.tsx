@@ -7,6 +7,7 @@ import { Help } from "../components/help";
 import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
+import { Icon } from "../components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { KeptQuestion } from "../../lib/ask-server";
 import { AllDocuments } from "../components/all-documents";
@@ -32,6 +33,8 @@ import { Authority, Notice, Status, TechDetails } from "../components/ui";
 interface VaultChoice {
   id: string;
   name: string;
+  /** Its answers are written by the assistant of whoever asks. */
+  byAssistant?: boolean;
 }
 
 export interface Topic {
@@ -65,11 +68,19 @@ async function askOnce(
     : { status: "FAILED", answer: null, claims: [], evidence: [] };
 }
 
+export interface ConnectedAssistant {
+  name: string;
+  /** Null when it reaches every base of its person. */
+  vaultIds: string[] | null;
+  used: string | null;
+}
+
 export function AskPanel({
   vaults,
   initialVaultId,
   initialQuestion,
   topics = {},
+  assistants = [],
   kept = null,
 }: {
   vaults: VaultChoice[];
@@ -78,6 +89,8 @@ export function AskPanel({
   initialQuestion: string;
   /** What each base has, to start a question from. */
   topics?: Readonly<Record<string, BaseTopics>>;
+  /** The assistants the person has connected, and the bases they reach. */
+  assistants?: readonly ConnectedAssistant[];
   /** A question asked before, to go on from where it was. */
   kept?: KeptQuestion | null;
 }) {
@@ -245,6 +258,14 @@ export function AskPanel({
     asOfDate,
   }).length;
 
+  /** With nothing to read yet, the box stays where one starts asking. */
+  const following = pending || (result !== null && !awaiting);
+  const base = vaults.find(({ id }) => id === vaultId);
+  const reaching = assistants.filter(
+    ({ vaultIds }) => !vaultIds || vaultIds.includes(vaultId),
+  );
+  const unattended = Boolean(base?.byAssistant) && !reaching.length;
+
   /** Selecting either end of a citation marks both and brings the other in. */
   function show(source: number, target: string) {
     setSelected(source);
@@ -272,9 +293,6 @@ export function AskPanel({
               "Puedes salir de aquí: se termina igual y queda en el historial.",
             )}
           </p>
-        ) : null}
-        {awaiting ? (
-          <AwaitingAssistant question={asked?.question ?? ""} />
         ) : null}
         {result && asked && !awaiting && !running ? (
           <>
@@ -393,17 +411,22 @@ export function AskPanel({
       </section>
 
       <form
-        className={
-          result || pending ? "ask-question is-following" : "ask-question"
-        }
+        className={following ? "ask-question is-following" : "ask-question"}
         onSubmit={submit}
       >
+        {awaiting || (unattended && !busy) ? (
+          <AssistantMark
+            key={awaiting ? "awaiting" : "before"}
+            awaiting={awaiting}
+            assistants={reaching}
+          />
+        ) : null}
         <label className="visually-hidden" htmlFor="ask-question">
           {t("Pregunta")}
         </label>
         <textarea
           id="ask-question"
-          rows={result || pending ? 2 : 3}
+          rows={following ? 2 : 3}
           maxLength={2000}
           value={question}
           placeholder={t("¿Qué quieres saber?")}
@@ -543,34 +566,79 @@ export function AskPanel({
   );
 }
 
-/** Nothing was sent to anyone: the person's own assistant has to be told. */
-function AwaitingAssistant({ question }: { question: string }) {
+/**
+ * What is missing for an answer where the person's own assistant writes it.
+ * A sign beside the question; it says the rest when pressed.
+ */
+function AssistantMark({
+  awaiting,
+  assistants,
+}: {
+  awaiting: boolean;
+  assistants: readonly ConnectedAssistant[];
+}) {
+  const none = !assistants.length;
+  const label = awaiting ? t("Espera a tu asistente") : t("Falta un asistente");
   return (
-    <div className="ask-awaiting">
-      <h2>{question}</h2>
-      <p>
-        {t(
-          "Esta base deja las respuestas a tu asistente, y él no se entera solo. Díselo en la aplicación donde lo usas:",
+    // Open when it has just been asked: something is left to do.
+    <details className="ask-mark" open={awaiting}>
+      <summary aria-label={label} data-tip={label}>
+        <Icon name="alert" size={20} />
+      </summary>
+      <div>
+        <strong>{label}</strong>
+        <p>
+          {none
+            ? t(
+                "Las respuestas de esta base las escribe tu asistente, y no tienes ninguno conectado.",
+              )
+            : t(
+                "Las respuestas de esta base las escribe tu asistente. Díselo en la aplicación donde lo usas:",
+              )}
+        </p>
+        {none ? null : (
+          <>
+            <CopyValue
+              value={t("Responde lo que tengo pendiente en AKP")}
+              label={t("la frase")}
+            />
+            <ul
+              className="ask-assistants"
+              aria-label={t("Tus asistentes conectados")}
+            >
+              {assistants.slice(0, 4).map(({ name, used }, at) => (
+                <li key={`${name}-${at}`}>
+                  <Icon name="agent" size={16} />
+                  <span>{name}</span>
+                  <small>
+                    {used ? t`usado ${used}` : t("sin usar todavía")}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-      </p>
-      <CopyValue
-        value={t("Responde lo que tengo pendiente en AKP")}
-        label={t("la frase")}
-      />
-      <p className="muted">
-        {t(
-          "La respuesta aparecerá aquí. Puedes salir: la pregunta queda guardada.",
-        )}
-      </p>
-      <p className="actions">
-        <Link className="button" href="/admin/models">
-          {t("Que responda un modelo, sin asistente")}
-        </Link>
-        <Link className="button button-quiet" href="/agents#conectar">
-          {t("Conectar mi asistente")}
-        </Link>
-      </p>
-    </div>
+        {awaiting ? (
+          <p className="muted">
+            {none
+              ? t("La pregunta queda guardada en el historial.")
+              : t(
+                  "La respuesta aparecerá aquí. Puedes salir: la pregunta queda guardada.",
+                )}
+          </p>
+        ) : null}
+        <p className="actions">
+          {none ? (
+            <Link className="button button-primary" href="/agents#conectar">
+              {t("Conectar mi asistente")}
+            </Link>
+          ) : null}
+          <Link className="button button-quiet" href="/admin/models">
+            {t("Que responda un modelo, sin asistente")}
+          </Link>
+        </p>
+      </div>
+    </details>
   );
 }
 

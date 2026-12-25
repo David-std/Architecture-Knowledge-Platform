@@ -85,6 +85,8 @@ const required = [
   "ARCHITECTURE.md",
   "CONTRIBUTING.md",
   "AGENTS.md",
+  "docs/README.md",
+  "docs/quality.md",
   "docs/status.md",
   "docs/architecture/c4.md",
   "docs/architecture/database-erd.md",
@@ -147,14 +149,12 @@ const requiredReleaseLimitations = [
   "not a claim of multi-region high availability",
   "Late-interaction retrieval is not retained",
 ];
-if (!releaseStatus.includes("## v0.4 release limitations")) {
-  failures.push("docs/status.md: missing v0.4 release limitations section");
+if (!releaseStatus.includes("## Limits of the product")) {
+  failures.push("docs/status.md: missing section Limits of the product");
 }
 for (const limitation of requiredReleaseLimitations) {
   if (!releaseStatus.includes(limitation)) {
-    failures.push(
-      `docs/status.md: missing explicit v0.4 limitation marker "${limitation}"`,
-    );
+    failures.push(`docs/status.md: missing limitation "${limitation}"`);
   }
 }
 
@@ -163,9 +163,6 @@ const markdownFiles = await matchingFiles(
   {
     cwd: root,
     exclude: [
-      "docs/archive/**",
-      "docs/assurance/archive/**",
-      "docs/assurance/releases/**",
       // Disposable local benchmarks contain excerpts copied from external
       // repositories, not AKP-authored product documentation.
       "reports/local/**",

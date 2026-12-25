@@ -3,6 +3,7 @@ import Link from "next/link";
 import { akpOptional, akpVaults } from "../../lib/api";
 import type { VaultOption } from "../../lib/vault-scope";
 import { keptQuestion } from "../../lib/ask-server";
+import { timeAgo } from "../../lib/labels";
 import { KeptQuestions } from "./kept-questions";
 import { Empty, Notice, PageHeader } from "../components/ui";
 import { AskPanel, type Topic } from "./ask-panel";
@@ -22,6 +23,58 @@ export default async function AskPage({
   const { vaultId, pregunta, consulta, by, buscar } = await searchParams;
   const { vaults } = await akpVaults<VaultOption>();
   const kept = consulta ? await keptQuestion(consulta) : null;
+  const connected = await akpOptional<{
+    connections: Array<{
+      kind: string;
+      clientName: string;
+      allowedActions: string[];
+      vaultIds: string[] | null;
+      lastUsedAt: string | null;
+      expiresAt: string;
+      revokedAt: string | null;
+    }>;
+  }>("/v1/connections");
+  /** Those that could write the answer of a base that leaves it to them. */
+  const assistants = (connected?.connections ?? [])
+    .filter(
+      (one) =>
+        one.kind === "AGENT" &&
+        !one.revokedAt &&
+        Date.parse(one.expiresAt) > Date.now() &&
+        one.allowedActions.includes("model:serve"),
+    )
+    .map(({ clientName, vaultIds, lastUsedAt }) => ({
+      name: clientName,
+      vaultIds,
+      used: lastUsedAt ? timeAgo(lastUsedAt) : null,
+    }));
+  // Which bases leave their answers to the assistant of whoever asks.
+  const spaces = [...new Set(vaults.map(({ space_id }) => space_id))];
+  const left = new Set(
+    (
+      await Promise.all(
+        spaces.map(async (space) => {
+          const roles = await akpOptional<{
+            roles: Array<{
+              role: string;
+              setting: { providerKind: string } | null;
+            }>;
+            deployment: { answerWriter: { id: string } | null };
+          }>(`/v1/spaces/${encodeURIComponent(space)}/model-roles`);
+          const chosen = roles?.roles.find(
+            ({ role }) => role === "ANSWER_WRITER",
+          )?.setting;
+          return (
+            chosen
+              ? chosen.providerKind === "ASSISTANT"
+              : roles?.deployment.answerWriter?.id.startsWith("assistant-")
+          )
+            ? space
+            : null;
+        }),
+      )
+    ).filter((space) => space !== null),
+  );
   const topics = Object.fromEntries(
     await Promise.all(
       vaults.slice(0, 12).map(async (vault) => {
@@ -75,8 +128,13 @@ export default async function AskPage({
           <AskPanel
             key={kept?.id ?? "new"}
             kept={kept}
-            vaults={vaults.map(({ id, name }) => ({ id, name }))}
+            vaults={vaults.map(({ id, name, space_id }) => ({
+              id,
+              name,
+              byAssistant: left.has(space_id),
+            }))}
             topics={topics}
+            assistants={assistants}
             initialQuestion={(pregunta ?? "").slice(0, 2000)}
             initialVaultId={
               vaults.find(({ id }) => id === (kept?.vaultId ?? vaultId))?.id ??

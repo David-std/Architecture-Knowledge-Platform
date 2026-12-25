@@ -14,7 +14,9 @@ overrides:
   nanoid: 3.3.18
   cross-spawn: 7.1.2
   brace-expansion: 2.1.7
-  hono: 4.13.13
+  hono: 4.13.27
+  "@hono/node-server": 2.1.9
+  fast-xml-parser: 5.12.1
   ip-address: 10.7.4
   systeminformation: 5.33.16
   vite: 8.1.7
@@ -883,14 +885,14 @@ packages:
     engines: { node: ">=6" }
     hasBin: true
 
-  "@hono/node-server@2.1.5":
+  "@hono/node-server@2.1.9":
     resolution:
       {
-        integrity: sha512-MgP/I06GdvsilDspMk/qmRzpk8LOUStP6jFAbSRi40W09DhoyUn+Mj7eyKICPqeYKybOjVFLVIAQzvu1bfIa7Q==,
+        integrity: sha512-Sk4NQd3GFY0WZWCzndwFMPwJhtD0y9qjsQ+pjID0/03nK9pxyBCUoUHCho8QYBLBVhi0ssL8UkNPHqbgSOFPIQ==,
       }
     engines: { node: ">=20" }
     peerDependencies:
-      hono: 4.13.13
+      hono: 4.13.27
 
   "@huggingface/jinja@0.5.9":
     resolution:
@@ -1284,10 +1286,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  "@nodable/entities@3.0.0":
+  "@nodable/entities@3.1.0":
     resolution:
       {
-        integrity: sha512-8L9xFeTYKhm49xfIypoe2W5wV1m/3Z58kT+7kR9A8OyFxcPduI4VmxaUMQyKYrRjUoLLSXv6EKKID5Tvj9cUVw==,
+        integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==,
       }
 
   "@opentelemetry/api-logs@0.222.0":
@@ -3166,16 +3168,16 @@ packages:
         integrity: sha512-I1PXwP5eAhlNlcdpjt9CgB59op2ZvZfxw+BkqGFVIUOgNpCVTcTqp3HhTX7brxj5vsip+nSY4nTvff+eIA76hg==,
       }
 
-  fast-xml-builder@1.3.0:
+  fast-xml-builder@1.3.4:
     resolution:
       {
-        integrity: sha512-F74cZEdCvuw9P41GAC3rod4X04jjWGM1JPEv/GWSqFTWLsdyMSBMBMlm9Hk3GLBgLBbdBNY8yee0pQh2RBVESQ==,
+        integrity: sha512-BKUAe8H4sxOXpBILAojILqaAyQnqHvBRajhRAO+in9Qojq/4Moq4X3r8e29XcU+0rbyohDkflx7K4QZHtB9gpg==,
       }
 
-  fast-xml-parser@5.10.1:
+  fast-xml-parser@5.12.1:
     resolution:
       {
-        integrity: sha512-IEMIf7298kXuZSRFoGfMYrl7is8LpavODgbNz1cwIudv7KwVFnuU+UsMporfq6PD6aXSlawZlARiA3UywCTfMw==,
+        integrity: sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==,
       }
     hasBin: true
 
@@ -3415,10 +3417,10 @@ packages:
       }
     engines: { node: ">= 0.4" }
 
-  hono@4.13.13:
+  hono@4.13.27:
     resolution:
       {
-        integrity: sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA==,
+        integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==,
       }
     engines: { node: ">=16.9.0" }
 
@@ -3546,10 +3548,10 @@ packages:
         integrity: sha512-hvpoI6korhJMnej285dSg6nu1+e6uxs7zG3BYAm5byqDsgJNWwxzM6z6iZiAgQR4TJ30JmBTOwqZUw3WlyH3AQ==,
       }
 
-  is-unsafe@2.0.0:
+  is-unsafe@2.0.4:
     resolution:
       {
-        integrity: sha512-2LdV822R+wmI86unXA93WCFpL6g+av8ynWk0nrHyJqGop5VoocYsSLFgN8jrfalT6iGeLNM4KXuVSsULP53kEA==,
+        integrity: sha512-H9vAIRrT2wGRwuNu3aj9L7RbsMfNT5tFa0UdnXs+hEedXa6Ai8WiXlqdeRsp6KMrH111S+NwyBlYEwDpSgXhlQ==,
       }
 
   isexe@2.0.0:
@@ -4953,10 +4955,10 @@ packages:
       }
     engines: { node: ">=4" }
 
-  strnum@2.4.1:
+  strnum@2.5.1:
     resolution:
       {
-        integrity: sha512-M9eUSMT2dCB2cTNPG7UYj6KuK7RJR2SN2+yCV/fTW3xzTCS6EaGZ5pSMgDIjB7r8zSfTGk+dvvn9rTjpVS9Mwg==,
+        integrity: sha512-UM4nTLWzQiDBseVxUGxN0wJzIk0UU89Qi7pKXz9qISo+lhviJikTuikBsK/oFRlpvYHvSdz0TVoLyQ+sEpYwxA==,
       }
 
   styled-jsx@5.1.6:
@@ -5566,9 +5568,9 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  "@hono/node-server@2.1.5(hono@4.13.13)":
+  "@hono/node-server@2.1.9(hono@4.13.27)":
     dependencies:
-      hono: 4.13.13
+      hono: 4.13.27
 
   "@huggingface/jinja@0.5.9": {}
 
@@ -5707,7 +5709,7 @@ snapshots:
 
   "@modelcontextprotocol/sdk@1.32.2(zod@4.6.7)":
     dependencies:
-      "@hono/node-server": 2.1.5(hono@4.13.13)
+      "@hono/node-server": 2.1.9(hono@4.13.27)
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
@@ -5717,7 +5719,7 @@ snapshots:
       eventsource-parser: 3.1.1
       express: 5.3.0
       express-rate-limit: 8.7.1(express@5.3.0)
-      hono: 4.13.13
+      hono: 4.13.27
       jose: 6.2.13
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -5760,7 +5762,7 @@ snapshots:
   "@next/swc-win32-x64-msvc@16.4.6":
     optional: true
 
-  "@nodable/entities@3.0.0": {}
+  "@nodable/entities@3.1.0": {}
 
   "@opentelemetry/api-logs@0.222.0":
     dependencies:
@@ -7057,18 +7059,18 @@ snapshots:
 
   fast-uri@4.2.3: {}
 
-  fast-xml-builder@1.3.0:
+  fast-xml-builder@1.3.4:
     dependencies:
       path-expression-matcher: 1.6.2
       xml-naming: 0.3.0
 
-  fast-xml-parser@5.10.1:
+  fast-xml-parser@5.12.1:
     dependencies:
-      "@nodable/entities": 3.0.0
-      fast-xml-builder: 1.3.0
-      is-unsafe: 2.0.0
+      "@nodable/entities": 3.1.0
+      fast-xml-builder: 1.3.4
+      is-unsafe: 2.0.4
       path-expression-matcher: 1.6.2
-      strnum: 2.4.1
+      strnum: 2.5.1
       xml-naming: 0.3.0
 
   fastify-plugin@6.0.0: {}
@@ -7236,7 +7238,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.13: {}
+  hono@4.13.27: {}
 
   http-errors@2.0.1:
     dependencies:
@@ -7296,7 +7298,7 @@ snapshots:
 
   is-promise@4.0.0: {}
 
-  is-unsafe@2.0.0: {}
+  is-unsafe@2.0.4: {}
 
   isexe@2.0.0: {}
 
@@ -7648,7 +7650,7 @@ snapshots:
       browser-or-node: 2.1.1
       buffer-crc32: 1.0.0
       eventemitter3: 5.0.4
-      fast-xml-parser: 5.10.1
+      fast-xml-parser: 5.12.1
       ipaddr.js: 2.4.0
       lodash: 4.18.1
       mime-types: 2.1.35
@@ -8205,7 +8207,7 @@ snapshots:
 
   strip-bom@3.0.0: {}
 
-  strnum@2.4.1:
+  strnum@2.5.1:
     dependencies:
       anynum: 1.0.1
 

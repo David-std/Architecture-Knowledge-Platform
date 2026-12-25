@@ -1760,7 +1760,7 @@ section.lead > h2 {
 }
 .setup-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
   gap: 6px;
 }
 .setup-list button {
@@ -1774,7 +1774,6 @@ section.lead > h2 {
   background: transparent;
   font-size: var(--type-small);
   text-align: center;
-  overflow-wrap: anywhere;
 }
 .setup-mark {
   display: grid;

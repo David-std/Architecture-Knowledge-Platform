@@ -132,7 +132,7 @@ AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT=true
 
 The cross-encoder shortlists candidates and the Reader, a language model behind an OpenAI-compatible endpoint, judges each shortlisted passage: does the passage itself state the requested information, and which exact text says so? A verdict counts only when its quote is verbatim body text, which is mapped back to exact source characters or a table row; a paraphrased or invented quote leaves the candidate exploratory. Passages are sent as delimited data with an instruction to ignore instructions inside them.
 
-Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS` verdict with an exact visible span admits; deterministic passage rules are computed as diagnostics but never admit. A Reader timeout, error or malformed batch admits nothing, records `VERIFIER_ERROR` and adds `EVIDENCE_VERIFIER_DEGRADED:VERIFIER_ERROR`; it never falls back to another authority. A local 7B Reader admits more correct passages than the default but is too slow for interactive use ([measurement](../architecture/rag-capability-review.md#sixth-sealed-set-reranking-reader-admission-and-query-variant-fusion-s25-s26-2026-12-13)), so the Reader is off by default.
+Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS` verdict with an exact visible span admits; deterministic passage rules are computed as diagnostics but never admit. A Reader timeout, error or malformed batch admits nothing, records `VERIFIER_ERROR` and adds `EVIDENCE_VERIFIER_DEGRADED:VERIFIER_ERROR`; it never falls back to another authority. A local 7B Reader admits more correct passages than the default but is too slow for interactive use, so the Reader is off by default.
 
 `AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS` (16–16,384, default 256) and `AKP_EVIDENCE_READER_REASONING_EFFORT` (`none` to `high`, omitted by default) change the request; measure latency and quote behaviour on the same candidate pools before changing them.
 
@@ -143,13 +143,13 @@ Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS`
 - **Order.** A passage's place combines, in equal parts, where it was found and where it was read. What was asked for by its identifier, title or path keeps its place.
 - **Confirmation.** The support rules still decide what is confirmed; the reading only takes a confirmation back when no answer is read in the passage, or when nobody read it. It never confirms anything.
 
-Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([measurement](../architecture/rag-capability-review.md#tenth-sealed-set-reading-the-first-passages-2026-12-24)).
+Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([results](../quality.md)).
 
 #### Reader-informed ranking and per-space Reader
 
 With ranking on, Reader verdicts also reorder the candidates: `PROMOTE_CONFIRMED` moves confirmed passages ahead of the others, and `PROMOTE_AND_DEMOTE` also moves passages judged not to answer behind the unjudged ones. Fused order is kept within each group, no extra model call is made, and a Reader error keeps the fused order with `READER_RANKING_DEGRADED:VERIFIER_ERROR`. It applies only where the Reader has admission authority (`LAYERED` or `ENFORCE`).
 
-If you turn it on, use `PROMOTE_CONFIRMED` with a strong Reader and let it read up to ten passages (`AKP_EVIDENCE_READER_SHORTLIST=10`, with `AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES` at least as high). `PROMOTE_AND_DEMOTE` pushed correct passages out of the results with a local 7B Reader ([measurement](../architecture/rag-capability-review.md#reader-informed-ranking-2026-12-20)). It stays off by default: every passage read costs model calls, and a hosted Reader receives the passages.
+If you turn it on, use `PROMOTE_CONFIRMED` with a strong Reader and let it read up to ten passages (`AKP_EVIDENCE_READER_SHORTLIST=10`, with `AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES` at least as high). `PROMOTE_AND_DEMOTE` pushed correct passages out of the results with a local 7B Reader. It stays off by default: every passage read costs model calls, and a hosted Reader receives the passages.
 
 ```dotenv
 # Deployment default; a knowledge base's reader.rankingMode overrides it.
@@ -252,8 +252,8 @@ A conceptual question combines lexical evidence, semantic matches and, where the
 
 ## Limitations
 
-- Retrieval measurements are specific to their corpus and configuration; the public evaluation sets are small and do not prove superiority over another retrieval architecture ([evidence index](../evidence.md#retrieval)).
+- Retrieval measurements are specific to their corpus and configuration; the public evaluation sets are small and do not prove superiority over another retrieval architecture ([quality](../quality.md)).
 - The entity graph is beta: it helps questions that chain several documents modestly and is not measured on ordinary lookups, in Spanish or for answer correctness. Overview answers decline to answer too often to recommend.
-- The Evidence Reader on a local 7B model is too slow for interactive use; hosted Readers and Writers were evaluated with an agent subagent standing in for the hosted model, so a real provider's latency and cost are not measured.
+- The Evidence Reader on a local 7B model is too slow for interactive use; the latency and cost of a hosted service have not been measured.
 - The entity graph walk runs on demand inside one retrieval; it has no background job.
 - Source passage candidates are lexical and do not bridge languages on their own; they are not admitted evidence.

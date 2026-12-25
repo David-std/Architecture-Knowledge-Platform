@@ -4,72 +4,21 @@ Architecture Knowledge Platform is a local-first governed Context Workspace and 
 
 Approved Markdown in managed Git is canonical knowledge. Immutable source bytes remain separate. PostgreSQL, pgvector, graph projections, code graphs, entity themes, ContextPackets and caches are operational or derived state.
 
-## Target architecture
+## Overview
 
-```text
-                        ┌─────────────────────────────────┐
-                        │ Canonical approved knowledge    │
-                        │ Markdown + Git + Evidence       │
-                        └────────────────┬────────────────┘
-                                         │
-        ┌────────────────────────────────┼────────────────────────────────┐
-        │                                │                                │
- Epistemic Graph               Software Catalog Graph              Work / Activity Graph
- claims/rules/decisions        systems/services/APIs               goals/tickets/PRs/incidents
- evidence/provenance           resources/domains/owners            meetings/messages/actions
-        │                                │                                │
-        ├────────────────────────────────┼────────────────────────────────┤
-        │                                │                                │
-     Code Graph                       Runtime Graph                   Temporal Graph
- symbols/calls/imports          traces/calls/deployments            facts/events over time
- tests/file/line                test/runtime evidence               valid + recorded time
-        │                                │                                │
-        └───────────────────────┬────────┴─────────┬──────────────────────┘
-                                │                  │
-                           PPR / paths       Community / entity themes
-                                │                  │
-                                └────────┬─────────┘
-                                         │
-                               Query / Reasoning Planner
-                                         │
-                    auth + scope + truth + freshness validation
-                                         │
-           exact / lexical / dense / graph / raw
-                                         │
-                         fusion + rerank + diversity/conflict
-                                         │
-                            Evidence-aware ContextPacket
-                                         │
-       Web / API / MCP / IDE agents / coding agents / human workflows
-```
+![People, assistants and terminals reach one API; behind it are knowledge, team work and governance; approved knowledge is kept in Git](docs/assets/architecture.svg)
 
-This is the target, not the current system: the Runtime and Temporal graph domains are not proven to improve retrieval, and document communities and global retrieval modes were measured and removed. The [current system](docs/architecture/c4.md) and the [product status](docs/status.md#capabilities) say what is on by default, optional, beta, measured or unmeasured today. The target is one governed context workspace over several explicit representations, not one universal graph. Every derived path still terminates in an evidence-aware, revision-bearing ContextPacket.
+AKP is a modular monolith. Everyone enters through one API, which decides who they are, what they may see and what they may do. The console, the command line and MCP are clients of that API and have no rules of their own. A worker does the long work: it reads documents, prepares proposals, indexes, and synchronizes issue trackers.
 
-The maintainability contract and product scope are documented in [repository standards](docs/architecture/repository-standards.md) and [ADR 0004](docs/adr/0004-core-product-scope-and-simplification.md). The priority is shared team/agent workflow and accurate, fresh evidence; token savings and optional graph/LLM providers are separate measured capabilities, not product goals by themselves.
+Three responsibilities are kept apart. They are not three deployments:
 
-## Product planes
+| Plane                  | Holds                                                                       |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Data and context       | Sources, approved knowledge, indexes, specialized graphs and connectors     |
+| Workspace coordination | Sessions, tasks, claims, findings, artifacts and handoffs                   |
+| Governance and control | Identity, authorization, profiles, review, truth over time, audit, policies |
 
-```text
-┌──────────────────────────────┐
-│ DATA / CONTEXT PLANE         │
-│ sources · canonical knowledge│
-│ indexes · graphs · connectors│
-└──────────────┬───────────────┘
-               │
-┌──────────────▼───────────────┐
-│ WORKSPACE COORDINATION PLANE │
-│ tasks · sessions · claims    │
-│ findings · artifacts · handoff│
-└──────────────┬───────────────┘
-               │
-┌──────────────▼───────────────┐
-│ GOVERNANCE / CONTROL PLANE   │
-│ identity · auth · profiles   │
-│ review · truth · audit · ops │
-└──────────────────────────────┘
-```
-
-The planes describe responsibility, not three separate deployments. The coordination plane is not canonical knowledge, and external systems of record retain authority for the objects they own.
+Coordination state is not canonical knowledge, and external systems of record keep authority over the objects they own. The [product status](docs/status.md) says what is on by default and what is optional.
 
 ## Authority model
 
@@ -90,7 +39,7 @@ AKP deliberately avoids one semantically ambiguous graph. The federated graph su
 - **Runtime** — observed service calls, deployments, test/runtime evidence and incidents.
 - **Temporal** — facts and events with valid-time and recorded-time semantics.
 - **Work** — goals, work items, pull requests, sessions, people/agents and activity.
-- **Community** — rebuildable groupings and derived summaries, such as the entity themes behind overview answers (beta).
+- **Community** — rebuildable groupings and derived summaries, such as the themes behind overview answers (beta).
 
 Cross-domain relations are typed and provenance-bearing. Catalog declaration, static code structure and runtime observation may disagree; AKP preserves that disagreement instead of flattening it.
 
@@ -115,7 +64,7 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 
 - `apps/api` — authenticated use cases (interactive Web sign-in, API tokens, per-member agent principals), authorization, the authorized retrieval scope, revision checks and policy enforcement.
 - `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear, GitHub; off by default) and event consumers with leases/fencing/retry.
-- `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional (Marker and Chunkr removed).
+- `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional.
 - `apps/web` — human workspace and operator surfaces.
 - `apps/mcp` and `apps/cli` — bounded clients of the same application rules.
 - `packages/retrieval-engine` — retrieval orchestration: request planning, channels, truth filtering, PPR, fusion, hit projection, reranking, admission wiring, as-of and visual channels.
@@ -125,66 +74,40 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 
 Dependency boundaries are enforced by repository gates rather than by convention alone.
 
-## Canonical and work flow
+## From a document to an answer
 
-```text
-external system / registered vault / immutable source
-  -> authenticated reference or immutable artifact
-  -> authorized retrieval / workspace orientation
-  -> work context + pinned ContextRevisionSet
-  -> findings / code-runtime evidence / decision candidates
-  -> governed promotion candidate
-  -> deterministic validation + human review
-  -> approved managed-Git publication
-  -> durable causal events
-  -> rebuild/update derived indexes and specialized graphs
-  -> truth/support validation before fusion
-  -> bounded ContextPacket for humans and agents
-```
+![A document is added, read, proposed, reviewed, published and used](docs/assets/knowledge-cycle.svg)
+
+1. A document, a registered folder or an object of an external system arrives as an immutable original or an authenticated reference.
+2. Work starts from a pinned `ContextRevisionSet`, so a task does not mix two states of the knowledge.
+3. Findings, code evidence and decision candidates stay as work state until someone promotes them.
+4. A promoted candidate passes deterministic validation and human review, and is published in the managed Git repository.
+5. Durable events update the indexes and graphs that depend on it.
+6. Later searches check truth and support again before ranking, and return a bounded ContextPacket.
 
 Capture is not publication. A model may extract, rank, summarize or propose, but it cannot approve its own proposal, invent authorization, upgrade evidence or execute arbitrary SQL/Cypher/shell/filesystem writes.
 
 ## Retrieval and reasoning boundary
 
-```text
-principal + authorized scopes                                   (API)
-            │
-            ▼
-temporal / profile / revision constraints
-            │
-            ▼
-query router: shape + intent                                    default, measured
-            │   + translated query variants                     optional, measured
-            ▼
-permitted candidate channels                                    (@akp/retrieval-engine)
-            │
-            ▼
-exact · lexical                                                 default
-vector (E5)                                                     optional, measured
-entity graph (beta)                                             optional, off; measured
-overview answers from entity themes (beta)                      optional, off; measured, not recommended
-typed document graph                                            impact analysis only
-code (with a project) · raw · context pack                      default; unmeasured
-temporal channel                                                optional, off
-visual page                                                     optional, off; unmeasured
-            │
-            ▼
-support / truth / freshness validation
-            │
-            ▼
-weighted RRF + graph propagation + document length prior 0.2    default, measured
-            │
-            ▼
-BGE rerank                                                      optional, off; measured
-Evidence Reader admission                                       optional, measured
-dedupe / diversity / conflict coverage
-            │
-            ▼
-bounded Evidence-aware ContextPacket
-            │
-            ▼
-final revision-set verification                                 (API)
+```mermaid
+flowchart LR
+  A["Who asks<br/>and what they may see"] --> B["Plan<br/>question, language,<br/>date, revision"]
+  B --> C["Candidates<br/>exact · words · meaning<br/>code · entities · originals"]
+  C --> D["Validation<br/>in force, current,<br/>supported"]
+  D --> E["Order<br/>fusion and reading of<br/>the first passages"]
+  E --> F["Bounded context<br/>with its citations"]
+  F --> G["Last check<br/>of permissions<br/>and revision"]
 ```
+
+| Channel                        | When it takes part                                                      |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| Exact and lexical              | Always                                                                  |
+| Meaning (multilingual vectors) | When the operator turns it on                                           |
+| Code                           | When the question is about a project with a map                         |
+| Entity graph (beta)            | When the base turns it on                                               |
+| Document relations             | Impact analysis and navigation; they do not order ordinary searches     |
+| Pages and figures by image     | When the operator turns it on                                           |
+| Originals                      | When the approved knowledge does not reach and the caller may read them |
 
 Authorization, lifecycle, temporal validity and truth support are correctness boundaries. Optional reranking or entity graph scores can only reorder or discover candidates that remain valid under those boundaries.
 
@@ -196,24 +119,13 @@ Every strict task can pin a `ContextRevisionSet`. Meaningful changes in truth/pr
 
 ## Team Context Node
 
-```text
- Developer laptop / browser / coding agent
-                  │
-             HTTPS / MCP
-                  │
-                  ▼
-      ┌─────────────────────────────┐
-      │ AKP Team Context Node       │
-      │ Web · API · MCP · Worker    │
-      │ PostgreSQL + pgvector       │
-      │ Raw object storage          │
-      │ Governed Git knowledge      │
-      └──────────────┬──────────────┘
-                     │
-             bounded federation
-                     │
-                     ▼
-              Org hub / peers
+```mermaid
+flowchart LR
+  P["Browsers, assistants<br/>and terminals"] -->|HTTPS, MCP| W["Team node<br/>Web · API · MCP · Worker"]
+  W --> D[("PostgreSQL<br/>+ pgvector")]
+  W --> O[("Originals")]
+  W --> G["Knowledge in Git"]
+  W <-.->|bounded federation| F["Nodes of<br/>other teams"]
 ```
 
 Shared writable coordination and derived state has one node authority. Local clients may keep private overlays, approved snapshots and queued drafts, but they do not maintain competing writable copies of the shared database.
@@ -228,26 +140,11 @@ Optional model/provider routing follows the most restrictive applicable residenc
 
 ## Governance flow
 
-```text
-source / finding / authored draft
-             │
-             ▼
-       candidate change
-             │
-             ▼
-deterministic validation + evidence
-             │
-             ▼
-       isolated Git diff
-             │
-             ▼
-       human/policy review
-        │ approve   │ reject/change
-        ▼           └───────────────► candidate state
-managed Git publication
-        │
-        ▼
-derived projections rebuild/update
+```mermaid
+flowchart LR
+  S["Source, finding<br/>or draft"] --> C["Proposal"] --> V["Validation<br/>and evidence"] --> I["Difference<br/>on its own branch"] --> R{"Review"}
+  R -->|approve| G["Published in Git"] --> X["Indexes updated"]
+  R -->|ask for changes or reject| C
 ```
 
 Capture is not publication. Model/provider output remains untrusted input until deterministic validation and the configured review boundary accept it.
@@ -271,4 +168,4 @@ Projection IDs may change after rebuild when they are explicitly derived, but de
 - [Threat model](docs/security/threat-model.md)
 - [Architecture decisions](docs/adr/)
 - [Current product status](docs/status.md)
-- [Evidence and decision records](docs/evidence.md)
+- [Quality: what has been measured](docs/quality.md)
