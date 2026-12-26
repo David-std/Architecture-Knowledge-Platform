@@ -97,6 +97,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
       domains: all(({ domain }) => domain),
       trust: all(({ trust }) => trust),
       freshness: all(({ freshness }) => freshness),
+      repositories: all(({ repository }) => repository ?? "").filter(Boolean),
     };
   }, [nodes]);
   const [domains, setDomains] = useState(() => new Set(listed.domains));
@@ -108,6 +109,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
   const [steps, setSteps] = useState(1);
   const [close, setClose] = useState(false);
   const [about, setAbout] = useState<About>("todo");
+  const [repository, setRepository] = useState("");
   const [words, setWords] = useState("");
   const [page, setPage] = useState(1);
 
@@ -117,6 +119,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
         domains.has(node.domain) &&
           (about === "todo" ||
             (about === "codigo") === (node.source === "FEDERATED")) &&
+          (!repository || !node.repository || node.repository === repository) &&
           (trust === "ALL" || node.trust === trust) &&
           (freshness === "ALL" || node.freshness === freshness),
       ),
@@ -131,7 +134,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
       return yes;
     });
     return { shown, seen, visible };
-  }, [graph, nodes, about, domains, types, trust, freshness]);
+  }, [graph, nodes, about, repository, domains, types, trust, freshness]);
   const byId = useMemo(
     () => new Map(nodes.map((node) => [node.id, node])),
     [nodes],
@@ -187,7 +190,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
   const concepts = nodes.filter(({ source }) => source === "ENTITY").length;
   const others = nodes.length - documents - concepts;
   const told = graph.from.some((from) => nodes[from]!.source !== "FEDERATED");
-  const abouts =
+  const kinds =
     others && documents + concepts ? (
       <div
         className="view-switch"
@@ -218,6 +221,33 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
         ))}
       </div>
     ) : null;
+  const abouts = (
+    <>
+      {kinds}
+      {listed.repositories.length > 1 && about !== "documentos" ? (
+        <select
+          className="graph-repository"
+          aria-label={t("Repositorio")}
+          value={repository}
+          onChange={(event) => {
+            setRepository(event.target.value);
+            setSelected(null);
+            setTarget(null);
+            setPage(1);
+          }}
+        >
+          <option value="">
+            {t`Los ${listed.repositories.length} repositorios`}
+          </option>
+          {listed.repositories.map((one) => (
+            <option key={one} value={one}>
+              {one}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </>
+  );
   const stale = nodes.filter(
     (one) => !CURRENT.has(one.freshness.toUpperCase()),
   ).length;
@@ -316,7 +346,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
         ) : null}
         {near || (!visible && about !== "documentos") ? null : (
           <Sky
-            key={about}
+            key={`${about} ${repository}`}
             choice={abouts}
             graph={graph}
             shown={shown}
@@ -441,7 +471,9 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
                             <td data-label={t("Elemento")}>
                               <strong>{one.title}</strong>
                               {one.path && one.path !== one.title ? (
-                                <code className="cell-support">{one.path}</code>
+                                <code className="cell-support">
+                                  {one.path.replace(/^projects\//u, "")}
+                                </code>
                               ) : null}
                             </td>
                             <td data-label={t("Qué es")}>{kindOf(one)}</td>

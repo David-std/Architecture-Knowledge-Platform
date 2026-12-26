@@ -30,6 +30,8 @@ import {
   resolveAuthorizedVaultScope,
   saveCodeMap,
   setProjectAddress,
+  setProjectTickets,
+  listToolConnections,
   type MappedProject,
   type NamingDocument,
   type Postgres,
@@ -414,23 +416,49 @@ export function registerCodeMapRoutes(
     const found = await managed(request, reply);
     if (!found) return reply;
     const input = z
-      .object({ repositoryUrl: RepositoryUrl })
+      .object({
+        repositoryUrl: RepositoryUrl.optional(),
+        tickets: z
+          .object({
+            connectorId: z.string().guid(),
+            target: z.string().min(1).max(160),
+          })
+          .strict()
+          .nullable()
+          .optional(),
+      })
       .strict()
+      .refine((value) => Object.keys(value).length > 0)
       .safeParse(request.body);
     if (!input.success)
       return reply.code(400).send({ code: "REPOSITORY_ADDRESS_INVALID" });
-    const { repositoryUrl } = input.data;
-    await setProjectAddress(db, { projectId: found.id, repositoryUrl });
+    const { repositoryUrl, tickets } = input.data;
+    if (
+      tickets &&
+      !(await ticketPlaces([found.vaultId])).some(
+        ({ connectorId, target }) =>
+          connectorId === tickets.connectorId && target === tickets.target,
+      )
+    )
+      return reply.code(422).send({ code: "TICKET_CREATE_TARGET_NOT_ALLOWED" });
+    if (repositoryUrl)
+      await setProjectAddress(db, { projectId: found.id, repositoryUrl });
+    if (tickets !== undefined)
+      await setProjectTickets(db, { projectId: found.id, tickets });
     await audit(
       db,
       request,
       "project.update",
       "project",
       found.id,
-      { slug: found.slug, repositoryUrl },
+      { slug: found.slug, repositoryUrl, tickets },
       found.spaceId,
     );
-    return { id: found.id, repositoryUrl };
+    return {
+      id: found.id,
+      repositoryUrl: repositoryUrl ?? found.repositoryUrl,
+      tickets: tickets === undefined ? found.tickets : tickets,
+    };
   });
 
   app.delete<Route>("/v1/projects/:project", async (request, reply) => {
@@ -469,17 +497,66 @@ export function registerCodeMapRoutes(
     return (await keeper(request, reply, found.vaultId)) ? found : null;
   }
 
-  app.get("/v1/projects/maps", read, async (request) => ({
-    projects: (await reachable(actorOf(request)!)).map(
-      ({ id, slug, vaultId, repositoryUrl, map }) => ({
-        id,
-        slug,
-        vaultId,
-        repositoryUrl,
-        map,
-      }),
-    ),
-  }));
+  /** Where the tools connected to these bases may create tickets. */
+  async function ticketPlaces(vaultIds: readonly string[]) {
+    if (!vaultIds.length) return [];
+    return (await listToolConnections(db, { vaultIds })).flatMap(
+      ({ id, vaultId, provider, active, writing }) =>
+        active && writing?.enabled
+          ? writing.targets.map((target) => ({
+              vaultId,
+              connectorId: id,
+              provider,
+              target: target.id,
+              name: target.name,
+            }))
+          : [],
+    );
+  }
+
+  app.get("/v1/projects/maps", read, async (request) => {
+    const projects = await reachable(actorOf(request)!);
+    const places = await ticketPlaces([
+      ...new Set(projects.map(({ vaultId }) => vaultId)),
+    ]);
+    return {
+      ticketPlaces: places,
+      projects: projects.map(
+        ({ id, slug, vaultId, repositoryUrl, tickets, map }) => {
+          const here = places.filter((place) => place.vaultId === vaultId);
+          // What someone chose, or else its own issues when it is connected.
+          const place = tickets
+            ? here.find(
+                ({ connectorId, target }) =>
+                  connectorId === tickets.connectorId &&
+                  target === tickets.target,
+              )
+            : here.find(
+                ({ provider, target }) =>
+                  provider === "github" &&
+                  repositoryUrl?.toLowerCase() ===
+                    `https://github.com/${target}`,
+              );
+          return {
+            id,
+            slug,
+            vaultId,
+            repositoryUrl,
+            tickets: place
+              ? {
+                  connectorId: place.connectorId,
+                  provider: place.provider,
+                  target: place.target,
+                  name: place.name,
+                  chosen: Boolean(tickets),
+                }
+              : null,
+            map,
+          };
+        },
+      ),
+    };
+  });
 
   app.get<Route>("/v1/projects/:project/map", read, async (request, reply) => {
     const asked = await ask(request, reply, Questions.view);

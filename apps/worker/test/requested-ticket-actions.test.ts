@@ -294,6 +294,34 @@ describe("creating an issue on Jira and Linear", () => {
     );
   });
 
+  it("takes the ordinary type of a project made in another language", async () => {
+    const port = (issueType?: string) =>
+      new JiraTicketWritePort({
+        baseUrl: JIRA,
+        authorizationHeader: "Basic secret",
+        ...(issueType ? { issueType } : {}),
+        fetchImpl: respondWith(() => ({
+          status: 200,
+          body: {
+            issueTypes: [
+              { id: "1", name: "Epic", hierarchyLevel: 1 },
+              { id: "2", name: "Subtarea", subtask: true, hierarchyLevel: -1 },
+              { id: "3", name: "Tarea", hierarchyLevel: 0 },
+              { id: "4", name: "Historia", hierarchyLevel: 0 },
+            ],
+          },
+        })),
+      });
+    const request = intent("CREATE_ISSUE", "KAN", parameters);
+    expect((await port().planRequest(request, null)).body).toMatchObject({
+      fields: { issuetype: { id: "3" } },
+    });
+    // One that somebody asked for is never replaced.
+    await expect(port("Bug").planRequest(request, null)).rejects.toMatchObject({
+      code: "JIRA_ISSUE_TYPE_NOT_AVAILABLE",
+    });
+  });
+
   it("creates a Linear issue and finds an earlier attempt by its marker", async () => {
     let existing = false;
     const port = new LinearTicketWritePort({

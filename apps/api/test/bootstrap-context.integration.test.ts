@@ -362,6 +362,35 @@ describe("workspace bootstrap conflict mapping", () => {
     expect(bootstrap.json()).toMatchObject({
       code: "CONTEXT_REVISION_CHANGED",
     });
+
+    // The way out: another pin, with the previous one kept in the activity.
+    const refresh = () =>
+      app.inject({
+        method: "POST",
+        url: `/v1/sessions/${sessionId}/refresh`,
+        headers,
+      });
+    const refreshed = await refresh();
+    expect(refreshed.statusCode).toBe(200);
+    expect(refreshed.json()).toMatchObject({ refreshed: true });
+    expect((await refresh()).json()).toMatchObject({ refreshed: false });
+    const state = await app.inject({
+      method: "GET",
+      url: `/v1/sessions/${sessionId}/state`,
+      headers,
+    });
+    expect(state.json()).toMatchObject({
+      contextRevision: { status: "CURRENT" },
+      events: expect.arrayContaining([
+        expect.objectContaining({
+          event_type: "WORK_CONTEXT_UPDATED",
+          payload: expect.objectContaining({
+            contextRefreshed: true,
+            previousRevisionSet: expect.any(Object),
+          }),
+        }),
+      ]),
+    });
   });
 
   it("returns a typed conflict for a legacy session without a pinned revision", async () => {

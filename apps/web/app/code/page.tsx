@@ -1,8 +1,9 @@
+import { headers } from "next/headers";
+import { consoleAddress } from "../../lib/pass-through";
 import { t } from "../../lib/i18n";
 import { akpOptional, akpVaults } from "../../lib/api";
-import type { MappedProject } from "../../lib/code-map";
+import type { MappedProject, TicketPlace } from "../../lib/code-map";
 import { CopyValue } from "../components/copy-value";
-import Link from "next/link";
 import { Scene } from "../components/artwork-cover";
 import { InBase } from "../components/base-menu";
 import { Icon } from "../components/icons";
@@ -17,7 +18,9 @@ export default async function CodePage({
 }) {
   const [query, answer, { vaults, chosen }] = await Promise.all([
     searchParams,
-    akpOptional<{ projects: MappedProject[] }>("/v1/projects/maps"),
+    akpOptional<{ projects: MappedProject[]; ticketPlaces?: TicketPlace[] }>(
+      "/v1/projects/maps",
+    ),
     akpVaults<CodeBase>(),
   ]);
   const every = answer?.projects ?? [];
@@ -26,17 +29,34 @@ export default async function CodePage({
     [id, slug].includes(query.proyecto ?? ""),
   );
   const base = asked?.vaultId ?? chosen;
+  const places = (answer?.ticketPlaces ?? []).filter(
+    ({ vaultId }) => !base || vaultId === base,
+  );
   const projects = base
     ? every.filter(({ vaultId }) => vaultId === base)
     : every;
-  const bases = vaults.map(({ id, name }) => ({ id, name }));
+  // One base at a time: what is of another is seen from it.
+  const bases = vaults
+    .filter(({ id }) => !base || id === base)
+    .map(({ id, name }) => ({ id, name }));
   if (projects.some(({ map }) => map))
     return (
       <>
         <InBase id={asked?.vaultId} />
-        <CodeScreen projects={projects} managed={every} bases={bases} />
+        <CodeScreen
+          projects={projects}
+          managed={projects}
+          places={places}
+          bases={bases}
+        />
       </>
     );
+  const sent = await headers();
+  const address = consoleAddress(sent, "http://127.0.0.1:3000");
+  const windows = /Windows/iu.test(sent.get("user-agent") ?? "");
+  const install = windows
+    ? `irm ${address}/install.ps1 | iex`
+    : `curl -fsSL ${address}/install.sh | sh`;
   return (
     <main>
       <PageHeader
@@ -44,7 +64,9 @@ export default async function CodePage({
         help={t(
           "El mapa de los repositorios del equipo: qué hace cada parte, con qué se conecta y a qué afecta cambiarla. Se guarda el mapa, nunca el código.",
         )}
-        actions={<Repositories projects={every} bases={bases} />}
+        actions={
+          <Repositories places={places} projects={projects} bases={bases} />
+        }
       />
       <div className="first-map">
         <figure>
@@ -60,16 +82,41 @@ export default async function CodePage({
           <ol className="setup-steps">
             <li>
               <p>
-                {t("Entra desde la terminal de tu equipo.")}{" "}
-                <Link href="/agents#conectar">
-                  {t("Instalar la orden akp")}
-                </Link>
+                {t(
+                  "Pega esto en una terminal. Instala la orden akp e inicia sesión:",
+                )}
               </p>
-              <CopyValue value="akp auth login" label={t("la orden")} />
+              <CopyValue value={install} label={t("la orden")} />
+              <p className="muted">
+                {t("¿Ya la tienes? Entra con akp auth login.")}
+              </p>
             </li>
             <li>
-              <p>{t("Ejecuta esto en la carpeta del repositorio.")}</p>
-              <CopyValue value="akp project push" label={t("la orden")} />
+              <p>
+                {t(
+                  "En la misma terminal, entra en la carpeta del repositorio:",
+                )}
+              </p>
+              <CopyValue
+                value={
+                  windows
+                    ? "cd C:\\ruta\\de\\tu-repositorio"
+                    : "cd /ruta/de/tu-repositorio"
+                }
+                label={t("la orden")}
+              />
+              <p className="muted">
+                {t(
+                  "¿No lo tienes en este equipo? Descárgalo antes con git clone y su dirección.",
+                )}
+              </p>
+            </li>
+            <li>
+              <p>{t("Ahí dentro, envía su mapa:")}</p>
+              <CopyValue
+                value={`akp project push${base ? ` --base ${base}` : ""}`}
+                label={t("la orden")}
+              />
             </li>
           </ol>
           <h3>{t("Con el mapa podrás ver")}</h3>

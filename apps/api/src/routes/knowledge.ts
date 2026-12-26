@@ -1,3 +1,4 @@
+import { canTranscribe } from "../extractor-capabilities.js";
 import { wantedVault } from "../wanted-vault.js";
 import { documentBodyAt } from "@akp/retrieval-engine";
 import { knowledgeStoreOf } from "../managed-repository.js";
@@ -282,6 +283,7 @@ export function registerKnowledgeRoutes(
           errorBookRegressions: true,
           docxPptxExtraction: true,
           audioVideoCapabilityDetection: true,
+          audioTranscription: await canTranscribe(),
         },
         corpus: {
           documents: counts.documents,

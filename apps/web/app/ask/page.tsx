@@ -1,3 +1,4 @@
+import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import Link from "next/link";
 import { InBase } from "../components/base-menu";
@@ -6,7 +7,7 @@ import type { VaultOption } from "../../lib/vault-scope";
 import { keptQuestion } from "../../lib/ask-server";
 import { timeAgo } from "../../lib/labels";
 import { KeptQuestions } from "./kept-questions";
-import { Empty, Notice, PageHeader } from "../components/ui";
+import { Notice, PageHeader } from "../components/ui";
 import { AskPanel, type Topic } from "./ask-panel";
 
 export default async function AskPage({
@@ -108,17 +109,7 @@ export default async function AskPage({
         )}
       />
       {vaults.length === 0 ? (
-        <Empty
-          action={
-            <Link className="button" href="/getting-started">
-              {t("Ver los primeros pasos")}
-            </Link>
-          }
-        >
-          {t(
-            "Todavía no tienes acceso a ninguna base de conocimiento. Pídeselo a quien administra el equipo.",
-          )}
-        </Empty>
+        <NoBase scene="lookout" />
       ) : (
         <>
           {consulta && !kept ? (

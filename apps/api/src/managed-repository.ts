@@ -1,8 +1,8 @@
-import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   GitKnowledgeStore,
   canonicalRepositoryPath,
+  configuredManagedRepository,
   repositoryPublicationKey,
 } from "@akp/git-store";
 import {
@@ -19,9 +19,7 @@ const DRAFT_LOCK_WAIT_MS = 30_000;
  * outside every read-only vault. Every route reads it through this function.
  */
 export function managedRepositoryPath(): string {
-  const managed =
-    process.env.AKP_MANAGED_REPO ||
-    path.join(tmpdir(), "akp-managed-knowledge");
+  const managed = configuredManagedRepository();
   assertManagedRepositoryBoundary(managed);
   return managed;
 }

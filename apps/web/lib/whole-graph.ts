@@ -35,6 +35,8 @@ export interface GraphNode {
   id: string;
   title: string;
   path: string | null;
+  /** The repository a part of the code is in. */
+  repository: string | null;
   source: string;
   domain: string;
   kind: string;
@@ -100,6 +102,10 @@ export function readWholeGraph(answer: WholeGraphAnswer): WholeGraph {
       id: node[0],
       title: distinctName(node[1], node[2]),
       path: node[2],
+      repository:
+        word("source", node[3]) === "FEDERATED"
+          ? (/^projects\/([^/]+)\//u.exec(node[2] ?? "")?.[1] ?? null)
+          : null,
       source: word("source", node[3]),
       domain: word("domain", node[4]),
       kind: word("kind", node[5]),

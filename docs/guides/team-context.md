@@ -112,7 +112,7 @@ Optional retrieval channels may degrade explicitly, but a revision or authorizat
 
 Claim scopes are NFC-normalized, reject backslashes, duplicate separators and traversal segments, and use case-sensitive canonical Git path semantics. If a claim lease expires, a later writer must obtain a new fence. A stale writer cannot continue with the old fencing token.
 
-If a context authority changes mid-operation, strict workflows return `CONTEXT_REVISION_CHANGED` and the participant should bootstrap again.
+If a context authority changes mid-operation, strict workflows return `CONTEXT_REVISION_CHANGED`: a participant refreshes the session, which pins it to the present revision and keeps the previous one in its activity, and bootstraps again.
 
 Use `pnpm akp-operator doctor --format human` to inspect revision parity and operational state. Backup/recovery procedures are documented in the [Operations/Recovery Guide](operations-recovery.md).
 

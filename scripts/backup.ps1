@@ -68,7 +68,16 @@ $configuredManagedRepository = if (-not [string]::IsNullOrWhiteSpace($ManagedRep
 } elseif (-not [string]::IsNullOrWhiteSpace($env:AKP_MANAGED_REPO)) {
   $env:AKP_MANAGED_REPO
 } else {
-  $null
+  # The one this installation uses. A backup must never leave it out in silence.
+  $installed = (Invoke-ExternalChecked "find the managed repository" {
+    node (Join-Path $PSScriptRoot "managed-repository.mjs")
+  } | Out-String).Trim()
+  if (Test-Path -LiteralPath $installed -PathType Container) {
+    $installed
+  } else {
+    Write-Warning "There is no approved knowledge in $installed yet: the backup has none."
+    $null
+  }
 }
 $managedRepositoryPresent = $false
 $managedRepositoryHeadRevision = $null

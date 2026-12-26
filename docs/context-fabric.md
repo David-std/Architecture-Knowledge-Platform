@@ -88,7 +88,7 @@ Shared derived state belongs to exactly one node. Because a mode that exists onl
 
 ## Work context and revision pinning
 
-A workspace session pins a `ContextRevisionSet` at creation. Bootstrap resolves authorized context against that pin and verifies the revision again before returning the packet. Strict coordination writes fail with `CONTEXT_REVISION_CHANGED` after an authority changes instead of silently mixing R1 and R2.
+A workspace session pins a `ContextRevisionSet` at creation. Bootstrap resolves authorized context against that pin and verifies the revision again before returning the packet. Strict coordination writes fail with `CONTEXT_REVISION_CHANGED` after an authority changes instead of silently mixing R1 and R2. To go on, a participant refreshes the session (`POST /v1/sessions/{id}/refresh`, `akp session refresh`, or the button of the console): it gets another pin, and the previous one stays in its activity, so earlier work remains reproducible.
 
 The session pin contains shared truth/profile/index authorities and is safe to hand from A to B. Bootstrap additionally returns a principal-aware effective `contextRevisionSet.authorization`: it combines the effective actor policy (scoped memberships plus principal actions/policy revision, independent of credential identity) with the vault-grant decision from `AuthorizationPort`. `sharedRevisionSetHash` remains the collaborative session pin; `effectiveRevisionSetHash` binds that pin to the current principal authorization revision. A real authorization-policy change therefore produces a different effective revision without making a simple credential rotation look like truth drift.
 

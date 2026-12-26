@@ -6,7 +6,7 @@ import { errorCode } from "../../lib/settings";
 
 async function change(
   route: string,
-  method: "POST" | "DELETE",
+  method: "POST" | "PATCH" | "DELETE",
   body?: object,
 ): Promise<string | null> {
   try {
@@ -45,5 +45,17 @@ export async function removeRepository(form: FormData): Promise<void> {
   await change(
     `/v1/projects/${encodeURIComponent(String(form.get("project") ?? ""))}`,
     "DELETE",
+  );
+}
+
+/** Where the tickets of a repository go; empty is back to the usual. */
+export async function chooseTickets(form: FormData): Promise<void> {
+  const [connectorId, ...target] = String(form.get("place") ?? "").split(" ");
+  await change(
+    `/v1/projects/${encodeURIComponent(String(form.get("project") ?? ""))}`,
+    "PATCH",
+    {
+      tickets: connectorId ? { connectorId, target: target.join(" ") } : null,
+    },
   );
 }

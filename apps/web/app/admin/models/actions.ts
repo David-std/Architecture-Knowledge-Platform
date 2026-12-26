@@ -101,7 +101,13 @@ export async function saveEveryRole(form: FormData): Promise<void> {
         apiKey = undefined;
       }
     } catch (error) {
-      code = errorCode(error);
+      const failed = errorCode(error);
+      // A model that cannot see still does everything else.
+      if (failed === "MODEL_CANNOT_SEE_PICTURES") {
+        code = "SAVED_WITHOUT_PICTURES";
+        continue;
+      }
+      code = failed;
       break;
     }
   }

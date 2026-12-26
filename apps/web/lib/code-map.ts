@@ -157,11 +157,21 @@ export interface ImpactAnswer extends Answer {
   };
   knowledge: NamingDocument[];
 }
+/** Where a tool connected to a base may create tickets. */
+export interface TicketPlace {
+  vaultId: string;
+  connectorId: string;
+  provider: string;
+  target: string;
+  name: string;
+}
+
 export interface MappedProject {
   id: string;
   slug: string;
   vaultId: string;
   repositoryUrl?: string | null;
+  tickets?: (Omit<TicketPlace, "vaultId"> & { chosen: boolean }) | null;
   map: { commit: string; dirty: boolean; madeAt: string } | null;
 }
 

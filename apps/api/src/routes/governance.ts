@@ -42,6 +42,7 @@ import {
 import {
   rebuildManagedRelations,
   rebuildSpaceProjections,
+  withVaultIndexTurn,
 } from "@akp/indexing";
 import { executeScopedKnowledgeRetrieval } from "@akp/retrieval-engine";
 import {
@@ -853,15 +854,19 @@ export function registerGovernanceRoutes(
       }
       const store = new GitKnowledgeStore(managedRepositoryPath());
       const managedRevision = await store.revision().catch(() => null);
-      const relationCount = await rebuildManagedRelations(db, spaceId, vaultId);
-      const projection = await rebuildSpaceProjections(
-        db,
-        spaceId,
-        vaultId,
-        managedRevision,
-        // Whoever asked does not wait for a large base: the worker goes on.
-        10_000,
-      );
+      const turn = await withVaultIndexTurn(db, vaultId, async () => ({
+        relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
+        projection: await rebuildSpaceProjections(
+          db,
+          spaceId,
+          vaultId,
+          managedRevision,
+          // Whoever asked does not wait for a large base: the worker goes on.
+          10_000,
+        ),
+      }));
+      if (!turn) return reply.code(409).send({ code: "REINDEX_IN_PROGRESS" });
+      const { relationCount, projection } = turn.done;
       const lint = await runKnowledgeLint(
         db,
         spaceId,

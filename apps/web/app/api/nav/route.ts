@@ -4,7 +4,13 @@ import type { Organization } from "../../../lib/organizations";
 import { reviewGroup } from "../../../lib/review-groups";
 import { describeReview } from "../../../lib/review-title";
 
-type OperatorMe = { actor: { email: string; roles: string[] } | null };
+type OperatorMe = {
+  actor: {
+    email: string;
+    roles: string[];
+    memberships: Array<{ permissions: string[] }>;
+  } | null;
+};
 type Review = {
   id: string;
   status: string;
@@ -119,6 +125,13 @@ export async function GET(request: Request) {
       account: me?.actor
         ? { email: me.actor.email, roles: me.actor.roles }
         : null,
+      permissions: [
+        ...new Set(
+          (me?.actor?.memberships ?? []).flatMap(
+            ({ permissions }) => permissions,
+          ),
+        ),
+      ],
       reviews: counts,
       bases,
       nextReview:

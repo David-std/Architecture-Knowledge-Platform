@@ -314,5 +314,19 @@ describe("the map of a repository", () => {
     expect((await ask(owner, "/overview")).status).toBe(404);
     expect((await send(owner, mapAt("e"))).status).toBe(201);
     expect(await names()).toContain("shop");
+
+    // Where its tickets go outlives each new map.
+    const tickets = { connectorId: randomUUID(), target: "PAY" };
+    await db.pool.query(
+      `update projects set metadata=metadata||jsonb_build_object('tickets',$2::jsonb)
+        where vault_id=$1 and slug='shop'`,
+      [vaultId, JSON.stringify(tickets)],
+    );
+    expect((await send(owner, mapAt("f"))).status).toBe(201);
+    const { rows } = await db.pool.query<{ tickets: object }>(
+      "select metadata->'tickets' tickets from projects where vault_id=$1 and slug='shop'",
+      [vaultId],
+    );
+    expect(rows[0]!.tickets).toEqual(tickets);
   });
 });

@@ -759,6 +759,56 @@ pre.is-wrapped {
   gap: var(--space-4) var(--gutter);
   max-width: none;
 }
+.tool-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.tool-ways a {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+.tool-ways a:hover {
+  border-color: var(--border-hover);
+}
+.tool-ways a[aria-current] {
+  border-color: var(--accent);
+  background: var(--bg-subtle);
+}
+.tool-ways strong {
+  font-weight: 550;
+}
+.tool-ways span {
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.tool-writes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tool-writes legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.tool-writes label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.tool-open .tool-writes {
+  grid-column: 1 / -1;
+}
 .tool-open .tool-steps {
   grid-row: span 4;
   align-content: start;

@@ -114,8 +114,23 @@ Whoever administers a base connects Jira Cloud, Linear or GitHub in **Administra
 
 - **The token** goes only to its tool, is kept encrypted (AES-256-GCM, bound to its row and space) and is never returned, logged or passed through a model. `AKP_CREDENTIALS_KEY`, 32 bytes in hexadecimal in the environment of the API and the worker, opens it; it is not in the database nor in its backups. Without that variable, connecting answers `CREDENTIAL_STORE_UNAVAILABLE`.
 - **Another account** replaces the token. The tool is read again from the start, and what the new account cannot see is withheld like anything whose access was lost. The old token is deleted.
-- **Writing** needs a second token, never the one that reads: reading runs unattended all day. Team policy still decides each write.
+- **Writing** is chosen when connecting, or allowed later. The token that reads will do if it may write; it is kept apart, so writing can be taken away without losing the connection. A tool that only reads needs a token that only reads, which is safer, because reading runs unattended all day. Team policy still decides each write.
 - **Disconnecting** deletes the tokens and stops reading and writing. What the tool brought stays, marked with its source.
+
+### AKP or the tool's own MCP server
+
+Jira, Linear and GitHub have MCP servers of their own. They are another way to work with tickets, and both can be used at once.
+
+|                    | Connected to AKP, with a token                                                                   | Its own MCP server, in the assistant                         |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Who connects it    | Whoever administers the base, once for the team                                                  | Each person, with their own account                          |
+| What it is for     | Tickets are searched, linked to sessions and cited beside the knowledge                          | Everyday work: more fields and more actions                  |
+| Who decides writes | The [policy of the team](agent-integration.md#what-the-team-policy-decides); approval by default | The permissions of that person and what their assistant asks |
+| Record in AKP      | Every request, who approved it and what happened                                                 | None                                                         |
+
+The addresses are in **Administrar → Conexiones → Conectar**: `https://mcp.atlassian.com/v2/mcp` ([Jira](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)), `https://mcp.linear.app/mcp` ([Linear](https://linear.app/docs/mcp)) and `https://api.githubcopilot.com/mcp/` ([GitHub](https://github.com/github/github-mcp-server)). AKP never sees what passes through them.
+
+An assistant connected to AKP is told how to divide the work: tickets in the server of their tool; knowledge, sessions and decisions in AKP; a change that the team approves or keeps a record of, through AKP; and never the same change in both.
 
 Each connection belongs to one base, so several teams can use different accounts of the same tool. Signing in to these tools without a token (OAuth) needs AKP registered as an application in each of them and is not offered.
 

@@ -1,3 +1,4 @@
+import { withoutClosing } from "../../lib/proposal-text";
 import { Fragment, type ReactNode } from "react";
 import {
   cellsOf,
@@ -116,11 +117,14 @@ export function Passage({
   query: string;
 }) {
   const terms = searchTerms(query);
-  const { parts, columns, before, after } = readPassage(excerpt, {
-    title,
-    ...(headingPath ? { headingPath } : {}),
-    query,
-  });
+  const { parts, columns, before, after } = readPassage(
+    withoutClosing(excerpt),
+    {
+      title,
+      ...(headingPath ? { headingPath } : {}),
+      query,
+    },
+  );
   const shown: ReactNode[] = [];
   for (let index = 0; index < parts.length; index += 1) {
     const part = parts[index]!;

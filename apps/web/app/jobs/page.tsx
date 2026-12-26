@@ -1,3 +1,5 @@
+import { can } from "../../lib/can";
+import { IfMay } from "../components/if-may";
 import { localized, t } from "../../lib/i18n";
 import { Flow, type FlowStep } from "../components/flow";
 import type { IconName } from "../components/icons";
@@ -154,9 +156,11 @@ export default async function JobsPage({
                 {t("Ver el resumen")}
               </Link>
             ) : null}
-            <Link className="button" href="/ingest">
-              {t("Añadir fuentes")}
-            </Link>
+            <IfMay permission="source:write">
+              <Link className="button" href="/ingest">
+                {t("Añadir fuentes")}
+              </Link>
+            </IfMay>
           </>
         }
       />
@@ -226,10 +230,13 @@ export default async function JobsPage({
         </>
       ) : (
         <Empty
+          scene="workshop"
           action={
-            <Link className="button-primary" href="/ingest">
-              {t("Añadir una fuente")}
-            </Link>
+            <IfMay permission="source:write">
+              <Link className="button-primary" href="/ingest">
+                {t("Añadir una fuente")}
+              </Link>
+            </IfMay>
           }
         >
           {t("Todavía no se ha añadido ningún documento en tus bases.")}
@@ -239,7 +246,13 @@ export default async function JobsPage({
   );
 }
 
-function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
+async function JobItem({
+  job,
+  detail,
+}: {
+  job: JobRow;
+  detail: JobDetail | null;
+}) {
   const cancelled = Boolean(dateText(detail?.job.cancelled_at));
   const state = jobState(cancelled ? "CANCELLED" : job.state);
   const title = detail ? jobTitle(detail.outbox) : null;
@@ -287,9 +300,9 @@ function JobItem({ job, detail }: { job: JobRow; detail: JobDetail | null }) {
             href={`/reviews/${encodeURIComponent(review)}`}
             aria-label={t`Revisar la propuesta de ${name}`}
           >
-            {t("Revisar")}
+            {(await can("knowledge:review")) ? t("Revisar") : t("Ver")}
           </Link>
-        ) : mayRetry(job.state, cancelled) ? (
+        ) : mayRetry(job.state, cancelled) && (await can("source:write")) ? (
           <form action={retryJob}>
             <input type="hidden" name="jobId" value={job.id} />
             <button type="submit" aria-label={t`Reintentar ${name}`}>

@@ -405,11 +405,33 @@ export function registerToolConnectionRoutes(
       const { connection, person } = reached;
       const { provider, spaceId, vaultId, id } = connection;
       const before = await readTicketWriteConnector(db, id);
-      const { token, email, enabled, mode } = input.data;
+      const { enabled, mode } = input.data;
+      let { token, email } = input.data;
+      // Without a token it writes with the one it already has. Asked again
+      // where it reaches, for one that was allowed before that was kept.
+      if (!token && enabled) {
+        const { rows } = await db.pool.query<{ credential_ref: string }>(
+          "select credential_ref from source_connector_registrations where id=$1",
+          [id],
+        );
+        const reference =
+          before?.config?.writeCredentialRef || rows[0]!.credential_ref;
+        const known = await withStoredCredentials(db, spaceId, [reference]);
+        const secret = known[reference] ?? "";
+        const cut = provider === "jira" ? secret.indexOf(":") : -1;
+        if (
+          secret &&
+          (!before?.config || !connection.writing?.targets.length)
+        ) {
+          token = secret.slice(cut + 1);
+          email = cut > 0 ? secret.slice(0, cut) : undefined;
+        }
+      }
       if (!token && !before?.config)
         return reply.code(422).send({ code: "TOOL_TOKEN_REQUIRED" });
       let writeCredentialRef = before?.config?.writeCredentialRef ?? "";
       let writer: string | null = connection.writing?.account ?? null;
+      let places: ToolAccount["places"] | null = null;
       if (token) {
         if (!credentialStoreAvailable())
           return reply.code(503).send({ code: "CREDENTIAL_STORE_UNAVAILABLE" });
@@ -419,21 +441,17 @@ export function registerToolConnectionRoutes(
           email,
           site: String(connection.config.baseUrl ?? ""),
         };
-        const reading = (
-          await db.pool.query<{ credential_ref: string }>(
-            "select credential_ref from source_connector_registrations where id=$1",
-            [id],
-          )
-        ).rows[0]!.credential_ref;
-        const known = await withStoredCredentials(db, spaceId, [reading]);
-        // Reading goes on all day by itself; what can write is kept apart.
-        if (known[reading] === storedSecret(access))
-          return reply
-            .code(422)
-            .send({ code: "TICKET_WRITE_CREDENTIAL_MUST_DIFFER" });
+        // It may be the token that reads: it is kept apart all the same, so
+        // that writing can be taken away without losing the connection.
         const found = await account(reply, access);
         if (!found) return reply;
         writer = found.account;
+        // Tickets are created where they are read, or anywhere the account
+        // reaches when everything is read.
+        const read = placesOf(connection);
+        places = found.places
+          .filter(({ id: place }) => !read.length || read.includes(place))
+          .slice(0, 50);
         writeCredentialRef = await saveProviderCredential(db.pool, {
           spaceId,
           provider,
@@ -459,10 +477,17 @@ export function registerToolConnectionRoutes(
               ? (before?.config?.workStateLabels ??
                 resolveGitHubWorkStateLabels(undefined))
               : null,
-          actionSettings: resolveTicketActionSettings(
-            provider,
-            before?.config?.actionSettings,
-          ),
+          actionSettings: resolveTicketActionSettings(provider, {
+            ...before?.config?.actionSettings,
+            ...(places && provider !== "github"
+              ? {
+                  createIssueTargets: places.map((place) => place.id),
+                  createIssueTargetNames: Object.fromEntries(
+                    places.map((place) => [place.id, place.name]),
+                  ),
+                }
+              : {}),
+          }),
           supportedActions: TICKET_WRITE_ACTIONS.filter((action) =>
             ticketActionSupported(action, provider),
           ),

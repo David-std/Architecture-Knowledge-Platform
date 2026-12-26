@@ -489,6 +489,7 @@ export function Sky({
     return (
       <div className={fixed ? "stars-said is-fixed" : "stars-said"}>
         <strong>{node.title}</strong>
+        {node.repository ? <span>{node.repository}</span> : null}
         {node.path && node.path !== node.title ? (
           <span>{short(node.path.split("/").slice(-3).join("/"), 44)}</span>
         ) : null}

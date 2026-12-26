@@ -65,7 +65,12 @@ export async function reindexVault(form: FormData): Promise<void> {
   try {
     await akp("/v1/reindex", {
       method: "POST",
-      body: JSON.stringify({ spaceId, vaultId }),
+      // Nothing is lost: search keeps the present index until the new one.
+      body: JSON.stringify({
+        spaceId,
+        vaultId,
+        confirm: "REBUILD_DERIVED_PROJECTIONS",
+      }),
     });
   } catch (error) {
     code = errorCode(error);

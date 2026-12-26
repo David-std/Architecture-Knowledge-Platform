@@ -1,3 +1,6 @@
+import { can } from "../lib/can";
+import { IfMay } from "./components/if-may";
+import { NoBase } from "./components/no-base";
 import { t } from "../lib/i18n";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -149,6 +152,12 @@ export default async function Home({
     searchParams,
     akpVaults<{ id: string; name: string }>(),
   ]);
+  const [decides, curates, administers, proposes] = await Promise.all([
+    can("knowledge:review"),
+    can("knowledge:curate"),
+    can("admin"),
+    can("knowledge:propose"),
+  ]);
   const everyBase = bases === "todas";
   const inUse = registry.chosen ? registry.vaults[0] : undefined;
   const only = inUse && !everyBase ? `?vaultId=${inUse.id}` : "";
@@ -165,17 +174,7 @@ export default async function Home({
     return (
       <main>
         <PageHeader title={t("Inicio")} />
-        <Empty
-          action={
-            <Link className="button-primary" href="/getting-started">
-              {t("Ver primeros pasos")}
-            </Link>
-          }
-        >
-          {t(
-            "Tu cuenta todavía no tiene acceso a ninguna base de conocimiento. Pide acceso a quien administra el equipo o sigue los primeros pasos.",
-          )}
-        </Empty>
+        <NoBase scene="gate" />
       </main>
     );
   }
@@ -221,8 +220,8 @@ export default async function Home({
       (severityRank[left.finding.severity] ?? 4) -
       (severityRank[right.finding.severity] ?? 4),
   );
-  const urgent = findings.filter(({ finding }) =>
-    ["CRITICAL", "HIGH"].includes(finding.severity),
+  const urgent = findings.filter(
+    ({ finding }) => curates && ["CRITICAL", "HIGH"].includes(finding.severity),
   );
 
   const unhealthy = home.freshness.filter(
@@ -267,7 +266,8 @@ export default async function Home({
         when: review.updated_at,
       };
     }),
-    ...(unhealthy.length
+    // Only what whoever looks can put right.
+    ...(administers && unhealthy.length
       ? [
           {
             key: "indexes",
@@ -286,7 +286,7 @@ export default async function Home({
           },
         ]
       : []),
-    ...(connectorAttention > 0
+    ...(administers && connectorAttention > 0
       ? [
           {
             key: "connectors",
@@ -344,10 +344,14 @@ export default async function Home({
         title={t("Inicio")}
         description={
           total
-            ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
-            : t(
-                "No hay nada pendiente. Puedes preguntar o escribir un documento.",
-              )
+            ? decides || curates
+              ? t`${count(total, t("asunto espera"), t("asuntos esperan"))} una decisión o un arreglo.`
+              : t`${count(total, t("propuesta espera"), t("propuestas esperan"))} revisión.`
+            : proposes
+              ? t(
+                  "No hay nada pendiente. Puedes preguntar o escribir un documento.",
+                )
+              : t("No hay nada pendiente. Puedes preguntar lo que necesites.")
         }
       />
       {registry.vaults.length > 1 ? (
@@ -359,7 +363,9 @@ export default async function Home({
           {first && lead ? (
             <section className="lead" aria-labelledby="lead-title">
               <p className="lead-kind">
-                {t("Lo primero: decidir si se publica")}
+                {decides
+                  ? t("Lo primero: decidir si se publica")
+                  : t("Espera revisión")}
                 <span>
                   {lead.kind}, {timeAgo(first.updated_at)}
                 </span>
@@ -370,7 +376,7 @@ export default async function Home({
               <ProposalExcerpt reviewId={first.id} limit={1} />
               <div className="lead-foot">
                 <Link className="button-primary" href={`/reviews/${first.id}`}>
-                  {t("Leer y decidir")}
+                  {decides ? t("Leer y decidir") : t("Leer la propuesta")}
                 </Link>
                 <Link className="button" href="/reviews?grupo=pendientes">
                   {t("Ver las ")}
@@ -407,9 +413,11 @@ export default async function Home({
           ) : first || done.length ? null : (
             <Empty
               action={
-                <Link className="button" href="/author">
-                  {t("Escribir un documento")}
-                </Link>
+                <IfMay permission="knowledge:propose">
+                  <Link className="button" href="/author">
+                    {t("Escribir un documento")}
+                  </Link>
+                </IfMay>
               }
             >
               {t(
@@ -556,7 +564,9 @@ export default async function Home({
           <section aria-labelledby="home-system">
             <h2 id="home-system">
               {t("Sistema")}
-              <Link href="/admin/health">{t("Ver salud")}</Link>
+              {administers ? (
+                <Link href="/admin/health">{t("Ver salud")}</Link>
+              ) : null}
             </h2>
             <dl className="aside-states">
               <dt>{t("Búsqueda")}</dt>

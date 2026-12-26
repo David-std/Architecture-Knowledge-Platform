@@ -55,7 +55,7 @@ const tools = async (input: unknown, init?: RequestInit) => {
 
 const call = (
   who: ConsoleSession | null,
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   payload?: object,
 ) => callApi(app, who, method as "GET", url, payload);
@@ -180,7 +180,7 @@ describe("tools connected from the console", () => {
     expect(elsewhere[reference]).toBeUndefined();
   });
 
-  it("writes only with a token of its own", async () => {
+  it("writes with the token that reads, or with another", async () => {
     const same = await call(
       owner,
       "PUT",
@@ -190,7 +190,16 @@ describe("tools connected from the console", () => {
         token: READER,
       },
     );
-    expect(same.body.code).toBe("TICKET_WRITE_CREDENTIAL_MUST_DIFFER");
+    expect(same.body.writing).toMatchObject({ enabled: true, mode: "LIVE" });
+    // Kept apart even so: one can go without the other.
+    const kept = await db.pool.query<{ reads: string; writes: string }>(
+      `select r.credential_ref reads, w.write_credential_ref writes
+         from source_connector_registrations r
+         join ticket_write_back_connectors w on w.connector_id=r.id
+        where r.id=$1`,
+      [id],
+    );
+    expect(kept.rows[0]!.writes).not.toBe(kept.rows[0]!.reads);
     const other = await call(
       owner,
       "PUT",
@@ -201,6 +210,7 @@ describe("tools connected from the console", () => {
       enabled: true,
       mode: "LIVE",
       account: "writer",
+      targets: [{ id: "team/app", name: "team/app" }],
     });
     // Turning it off and on again does not ask for the token.
     const off = await call(owner, "PUT", `/v1/tool-connections/${id}/writing`, {
@@ -246,6 +256,56 @@ describe("tools connected from the console", () => {
       account: "reader, Team",
       places: [TEAM],
     });
+    // Tickets can be created where they are read, by the name people know.
+    // Without a token it is the one it already has.
+    for (const [connected, access, target] of [
+      [jira, {}, { id: "PAY", name: "Payments (PAY)" }],
+      [linear, { token: READER }, { id: TEAM, name: "Core" }],
+    ] as const) {
+      const writing = await call(
+        owner,
+        "PUT",
+        `/v1/tool-connections/${connected.body.id}/writing`,
+        { enabled: true, ...access },
+      );
+      expect(writing.body.writing.targets).toEqual([target]);
+    }
+  });
+
+  it("says where the tickets of a repository go", async () => {
+    const added = await call(owner, "POST", "/v1/projects", {
+      vaultId,
+      repositoryUrl: "https://github.com/Team/Shop",
+    });
+    const read = async () => {
+      const { projects, ticketPlaces } = (
+        await call(owner, "GET", "/v1/projects/maps")
+      ).body;
+      return {
+        places: ticketPlaces as Array<{ connectorId: string; target: string }>,
+        tickets: projects.find(({ id }: { id: string }) => id === added.body.id)
+          .tickets,
+      };
+    };
+    const change = (tickets: object | null) =>
+      call(owner, "PATCH", `/v1/projects/${added.body.id}`, { tickets });
+    const before = await read();
+    expect(before.tickets).toBeNull();
+    const { connectorId, target } = before.places.find(
+      (place) => place.target === "PAY",
+    )!;
+    expect((await change({ connectorId, target: "OTHER" })).body.code).toBe(
+      "TICKET_CREATE_TARGET_NOT_ALLOWED",
+    );
+    expect((await change({ connectorId, target })).status).toBe(200);
+    expect((await read()).tickets).toMatchObject({
+      provider: "jira",
+      target: "PAY",
+      name: "Payments (PAY)",
+      chosen: true,
+    });
+    await change(null);
+    expect((await read()).tickets).toBeNull();
   });
 
   it("sends a token nowhere but to its tool", async () => {
@@ -264,7 +324,7 @@ describe("tools connected from the console", () => {
   it("disconnects and leaves no credential behind", async () => {
     const gone = await call(owner, "DELETE", `/v1/tool-connections/${id}`);
     expect(gone.body.connected).toBe(false);
-    expect(await credentials()).toHaveLength(2);
+    expect(await credentials()).toHaveLength(4);
     const again = await call(owner, "PUT", `/v1/tool-connections/${id}`, {
       active: true,
     });

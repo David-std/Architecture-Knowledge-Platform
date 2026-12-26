@@ -1,3 +1,4 @@
+import { can } from "../../../lib/can";
 import { localized, t } from "../../../lib/i18n";
 import { InBase } from "../../components/base-menu";
 import { readAgain } from "./actions";
@@ -230,7 +231,9 @@ export default async function SourcePage({
               className="button-primary"
               href={`/reviews/${encodeURIComponent(pending.id)}`}
             >
-              {t("Revisar la propuesta")}
+              {(await can("knowledge:review"))
+                ? t("Revisar la propuesta")
+                : t("Leer la propuesta")}
             </Link>
           ) : source.status === "ACTIVE" ? (
             <form action={readAgain}>

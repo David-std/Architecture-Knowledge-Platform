@@ -289,6 +289,18 @@ describe("workspace coordination integration", () => {
       session: { id: sessionId, role: "OWNER" },
     });
 
+    const candidates = async () => {
+      const found = await app.inject({
+        method: "GET",
+        url: `/v1/sessions/${sessionId}/candidates`,
+        headers: actorAHeaders,
+      });
+      expect(found.statusCode).toBe(200);
+      return found
+        .json<{ people: Array<{ userId: string }> }>()
+        .people.map(({ userId }) => userId);
+    };
+    expect(await candidates()).toContain(actorBId);
     const joined = await app.inject({
       method: "POST",
       url: `/v1/sessions/${sessionId}/participants`,
@@ -296,6 +308,14 @@ describe("workspace coordination integration", () => {
       payload: { userId: actorBId },
     });
     expect(joined.statusCode).toBe(201);
+    // Whoever takes part is no longer offered, and only the owner may ask.
+    expect(await candidates()).not.toContain(actorBId);
+    const askedByGuest = await app.inject({
+      method: "GET",
+      url: `/v1/sessions/${sessionId}/candidates`,
+      headers: actorBHeaders,
+    });
+    expect(askedByGuest.statusCode).toBe(403);
     // The state names people and identities, so nobody has to read ids.
     const namedState = await app.inject({
       method: "GET",

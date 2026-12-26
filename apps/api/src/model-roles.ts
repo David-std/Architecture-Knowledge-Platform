@@ -211,7 +211,7 @@ export function createSpaceTranslatorResolver(db: Postgres) {
 
 /**
  * Resolves a space's ANSWER_WRITER choice to a Writer. Instances are cached
- * per setting so a local model's single-flight guard and a hosted client are
+ * per setting so a local model's queue and a hosted client are
  * reused across requests. Returns undefined when the deployment Writer applies,
  * and throws ANSWER_WRITER_UNAVAILABLE when the chosen credential is absent or
  * the space's model residency does not allow the Writer that would run.
@@ -273,13 +273,20 @@ export function createSpaceWriterResolver(
 }
 
 interface OllamaTags {
-  models?: Array<{ name?: string; model?: string; digest?: string }>;
+  models?: Array<{
+    name?: string;
+    model?: string;
+    digest?: string;
+    capabilities?: string[];
+  }>;
 }
 
 export interface LocalModel {
   baseUrl: (typeof LOCAL_MODEL_BASE_URLS)[number];
   model: string;
   modelDigest: string;
+  /** Whether it can look at a picture; absent when its server does not say. */
+  seesPictures?: boolean;
 }
 
 /**
@@ -298,11 +305,21 @@ export async function installedLocalModels(
         });
         if (!response.ok) return [];
         const { models = [] } = (await response.json()) as OllamaTags;
-        return models.flatMap(({ name, model, digest }) => {
+        return models.flatMap(({ name, model, digest, capabilities }) => {
           const label = name ?? model;
-          return label && /^[a-f0-9]{64}$/u.test(digest ?? "")
-            ? [{ baseUrl, model: label, modelDigest: digest! }]
-            : [];
+          if (!label || !/^[a-f0-9]{64}$/u.test(digest ?? "")) return [];
+          // One that only makes vectors cannot do any of these tasks.
+          if (capabilities && !capabilities.includes("completion")) return [];
+          return [
+            {
+              baseUrl,
+              model: label,
+              modelDigest: digest!,
+              ...(capabilities
+                ? { seesPictures: capabilities.includes("vision") }
+                : {}),
+            },
+          ];
         });
       } catch {
         return [];
@@ -354,4 +371,18 @@ export async function verifyModelRole(
   } catch {
     return { ok: false, code: "PROVIDER_UNREACHABLE" };
   }
+}
+
+/** Whether its server says that a local model cannot look at pictures. */
+export async function cannotSeePictures(
+  setting: ModelRoleSetting,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (setting.providerKind !== "OLLAMA_LOCAL") return false;
+  return (await installedLocalModels(fetchImpl)).some(
+    ({ baseUrl, modelDigest, seesPictures }) =>
+      baseUrl === setting.baseUrl &&
+      modelDigest === setting.modelDigest &&
+      seesPictures === false,
+  );
 }

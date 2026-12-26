@@ -1,3 +1,4 @@
+import { canTranscribe } from "../extractor-capabilities.js";
 import { wantedVault } from "../wanted-vault.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
@@ -382,6 +383,9 @@ export function registerIngestRoutes(
         const media = detectUploadMedia(body, fileName);
         if (!media)
           return reply.code(415).send({ code: "UPLOAD_MEDIA_NOT_ACCEPTED" });
+        // Said now, and not after five attempts in the queue.
+        if (media.mediaType.startsWith("audio/") && !(await canTranscribe()))
+          return reply.code(415).send({ code: "TRANSCRIPTION_NOT_CONFIGURED" });
         const raw = await rawStore.putImmutable({
           stream: Readable.from(body),
           mediaType: media.mediaType,

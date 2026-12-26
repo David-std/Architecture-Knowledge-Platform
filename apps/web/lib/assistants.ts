@@ -105,9 +105,11 @@ export function assistants(address: string): Assistant[] {
               ),
             },
             {
-              text: t`Abre ${"Claude Code"}, escribe /mcp, elige ${NAME} e inicia sesión.`,
+              text: t("Después pega esta, que abre AKP para iniciar sesión:"),
+              copy: command(`claude mcp login ${NAME}`),
             },
             approve,
+            { text: t("Abre una sesión nueva: las que ya había no lo ven.") },
           ],
         },
       ),

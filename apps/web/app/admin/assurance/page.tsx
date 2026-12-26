@@ -1,3 +1,4 @@
+import { NoBase } from "../../components/no-base";
 import { localized, t } from "../../../lib/i18n";
 import { may, type SignedIn } from "../../../lib/permissions";
 import { Field } from "../../components/field";
@@ -23,7 +24,6 @@ import {
   type Tone,
 } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { Pick } from "../pick-list";
 
 type Vault = {
@@ -153,7 +153,7 @@ export default async function AssurancePage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Controles de calidad")} help={DESCRIPTION()} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="measure" />
       </main>
     );
   }

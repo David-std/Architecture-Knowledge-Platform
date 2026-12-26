@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import {
   GitKnowledgeStore,
   inspectManagedRepositoryHealth,
@@ -16,15 +14,7 @@ import {
 
 export const DEFAULT_DRAFT_PRUNE_LIMIT = 500;
 
-/** The managed repository this node publishes into (AKP_MANAGED_REPO). */
-export function configuredManagedRepository(
-  environment: NodeJS.ProcessEnv = process.env,
-): string {
-  return path.resolve(
-    environment.AKP_MANAGED_REPO ||
-      path.join(tmpdir(), "akp-managed-knowledge"),
-  );
-}
+export { configuredManagedRepository } from "@akp/git-store";
 
 export function checkManagedRepository(
   repositoryPath: string,

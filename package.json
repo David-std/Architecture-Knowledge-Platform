@@ -12,6 +12,9 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "env:create": "node scripts/create-env.mjs",
+    "start": "node scripts/start.mjs",
+    "restore": "node scripts/restore.mjs",
     "build": "npm run build --workspaces --if-present",
     "dev": "turbo run dev --parallel",
     "lint": "npm run lint --workspaces --if-present",

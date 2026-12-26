@@ -11,6 +11,8 @@ export interface IndexRevision {
   warnings?: unknown[];
 }
 
+const PREPARING = "VECTOR_BUILD_PENDING";
+
 /**
  * Plain-language index state for a vault: whether search sees the current
  * corpus revision, and whether semantic search is available for it.
@@ -26,17 +28,44 @@ export function indexState(
     };
   const lexical = index.lexical_revision === index.corpus_revision;
   const vector = index.vector_revision === index.corpus_revision;
-  if (index.status === "CONSISTENT" && lexical)
+  const warned = (code: string) => (index.warnings ?? []).includes(code);
+  if (index.status === "CONSISTENT" && lexical && vector)
     return {
       label: t("Al día"),
       tone: "ok",
-      detail: vector
-        ? t(
-            "Se puede buscar por palabras y por significado en la última versión.",
-          )
-        : t(
-            "Se puede buscar por palabras en la última versión; por significado, todavía no.",
-          ),
+      detail: t(
+        "Se puede buscar por palabras y por significado en la última versión.",
+      ),
+    };
+  // Not something to wait for: whoever runs the server has to act.
+  if (lexical && warned("VECTOR_PROVIDER_NOT_CONFIGURED"))
+    return {
+      label: t("Solo por palabras"),
+      tone: "attention",
+      detail: t(
+        "Se busca por palabras. Este servidor no tiene ningún modelo para buscar por significado.",
+      ),
+    };
+  if (
+    lexical &&
+    (warned("VECTOR_BUILD_FAILED") ||
+      warned("VECTOR_PROVIDER_CONFIGURATION_INVALID"))
+  )
+    return {
+      label: t("Solo por palabras"),
+      tone: "critical",
+      detail: t(
+        "Se busca por palabras. Falló la preparación de la búsqueda por significado: prueba a reindexar la base.",
+      ),
+    };
+  // Made before the server searched by meaning, or by one that does not.
+  if (index.status === "CONSISTENT" && lexical && !warned(PREPARING))
+    return {
+      label: t("Solo por palabras"),
+      tone: "attention",
+      detail: t(
+        "Se busca por palabras. Para buscar también por significado, reindexa la base en su configuración.",
+      ),
     };
   return {
     label: lexical ? t("Indexando") : t("Desactualizado"),

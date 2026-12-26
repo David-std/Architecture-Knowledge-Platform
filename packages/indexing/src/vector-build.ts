@@ -36,9 +36,67 @@ export async function removeSupersededUnits(
   return removed.rowCount ?? 0;
 }
 
+/**
+ * Runs `work` unless the index of the vault is already being made somewhere,
+ * by a person who asked for it or by the worker. Null when it is.
+ */
+export async function withVaultIndexTurn<Result>(
+  db: Postgres,
+  vaultId: string,
+  work: () => Promise<Result>,
+): Promise<{ done: Result } | null> {
+  const client = await db.pool.connect();
+  const key = `akp-vault-index:${vaultId}`;
+  try {
+    const { rows } = await client.query<{ mine: boolean }>(
+      "select pg_try_advisory_lock(hashtextextended($1,0)) mine",
+      [key],
+    );
+    if (!rows[0]?.mine) return null;
+    try {
+      return { done: await work() };
+    } finally {
+      await client.query("select pg_advisory_unlock(hashtextextended($1,0))", [
+        key,
+      ]);
+    }
+  } finally {
+    client.release();
+  }
+}
+
 export interface VectorBuildStep extends VaultScope {
   corpusRevision: string;
   finished: boolean;
+}
+
+/**
+ * Leaves waiting for vectors the vaults published before this server made
+ * them, so that nobody has to rebuild each one by hand. Returns how many.
+ */
+export async function requestMissingVectors(db: Postgres): Promise<number> {
+  const asked = await db.pool.query(
+    `update vault_index_revisions i
+        set warnings=(select coalesce(jsonb_agg(value),'[]'::jsonb)
+                        from jsonb_array_elements_text(i.warnings) value
+                       where value<>all($1::text[]))
+                     || '["VECTOR_BUILD_PENDING"]'::jsonb,
+            updated_at=now()
+      where i.vector_revision is null
+        and i.lexical_revision=i.corpus_revision
+        and i.warnings ?| $1::text[]
+        and exists(select 1 from knowledge_units u
+                    where u.vault_id=i.vault_id
+                      and u.corpus_revision=i.corpus_revision)`,
+    [
+      [
+        "VECTOR_PROVIDER_NOT_CONFIGURED",
+        "VECTOR_DISABLED",
+        "VECTOR_DISABLED_PENDING_BENCHMARK",
+      ],
+    ],
+  );
+  return asked.rowCount ?? 0;
 }
 
 /**
@@ -89,19 +147,55 @@ export async function resumeVectorBuild(
       return { ...step, finished: true };
     }
     warning = "VECTOR_BUILD_FAILED";
-    const built = await buildEmbeddingIndex(db, {
-      ...step,
-      provider,
-      activate: true,
-      sliceMs: options.sliceMs,
-    });
-    if (built.activated) await removeSupersededUnits(db, step);
+    const turn = await withVaultIndexTurn(db, step.vaultId, () =>
+      buildEmbeddingIndex(db, {
+        ...step,
+        provider,
+        activate: true,
+        sliceMs: options.sliceMs,
+      }),
+    );
+    // Someone is rebuilding it: it stays waiting, behind the others.
+    if (!turn) {
+      await mark("VECTOR_BUILD_PENDING");
+      return null;
+    }
+    const built = turn.done;
+    // The vectors are in use by now: copies left behind go with the next build.
+    if (built.activated)
+      await removeSupersededUnits(db, step).catch((error: unknown) =>
+        report("SUPERSEDED_UNITS_KEPT", step, error),
+      );
     else await mark("VECTOR_BUILD_PENDING");
     return { ...step, finished: built.activated };
-  } catch {
+  } catch (error) {
     // As for a build that follows a publication: the vectors in use stay, and
     // the marker says that the new ones failed.
+    report(warning, step, error);
     await mark(warning);
     return { ...step, finished: true };
   }
+}
+
+/** Where it failed, without the message: it may quote a document. */
+function report(event: string, { vaultId }: VaultScope, error: unknown): void {
+  const { name, code, stack } = Object(error) as {
+    name?: unknown;
+    code?: unknown;
+    stack?: unknown;
+  };
+  process.stderr.write(
+    `${JSON.stringify({
+      level: "warn",
+      event,
+      vaultId,
+      kind: name,
+      code,
+      at: String(stack ?? "")
+        .split("\n")
+        .filter((line) => /^\s+at /u.test(line))
+        .slice(0, 6)
+        .map((line) => line.trim()),
+    })}\n`,
+  );
 }

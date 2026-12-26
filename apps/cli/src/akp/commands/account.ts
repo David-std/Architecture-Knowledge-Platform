@@ -136,6 +136,10 @@ export async function signIn(
         context.say(
           `The earlier connection of ${before.email ?? "this configuration"} stays listed in the console until you disconnect it.`,
         );
+      // The usual base may be of another server, or out of reach by now.
+      const usual = store.current().base;
+      if (usual && !self.bases.some(({ key }) => key === usual))
+        store.set("base", null);
       if (!store.current().base && self.bases.length === 1)
         store.set("base", self.bases[0]!.key);
       return described(self, { ...context, client: signedIn });

@@ -73,7 +73,8 @@ export function scoreRetrieval(
   result: RetrievalCaseResult,
   k: number,
 ): RetrievalMetrics {
-  const top = result.rankedDocumentIds.slice(0, k);
+  // Several passages of one document are one document found.
+  const top = [...new Set(result.rankedDocumentIds)].slice(0, k);
   const gold = new Set(result.goldDocumentIds);
   const relevant = top.filter((id) => gold.has(id));
   const first = top.findIndex((id) => gold.has(id));

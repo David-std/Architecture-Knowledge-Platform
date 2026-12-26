@@ -640,6 +640,105 @@ export async function listWorkspaceSessionsForParticipant(
   return result.rows.map(normalizeSession);
 }
 
+/**
+ * Takes a session to the knowledge there is now. A pin never changes: the
+ * session gets another one, and the previous stays in its activity.
+ */
+export async function refreshWorkspaceSession(
+  db: Postgres,
+  input: { sessionId: string; actorId: string; actorPrincipalId: string },
+): Promise<{
+  refreshed: boolean;
+  changedDimensions: string[];
+  revisionSetHash: string;
+}> {
+  const client = await db.pool.connect();
+  try {
+    await client.query("begin");
+    const found = await client.query<{ space_id: string; vault_id: string }>(
+      `select s.space_id,s.vault_id
+         from agent_sessions s
+         join workspace_session_participants p
+           on p.session_id=s.id and p.user_id=$2 and p.left_at is null
+        where s.id=$1
+        for update of s`,
+      [input.sessionId, input.actorId],
+    );
+    const session = found.rows[0];
+    if (!session) throw workspaceError("SESSION_NOT_FOUND", 404);
+    const state = await workspaceContextRevisionState(
+      client,
+      input.sessionId,
+      session.space_id,
+      session.vault_id,
+    );
+    if (state.status === "CURRENT") {
+      await client.query("commit");
+      return {
+        refreshed: false,
+        changedDimensions: [],
+        revisionSetHash: state.current.revisionSetHash,
+      };
+    }
+    await client.query(
+      "delete from workspace_context_revision_sets where session_id=$1",
+      [input.sessionId],
+    );
+    const pinned = await pinWorkspaceContextRevisionSet(
+      client,
+      input.sessionId,
+      session.space_id,
+      session.vault_id,
+    );
+    await appendCoordinationEvent(client, {
+      sessionId: input.sessionId,
+      actorId: input.actorId,
+      actorPrincipalId: input.actorPrincipalId,
+      eventType: "WORK_CONTEXT_UPDATED",
+      payload: {
+        contextRefreshed: true,
+        previousRevisionSet: state.pinned?.revisionSet ?? null,
+        previousRevisionSetHash: state.pinned?.revisionSetHash ?? null,
+        revisionSetHash: pinned.revisionSetHash,
+        changedDimensions: state.changedDimensions,
+      },
+    });
+    await client.query("commit");
+    return {
+      refreshed: true,
+      changedDimensions: state.changedDimensions,
+      revisionSetHash: pinned.revisionSetHash,
+    };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** People of a base who are not in a session yet; the caller checks access. */
+export async function listPeopleOutsideSession(
+  db: Postgres,
+  session: { id: string; spaceId: string; vaultId: string },
+): Promise<Array<{ userId: string; displayName: string }>> {
+  const found = await db.pool.query<{ userId: string; displayName: string }>(
+    `select u.id as "userId", u.display_name as "displayName"
+       from users u
+      where (exists(select 1 from memberships m
+                     where m.user_id=u.id and m.space_id=$2)
+             or exists(select 1 from vault_memberships v
+                        where v.user_id=u.id and v.vault_id=$3))
+        and not exists(select 1 from workspace_session_participants p
+                        where p.session_id=$1 and p.user_id=u.id
+                          and p.left_at is null)
+      order by u.display_name, u.id
+      limit 200`,
+    [session.id, session.spaceId, session.vaultId],
+  );
+  return found.rows;
+}
+
 export async function addWorkspaceParticipant(
   db: Postgres,
   input: {
