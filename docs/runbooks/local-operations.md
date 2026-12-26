@@ -600,6 +600,22 @@ it is granted. Back up a team node as described
 below, with the database and the managed repository taken from the node's
 volumes.
 
+## Update
+
+With AKP stopped:
+
+```powershell
+pnpm akp:update
+```
+
+It makes a backup and says how to go back to it, downloads the newest version
+of the branch, adds to `.env` the settings that are new without touching the
+others, compiles, moves the approved knowledge if an earlier version kept it
+in the temporary folder, and updates the services and the database. It stops at
+the first thing that fails; run it again once that is solved. The backup needs
+PowerShell 7: `--without-backup` skips it when you have made one another way.
+A public node has its own: `sh ops/public/node.sh update`.
+
 ## Backup and restore
 
 ```powershell

@@ -33,7 +33,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --strict-peer-dependencies
       - name: Verify patched MinIO URI decoder interoperability
-        run: node --test scripts/minio-query-string-interop.test.mjs
+        run: node --test scripts/minio-query-string-interop.test.mjs scripts/settings.test.mjs
       - name: Verify document classification benchmark scoring
         run: pnpm classification:benchmark:test
       - name: Verify deployment provider usage report

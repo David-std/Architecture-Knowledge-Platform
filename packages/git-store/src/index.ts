@@ -1,4 +1,7 @@
-export { configuredManagedRepository } from "./location.js";
+export {
+  configuredManagedRepository,
+  managedRepositoryFolder,
+} from "./location.js";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
