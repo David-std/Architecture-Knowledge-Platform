@@ -8657,6 +8657,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/settings.mjs",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/settings.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "scripts/source-e5-backfill.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8688,6 +8698,11 @@
     },
     {
       "path": "scripts/two-node-federation-verification.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/update.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

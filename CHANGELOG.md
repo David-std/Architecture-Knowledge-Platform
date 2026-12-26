@@ -17,22 +17,18 @@ The first version meant to be used every day by a team and its assistants. In sh
 - **Jira, Linear and GitHub**, and models of each person's assistant, local or with a key.
 - **A team node** for the internet, with HTTPS, backups and their restore.
 
-To update from 0.4.0, make a backup, run `pnpm akp-operator db migrate` and read the entries marked **Upgrade** and **Breaking** below.
+To update from 0.4.0, run `pnpm akp:update` and read the entries marked **Upgrade** and **Breaking** below.
 
 ### A new installation that works from the first minute
 
-Added on 25 December 2026, after installing it from nothing and going through every page with every role.
-
-**Upgrade**, for whoever installed 0.5.0 before these changes:
-
-- Without `AKP_MANAGED_REPO`, it kept the approved knowledge in the temporary folder of the system, which it may empty. It now lives in `.akp`, in your personal folder. API and worker stop and say what to move if they find the old one. Servers set `AKP_MANAGED_REPO` and are not affected.
-- Add `AKP_EMBEDDING_PROVIDER=local-multilingual-e5` to `.env`: `.env.example` lacked it, and approved documents were found by words only. The worker then prepares the search by meaning of each base by itself.
-- Answers are on, written by the assistant of whoever asks. `AKP_ANSWER_ENABLED=false` turns them off, and the console says so.
+To update, from any version, run `pnpm akp:update`: it makes a backup, downloads the newest version, adds the settings that are new, moves what has to be moved and updates the database.
 
 New:
 
+- Answers are written, by the assistant of whoever asks, and approved documents are searched by meaning, without setting anything. The approved knowledge is kept in your personal folder, out of the temporary one.
 - `pnpm env:create` writes the settings with secrets of their own, `pnpm start` runs the whole of AKP and says which port is taken, and `pnpm restore <backup>` puts a backup back.
 - A work session goes on after the knowledge of its base changes (`POST /v1/sessions/{id}/refresh`, `akp session refresh`). Until now it stayed blocked for good. A session is opened, and people are added to it, from the console too (`GET /v1/sessions/{id}/candidates`), so a decision can be taken there from beginning to end.
+- `pnpm akp:update` updates an installation from beginning to end.
 - Each repository says where its tickets go, its own issues or a project of Jira or Linear, and assistants are told so with its map (`tickets` in `PATCH /v1/projects/{id}`).
 - The index of a base is rebuilt once at a time (409 `REINDEX_IN_PROGRESS`).
 - An assistant sees the repositories of every base it reaches, each with its base, and chooses which one to ask about (`akp_code_map`). It only saw those of one.

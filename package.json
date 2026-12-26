@@ -15,6 +15,7 @@
     "env:create": "node scripts/create-env.mjs",
     "start": "node scripts/start.mjs",
     "restore": "node scripts/restore.mjs",
+    "akp:update": "node scripts/update.mjs",
     "build": "npm run build --workspaces --if-present",
     "dev": "turbo run dev --parallel",
     "lint": "npm run lint --workspaces --if-present",
