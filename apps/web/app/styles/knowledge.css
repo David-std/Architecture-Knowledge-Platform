@@ -2781,6 +2781,7 @@ td.is-action {
 
 .graph-repository {
   width: auto;
-  max-width: 16rem;
+  max-width: 100%;
   min-height: 36px;
+  white-space: nowrap;
 }

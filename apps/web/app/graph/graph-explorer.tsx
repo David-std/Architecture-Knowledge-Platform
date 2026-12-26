@@ -24,7 +24,7 @@ import { Around } from "./around";
 import { ElementDetail } from "./element-detail";
 import { ElementSearch, searchElements } from "./element-search";
 import { kindOf } from "./kind";
-import { Sky } from "./sky";
+import { Sky, short } from "./sky";
 
 /** What someone came to look at. */
 type About = "todo" | "documentos" | "codigo";
@@ -226,6 +226,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
       <select
         className="graph-repository"
         aria-label={t("Repositorio")}
+        title={repository || undefined}
         value={repository}
         onChange={(event) => {
           setRepository(event.target.value);
@@ -239,7 +240,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
         </option>
         {listed.repositories.map((one) => (
           <option key={one} value={one}>
-            {one}
+            {one === repository ? short(one, 24) : one}
           </option>
         ))}
       </select>

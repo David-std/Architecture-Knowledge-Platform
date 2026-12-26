@@ -46,7 +46,7 @@ const PADDING = 40;
 const LETTERS = '500 12px "Plus Jakarta Sans", system-ui, sans-serif';
 const clamp = (value: number, least: number, most: number) =>
   Math.max(least, Math.min(most, value));
-const short = (text: string, most: number) =>
+export const short = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
 
 interface View {
