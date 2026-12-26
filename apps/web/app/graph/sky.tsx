@@ -323,9 +323,11 @@ export function Sky({
     const pen = paper(under.current);
     if (!pen || !places) return;
     const { x, y } = places;
+    let drawn = 0;
     pen.beginPath();
     for (let index = 0; index < graph.from.length; index += 1) {
       if (!seen[index]) continue;
+      drawn += 1;
       const [a, b] = [graph.from[index]!, graph.to[index]!];
       const [ax, ay] = [x[a]! * now.scale + now.x, y[a]! * now.scale + now.y];
       const [bx, by] = [x[b]! * now.scale + now.x, y[b]! * now.scale + now.y];
@@ -341,9 +343,9 @@ export function Sky({
     }
     // The more there are, the fainter each: together they still read.
     pen.strokeStyle = `rgba(120, 104, 82, ${clamp(
-      (9 / Math.sqrt(graph.from.length + 1)) * (0.7 + now.scale),
-      0.035,
-      0.4,
+      (13 / Math.sqrt(drawn + 1)) * (0.7 + now.scale),
+      0.055,
+      0.42,
     )})`;
     pen.lineWidth = clamp(now.scale, 0.5, 1.2);
     pen.stroke();
