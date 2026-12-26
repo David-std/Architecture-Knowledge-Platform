@@ -28,6 +28,7 @@ New:
 - Answers are written, by the assistant of whoever asks, and approved documents are searched by meaning, without setting anything. The approved knowledge is kept in your personal folder, out of the temporary one.
 - `pnpm env:create` writes the settings with secrets of their own, `pnpm start` runs the whole of AKP and says which port is taken, and `pnpm restore <backup>` puts a backup back.
 - A work session goes on after the knowledge of its base changes (`POST /v1/sessions/{id}/refresh`, `akp session refresh`). Until now it stayed blocked for good. A session is opened, and people are added to it, from the console too (`GET /v1/sessions/{id}/candidates`), so a decision can be taken there from beginning to end.
+- `pnpm akp:update` updates an installation from beginning to end.
 - Each repository says where its tickets go, its own issues or a project of Jira or Linear, and assistants are told so with its map (`tickets` in `PATCH /v1/projects/{id}`).
 - The index of a base is rebuilt once at a time (409 `REINDEX_IN_PROGRESS`).
 - An assistant sees the repositories of every base it reaches, each with its base, and chooses which one to ask about (`akp_code_map`). It only saw those of one.

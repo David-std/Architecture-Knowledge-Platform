@@ -256,8 +256,13 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
             [
               [t("Documentos"), documents],
               [t("Conceptos"), concepts],
-              [t("Partes del código"), others],
-              [t("Relaciones"), graph.from.length],
+              [
+                t("Partes del código"),
+                repository
+                  ? nodes.filter((one) => one.repository === repository).length
+                  : others,
+              ],
+              [t("Relaciones"), repository ? visible : graph.from.length],
               [t("Por actualizar"), stale],
             ] as const
           )
