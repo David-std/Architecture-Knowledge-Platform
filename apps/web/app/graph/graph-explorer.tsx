@@ -295,30 +295,30 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
           </Notice>
         ) : null}
         <div className="graph-controls">
-        {visible && !phone ? (
-          <div
-            className="view-switch"
-            role="group"
-            aria-label={t("Cómo verlo")}
-          >
-            <button
-              type="button"
-              aria-pressed={!near}
-              onClick={() => setClose(false)}
+          {visible && !phone ? (
+            <div
+              className="view-switch"
+              role="group"
+              aria-label={t("Cómo verlo")}
             >
-              {t("En conjunto")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={near}
-              onClick={() => setClose(true)}
-            >
-              {t("De cerca")}
-            </button>
-          </div>
-        ) : null}
-        {near ? abouts : null}
-        {near ? repositories : null}
+              <button
+                type="button"
+                aria-pressed={!near}
+                onClick={() => setClose(false)}
+              >
+                {t("En conjunto")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={near}
+                onClick={() => setClose(true)}
+              >
+                {t("De cerca")}
+              </button>
+            </div>
+          ) : null}
+          {near ? abouts : null}
+          {near ? repositories : null}
         </div>
         {graph.asOf ? (
           <p className="muted">
