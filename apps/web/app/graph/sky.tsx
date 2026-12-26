@@ -66,6 +66,7 @@ interface Places {
  */
 export function Sky({
   choice,
+  corner,
   graph,
   shown,
   seen,
@@ -75,6 +76,8 @@ export function Sky({
 }: {
   /** What to look at, over the drawing. */
   choice: ReactNode;
+  /** Over the names of the colours, at the bottom left. */
+  corner: ReactNode;
   graph: WholeGraph;
   /** Which elements and relations the filters leave, by their place. */
   shown: Uint8Array;
@@ -612,6 +615,7 @@ export function Sky({
         </p>
       )}
       <div className="stars-foot">
+        {corner ? <div className="stars-corner">{corner}</div> : null}
         <ul aria-label={t("Colores")}>
           {FAMILIES.filter((one) => present.has(one)).map((one) => (
             <li key={one}>

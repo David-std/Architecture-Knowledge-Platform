@@ -1316,6 +1316,12 @@ main:has(> .answer-result > h2) > .page-head p {
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
+.stars-corner {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 16px;
+  max-width: calc(100% - 32px);
+}
 .stars-foot > ul {
   display: flex;
   flex-wrap: wrap;
@@ -1427,8 +1433,18 @@ main:has(> .answer-result > h2) > .page-head p {
 .topics.has-files strong {
   overflow-wrap: anywhere;
 }
-.graph-main > .view-switch {
-  margin: 0 var(--space-3) var(--space-4) 0;
+.graph-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+.graph-controls:empty {
+  display: none;
+}
+.graph-controls > * {
+  margin: 0;
 }
 .graph-summary {
   display: grid;
