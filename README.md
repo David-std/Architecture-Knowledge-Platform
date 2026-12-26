@@ -68,6 +68,14 @@ Open <http://127.0.0.1:3000> and sign in as `admin@localhost`. **First steps** t
 - **A port is taken?** `pnpm start` says which one and the setting that changes it in `.env`.
 - The approved knowledge is a Git repository of its own, in `.akp` in your personal folder; `pnpm start` says where. Back it up, or put it where you want with `AKP_MANAGED_REPO`.
 
+To bring it to the newest version, stop it and run:
+
+```bash
+pnpm akp:update
+```
+
+It makes a backup, installs what is new, adds the settings that `.env` lacks and updates the database.
+
 Do you already keep notes in Markdown? `akp-operator vault import` brings a whole folder, read-only: see [local operations](docs/runbooks/local-operations.md).
 
 ## Connect an assistant

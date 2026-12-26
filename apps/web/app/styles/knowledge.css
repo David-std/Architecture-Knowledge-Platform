@@ -1256,6 +1256,13 @@ main:has(> .answer-result > h2) > .page-head p {
   font-size: var(--type-small);
   pointer-events: none;
 }
+/* With nothing drawn yet there is nothing to keep clear of. */
+.stars-placing.is-alone {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--type-field);
+}
 .stars > .code-controls {
   top: 16px;
   bottom: auto;
@@ -1315,6 +1322,12 @@ main:has(> .answer-result > h2) > .page-head p {
   padding: 8px 10px;
   border-top: 1px solid var(--border);
   background: var(--surface);
+}
+.stars-corner {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  left: 16px;
+  max-width: calc(100% - 32px);
 }
 .stars-foot > ul {
   display: flex;
@@ -1427,8 +1440,18 @@ main:has(> .answer-result > h2) > .page-head p {
 .topics.has-files strong {
   overflow-wrap: anywhere;
 }
-.graph-main > .view-switch {
-  margin: 0 var(--space-3) var(--space-4) 0;
+.graph-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+.graph-controls:empty {
+  display: none;
+}
+.graph-controls > * {
+  margin: 0;
 }
 .graph-summary {
   display: grid;
@@ -2758,6 +2781,7 @@ td.is-action {
 
 .graph-repository {
   width: auto;
-  max-width: 16rem;
+  max-width: 100%;
   min-height: 36px;
+  white-space: nowrap;
 }

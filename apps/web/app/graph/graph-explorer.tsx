@@ -24,7 +24,7 @@ import { Around } from "./around";
 import { ElementDetail } from "./element-detail";
 import { ElementSearch, searchElements } from "./element-search";
 import { kindOf } from "./kind";
-import { Sky } from "./sky";
+import { Sky, short } from "./sky";
 
 /** What someone came to look at. */
 type About = "todo" | "documentos" | "codigo";
@@ -75,7 +75,7 @@ export function GraphExplorer({
     <div className="graph columns">
       <div className="stars">
         <div className="sky" />
-        <p className="stars-placing" role="status">
+        <p className="stars-placing is-alone" role="status">
           {t("Cargando…")}
         </p>
       </div>
@@ -190,7 +190,7 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
   const concepts = nodes.filter(({ source }) => source === "ENTITY").length;
   const others = nodes.length - documents - concepts;
   const told = graph.from.some((from) => nodes[from]!.source !== "FEDERATED");
-  const kinds =
+  const abouts =
     others && documents + concepts ? (
       <div
         className="view-switch"
@@ -221,33 +221,30 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
         ))}
       </div>
     ) : null;
-  const abouts = (
-    <>
-      {kinds}
-      {listed.repositories.length > 1 && about !== "documentos" ? (
-        <select
-          className="graph-repository"
-          aria-label={t("Repositorio")}
-          value={repository}
-          onChange={(event) => {
-            setRepository(event.target.value);
-            setSelected(null);
-            setTarget(null);
-            setPage(1);
-          }}
-        >
-          <option value="">
-            {t`Los ${listed.repositories.length} repositorios`}
+  const repositories =
+    listed.repositories.length > 1 && about !== "documentos" ? (
+      <select
+        className="graph-repository"
+        aria-label={t("Repositorio")}
+        title={repository || undefined}
+        value={repository}
+        onChange={(event) => {
+          setRepository(event.target.value);
+          setSelected(null);
+          setTarget(null);
+          setPage(1);
+        }}
+      >
+        <option value="">
+          {t`Los ${listed.repositories.length} repositorios`}
+        </option>
+        {listed.repositories.map((one) => (
+          <option key={one} value={one}>
+            {one === repository ? short(one, 24) : one}
           </option>
-          {listed.repositories.map((one) => (
-            <option key={one} value={one}>
-              {one}
-            </option>
-          ))}
-        </select>
-      ) : null}
-    </>
-  );
+        ))}
+      </select>
+    ) : null;
   const stale = nodes.filter(
     (one) => !CURRENT.has(one.freshness.toUpperCase()),
   ).length;
@@ -260,8 +257,13 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
             [
               [t("Documentos"), documents],
               [t("Conceptos"), concepts],
-              [t("Partes del código"), others],
-              [t("Relaciones"), graph.from.length],
+              [
+                t("Partes del código"),
+                repository
+                  ? nodes.filter((one) => one.repository === repository).length
+                  : others,
+              ],
+              [t("Relaciones"), repository ? visible : graph.from.length],
               [t("Por actualizar"), stale],
             ] as const
           )
@@ -298,7 +300,32 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
             </p>
           </Notice>
         ) : null}
-        {near ? abouts : null}
+        <div className="graph-controls">
+          {visible && !phone ? (
+            <div
+              className="view-switch"
+              role="group"
+              aria-label={t("Cómo verlo")}
+            >
+              <button
+                type="button"
+                aria-pressed={!near}
+                onClick={() => setClose(false)}
+              >
+                {t("En conjunto")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={near}
+                onClick={() => setClose(true)}
+              >
+                {t("De cerca")}
+              </button>
+            </div>
+          ) : null}
+          {near ? abouts : null}
+          {near ? repositories : null}
+        </div>
         {graph.asOf ? (
           <p className="muted">
             {t`Las relaciones entre código y sistemas son las que valían el ${dateTimeLabel(graph.asOf)}. Las relaciones entre documentos y los datos de cada elemento son los de ahora.`}
@@ -322,32 +349,11 @@ function Explorer({ graph, vaultId }: { graph: WholeGraph; vaultId: string }) {
             </button>
           </p>
         ) : null}
-        {visible && !phone ? (
-          <div
-            className="view-switch"
-            role="group"
-            aria-label={t("Cómo verlo")}
-          >
-            <button
-              type="button"
-              aria-pressed={!near}
-              onClick={() => setClose(false)}
-            >
-              {t("En conjunto")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={near}
-              onClick={() => setClose(true)}
-            >
-              {t("De cerca")}
-            </button>
-          </div>
-        ) : null}
         {near || (!visible && about !== "documentos") ? null : (
           <Sky
             key={`${about} ${repository}`}
             choice={abouts}
+            corner={repositories}
             graph={graph}
             shown={shown}
             seen={seen}
