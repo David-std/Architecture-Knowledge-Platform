@@ -51,6 +51,21 @@ if (!existsSync(".env"))
   stop("There is no .env here: this is a new installation. See the README.");
 process.loadEnvFile(".env");
 
+/** Approved knowledge that an earlier version kept in the temporary folder. */
+async function leftBehind() {
+  const old = path.join(tmpdir(), "akp-managed-knowledge");
+  if (
+    process.env.AKP_MANAGED_REPO?.trim() ||
+    !existsSync(path.join(old, ".git"))
+  )
+    return null;
+  // One compiled before there was another folder only knows the old one.
+  const { managedRepositoryFolder } =
+    await import("../packages/git-store/dist/index.js").catch(() => ({}));
+  const kept = managedRepositoryFolder?.();
+  return kept && existsSync(path.join(kept, ".git")) ? null : { old, kept };
+}
+
 if (!options.includes("--downloaded")) {
   const api = process.env.AKP_API_URL ?? "http://127.0.0.1:8080";
   const running = await fetch(`${api}/health/liveness`, {
@@ -78,12 +93,14 @@ if (!options.includes("--downloaded")) {
       stop(
         "The backup needs PowerShell 7 (pwsh). Install it, or make a backup your own way and add --without-backup.",
       );
+    const behind = await leftBehind();
     run("The backup", "pwsh", [
       "-NoProfile",
       "-File",
       "scripts/backup.ps1",
       "-OutputDirectory",
       folder,
+      ...(behind ? ["-ManagedRepository", behind.old] : []),
     ]);
     console.log(`To go back to it: pnpm restore ${folder} --replace`);
   }
@@ -121,15 +138,9 @@ run("Installing", "pnpm", [
 ]);
 run("Compiling", "pnpm", ["build"]);
 
-const { managedRepositoryFolder } =
-  await import("../packages/git-store/dist/index.js");
-const old = path.join(tmpdir(), "akp-managed-knowledge");
-const kept = managedRepositoryFolder();
-if (
-  !process.env.AKP_MANAGED_REPO?.trim() &&
-  existsSync(path.join(old, ".git")) &&
-  !existsSync(path.join(kept, ".git"))
-) {
+const behind = await leftBehind();
+if (behind) {
+  const { old, kept } = behind;
   say(`Moving the approved knowledge out of the temporary folder, to ${kept}`);
   mkdirSync(path.dirname(kept), { recursive: true });
   try {
