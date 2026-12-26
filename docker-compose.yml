@@ -38,7 +38,7 @@ services:
       AKP_VISION_MODEL: ${AKP_VISION_MODEL:-}
       AKP_VISION_API_KEY: ${AKP_VISION_API_KEY:-}
     ports:
-      - "127.0.0.1:8090:8090"
+      - "127.0.0.1:${AKP_EXTRACTOR_PORT:-8090}:8090"
 
   otel-collector:
     profiles: ["observability"]
