@@ -32,6 +32,9 @@ const stop = (message) => {
 };
 const git = (...args) =>
   spawnSync("git", args, { encoding: "utf8" }).stdout?.trim() ?? "";
+// Each command reads .env by itself; here it would make the compiler believe
+// that it works for a developer.
+const env = { ...process.env };
 function run(what, command, args) {
   // pnpm is a script on Windows; every argument here is written in this file.
   const { status } =
@@ -39,8 +42,9 @@ function run(what, command, args) {
       ? spawnSync([command, ...args].join(" "), {
           stdio: "inherit",
           shell: true,
+          env,
         })
-      : spawnSync(command, args, { stdio: "inherit" });
+      : spawnSync(command, args, { stdio: "inherit", env });
   if (status !== 0)
     stop(
       `${what} failed. Nothing after it was done: correct it and run pnpm akp:update again.`,
@@ -114,7 +118,7 @@ if (!options.includes("--downloaded")) {
   const rest = spawnSync(
     process.execPath,
     ["scripts/update.mjs", "--downloaded"],
-    { stdio: "inherit" },
+    { stdio: "inherit", env },
   );
   process.exit(rest.status ?? 1);
 }
