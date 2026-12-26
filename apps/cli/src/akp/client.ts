@@ -237,9 +237,13 @@ export class AkpClient {
       headers.has("idempotency-key");
     let failure: unknown;
     let refusal: Response | undefined;
+    // What a server that limits requests asks to wait, never over its minute.
+    let asked = 0;
     for (let attempt = 0; attempt < (repeatable ? RETRIES : 1); attempt += 1) {
       if (attempt)
-        await wait((this.options.patience ?? 400) * 2 ** (attempt - 1));
+        await wait(
+          Math.max(asked, (this.options.patience ?? 400) * 2 ** (attempt - 1)),
+        );
       try {
         const response = await (this.options.fetchImpl ?? fetch)(
           `${this.server}${route}`,
@@ -251,6 +255,11 @@ export class AkpClient {
           repeatable
         ) {
           // Kept whole: it says what went wrong if trying again does not.
+          asked =
+            response.status === 429
+              ? Math.min(Number(response.headers.get("retry-after")) || 0, 65) *
+                1000
+              : 0;
           refusal = new Response(await response.text(), {
             status: response.status,
           });

@@ -97,7 +97,10 @@ const REFUSALS: Readonly<Record<string, readonly [string, string?]>> = {
     "The knowledge changed since the session began.",
     "Run the command again: a new session is opened for it.",
   ],
-  RATE_LIMITED: ["Too many requests.", "Wait a moment and try again."],
+  REQUEST_LIMIT_REACHED: [
+    "Too many requests in a minute.",
+    "Wait a moment and try again.",
+  ],
 };
 
 const exitForStatus = (status: number): ExitCode =>

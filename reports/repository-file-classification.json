@@ -307,6 +307,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/request-limit.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/retrieval-settings-test.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -988,6 +993,11 @@
     },
     {
       "path": "apps/api/test/reasoning-runtime.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/request-limit.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

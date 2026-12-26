@@ -3,11 +3,11 @@ import { loadApiRuntimeConfig } from "../src/runtime-config.js";
 
 describe("API runtime configuration", () => {
   it.each(["", "abc", "0", "-1", "9007199254740992"])(
-    "rejects invalid AKP_RATE_LIMIT_MAX=%j",
+    "rejects invalid AKP_REQUESTS_PER_MINUTE=%j",
     (value) => {
-      expect(() => loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: value })).toThrow(
-        /AKP_RATE_LIMIT_MAX/,
-      );
+      expect(() =>
+        loadApiRuntimeConfig({ AKP_REQUESTS_PER_MINUTE: value }),
+      ).toThrow(/AKP_REQUESTS_PER_MINUTE/);
     },
   );
 
@@ -20,7 +20,7 @@ describe("API runtime configuration", () => {
 
   it("accepts bounded integer settings and preserves defaults", () => {
     expect(loadApiRuntimeConfig({})).toEqual({
-      rateLimitMax: 120,
+      requestsPerMinute: 600,
       port: 8080,
       evidenceVerifierProvider: "disabled",
       evidenceVerifierMode: "SHADOW",
@@ -44,8 +44,8 @@ describe("API runtime configuration", () => {
       answerContextChars: 16000,
     });
     expect(
-      loadApiRuntimeConfig({ AKP_RATE_LIMIT_MAX: "240", PORT: "9090" }),
-    ).toMatchObject({ rateLimitMax: 240, port: 9090 });
+      loadApiRuntimeConfig({ AKP_REQUESTS_PER_MINUTE: "240", PORT: "9090" }),
+    ).toMatchObject({ requestsPerMinute: 240, port: 9090 });
   });
 
   it("keeps Reader ranking off by default and validates its benchmark switches", () => {
