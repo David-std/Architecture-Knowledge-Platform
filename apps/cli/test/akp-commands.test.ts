@@ -40,7 +40,10 @@ interface Sent {
 let directory: string;
 let store: ConfigStore;
 let sent: Sent[];
-let answers: Record<string, (request: Sent) => [number, unknown]>;
+let answers: Record<
+  string,
+  (request: Sent) => [number, unknown, Record<string, string>?]
+>;
 
 const base = (id: string, key: string, name: string) => ({
   id,
@@ -101,10 +104,13 @@ const fetchImpl = async (input: unknown, init?: RequestInit) => {
   };
   sent.push(request);
   const answer = answers[`${request.method} ${url.pathname}`];
-  const [status, body] = answer
+  const [status, body, extra] = answer
     ? answer(request)
     : [404, { code: "NOT_FOUND" }];
-  return new Response(JSON.stringify(body), { status });
+  return new Response(JSON.stringify(body), {
+    status,
+    ...(extra ? { headers: extra } : {}),
+  });
 };
 
 const client = (env: NodeJS.ProcessEnv = {}) =>
@@ -173,6 +179,18 @@ describe("the client", () => {
     };
     await client().call("/v1/thing", { baseId: BASE });
     expect(sent.filter(({ route }) => route === "/v1/thing")).toHaveLength(2);
+  });
+
+  it("waits as long as a server that limits requests asks", async () => {
+    let tries = 0;
+    answers["GET /v1/thing"] = () =>
+      (tries += 1) < 2
+        ? [429, { code: "REQUEST_LIMIT_REACHED" }, { "retry-after": "1" }]
+        : [200, {}];
+    const began = performance.now();
+    await client().call("/v1/thing", { baseId: BASE });
+    expect(tries).toBe(2);
+    expect(performance.now() - began).toBeGreaterThan(950);
   });
 
   it("repeats a write that failed on the way with the same key", async () => {

@@ -209,7 +209,6 @@ beforeAll(async () => {
   if (!process.env.DATABASE_URL)
     throw new Error("DATABASE_URL is required for integration tests.");
   process.env.NODE_ENV = "test";
-  process.env.AKP_RATE_LIMIT_MAX = "1000000";
   db = new Postgres(process.env.DATABASE_URL);
   await startMockIdentityProvider();
   process.env.AKP_OIDC_ISSUER = issuer;

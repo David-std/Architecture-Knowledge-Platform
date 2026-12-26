@@ -27,7 +27,8 @@ export interface EvidenceReaderRuntimeConfig {
 export type EvidenceVerifierMode = "SHADOW" | "ENFORCE" | "LAYERED";
 
 export interface ApiRuntimeConfig {
-  rateLimitMax: number;
+  /** Of each person or agent, and of each address without a credential. */
+  requestsPerMinute: number;
   port: number;
   evidenceVerifierProvider: EvidenceVerifierProvider;
   evidenceVerifierMode: EvidenceVerifierMode;
@@ -400,10 +401,11 @@ export function loadApiRuntimeConfig(
   return {
     readerRankingMode: rawRankingMode,
     readerAllowedEndpoints,
-    rateLimitMax: integerSetting(
+    requestsPerMinute: integerSetting(
       env,
-      "AKP_RATE_LIMIT_MAX",
-      120,
+      "AKP_REQUESTS_PER_MINUTE",
+      // Tests ask for more in a minute than anybody does.
+      env.NODE_ENV === "test" ? Number.MAX_SAFE_INTEGER : 600,
       1,
       Number.MAX_SAFE_INTEGER,
     ),

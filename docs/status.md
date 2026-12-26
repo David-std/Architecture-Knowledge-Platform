@@ -94,7 +94,7 @@ These limits are part of what AKP is today:
 
 ## Operational limits
 
-- The general request limit (`AKP_RATE_LIMIT_MAX`) is not applied yet. Sign-in and account creation have limits of their own. Put a limit in the proxy before exposing a node to the internet.
+- Requests are limited by minute for each person, each agent and each address without a valid credential (`AKP_REQUESTS_PER_MINUTE`, 600 by default); sign-in and account creation have stricter limits of their own. Each API process counts on its own. This is no protection against a flood from many addresses, which belongs in the proxy or the network.
 - The default deployment is local-first and binds services to loopback. Exposure to hostile multi-tenant or internet traffic needs additional deployment controls.
 - Authorization is enforced in the application layer; database row-level security is not the primary isolation boundary.
 - Web sign-in is interactive only (local password or OIDC). Backup encryption, remote replication, WORM storage, multi-factor authentication beyond an OIDC provider's, and public-edge hardening are deployment responsibilities.

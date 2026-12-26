@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CHOSEN_BASE, chosenFirst } from "./chosen-base";
 
@@ -21,6 +21,8 @@ export async function akpRaw(
     redirect("/login");
   }
   const method = String(init?.method ?? "GET").toUpperCase();
+  // Who is asking, for the API not to take everybody for this server.
+  const from = (await headers()).get("x-forwarded-for");
   const response = await fetch(`${base}${route}`, {
     ...init,
     cache: "no-store",
@@ -30,6 +32,7 @@ export async function akpRaw(
         ? { "content-type": "application/json" }
         : {}),
       cookie: `akp_session=${encodeURIComponent(session)}`,
+      ...(from ? { "x-forwarded-for": from } : {}),
       ...(!["GET", "HEAD", "OPTIONS"].includes(method) && csrf
         ? { "x-csrf-token": csrf }
         : {}),
