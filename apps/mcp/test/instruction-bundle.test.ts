@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   createAgentInstructionBundle,
+  serverInstructions,
   verifyAgentInstructionBundle,
 } from "../src/instruction-bundle.js";
 
@@ -106,5 +107,14 @@ describe("agent instruction bundle", () => {
       expectedSha256: wrongExpected,
       warnings: ["AGENT_INSTRUCTION_EXPECTED_DIGEST_MISMATCH"],
     });
+  });
+
+  it("tells every client how to share the work with other servers", () => {
+    const said = serverInstructions(createAgentInstructionBundle());
+    for (const rule of createAgentInstructionBundle().rules)
+      expect(said).toContain(rule);
+    expect(said).toMatch(/Jira, Linear or GitHub .* its own MCP server/u);
+    // Clients cut long instructions.
+    expect(said.length).toBeLessThan(2_000);
   });
 });

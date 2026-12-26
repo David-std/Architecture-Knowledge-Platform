@@ -3,18 +3,27 @@ import { t } from "./i18n";
 
 import { pageBoxes, type PageBox } from "./source-geometry";
 
-export const ACCEPTED_UPLOADS =
-  ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.mp3,.wav,.md,.markdown,.txt,.csv,.html,.htm";
+const DOCUMENTS =
+  ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.md,.markdown,.txt,.csv,.html,.htm";
 
-export const ACCEPTED_UPLOADS_LABEL = () =>
-  t(
-    "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML",
-  );
+/** What can be added here; audio, only where something writes it down. */
+export const acceptedUploads = (audio: boolean) => ({
+  types: audio ? `${DOCUMENTS},.mp3,.wav` : DOCUMENTS,
+  label: audio
+    ? t(
+        "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML",
+      )
+    : t(
+        "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML",
+      ),
+});
 
 export type UploadStatus = "pending" | "uploading" | "queued" | "error";
 
 /** What to tell the person when an upload is refused. */
 export function uploadErrorMessage(status: number, code?: string): string {
+  if (code === "TRANSCRIPTION_NOT_CONFIGURED")
+    return t("Este servidor no transcribe audio.");
   if (code === "UPLOAD_MEDIA_NOT_ACCEPTED" || status === 415)
     return t(
       "Formato no admitido, o el contenido no coincide con la extensión.",

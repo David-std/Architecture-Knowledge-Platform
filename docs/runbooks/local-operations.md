@@ -3,26 +3,25 @@
 ## Start infrastructure
 
 ```powershell
-Copy-Item .env.example .env
 pnpm install --frozen-lockfile --strict-peer-dependencies
+pnpm build
+pnpm env:create
 docker compose up -d --build --wait postgres minio extractor
 pnpm akp-operator db migrate
-pnpm verify:runtime
-docker compose ps
+pnpm akp-operator user set-password --email admin@localhost
+pnpm start
 ```
 
-Set private values for `AKP_API_TOKEN`, `AKP_API_TOKEN_SCOPES`,
-`AKP_EXTRACTOR_TOKEN`, MinIO credentials and managed-repository paths. Do not
-reuse example placeholders or commit `.env`. `AKP_MANAGED_REPO` must name the
-actual root of its managed Git worktree. For a new repository, choose an
-independent directory outside another checkout. An uninitialized subdirectory
-of a checkout is rejected with `GIT_REPOSITORY_ROOT_INVALID`; Git would otherwise
-discover and operate on the ancestor repository. Linked Git worktree roots are
-valid, but an unavailable `main` checkout fails without reinitializing files.
-An empty setting uses the temporary managed-knowledge default consistently in
-API and worker; it must not resolve to the application working directory.
+`pnpm env:create` writes `.env` with secrets of its own; do not commit it.
+`AKP_MANAGED_REPO` names the root of the Git repository with the approved
+knowledge. Empty, it is a folder of this installation in `.akp`, in your
+personal folder, and `node scripts/managed-repository.mjs` says which. It has
+to be outside another checkout: a folder inside one is rejected with
+`GIT_REPOSITORY_ROOT_INVALID`, because Git would otherwise operate on the
+ancestor repository.
 
-Start API, worker and Web in separate terminals:
+`pnpm start` runs the compiled API, worker, console and MCP server. To work on
+the code, start each one in its own terminal instead:
 
 ```powershell
 pnpm --filter @akp/api dev
@@ -224,7 +223,7 @@ and the API loads the active embedding model and the optional cross-encoder in
 the background when it starts (`AKP_MODEL_WARMUP=false` turns this off; tests
 skip it). Without it the first query pays the model load.
 
-### Source-cited answers (opt-in)
+### Source-cited answers
 
 `POST /v1/answer` returns statements that each cite one of the top-ranked
 authorized passages, bound to exact UTF-16 spans of the current approved
@@ -232,13 +231,14 @@ revision, or an explicit abstention. The Writer receives the top-ranked
 passages plus the sections of the leading document (the whole document when it
 fits in about 16,000 characters, marked complete), each labelled with its source
 path; if it abstains on that mixed context it is asked once more with the
-leading document alone. It is off unless enabled, and its Writer is either a
-local Ollama model pinned by digest or a hosted Anthropic model:
+leading document alone. By default its Writer is the assistant of whoever
+asks, and an administrator can choose another for a space in Administración →
+Modelos. A server can also set the one used by default, a local Ollama model
+pinned by digest or a hosted Anthropic model, or turn answers off with
+`AKP_ANSWER_ENABLED=false`:
 
 ```powershell
-$env:AKP_ANSWER_ENABLED = 'true'
-$env:AKP_BUILD_COMMIT_SHA = (git rev-parse HEAD)
-# Local Writer (default provider):
+# Local Writer:
 $env:AKP_ANSWER_WRITER_PROVIDER = 'ollama'
 $env:AKP_ANSWER_WRITER_MODEL = 'qwen2.5:7b-instruct'
 $env:AKP_ANSWER_WRITER_DIGEST = '<sha256 digest reported by ollama list>'
@@ -600,17 +600,30 @@ it is granted. Back up a team node as described
 below, with the database and the managed repository taken from the node's
 volumes.
 
-## Backup and managed-Git restore
+## Backup and restore
 
 ```powershell
-$env:AKP_MANAGED_REPO = 'D:\AKP\managed-knowledge'
-& .\scripts\backup.ps1 -OutputDirectory backups\release-candidate
-& .\scripts\verify-restore.ps1 -BackupDirectory backups\release-candidate
-& .\scripts\verify-managed-git-restore.ps1 `
-  -BackupDirectory backups\release-candidate `
-  -SourceManagedRepository $env:AKP_MANAGED_REPO `
-  -SpaceId 00000000-0000-0000-0000-000000000003
+& .\scripts\backup.ps1 -OutputDirectory backups\2026-12-25
+& .\scripts\verify-restore.ps1 -BackupDirectory backups\2026-12-25
 ```
+
+The backup holds the database, the original files and the approved knowledge.
+`verify-restore.ps1` restores it in resources of its own, checks it and leaves
+nothing behind.
+
+To put one back, stop AKP, leave the services running and:
+
+```powershell
+pnpm restore backups\2026-12-25 --replace
+```
+
+Without `--replace` it only restores into an empty installation. It checks
+every file before changing anything, and keeps the approved knowledge there was
+in a folder beside it. On another computer, copy `.env` too: without its
+`AKP_CREDENTIALS_KEY`, connected tools need their tokens again.
+
+`verify-managed-git-restore.ps1` is a check of continuous integration: it
+imports into the database it is given, so do not run it on a real one.
 
 The v4 backup set contains PostgreSQL, MinIO data and a managed Git bundle when
 configured, plus explicitly non-secret configuration metadata. Its manifest
@@ -643,7 +656,7 @@ derived projection is rebuilt by the same code that maintains it day to day.
 | Knowledge units (superseded editions, source attribution), relations, lexical and BM25 columns, the index marker, vector generations, entity graph, entity themes, context packets                               | Derived                              | `REBUILD_DERIVED_PROJECTIONS`. Source attribution comes from the frontmatter artifact, else from the published review that changed only that document, so it survives even when every unit row was lost. |
 
 A rebuild advances the vault's index revisions, so workspace sessions pinned
-before it must refresh their context before a handoff or promotion (the API
+before it must be refreshed (`akp session refresh`) before a handoff or promotion (the API
 answers `CONTEXT_REVISION_CHANGED` until they do).
 
 `packages/vault-importer/test/projection-restore-rebuild.integration.test.ts`

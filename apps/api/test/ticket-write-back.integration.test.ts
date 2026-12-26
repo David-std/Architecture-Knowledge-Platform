@@ -318,6 +318,7 @@ describe("ticket write-back operator API", () => {
       workStateLabels: { inProgress: "akp:working", completed: "akp:done" },
       actionSettings: {
         createIssueTargets: [],
+        createIssueTargetNames: {},
         jiraIssueType: "Task",
         mergeMethod: "merge",
       },

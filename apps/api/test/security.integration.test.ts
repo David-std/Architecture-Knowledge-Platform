@@ -2104,6 +2104,32 @@ describe("API security boundaries", () => {
         code: "REINDEX_CONFIRMATION_REQUIRED",
       });
 
+      // While another one is under way it is not started again.
+      const other = await db.pool.connect();
+      try {
+        const key = `akp-vault-index:${vaultId}`;
+        await other.query("select pg_advisory_lock(hashtextextended($1,0))", [
+          key,
+        ]);
+        const second = await app.inject({
+          method: "POST",
+          url: "/v1/reindex",
+          headers: await personWebSessionHeaders(app, headers),
+          payload: {
+            spaceId: defaultSpace,
+            vaultId,
+            confirm: "REBUILD_DERIVED_PROJECTIONS",
+          },
+        });
+        expect(second.statusCode).toBe(409);
+        expect(second.json()).toMatchObject({ code: "REINDEX_IN_PROGRESS" });
+        await other.query("select pg_advisory_unlock(hashtextextended($1,0))", [
+          key,
+        ]);
+      } finally {
+        other.release();
+      }
+
       const rebuilt = await app.inject({
         method: "POST",
         url: "/v1/reindex",

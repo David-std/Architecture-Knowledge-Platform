@@ -1,3 +1,6 @@
+import { can } from "../../../lib/can";
+import { NoAccess } from "../../components/if-may";
+import { NoBase } from "../../components/no-base";
 import { localized, t } from "../../../lib/i18n";
 import { documentTypeLabel, relationLabel } from "../../../lib/knowledge-words";
 import { akp, akpVaults } from "../../../lib/api";
@@ -11,7 +14,6 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { Facts } from "../../components/ui";
 import { Drawer } from "../../components/drawer";
 import { Field } from "../../components/field";
@@ -95,10 +97,19 @@ export default async function ProfilesPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Perfiles")} help={DESCRIPTION()} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="workshop" />
       </main>
     );
   }
+  if (!(await can("admin", selected.space_id)))
+    return (
+      <main className="admin-page">
+        <PageHeader title={t("Perfiles")} />
+        <NoAccess scene="workshop">
+          {t("Aquí entra quien administra la base.")}
+        </NoAccess>
+      </main>
+    );
 
   const params = new URLSearchParams({
     spaceId: selected.space_id,

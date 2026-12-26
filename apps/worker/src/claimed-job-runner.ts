@@ -1,5 +1,5 @@
 import type { Postgres } from "@akp/postgres";
-import { operationalErrorRecord } from "./operational-error.js";
+import { failureTrace, operationalErrorRecord } from "./operational-error.js";
 
 /**
  * Upper bound for one execution of each ingest stage. Extraction and
@@ -171,6 +171,15 @@ export async function recordIngestFailure(
   error: unknown,
 ): Promise<{ recorded: boolean; terminal: boolean; deferred: boolean }> {
   const safeError = operationalErrorRecord(error);
+  console.error(
+    JSON.stringify({
+      level: "warn",
+      event: "INGEST_JOB_FAILED",
+      jobId: job.id,
+      state: job.state,
+      ...failureTrace(error),
+    }),
+  );
   const deferred = DEFERRED_FAILURE_CODES.has(safeError.code);
   const previousAttempts = Number(job.attempts ?? 0);
   const attempts = deferred ? previousAttempts : previousAttempts + 1;

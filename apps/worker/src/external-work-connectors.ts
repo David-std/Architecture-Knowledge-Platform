@@ -214,6 +214,9 @@ export class JiraCloudSourceConnector implements SourceConnectorPort {
         this.options.jql?.trim() ? `(${this.options.jql.trim()})` : "",
         relativeLookback ? `updated >= "${relativeLookback}"` : "",
       ].filter(Boolean);
+      // Jira refuses a search without any limit, as the first one of every
+      // project would be.
+      if (!clauses.length) clauses.push('updated >= "1970-01-02"');
       const response = await this.request("/rest/api/3/search/jql", {
         method: "POST",
         body: JSON.stringify({

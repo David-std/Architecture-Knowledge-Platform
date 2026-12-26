@@ -1,9 +1,11 @@
+import { Field } from "../../components/field";
+import { Drawer } from "../../components/drawer";
 import { t } from "../../../lib/i18n";
 import { InBase } from "../../components/base-menu";
 import { Help } from "../../components/help";
 import Link from "next/link";
 import { Notice, PageHeader, Status } from "../../components/ui";
-import { akp, akpPage } from "../../../lib/api";
+import { akp, akpOptional, akpPage } from "../../../lib/api";
 import { codeLabel, dateTimeLabel } from "../../../lib/labels";
 import { principalNamer } from "../../../lib/people";
 import { providersLabel } from "../../../lib/team-policies";
@@ -22,7 +24,7 @@ import {
 import { ActionResult } from "../../decisions/action-result";
 import { ContextNotice } from "../../decisions/context-notice";
 import { Record, Records } from "../../work/records";
-import { linkProviderReference } from "./actions";
+import { addPerson, linkProviderReference } from "./actions";
 import { Handoff } from "./handoff";
 import {
   eventPayload,
@@ -262,6 +264,15 @@ export default async function SessionObjectPage({
       )
     : { events: [] as AuditEvent[] };
 
+  const candidates =
+    session.role === "OWNER"
+      ? ((
+          await akpOptional<{
+            people: Array<{ userId: string; displayName: string }>;
+          }>(`/v1/sessions/${encodeURIComponent(id)}/candidates`)
+        )?.people ?? [])
+      : [];
+
   const work = sessionState(session.workStatus);
   const context = contextState(contextRevision.status);
   const people = state.participants;
@@ -344,7 +355,11 @@ export default async function SessionObjectPage({
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
-      <ContextNotice status={contextRevision.status} />
+      <ContextNotice
+        status={contextRevision.status}
+        sessionId={session.id}
+        back={`/sessions/${session.id}`}
+      />
       {session.outcome ? (
         <Notice tone="ok" title={t("Resultado")}>
           <p>{session.outcome}</p>
@@ -694,6 +709,30 @@ export default async function SessionObjectPage({
             ) : (
               <p className="muted">{t("No hay personas en esta sesión.")}</p>
             )}
+            {candidates.length ? (
+              <Drawer
+                label={t("Añadir a una persona")}
+                icon="add"
+                className="button"
+              >
+                <form action={addPerson} className="work-form">
+                  <input type="hidden" name="sessionId" value={session.id} />
+                  <Field label={t("Persona")}>
+                    <select name="userId" required defaultValue="">
+                      <option value="">{t("Elige a una persona")}</option>
+                      {candidates.map(({ userId, displayName }) => (
+                        <option key={userId} value={userId}>
+                          {displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button type="submit" className="button-primary">
+                    {t("Añadir")}
+                  </button>
+                </form>
+              </Drawer>
+            ) : null}
           </section>
 
           <section aria-labelledby="session-agents">

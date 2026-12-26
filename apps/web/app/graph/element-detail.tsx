@@ -140,6 +140,7 @@ export function ElementDetail({
         ) : null}
         <Status tone={validity.tone}>{validity.label}</Status>
         <span>{kindOf(node)}</span>
+        {node.repository ? <span>{node.repository}</span> : null}
       </p>
       {textOf(payload.definition) ? (
         <blockquote>{textOf(payload.definition)}</blockquote>

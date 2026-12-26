@@ -37,6 +37,7 @@ export function EveryTask({
     title: string,
     about: string,
     fields: React.ReactNode,
+    available = true,
   ) => (
     <form
       action={saveEveryRole}
@@ -51,11 +52,13 @@ export function EveryTask({
       <input type="hidden" name="providerKind" value={kind} />
       {roles}
       {fields}
-      <div className="actions">
-        <button type="submit" className="button-primary">
-          {t("Usar para todo")}
-        </button>
-      </div>
+      {available ? (
+        <div className="actions">
+          <button type="submit" className="button-primary">
+            {t("Usar para todo")}
+          </button>
+        </div>
+      ) : null}
     </form>
   );
   const external = view.modelResidency === "EXTERNAL_ALLOWED";
@@ -73,26 +76,35 @@ export function EveryTask({
               null,
             )
           : null}
-        {installed.length
-          ? choice(
-              "OLLAMA_LOCAL",
-              t("Un modelo de este servidor"),
-              t("El texto no sale de aquí."),
-              <Field label={t("Modelo")}>
-                <select name="localModel" required defaultValue="">
-                  <option value="">{t("Elige un modelo")}</option>
-                  {installed.map((each) => (
-                    <option
-                      key={localModelValue(each)}
-                      value={localModelValue(each)}
-                    >
-                      {each.model}
-                    </option>
-                  ))}
-                </select>
-              </Field>,
-            )
-          : null}
+        {choice(
+          "OLLAMA_LOCAL",
+          t("Un modelo de este servidor"),
+          t("El texto no sale de aquí."),
+          installed.length ? (
+            <Field label={t("Modelo")}>
+              <select name="localModel" required defaultValue="">
+                <option value="">{t("Elige un modelo")}</option>
+                {installed.map((each) => (
+                  <option
+                    key={localModelValue(each)}
+                    value={localModelValue(each)}
+                  >
+                    {each.seesPictures === false
+                      ? t`${each.model} (no ve imágenes)`
+                      : each.model}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <p>
+              {t(
+                "Este servidor no tiene ninguno. Instala Ollama, descarga un modelo y vuelve a esta página.",
+              )}
+            </p>
+          ),
+          installed.length > 0,
+        )}
         {external
           ? choice(
               "HOSTED",

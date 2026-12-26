@@ -1,13 +1,10 @@
-import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootstrapOpenTelemetry } from "@akp/observability";
+import {
+  bootstrapOpenTelemetry,
+  loadRepositoryEnvironment,
+} from "@akp/observability";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 bootstrapOpenTelemetry({ serviceName: "akp-api" });

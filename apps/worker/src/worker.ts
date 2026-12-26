@@ -1,9 +1,9 @@
+import { loadRepositoryEnvironment } from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
   visualEmbeddingEnabled,
 } from "./visual-pages.js";
-import { config } from "dotenv";
 import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, extname } from "node:path";
@@ -38,12 +38,14 @@ import {
   replaceSourceProjectionUnits,
   indexSourceProjectionE5,
   createSourceProjectionE5Adapter,
+  requestMissingVectors,
   resumeVectorBuild,
 } from "@akp/indexing";
 import { ModelResidency } from "@akp/contracts";
 import {
   GitKnowledgeStore,
   ManagedRepositoryUnavailableError,
+  configuredManagedRepository,
   repositoryPublicationKey,
 } from "@akp/git-store";
 import { validateMarkdownDocument } from "@akp/validation";
@@ -120,12 +122,7 @@ import {
   parseDocumentIntelligenceOptions,
 } from "./document-intelligence-request.js";
 
-config({
-  path: path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../.env",
-  ),
-});
+loadRepositoryEnvironment(path.dirname(fileURLToPath(import.meta.url)));
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
@@ -138,8 +135,7 @@ const workerId = `${hostname()}:${process.pid}`;
 /** How long vectors may hold the loop before events and jobs get a turn. */
 const VECTOR_SLICE_MS = 15_000;
 const db = new Postgres(databaseUrl);
-const managedRepository =
-  process.env.AKP_MANAGED_REPO || path.join(tmpdir(), "akp-managed-knowledge");
+const managedRepository = configuredManagedRepository();
 const git = new GitKnowledgeStore(managedRepository, {
   commandTimeoutMs: runtimeConfig.gitCommandTimeoutMs,
 });
@@ -1239,12 +1235,13 @@ async function processJob(
       (probe) => probe.criticality === "CRITICAL" && !probe.passed,
     );
     if (failedCritical.length) {
-      throw new Error(
-        `Critical compilation probes failed: ${JSON.stringify(failedCritical)}`,
-      );
+      throw new Error("DRAFT_CHECKS_FAILED");
     }
     if (errors.length)
-      throw new Error(`Draft validation failed: ${JSON.stringify(errors)}`);
+      // Its rules, which are codes and not text of the document.
+      throw new Error(
+        `DRAFT_VALIDATION_FAILED:${[...new Set(errors.map(({ code }) => code))].slice(0, 5).join(".")}`,
+      );
     await updateState(id, state, "VALIDATING", version, {
       validation: { issues, errors: 0, probeResults },
     });
@@ -1365,6 +1362,11 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     adopt: process.env.AKP_CONTEXT_FABRIC_NODE_ADOPT === "true",
   });
   await eventWorker.register();
+  if (
+    process.env.AKP_VECTOR_ENABLED === "true" &&
+    process.env.AKP_EMBEDDING_PROVIDER?.trim()
+  )
+    await requestMissingVectors(db);
   await runScheduledLintIfDue(process.env.AKP_LINT_RUN_ONCE === "true");
   if (!drain) await runProviderSyncIfDue(true);
   if (drain) {

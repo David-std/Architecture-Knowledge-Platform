@@ -222,6 +222,8 @@ export interface LocalModel {
   model: string;
   modelDigest: string;
   baseUrl?: string;
+  /** Absent when its server does not say. */
+  seesPictures?: boolean;
 }
 
 const DEFAULT_LOCAL_SERVER = "http://127.0.0.1:11434";
@@ -231,7 +233,9 @@ export const localModelValue = ({ model, modelDigest, baseUrl }: LocalModel) =>
   [baseUrl ?? DEFAULT_LOCAL_SERVER, modelDigest, model].join(" ");
 
 /** Back to its parts; the API checks each of them again. */
-export function localModelFrom(value: string): Required<LocalModel> {
+export function localModelFrom(
+  value: string,
+): Required<Omit<LocalModel, "seesPictures">> {
   const [baseUrl = "", modelDigest = "", ...model] = value.split(" ");
   return { baseUrl, modelDigest, model: model.join(" ") };
 }
@@ -412,6 +416,15 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   ENDPOINT_NOT_ALLOWED: t(
     "El servidor no permite esa dirección. Pide al operador que la añada a la lista de servidores permitidos.",
   ),
+  REINDEX_IN_PROGRESS: t(
+    "La base ya se está reindexando. Espera a que termine.",
+  ),
+  MODEL_CANNOT_SEE_PICTURES: t(
+    "Ese modelo no puede ver imágenes. Elige otro para describirlas.",
+  ),
+  SAVED_WITHOUT_PICTURES: t(
+    "Cambios guardados, menos la descripción de imágenes: ese modelo no puede verlas. Elige otro para esa tarea, más abajo.",
+  ),
   MODEL_ROLE_PROVIDER_NOT_SUPPORTED: t(
     "Esa tarea no puede usar ese tipo de proveedor.",
   ),
@@ -451,6 +464,7 @@ export function resultMessage(code: string | undefined): string | null {
 export function isSuccessCode(code: string | undefined): boolean {
   return (
     code === "SAVED" ||
+    code === "SAVED_WITHOUT_PICTURES" ||
     code === "SAVED_REINDEX_REQUIRED" ||
     code === "REINDEX_STARTED" ||
     code === "RESET" ||

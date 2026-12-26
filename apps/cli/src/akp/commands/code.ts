@@ -37,9 +37,13 @@ function git(folder: string, ...args: string[]): string | null {
   }
 }
 
+/** Read as a setting: `git remote` misses one kept in an included file. */
+const remoteOf = (root: string) =>
+  git(root, "config", "--get", "remote.origin.url");
+
 /** What people call the repository: its remote's name, or its folder's. */
 function projectName(root: string): string {
-  const remote = git(root, "remote", "get-url", "origin");
+  const remote = remoteOf(root);
   return slug(remote?.split(/[/:]/u).at(-1) ?? path.basename(root));
 }
 
@@ -101,9 +105,7 @@ async function push(context: Context): Promise<unknown> {
   context.say(
     `${map.files.length} files and ${map.symbols.length} symbols; sending ${(content.length / 1e6).toFixed(1)} MB, without the source`,
   );
-  const repositoryUrl = repositoryAddress(
-    git(root, "remote", "get-url", "origin"),
-  );
+  const repositoryUrl = repositoryAddress(remoteOf(root));
   const base = await context.client.base(context.global.base);
   return change(
     context,

@@ -1,3 +1,4 @@
+export { loadRepositoryEnvironment, repositoryRoot } from "./environment.js";
 import {
   context,
   createTraceState,

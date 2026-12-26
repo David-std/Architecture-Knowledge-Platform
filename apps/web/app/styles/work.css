@@ -418,6 +418,9 @@ p.handoff-summary {
 .side-people {
   gap: 12px;
 }
+.side-people + .button {
+  margin-top: 16px;
+}
 .side-people li {
   display: flex;
   flex-wrap: wrap;
@@ -942,7 +945,7 @@ td .cell-note,
   }
 }
 .sign-in-panel {
-  width: min(420px, 100%);
+  width: min(468px, 100%);
   margin: auto;
   padding: 44px 32px;
 }
@@ -984,6 +987,9 @@ td .cell-note,
   margin: 6px 0 0;
   color: var(--text-muted);
 }
+.sign-in-lead + .notice {
+  margin-top: var(--space-4);
+}
 .sign-in-form {
   display: grid;
   margin-top: var(--space-5);
@@ -1008,6 +1014,8 @@ td .cell-note,
   margin: 0;
 }
 .sign-in-form .help-mark {
+  width: 20px;
+  height: 20px;
   min-height: 0;
 }
 .sign-in-form button + .muted {

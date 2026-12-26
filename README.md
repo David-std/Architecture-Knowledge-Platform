@@ -49,33 +49,24 @@ Approved Markdown in Git is the source of truth. Search indexes, relations and c
 
 ## Quick start
 
-You need Node.js 24, pnpm 10.34.5 and Docker with Compose.
+You need Node.js 24, pnpm 10.34.5 and Docker with Compose. The first time takes a few minutes.
 
-**1. Configure.** Copy the example and replace `AKP_API_TOKEN` with a random secret of at least 24 characters.
-
-```powershell
-Copy-Item .env.example .env
-```
-
-**2. Start the services and prepare the database.**
-
-```powershell
-docker compose up -d --build --wait postgres minio extractor
+```bash
 pnpm install --frozen-lockfile --strict-peer-dependencies
+pnpm build
+pnpm env:create                                         # settings, with secrets of your own
+docker compose up -d --build --wait postgres minio extractor
 pnpm akp-operator db migrate
-pnpm akp-operator token provision
 pnpm akp-operator user set-password --email admin@localhost
+pnpm start                                              # Ctrl+C stops it
 ```
 
-**3. Start AKP**, each line in its own terminal.
+Open <http://127.0.0.1:3000> and sign in as `admin@localhost`. **First steps** takes you from there: create a base, add your documents, approve the first proposals and ask.
 
-```powershell
-pnpm --filter @akp/api dev
-pnpm --filter @akp/worker dev
-pnpm --filter @akp/web dev
-```
-
-Open <http://127.0.0.1:3000>, sign in as `admin@localhost` and follow the first steps: create a base, add your documents and approve the first proposals.
+- **Answers** are written by the assistant of whoever asks, so no model or key is needed: connect yours in **My agents**. To have a local model or a paid service write them, choose it in **Administration → Models**.
+- **Pictures** are described by whoever you choose on that same page. Until then only the words recognised in them are kept, and the proposal says so.
+- **A port is taken?** `pnpm start` says which one and the setting that changes it in `.env`.
+- The approved knowledge is a Git repository of its own, in `.akp` in your personal folder; `pnpm start` says where. Back it up, or put it where you want with `AKP_MANAGED_REPO`.
 
 Do you already keep notes in Markdown? `akp-operator vault import` brings a whole folder, read-only: see [local operations](docs/runbooks/local-operations.md).
 

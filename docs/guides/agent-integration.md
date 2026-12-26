@@ -140,6 +140,8 @@ MCP has a tool for each frequent task. For the rest, `akp_find_operation` search
 
 For work from a terminal, the [command line](command-line.md) connects the same way.
 
+On connecting, the server gives the assistant the rules of its instruction bundle, among them how to share the work with the MCP servers of Jira, Linear and GitHub ([which to use](connector-contract.md#akp-or-the-tools-own-mcp-server)).
+
 ### Let assistants do the model work
 
 A space can do without a model of its own. For each task in "Administración → Modelos" an administrator chooses a local model, a hosted one with a key, or **the assistant of each person**:
@@ -214,7 +216,7 @@ If a provider/model route fails and safe degradation is configured, AKP may use 
 
 ## Failure and recovery
 
-On `CONTEXT_REVISION_CHANGED`, bootstrap again before making decisions that depend on current truth.
+On `CONTEXT_REVISION_CHANGED`, refresh the session (`POST /v1/sessions/{id}/refresh`, `akp session refresh`) and bootstrap again before making decisions that depend on current truth.
 
 If a claim fence is stale, reacquire the work scope instead of retrying the old write.
 

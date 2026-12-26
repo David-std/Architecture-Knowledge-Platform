@@ -18,6 +18,8 @@ export interface OllamaWriterPhaseTiming {
   chatMs: number | null;
   totalMs: number;
 }
+/** The one being answered and those that wait for it. */
+const MAX_ASKED_AT_ONCE = 8;
 const HEX = /^[0-9a-f]{64}$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const MODEL = /^[a-zA-Z0-9_.:-]{1,100}$/u;
@@ -60,8 +62,9 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
   private readonly base: "http://127.0.0.1:11434" | "http://127.0.0.1:11439";
   /** Whole-call budget (pin + chat); a cold model or long context needs more. */
   private readonly timeoutMs: number;
-  /** One resident model call at a time: reject concurrent GPU overload. */
-  private inFlight = false;
+  /** One call at a time, so as not to overload the card; the rest wait. */
+  private turn: Promise<unknown> = Promise.resolve();
+  private asked = 0;
   private lastPhaseTiming: OllamaWriterPhaseTiming | null = null;
   /** Local diagnostic access only; never serialize or return via API. */
   getLastPhaseTiming(): OllamaWriterPhaseTiming | null {
@@ -99,9 +102,19 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
     this.modelDigestSha256 = config.modelDigestSha256;
     this.codeCommitSha = config.codeCommitSha;
   }
+  /** Questions asked at once are answered in order, up to a limit. */
   async generate(requestBytes: Uint8Array): Promise<Uint8Array> {
-    assert(!this.inFlight, "PROVIDER_BUSY");
-    this.inFlight = true;
+    assert(this.asked < MAX_ASKED_AT_ONCE, "PROVIDER_BUSY");
+    this.asked += 1;
+    const answer = this.turn.then(() => this.answer(requestBytes));
+    this.turn = answer.catch(() => undefined);
+    try {
+      return await answer;
+    } finally {
+      this.asked -= 1;
+    }
+  }
+  private async answer(requestBytes: Uint8Array): Promise<Uint8Array> {
     this.lastPhaseTiming = null;
     const started = performance.now();
     let pinStarted: number | null = null;
@@ -170,7 +183,7 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
         signal,
         redirect: "error",
       });
-      // Retain the single-flight lease through body consumption, not only
+      // Keep the turn through body consumption, not only
       // until response headers arrive. finally must run after this settles.
       const result = await capped(provider, 262144);
       phase = "DONE";
@@ -192,7 +205,6 @@ export class PinnedOllamaAnswerWriter implements AnswerWriterProvider {
             : Math.round(performance.now() - chatStarted),
         totalMs: Math.round(performance.now() - started),
       });
-      this.inFlight = false;
     }
   }
 }

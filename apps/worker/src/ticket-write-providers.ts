@@ -206,6 +206,8 @@ export interface JiraTicketWritePortOptions {
   fetchImpl?: FetchLike;
 }
 
+const DEFAULT_ISSUE_TYPE = "Task";
+
 export class JiraTicketWritePort implements TicketWritePort {
   private readonly fetchImpl: FetchLike;
   private readonly baseUrl: string;
@@ -266,7 +268,7 @@ export class JiraTicketWritePort implements TicketWritePort {
    * reported with the names that exist instead of sent to be refused.
    */
   private async issueTypeId(project: string): Promise<string> {
-    const wanted = (this.options.issueType ?? "Task").trim();
+    const wanted = (this.options.issueType ?? DEFAULT_ISSUE_TYPE).trim();
     const response = await this.get(
       `${this.baseUrl}/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes?maxResults=100`,
     );
@@ -279,7 +281,12 @@ export class JiraTicketWritePort implements TicketWritePort {
       (stringValue(value) ?? "").normalize("NFC").toLowerCase();
     const match =
       types.find((type) => key(type.name) === key(wanted)) ??
-      types.find((type) => key(type.untranslatedName) === key(wanted));
+      types.find((type) => key(type.untranslatedName) === key(wanted)) ??
+      // A project made in another language only knows its own words. When
+      // nobody asked for a type, its first ordinary one: not an epic.
+      (wanted === DEFAULT_ISSUE_TYPE
+        ? types.find((type) => type.hierarchyLevel === 0)
+        : undefined);
     const id = match ? stringValue(match.id) : null;
     if (id) return id;
     throw new TicketProviderError(

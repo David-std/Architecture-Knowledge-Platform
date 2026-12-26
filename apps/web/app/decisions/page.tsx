@@ -24,7 +24,9 @@ import {
 } from "../../lib/work-labels";
 import { ActionResult } from "./action-result";
 import { ContextNotice } from "./context-notice";
-import { createDecision } from "./actions";
+import { createDecision, openSession } from "./actions";
+import { Drawer } from "../components/drawer";
+import { NoBase } from "../components/no-base";
 import { Record, Records } from "../work/records";
 import { DecisionPreview } from "./decision-preview";
 
@@ -83,6 +85,30 @@ const OPEN_STATES = [
   "PENDING_REVIEW",
 ];
 
+function SessionForm({
+  vault,
+}: {
+  vault: { id: string; name: string; space_id: string };
+}) {
+  return (
+    <form action={openSession} className="work-form">
+      <input type="hidden" name="vaultId" value={vault.id} />
+      <input type="hidden" name="spaceId" value={vault.space_id} />
+      <Field label={t("Para qué es")}>
+        <input
+          name="purpose"
+          required
+          maxLength={400}
+          placeholder={t("Elegir la cola de los pagos")}
+        />
+      </Field>
+      <button type="submit" className="button-primary">
+        {t("Abrir la sesión")}
+      </button>
+    </form>
+  );
+}
+
 export default async function DecisionsPage({
   searchParams,
 }: {
@@ -97,7 +123,7 @@ export default async function DecisionsPage({
   const query = await searchParams;
   const [sessionsResponse, { vaults, chosen }] = await Promise.all([
     akp<{ sessions: Session[] }>("/v1/sessions"),
-    akpVaults<{ id: string; name: string }>(),
+    akpVaults<{ id: string; name: string; space_id: string }>(),
   ]);
   const baseName = (id: string) =>
     vaults.find((vault) => vault.id === id)?.name ?? "";
@@ -118,15 +144,25 @@ export default async function DecisionsPage({
             "Cada decisión pasa por consulta y revisión antes de publicarse.",
           )}
         />
-        <Empty
-          action={
-            <Link className="button" href="/agents#conectar">
-              {t("Conectar un asistente")}
-            </Link>
-          }
-        >
-          {t`Una decisión se toma dentro de una sesión de trabajo, y en ${vaults[0]?.name ?? t("esta base")} no tienes ninguna. La abre tu asistente al empezar una tarea, o te añade a la suya quien lleva el trabajo.`}
-        </Empty>
+        <ActionResult error={query.error} />
+        {vaults[0] ? (
+          <Empty
+            scene="ways"
+            action={
+              <Drawer
+                label={t("Abrir una sesión")}
+                icon="add"
+                className="button-primary"
+              >
+                <SessionForm vault={vaults[0]} />
+              </Drawer>
+            }
+          >
+            {t`Una decisión se toma dentro de una sesión de trabajo, y en ${vaults[0].name} no tienes ninguna.`}
+          </Empty>
+        ) : (
+          <NoBase scene="ways" />
+        )}
       </main>
     );
   }
@@ -152,6 +188,7 @@ export default async function DecisionsPage({
   );
 
   const principalName = principalNamer(state.principals);
+  const ofVault = vaults.find(({ id }) => id === selected.vaultId);
   const roleOf = (principal: Principal) =>
     state.participants?.find((person) => person.user_id === principal.user_id)
       ?.role;
@@ -196,7 +233,11 @@ export default async function DecisionsPage({
         }
       />
       <ActionResult notice={query.notice} error={query.error} />
-      <ContextNotice status={state.contextRevision.status} />
+      <ContextNotice
+        status={state.contextRevision.status}
+        sessionId={selected.id}
+        back={listHref}
+      />
 
       <div className="split has-log">
         <div className="split-list log">
@@ -236,6 +277,11 @@ export default async function DecisionsPage({
                     ))}
                   </ul>
                 </details>
+              ) : null}
+              {ofVault ? (
+                <Drawer label={t("Abrir otra sesión")} icon="add">
+                  <SessionForm vault={ofVault} />
+                </Drawer>
               ) : null}
             </div>
           </section>

@@ -29,6 +29,7 @@ import {
   type MapLink,
   type MapNode,
   type MappedProject,
+  type TicketPlace,
   type PlaceAnswer,
   type Where,
 } from "../../lib/code-map";
@@ -59,12 +60,14 @@ const NO_LINKS: MapLink[] = [];
 export function CodeScreen({
   projects: all,
   managed,
+  places,
   bases,
 }: {
   /** Those of the base in use. */
   projects: readonly MappedProject[];
   /** Those of every base, to add, open and take out. */
   managed: readonly MappedProject[];
+  places: readonly TicketPlace[];
   bases: readonly CodeBase[];
 }) {
   const projects = useMemo(() => all.filter(({ map }) => map), [all]);
@@ -289,7 +292,7 @@ export function CodeScreen({
             </select>
           </label>
         ) : null}
-        <Repositories projects={managed} bases={bases} />
+        <Repositories places={places} projects={managed} bases={bases} />
         <CodeSearch
           project={project}
           label={t("Buscar un archivo o una función")}

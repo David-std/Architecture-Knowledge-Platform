@@ -1,3 +1,4 @@
+import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Icon } from "../../components/icons";
 import { RawData } from "../../components/raw-data";
@@ -6,7 +7,6 @@ import { akp, akpOptional } from "../../../lib/api";
 import { quantity } from "../../../lib/work-labels";
 import { roleLabel } from "../../../lib/labels";
 import { Empty, Notice, PageHeader, TechDetails } from "../../components/ui";
-import { NO_BASES } from "../no-bases";
 import { BaseForm } from "../../components/base-form";
 import type { BaseCover } from "../../../lib/reading-room";
 import { ConfirmSubmit } from "../../components/confirm-submit";
@@ -143,7 +143,7 @@ export default async function SpacesPage({
           <p>{result.text}</p>
         </Notice>
       ) : null}
-      {mine.organizations.length ? null : <Empty>{NO_BASES()}</Empty>}
+      {mine.organizations.length ? null : <NoBase scene="gate" />}
       {mine.organizations.map((organization) => (
         <section
           key={organization.id}

@@ -11,7 +11,7 @@ This page says what is on by default, what an operator can turn on, what is beta
 - Team Context sessions with pinned revisions, work claims with lease and fencing, structured handoffs, offline snapshots and governed promotion of findings.
 - A first-party Software Delivery Workspace Profile covering work, software, decisions, incidents, builds, deployments and tests.
 - Read-only vault import, immutable source ingestion from the browser, CLI or API, and structured document extraction with OCR.
-- Exact, alias and lexical retrieval by default; optional multilingual semantic retrieval; an optional entity graph (beta); typed graph traversal for impact analysis; code traversal; bounded ContextPackets and cited answers.
+- Exact, alias and lexical retrieval by default; multilingual search by meaning, with a small local model that `.env.example` turns on; an optional entity graph (beta); typed graph traversal for impact analysis; code traversal; bounded ContextPackets and cited answers.
 - A map of each repository, made on the computer that has it and sent without its source: symbols and their uses, paths, what a change reaches and its tests.
 - Append-only bi-temporal truth, point-in-time queries, support validation and suppression of stale derived state before ranking.
 - Git-backed proposals, review, validation, publication and rollback, with team policies that decide what agents and people may approve.
@@ -35,7 +35,7 @@ This page says what is on by default, what an operator can turn on, what is beta
 | Reading of the first passages         | Optional (`AKP_PASSAGE_READER_ENABLED`); on in `.env.example` and the team node | Orders better and takes back doubtful confirmations. Adds about two seconds on a laptop         |
 | Query router                          | Default                                                                         | Only adds channels; never takes away the exact and lexical ones                                 |
 | Translation of the question           | Optional (`AKP_QUERY_TRANSFORM_PROVIDER`), per base                             | An assistant gets the same by sending the question in both languages (`alsoAs`)                 |
-| Answers with exact citations          | Optional; written by each person's assistant, a local model or a paid service   | Every statement cites its passage and is checked before it is shown                             |
+| Answers with exact citations          | On; written by each person's assistant, a local model or a paid service         | Every statement cites its passage and is checked before it is shown                             |
 | Search at a past date                 | Default, for requests that send `asOf`                                          | Only over published knowledge                                                                   |
 | Document relations                    | Default for impact, navigation, replacements and conflicts                      | They do not order ordinary searches                                                             |
 | Entity graph                          | **Beta**, per base (`hybrid.entityGraph`)                                       | Needs a model that extracts relations, and a person who approves them                           |

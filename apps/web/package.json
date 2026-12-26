@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build && node scripts/copy-standalone-assets.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",

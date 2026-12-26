@@ -22,6 +22,8 @@ export interface MappedProject {
   vaultId: string;
   /** Where people open it; null when it was mapped without a remote. */
   repositoryUrl: string | null;
+  /** Where its tickets go, when someone has said it. */
+  tickets: { connectorId: string; target: string } | null;
   map: CodeMapRecord | null;
 }
 
@@ -99,18 +101,24 @@ export async function saveCodeMap(
       current?.id !== mapId ||
       !["ACTIVE", "REQUESTED"].includes(current.status ?? "")
     ) {
-      await client.query("update projects set metadata=$2::jsonb where id=$1", [
-        projectId,
-        JSON.stringify({
-          commit: input.commit,
-          codeGraph: {
-            ...input.graph,
-            mapId,
-            sourceRevision: input.commit,
-            status: "REQUESTED",
-          },
-        }),
-      ]);
+      await client.query(
+        `update projects
+            set metadata=$2::jsonb || jsonb_strip_nulls(
+                  jsonb_build_object('tickets',metadata->'tickets'))
+          where id=$1`,
+        [
+          projectId,
+          JSON.stringify({
+            commit: input.commit,
+            codeGraph: {
+              ...input.graph,
+              mapId,
+              sourceRevision: input.commit,
+              status: "REQUESTED",
+            },
+          }),
+        ],
+      );
       await appendOutboxEvent(client, {
         eventType: "CodeGraphRefreshRequested",
         resourceId: projectId,
@@ -155,6 +163,23 @@ export async function addProject(
     [input.spaceId, input.vaultId, input.slug, input.repositoryUrl],
   );
   return added.rows[0] ?? null;
+}
+
+/** Says where the tickets of a repository go, or that nobody has said it. */
+export async function setProjectTickets(
+  db: Postgres,
+  input: {
+    projectId: string;
+    tickets: { connectorId: string; target: string } | null;
+  },
+): Promise<void> {
+  await db.pool.query(
+    `update projects
+        set metadata=(metadata-'tickets') || jsonb_strip_nulls(
+              jsonb_build_object('tickets',$2::jsonb))
+      where id=$1`,
+    [input.projectId, input.tickets && JSON.stringify(input.tickets)],
+  );
 }
 
 /** Changes where people open a repository. */
@@ -223,6 +248,7 @@ export async function listMappedProjects(
     space_id: string;
     vault_id: string;
     repository_url: string | null;
+    tickets: { connectorId: string; target: string } | null;
     map_id: string | null;
     commit_sha: string;
     dirty: boolean;
@@ -231,7 +257,8 @@ export async function listMappedProjects(
     current_since: Date;
   }>(
     `select p.id,p.slug,p.space_id,p.vault_id,
-            p.metadata->>'repositoryUrl' repository_url,m.id map_id,m.commit_sha,
+            p.metadata->>'repositoryUrl' repository_url,
+            p.metadata->'tickets' tickets,m.id map_id,m.commit_sha,
             m.dirty,m.files,m.symbols,m.current_since
        from projects p
        left join lateral (
@@ -248,6 +275,7 @@ export async function listMappedProjects(
     spaceId: row.space_id,
     vaultId: row.vault_id,
     repositoryUrl: row.repository_url,
+    tickets: row.tickets,
     map: row.map_id
       ? {
           id: row.map_id,

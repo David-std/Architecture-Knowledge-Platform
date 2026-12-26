@@ -1,3 +1,6 @@
+import { can } from "../../lib/can";
+import { NoAccess } from "../components/if-may";
+import { NoBase } from "../components/no-base";
 import { t } from "../../lib/i18n";
 import { knownReferences } from "../../lib/known-references";
 import { akpVaults } from "../../lib/api";
@@ -28,14 +31,16 @@ export default async function AuthorPage() {
           "Un documento nuevo o corregido. Nadie lo cita hasta que se apruebe.",
         )}
       />
-      {result.vaults.length ? (
+      {result.vaults.length && !(await can("knowledge:propose")) ? (
+        <NoAccess scene="workshop">
+          {t(
+            "Tu rol permite consultar. Para proponer documentos, pide el de colaboración.",
+          )}
+        </NoAccess>
+      ) : result.vaults.length ? (
         <AuthoringForm vaults={result.vaults} known={known} />
       ) : (
-        <Empty>
-          {t(
-            "Todavía no tienes acceso a ninguna base. Pídeselo a quien administra el equipo.",
-          )}
-        </Empty>
+        <NoBase scene="workshop" />
       )}
     </main>
   );

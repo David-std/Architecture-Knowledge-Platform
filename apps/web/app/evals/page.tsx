@@ -1,3 +1,5 @@
+import { NoAccess } from "../components/if-may";
+import { IfMay } from "../components/if-may";
 import Link from "next/link";
 import { akp, akpOptional, akpVaults } from "../../lib/api";
 import { placesOf, wasRun, type EvalRun } from "../../lib/evaluation";
@@ -204,9 +206,11 @@ export default async function EvalsPage({
             ) : (
               <Empty
                 action={
-                  <Link className="button" href="/ingest">
-                    {t("Añadir fuentes")}
-                  </Link>
+                  <IfMay permission="source:write">
+                    <Link className="button" href="/ingest">
+                      {t("Añadir fuentes")}
+                    </Link>
+                  </IfMay>
                 }
               >
                 {t("Esta base todavía no tiene documentos aprobados.")}
@@ -337,9 +341,9 @@ export default async function EvalsPage({
           ) : null}
         </>
       ) : (
-        <Empty>
-          {t("Evalúa una base quien tiene permiso para lanzar evaluaciones.")}
-        </Empty>
+        <NoAccess scene="measure">
+          {t("Aquí entra quien puede lanzar evaluaciones.")}
+        </NoAccess>
       )}
     </main>
   );

@@ -1,3 +1,5 @@
+import { NoAccess } from "../../components/if-may";
+import { NoBase } from "../../components/no-base";
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
 import { Drawer } from "../../components/drawer";
@@ -23,7 +25,6 @@ import {
   TechDetails,
 } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
-import { NO_BASES } from "../no-bases";
 import { ExceptionForm } from "./exception-form";
 import { resetTeamPolicy, saveAgentLifetime, saveTeamPolicy } from "./actions";
 
@@ -55,7 +56,7 @@ export default async function TeamPoliciesPage({
     return (
       <main className="admin-page">
         <PageHeader title={t("Políticas del equipo")} help={DESCRIPTION()} />
-        <Empty>{NO_BASES()}</Empty>
+        <NoBase scene="gate" />
       </main>
     );
   }
@@ -104,14 +105,9 @@ export default async function TeamPoliciesPage({
         </Notice>
       ) : null}
       {!view ? (
-        <>
-          <Empty>
-            {t(
-              "Solo quien administra todo el espacio y esta base puede ver y cambiar sus políticas.",
-            )}
-          </Empty>
-          <TechDetails items={[[t("Respuesta"), unavailable]]} />
-        </>
+        <NoAccess scene="ways">
+          {t("Aquí entra quien administra todo el espacio.")}
+        </NoAccess>
       ) : (
         <>
           <div className="policies">

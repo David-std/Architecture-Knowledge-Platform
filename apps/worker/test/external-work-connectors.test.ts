@@ -18,6 +18,28 @@ function jsonResponse(value: unknown, status = 200): Response {
   });
 }
 
+it("never sends Jira a search without a limit", async () => {
+  const sent: string[] = [];
+  const connector = new JiraCloudSourceConnector({
+    baseUrl: "https://team.atlassian.net",
+    authorizationHeader: "Basic x",
+    fetchImpl: async (_url, init) => {
+      sent.push(String(JSON.parse(String(init?.body)).jql));
+      return new Response(JSON.stringify({ issues: [], isLast: true }));
+    },
+  });
+  await collect(
+    connector.pull({
+      scope: {},
+      target: { kind: "OPAQUE_CURSOR", value: "2026-09-28T06:00:00.000Z" },
+      pageSize: 10,
+    }),
+  );
+  expect(sent).toEqual([
+    'updated >= "1970-01-02" ORDER BY updated ASC, key ASC',
+  ]);
+});
+
 describe("external work source connectors", () => {
   it("maps Jira issues as read-only verified provider references with mapped ACL provenance", async () => {
     const fetchImpl = vi.fn(

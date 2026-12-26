@@ -1,3 +1,4 @@
+import { actionSettingsOf } from "./ticket-write-back.js";
 import type { Postgres } from "./index.js";
 import {
   accountsOfCredentials,
@@ -29,7 +30,33 @@ export interface ToolConnection {
     enabled: boolean;
     mode: "DRY_RUN" | "LIVE";
     account: string | null;
+    /** Where it may create tickets. */
+    targets: Array<{ id: string; name: string }>;
   } | null;
+}
+
+/** What was chosen for writing; GitHub starts from the repositories it reads. */
+function writeTargets(row: {
+  source_system: ToolProvider;
+  provider_config: Record<string, unknown>;
+  action_settings: unknown;
+}): Array<{ id: string; name: string }> {
+  const settings = actionSettingsOf(row.action_settings);
+  const { repositories } = row.provider_config;
+  const read =
+    row.source_system === "github" && Array.isArray(repositories)
+      ? repositories.map(String)
+      : null;
+  const chosen = settings.createIssueTargets;
+  const targets = !read
+    ? chosen
+    : chosen.length
+      ? chosen.filter((target) => read.includes(target))
+      : read;
+  return targets.map((id) => ({
+    id,
+    name: settings.createIssueTargetNames[id] ?? id,
+  }));
 }
 
 /** The Jira, Linear and GitHub connections of these vaults. */
@@ -53,13 +80,14 @@ export async function listToolConnections(
     enabled: boolean | null;
     mode: "DRY_RUN" | "LIVE";
     write_credential_ref: string | null;
+    action_settings: unknown;
   }>(
     `select r.id,r.space_id,r.vault_id,r.source_system,r.connector_key,r.state,
             r.credential_ref,r.provider_config,c.provider_health,
             c.provider_last_success_at,c.provider_last_error_code,
             (select count(*)::int from source_connector_objects o
               where o.connector_id=r.id and o.lifecycle='ACTIVE') objects,
-            w.enabled,w.mode,w.write_credential_ref
+            w.enabled,w.mode,w.write_credential_ref,w.action_settings
        from source_connector_registrations r
        left join source_connector_checkpoints c on c.connector_id=r.id
        left join ticket_write_back_connectors w on w.connector_id=r.id
@@ -94,6 +122,7 @@ export async function listToolConnections(
           enabled: row.enabled === true,
           mode: row.mode,
           account: accounts.get(row.write_credential_ref)?.account ?? null,
+          targets: writeTargets(row),
         }
       : null,
   }));

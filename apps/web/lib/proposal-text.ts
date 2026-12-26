@@ -280,6 +280,15 @@ const POSITION =
 const CLOSING_NOTE =
   "This draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";
 
+const CLOSING_TEXT = new RegExp(
+  `(?:^|\\n)\\s*(?:#+ Uncertainty\\s+)?${CLOSING_NOTE.replace(/[.]/gu, "\\.").replace(/ /gu, "\\s+")}`,
+  "u",
+);
+
+/** A passage without that note, which AKP adds and the source does not say. */
+export const withoutClosing = (passage: string): string =>
+  passage.replace(CLOSING_TEXT, "").trimEnd() || passage;
+
 /** The fixed note ingestion ends its drafts with, word for word, or -1. */
 export function generatedClosing(blocks: readonly TextBlock[]): number {
   const at = blocks.length - 2;
