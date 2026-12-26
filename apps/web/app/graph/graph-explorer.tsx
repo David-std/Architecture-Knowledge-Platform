@@ -75,7 +75,7 @@ export function GraphExplorer({
     <div className="graph columns">
       <div className="stars">
         <div className="sky" />
-        <p className="stars-placing" role="status">
+        <p className="stars-placing is-alone" role="status">
           {t("Cargando…")}
         </p>
       </div>
