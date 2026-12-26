@@ -1,3 +1,4 @@
+import rateLimit from "@fastify/rate-limit";
 import { buildCommit } from "./build-commit.js";
 import {
   deploymentEmbedding,
@@ -23,7 +24,6 @@ import { fileURLToPath } from "node:url";
 import { loadApiRuntimeConfig } from "./runtime-config.js";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
-import rateLimit from "@fastify/rate-limit";
 import {
   Postgres,
   documentModelBoundaries,
@@ -82,6 +82,7 @@ import { registerWorkspacePresenceRoutes } from "./routes/workspace-presence.js"
 import { registerGovernanceRoutes } from "./routes/governance.js";
 import { registerOperatorRoutes } from "./routes/operator.js";
 import { registerAuthentication } from "./auth.js";
+import { limitRefusedCredentials, limitRequests } from "./request-limit.js";
 import { registerWriteIdempotency } from "./idempotency.js";
 import { registerConnectionRoutes } from "./routes/connections.js";
 import { registerAccountRoutes } from "./routes/account.js";
@@ -325,10 +326,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     methods: ["GET", "POST", "OPTIONS"],
     credentials: true,
   });
-  void app.register(rateLimit, {
-    max: runtimeConfig.rateLimitMax,
-    timeWindow: "1 minute",
-  });
+  // Creating accounts keeps its own count with this.
+  void app.register(rateLimit, { global: false });
+  limitRefusedCredentials(app, runtimeConfig.requestsPerMinute);
 
   app.get("/health/liveness", async () => ({ status: "UP" }));
   app.get("/health/readiness", async (_request, reply) => {
@@ -361,6 +361,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   });
 
   registerAuthentication(app, db);
+  limitRequests(app, runtimeConfig.requestsPerMinute);
   registerWriteIdempotency(app, db);
   registerWebAuthRoutes(app, db);
   registerSchemaGovernanceRoutes(app, db);

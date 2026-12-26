@@ -5,6 +5,7 @@ const redirect = vi.fn((destination: string): never => {
 });
 
 const cookieValues = new Map<string, string>();
+const arrived = new Headers();
 
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({
@@ -12,6 +13,7 @@ vi.mock("next/headers", () => ({
       cookieValues.has(name) ? { value: cookieValues.get(name) } : undefined,
     ),
   })),
+  headers: vi.fn(async () => arrived),
 }));
 
 vi.mock("next/navigation", () => ({ redirect }));
@@ -88,5 +90,25 @@ describe("AKP web authentication boundary", () => {
     expect(headers[1]?.["content-type"]).toBeUndefined();
     expect(headers[1]?.["x-csrf-token"]).toBe("csrf-value");
     expect(headers[2]?.["content-type"]).toBe("application/json");
+  });
+
+  it("says whose address the request came from", async () => {
+    cookieValues.set("akp_session", "session-value");
+    arrived.set("x-forwarded-for", "203.0.113.7");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { akp } = await import("./api.js");
+    await akp("/v1/resource");
+    arrived.delete("x-forwarded-for");
+    await akp("/v1/resource");
+    const sent = fetchMock.mock.calls.map(
+      (call) =>
+        (call as unknown as [string, RequestInit])[1].headers as Record<
+          string,
+          string
+        >,
+    );
+    expect(sent[0]?.["x-forwarded-for"]).toBe("203.0.113.7");
+    expect(sent[1]).not.toHaveProperty("x-forwarded-for");
   });
 });
