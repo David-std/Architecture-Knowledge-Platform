@@ -262,10 +262,24 @@ export class JiraCloudSourceConnector implements SourceConnectorPort {
     );
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`JIRA_HTTP_${response.status}`);
-    return jiraIssueToObject(
+    const issue = jiraIssueToObject(
       jsonObject(await response.json()),
       this.options.baseUrl,
     );
+    const jql = this.options.jql?.trim();
+    if (!jql) return issue;
+    // The key may still read an issue that left what the connection reads: a
+    // project taken off it, or another one the issue was moved to.
+    const { issues } = await this.request("/rest/api/3/search/jql", {
+      method: "POST",
+      body: JSON.stringify({
+        jql: `(${jql}) AND id = ${JSON.stringify(issue.objectId)}`,
+        maxResults: 1,
+        fields: ["updated"],
+      }),
+    });
+    if (!Array.isArray(issues)) throw new Error("JIRA_ISSUE_READ_INVALID");
+    return issues.length ? issue : null;
   }
 
   async verifyWebhook(
@@ -506,9 +520,7 @@ export class LinearSourceConnector implements SourceConnectorPort {
               ...(from ? { gt: from } : {}),
               lte: input.target.value,
             },
-            ...(this.options.teams?.length
-              ? { team: { id: { in: [...this.options.teams] } } }
-              : {}),
+            ...this.teamFilter(),
           },
         },
       );
@@ -523,6 +535,13 @@ export class LinearSourceConnector implements SourceConnectorPort {
     } while (after);
   }
 
+  /** An issue of a team that is not read any more is missing, as a pull has it. */
+  private teamFilter() {
+    return this.options.teams?.length
+      ? { team: { id: { in: [...this.options.teams] } } }
+      : {};
+  }
+
   async fetchById(
     input: SourceConnectorFetchInput,
   ): Promise<SourceConnectorObject | null> {
@@ -534,7 +553,7 @@ export class LinearSourceConnector implements SourceConnectorPort {
           nodes{${LINEAR_ISSUE_FIELDS}}
         }
       }`,
-      { filter: { id: { eq: input.objectId } } },
+      { filter: { id: { eq: input.objectId }, ...this.teamFilter() } },
     );
     const { nodes } = jsonObject(data.issues);
     if (!Array.isArray(nodes)) throw new Error("LINEAR_ISSUE_READ_INVALID");
