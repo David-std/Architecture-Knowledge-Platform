@@ -247,4 +247,29 @@ describeDb("search without accents", () => {
     expect(before).toHaveLength(2);
     expect(after.rows).toEqual(before);
   });
+
+  it("takes a text with more different words than a vector holds", async () => {
+    const codes = (count: number) =>
+      Array.from({ length: count }, (_, index) => `código${index + 100_000}`);
+    const read = async (text: string) => {
+      const result = await db.pool.query<{ words: string[] }>(
+        "select tsvector_to_array(akp_search_vector($1)) words",
+        [text],
+      );
+      return result.rows[0]!.words;
+    };
+    // Everything while it fits, and never half a word.
+    expect(await read(codes(20_000).join(" "))).toHaveLength(20_000);
+    const long = new Set(await read(codes(100_000).join(" ")));
+    expect(long.size).toBeGreaterThan(20_000);
+    expect([...long].filter((word) => !/^codigo\d{6}$/u.test(word))).toEqual(
+      [],
+    );
+    // One such document used to stop the import of its whole base.
+    await db.pool.query(
+      "update knowledge_documents set body_cache=$2 where id=$1",
+      [documents.unaccented, codes(100_000).join("\n")],
+    );
+    expect(await lexical("codigo100007")).toEqual([documents.unaccented]);
+  });
 });

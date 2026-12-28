@@ -25,30 +25,63 @@ $function$;
 -- Repeats the expression above instead of calling it: a restore fills the
 -- generated columns with an empty search path, where the call would not
 -- resolve.
+--
+-- PostgreSQL refuses a vector of more than one megabyte, which a table of
+-- some fifty thousand different codes reaches, and with it the whole document
+-- and the whole import. A long text is therefore read by pieces, and what
+-- comes after its vector is full is left out: that text is still found by its
+-- passages, which have vectors of their own.
 create or replace function akp_search_vector(value text)
 returns tsvector
-language sql
+language plpgsql
 immutable
 strict
 parallel safe
 as $function$
-  select pg_catalog.to_tsvector(
-    'pg_catalog.simple'::pg_catalog.regconfig,
-    pg_catalog.normalize(
-      pg_catalog.regexp_replace(
-        pg_catalog.normalize(value, 'NFD'), '[\u0300-\u036f]+', '', 'g'
+declare
+  clean text := pg_catalog.normalize(
+    regexp_replace(
+      pg_catalog.normalize(
+        case when octet_length(value) <= 180000 then value
+             else left(value, 3000000) end,
+        'NFD'
       ),
-      'NFC'
-    )
-  )
+      '[\u0300-\u036f]+', '', 'g'
+    ),
+    'NFC'
+  );
+  size integer := length(clean);
+  piece integer := 60000;
+  first integer := 1;
+  last integer;
+  vector tsvector := ''::tsvector;
+begin
+  if octet_length(clean) <= 180000 then
+    return to_tsvector('simple'::regconfig, clean);
+  end if;
+  while first <= size and pg_column_size(vector) < 450000 loop
+    -- Up to the end of the word where the piece ends.
+    last := first + piece - 1;
+    if last < size then
+      last := last + coalesce(
+        length(substring(substr(clean, last + 1, 2000) from '^[^\s]*')), 0
+      );
+    end if;
+    vector := vector || to_tsvector(
+      'simple'::regconfig, substr(clean, first, last - first + 1)
+    );
+    first := last + 1;
+  end loop;
+  return vector;
+end
 $function$;
 
 comment on function akp_search_text(text) is
   'Text as search compares it: without accents.';
 comment on function akp_search_vector(text) is
-  'Search vector of a text with the simple configuration and without accents.';
+  'Search vector of a text with the simple configuration and without accents; of a very long text, as much as fits.';
 
--- Every lexical_* column keeps its own expression, with the function above in
+-- Every search column keeps its own expression, with the function above in
 -- place of to_tsvector. One statement per table, so each is rewritten once.
 do $migration$
 declare
@@ -96,7 +129,8 @@ begin
              'knowledge_documents'::regclass, 'knowledge_units'::regclass
            )
        and attribute.attgenerated = 's'
-       and attribute.attname like 'lexical\_%'
+       and (attribute.attname like 'lexical\_%'
+            or attribute.attname = 'search_vector')
        and not attribute.attisdropped
      group by attribute.attrelid
   loop
