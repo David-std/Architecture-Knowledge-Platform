@@ -526,14 +526,19 @@ export class LinearSourceConnector implements SourceConnectorPort {
   async fetchById(
     input: SourceConnectorFetchInput,
   ): Promise<SourceConnectorObject | null> {
+    // As a search: `issue(id:)` answers a deleted issue, or one the key no
+    // longer sees, with an error, which would read as an outage.
     const data = await this.graphql(
-      `query Issue($id:String!){
-        issue(id:$id){${LINEAR_ISSUE_FIELDS}}
+      `query Issue($filter:IssueFilter!){
+        issues(first:1,filter:$filter,includeArchived:true){
+          nodes{${LINEAR_ISSUE_FIELDS}}
+        }
       }`,
-      { id: input.objectId },
+      { filter: { id: { eq: input.objectId } } },
     );
-    if (!data.issue) return null;
-    return linearIssueToObject(jsonObject(data.issue));
+    const { nodes } = jsonObject(data.issues);
+    if (!Array.isArray(nodes)) throw new Error("LINEAR_ISSUE_READ_INVALID");
+    return nodes.length ? linearIssueToObject(jsonObject(nodes[0])) : null;
   }
 
   async verifyWebhook(

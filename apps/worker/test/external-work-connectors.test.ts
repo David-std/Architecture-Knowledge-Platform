@@ -285,7 +285,7 @@ describe("external work source connectors", () => {
         },
       },
       { issue: null },
-    ];
+    ].map(({ issue }) => ({ issues: { nodes: issue ? [issue] : [] } }));
     const queries: string[] = [];
     const fetchImpl = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {
@@ -316,6 +316,8 @@ describe("external work source connectors", () => {
       connector.fetchById({ scope: {}, objectId: "lin-gone" }),
     ).resolves.toBeNull();
     expect(queries[0]).toContain("trashed archivedAt");
+    // `issue(id:)` is never null in Linear's schema: absence is an error there.
+    expect(queries[0]).toMatch(/issues\(first:1.*includeArchived:true/u);
   });
 
   it("maps Linear GraphQL issues and advances cursor pagination without write-back", async () => {

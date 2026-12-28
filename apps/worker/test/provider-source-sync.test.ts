@@ -363,17 +363,21 @@ describe("provider source sync", () => {
     const fetchImpl = vi.fn(async () =>
       Response.json({
         data: {
-          issue: {
-            id: "lin-trashed",
-            identifier: "ENG-12",
-            title: "Trashed issue",
-            updatedAt: "2026-09-27T10:00:00.000Z",
-            archivedAt: "2026-09-27T11:00:00.000Z",
-            trashed: true,
-            url: "https://linear.app/example/issue/ENG-12",
-            team: { id: "team-1", key: "ENG" },
-            state: { name: "Todo" },
-            assignee: null,
+          issues: {
+            nodes: [
+              {
+                id: "lin-trashed",
+                identifier: "ENG-12",
+                title: "Trashed issue",
+                updatedAt: "2026-09-27T10:00:00.000Z",
+                archivedAt: "2026-09-27T11:00:00.000Z",
+                trashed: true,
+                url: "https://linear.app/example/issue/ENG-12",
+                team: { id: "team-1", key: "ENG" },
+                state: { name: "Todo" },
+                assignee: null,
+              },
+            ],
           },
         },
       }),
