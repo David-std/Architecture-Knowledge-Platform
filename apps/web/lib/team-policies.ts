@@ -157,6 +157,20 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
         "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
       ),
     },
+    DOCUMENT_ID_TAKEN: {
+      why: t(
+        "Otro documento de esta base ya tiene el mismo id, y dos no pueden compartirlo. La propuesta no se ha publicado.",
+      ),
+      next: t(
+        "Solicita cambios para que lleve un id que no se use, o recházala y propón el cambio sobre el documento que ya existe.",
+      ),
+    },
+    DOCUMENT_ID_CHANGED: {
+      why: t(
+        "Esta propuesta cambia el id de un documento que ya existe, y las referencias a él se perderían. No se ha publicado.",
+      ),
+      next: t("Solicita cambios para que conserve el id que tenía."),
+    },
   }));
 
 const POLICY_RESULTS: Record<string, string> = localized(() => ({

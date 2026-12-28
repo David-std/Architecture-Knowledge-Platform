@@ -1,5 +1,13 @@
 /** The texts of the console in English, by their Spanish. Checked by i18n.test.ts. */
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "Otro documento de esta base ya tiene el mismo id, y dos no pueden compartirlo. La propuesta no se ha publicado.":
+    "Another document of this base already has the same id, and two cannot share it. The proposal was not published.",
+  "Solicita cambios para que lleve un id que no se use, o recházala y propón el cambio sobre el documento que ya existe.":
+    "Ask for changes so that it carries an id nobody uses, or reject it and propose the change on the document that exists.",
+  "Esta propuesta cambia el id de un documento que ya existe, y las referencias a él se perderían. No se ha publicado.":
+    "This proposal changes the id of a document that exists, and the references to it would be lost. It was not published.",
+  "Solicita cambios para que conserve el id que tenía.":
+    "Ask for changes so that it keeps the id it had.",
   ", {0} de la sesión": ", {0} of the session",
   ", {0} en espera": ", {0} waiting",
   ", alojado en": ", hosted at",
