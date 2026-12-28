@@ -27,7 +27,7 @@ Fixed:
 - Restoring a backup of an earlier version also brings its database to the present one; AKP started on tables that it no longer knew.
 - Registering a base with the key of one that exists needs to administer that base, not only its space.
 - An API token given for one space does only what it can do there: some routes looked at what its person could do in the others.
-- Reading a file no longer leaves out, without a word, the tables and loose text of a web page, the content controls, accepted insertions, text boxes and inner tables of a Word document, the tables and grouped shapes of a presentation, and the sheets of a workbook that has a chart sheet or other file names. A date of a workbook reads as a date and not as a number of days. **Upgrade:** a source read before keeps its text; add the file again to read it whole.
+- Reading a file no longer leaves out, without a word, the tables and loose text of a web page, the content controls, accepted insertions, text boxes and inner tables of a Word document, the tables and grouped shapes of a presentation, and the sheets of a workbook that has a chart sheet or other file names. A date of a workbook reads as a date and not as a number of days. **Upgrade:** see the last line of this list for the files already added.
 - Files that Windows saves with a mark of their encoding are read as they are; a line that starts with a price is not a formula; and a PDF whose font gives half characters no longer fails at every attempt.
 - The extractor answers while it reads a long file: neither its health check nor the pages of other documents waited for an answer before.
 - A scan that takes more than five minutes to read, some thirty pages, is read: it failed at every attempt, whatever time its stage had.
@@ -47,6 +47,7 @@ Fixed:
 - Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
 - Search ignores accents: "politica" finds "Política", and the other way round. **Upgrade:** the first start rewrites the search columns, which takes a while on a large base; nothing has to be added or read again.
 - On a server shared by several organizations, the administrator of one could name the variable with the token of another for Jira, Linear or GitHub. The operator now says who may use each one in `AKP_CONNECTOR_CREDENTIALS`. **Upgrade:** only a server with people in more than one organization and connectors that name server variables has to set it; those connections stop until it does. Tokens pasted in the console are not affected.
+- Files uploaded before this version are read again by themselves, once, when the worker has nothing else to do; an approved document gets a proposal only when its reading gives another text, and stays as it is until somebody approves it. One that a person edited, or that came from a folder of the computer, is left for **Volver a leer**. PDFs and images read as they did.
 
 ## 0.5.0 — A workspace for the whole team
 
