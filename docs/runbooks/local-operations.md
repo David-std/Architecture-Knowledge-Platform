@@ -153,6 +153,7 @@ $env:AKP_VAULT_PATH = 'D:\Knowledge\my-vault'
 
 pnpm akp-operator vault import `
   --vault-path $env:AKP_VAULT_PATH `
+  --space-id <space-uuid> `
   --read-only `
   --report-dir reports\migration
 
