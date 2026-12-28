@@ -5644,7 +5644,7 @@ paths:
                 credentialRef:
                   type: string
                   pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                  description: Non-secret environment-variable name resolved by the API process.
+                  description: Non-secret environment-variable name resolved by the API process. Contains PEER or FEDERATION and ends in _TOKEN.
       responses:
         "201":
           description: Peer discovery metadata recorded without network contact.

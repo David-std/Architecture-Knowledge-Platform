@@ -36,6 +36,8 @@ Fixed:
 - Undoing a publication that a later one changed says so (409 `ROLLBACK_CONFLICT`) and what to do, and so do the approval of a proposal that another one overtook, that somebody already decided, or that meets another publication. The console showed a page that failed to load.
 - A search in several bases orders its matches by meaning by how close they are; every match of the first base came before the best one of the next.
 - An equation written on one line, `$$x = 1$$`, no longer takes in the rest of its section, whose paragraphs could not be found or quoted on their own.
+- The variable that holds the token of another AKP server (`credentialRef`) must now contain `PEER` or `FEDERATION` and end in `_TOKEN`, so that no other secret of the server can be sent to an address that an administrator of a space writes. A peer that uses another name must be registered again with the new one.
+- A federated server that answers and then stalls no longer holds a query past its time limit.
 
 ## 0.5.0 — A workspace for the whole team
 
