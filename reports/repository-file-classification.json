@@ -737,6 +737,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/connector-credentials.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/console-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -763,6 +768,11 @@
     },
     {
       "path": "apps/api/test/decided-kinds-facet.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/doctor.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4652,6 +4662,16 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/140_search_ignores_accents.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/141_index_unit_references.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7112,6 +7132,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/outdated-readings.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/password-credentials.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -7128,6 +7153,11 @@
     },
     {
       "path": "packages/postgres/test/schema-migrations.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/search-ignores-accents.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -7153,6 +7183,11 @@
     },
     {
       "path": "packages/postgres/test/test-database-safety.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/unit-references.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -8158,6 +8193,11 @@
     },
     {
       "path": "packages/retrieval/test/structural-context.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/support-verifier.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
