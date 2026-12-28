@@ -42,8 +42,9 @@ if [ "${1:-}" != every-day ]; then
   exit
 fi
 while :; do
-  if once; then
-    forget
+  # As a command of its own: a shell does not stop at a failure inside a
+  # function called by "if", and half a backup would pass for a good one.
+  if sh "$0"; then
     sleep 86400
   else
     echo "The backup did not finish; trying again in 15 minutes." >&2

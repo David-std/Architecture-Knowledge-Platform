@@ -7,11 +7,11 @@
  * The services of docker-compose.yml have to be running, and AKP stopped.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloneManagedRepository, sha256File } from "./restore-files.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stop = (message) => {
@@ -37,11 +37,7 @@ const manifest = JSON.parse(
 );
 for (const { name, sha256 } of manifest.files) {
   const file = path.join(from, name);
-  if (
-    !existsSync(file) ||
-    createHash("sha256").update(readFileSync(file)).digest("hex") !==
-      sha256.toLowerCase()
-  )
+  if (!existsSync(file) || (await sha256File(file)) !== sha256.toLowerCase())
     stop(`${name} is missing or is not what was saved. Nothing was changed.`);
 }
 
@@ -147,8 +143,7 @@ if (existsSync(bundle)) {
     console.log(`The approved knowledge there was is now in ${aside}`);
   }
   await mkdir(path.dirname(repository), { recursive: true });
-  run("git", ["clone", "-q", bundle, repository]);
-  run("git", ["-C", repository, "remote", "remove", "origin"]);
+  cloneManagedRepository(bundle, repository);
   console.log(`Approved knowledge restored in ${repository}`);
 } else console.log("The backup has no approved knowledge.");
 

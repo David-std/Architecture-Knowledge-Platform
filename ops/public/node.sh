@@ -18,8 +18,12 @@ case "$action" in
   backup) compose exec backup sh /usr/local/bin/backup.sh ;;
   restore)
     compose stop api worker web mcp
-    compose exec backup sh /usr/local/bin/restore.sh "$@"
-    compose up -d
+    result=0
+    compose exec backup sh /usr/local/bin/restore.sh "$@" || result=$?
+    # 3 is that nothing was changed: the node goes on as it was. After any
+    # other failure it holds half a backup, and stays stopped.
+    case "$result" in 0 | 3) compose up -d ;; esac
+    exit "$result"
     ;;
   password)
     # Asked for on screen, never written in the command.
