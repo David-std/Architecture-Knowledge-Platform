@@ -11,6 +11,7 @@ Fixed:
 - A proposal can be written while another one is being published.
 - A document can be published or imported where a removed one was, and an approved edition takes the place of the imported one. Either stopped the index of the base for good (`VAULT_DOCUMENT_IDENTITY_CONFLICT`).
 - Rebuilding the index of a base no longer leaves out of every search what was approved and still waited for the worker.
+- Importing a folder again leaves in place what was approved in AKP. It marked those documents as removed, or put the text of the folder back over the approved one. **Upgrade:** a base that was imported again after approving something recovers it by importing it once more and approving any change.
 
 ## 0.5.0 — A workspace for the whole team
 
