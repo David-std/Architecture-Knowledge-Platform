@@ -308,6 +308,11 @@ export function canAccessVault(
   return { allowed: true, pathPrefix, permissions };
 }
 
+/**
+ * Registers a vault, or changes the one that has its key. With an owner, that
+ * is only for who administers it already: administering the space does not
+ * open its private vaults, so it must not be a way to take one either.
+ */
 export async function registerVault(
   db: Postgres,
   registration: VaultRegistration,
@@ -330,6 +335,16 @@ export async function registerVault(
       permissions=excluded.permissions,visibility=excluded.visibility,
       enabled=excluded.enabled
     where vaults.space_id=excluded.space_id
+      and ($17::uuid is null
+        or exists(
+          select 1 from vault_memberships m
+           where m.vault_id=vaults.id and m.user_id=$17::uuid and m.enabled
+             and m.path_prefix is null
+             and (m.permissions ? 'admin'
+               or (m.role='ADMIN' and m.permissions='[]'::jsonb)))
+        or (vaults.visibility<>'PRIVATE' and not exists(
+          select 1 from vault_memberships m
+           where m.vault_id=vaults.id and m.user_id=$17::uuid)))
     returning id,vault_key,name,space_id,git_repository,default_branch,local_path,
               content_roots,source_roots,schema_profile,eval_pack,retrieval_config,
               permissions,visibility,enabled,current_revision,last_imported_at
@@ -351,9 +366,11 @@ export async function registerVault(
       registration.visibility,
       registration.enabled,
       randomUUID(),
+      options.ownerUserId ?? null,
     ],
   );
   const vault = result.rows[0];
+  // Of another space, or of this one but not of whoever registers it.
   if (!vault) {
     throw new Error("VAULT_KEY_OWNED_BY_DIFFERENT_SPACE");
   }

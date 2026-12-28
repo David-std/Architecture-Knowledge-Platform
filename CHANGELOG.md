@@ -25,6 +25,7 @@ Fixed:
 - A PDF whose text has a NUL, usual when a font does not name its ligatures, is read: it failed at every attempt.
 - Asking again for a source that failed gives it all its attempts; it had one, and a passing failure ended it again.
 - Restoring a backup of an earlier version also brings its database to the present one; AKP started on tables that it no longer knew.
+- Registering a base with the key of one that exists needs to administer that base, not only its space.
 
 ## 0.5.0 — A workspace for the whole team
 
