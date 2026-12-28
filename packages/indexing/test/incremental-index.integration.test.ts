@@ -757,6 +757,34 @@ describe("publications and what is already in the base", () => {
   );
 
   it.skipIf(!databaseUrl)(
+    "brings back what an import had marked as removed",
+    () =>
+      withManagedBase(async (base) => {
+        const { db, store, scope, publish, project, documents } = base;
+        await project("a.md", await publish("a.md", rule("A", "Approved.")));
+        // What importing the folder again did until version 0.5.0.
+        await db.pool.query(
+          "update knowledge_documents set lifecycle='DELETED_TOMBSTONE' where vault_id=$1",
+          [scope.vaultId],
+        );
+        await db.pool.query(
+          `update vault_index_revisions
+              set corpus_revision='folder',lexical_revision='folder' where vault_id=$1`,
+          [scope.vaultId],
+        );
+        // An import leaves no revision of Git in the index, so the worker
+        // goes over everything published at the next approval.
+        const revision = await publish("b.md", rule("B", "Later."));
+        const changes = await store.changedPathsBetween(null, revision);
+        await incrementalIndex(db, store, { ...scope, revision, changes });
+        expect(await documents()).toMatchObject([
+          { external_id: "A", lifecycle: "ACTIVE" },
+          { external_id: "B", lifecycle: "ACTIVE" },
+        ]);
+      }),
+  );
+
+  it.skipIf(!databaseUrl)(
     "publishes a new document where a removed one was",
     () =>
       withManagedBase(async ({ publish, project, documents }) => {
