@@ -61,6 +61,7 @@ import {
 import {
   ManagedRepositoryUnavailableError,
   repositoryPublicationKey,
+  RollbackConflictError,
 } from "@akp/git-store";
 import { assertSafeKnowledgePath } from "@akp/compiler";
 import {
@@ -2056,7 +2057,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             recoverySucceeded,
           },
         );
-        return reply.code(500).send({ code: "ROLLBACK_FAILED" });
+        return error instanceof RollbackConflictError
+          ? reply.code(409).send({ code: error.code })
+          : reply.code(500).send({ code: "ROLLBACK_FAILED" });
       } finally {
         await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
       }

@@ -286,6 +286,16 @@ export interface MaintenanceResult {
   health: ManagedRepositoryHealth;
 }
 
+/** Undoing a publication would undo part of a later one. Nothing changed. */
+export class RollbackConflictError extends Error {
+  readonly code = "ROLLBACK_CONFLICT";
+
+  constructor(commit: string, cause: unknown) {
+    super(`ROLLBACK_CONFLICT: ${commit}`, { cause });
+    this.name = "RollbackConflictError";
+  }
+}
+
 export class GitKnowledgeFileNotFoundError extends Error {
   constructor(revision: string, relativePath: string) {
     super(
@@ -295,9 +305,13 @@ export class GitKnowledgeFileNotFoundError extends Error {
   }
 }
 
+function gitFailureText(error: unknown): string {
+  const failure = error as Error & { stderr?: string; stdout?: string };
+  return [failure?.message, failure?.stderr, failure?.stdout].join("\n");
+}
+
 function isMissingGitPathError(error: unknown): boolean {
-  const failure = error as Error & { stderr?: string };
-  const detail = `${failure?.message ?? ""}\n${failure?.stderr ?? ""}`;
+  const detail = gitFailureText(error);
   return /path .* does not exist|exists on disk, but not in|path .* not in .* tree/i.test(
     detail,
   );
@@ -1451,7 +1465,18 @@ export class GitKnowledgeStore {
       // Git refuses to revert a commit that changed nothing.
       if (tree === before)
         await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
-      else await this.git(["revert", "--no-edit", commit]);
+      else {
+        try {
+          await this.git(["revert", "--no-edit", commit]);
+        } catch (error) {
+          const unmerged = await this.git(["ls-files", "--unmerged"]);
+          // Without a file in conflict it is still that nothing is left to
+          // undo: a later publication already did.
+          if (unmerged || /nothing to commit/iu.test(gitFailureText(error)))
+            throw new RollbackConflictError(commit, error);
+          throw error;
+        }
+      }
       return this.revision();
     });
   }

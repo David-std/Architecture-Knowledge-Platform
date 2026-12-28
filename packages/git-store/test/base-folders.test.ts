@@ -120,7 +120,13 @@ describe("bases in one managed repository", { timeout: 60_000 }, () => {
     const overtaken = await publish(store, "one\n");
     const latest = await publish(store, "two\n");
 
-    await expect(store.rollbackMain(overtaken)).rejects.toThrow();
+    await expect(store.rollbackMain(overtaken)).rejects.toMatchObject({
+      code: "ROLLBACK_CONFLICT",
+    });
+    await expect(store.rollbackMain("0".repeat(40))).rejects.not.toHaveProperty(
+      "code",
+      "ROLLBACK_CONFLICT",
+    );
     expect(await store.revision()).toBe(latest);
     expect(await git(["status", "--porcelain"])).toBe("");
 

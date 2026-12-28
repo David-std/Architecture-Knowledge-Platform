@@ -27,7 +27,10 @@ import {
 } from "../../../lib/review-manifest";
 import { describeReview } from "../../../lib/review-title";
 import { errorCode } from "../../../lib/settings";
-import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
+import {
+  APPROVAL_REFUSALS,
+  ROLLBACK_REFUSALS,
+} from "../../../lib/team-policies";
 import { quantity, reviewState, sentenceList } from "../../../lib/work-labels";
 import {
   changeReasons,
@@ -111,13 +114,18 @@ export default async function ReviewPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ refused?: string }>;
+  searchParams: Promise<{ refused?: string; kept?: string }>;
 }) {
   const { id } = await params;
-  const { refused } = await searchParams;
+  const { refused, kept } = await searchParams;
   const refusal =
     typeof refused === "string" && Object.hasOwn(APPROVAL_REFUSALS, refused)
       ? APPROVAL_REFUSALS[refused]
+      : undefined;
+  const byPolicy = refused === "REVIEW_PERSON_SELF_APPROVAL_DENIED";
+  const undoRefusal =
+    typeof kept === "string" && Object.hasOwn(ROLLBACK_REFUSALS, kept)
+      ? ROLLBACK_REFUSALS[kept]
       : undefined;
   const [review, me] = await Promise.all([
     akpPage<ReviewResponse>(`/v1/reviews/${id}`),
@@ -201,12 +209,19 @@ export default async function ReviewPage({
     "use server";
     const reason = String(formData.get("reason") ?? "").trim();
     const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
-    await akp(`/v1/reviews/${id}/rollback`, {
-      method: "POST",
-      headers: { "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ reason }),
-    });
+    let refusedCode = "";
+    try {
+      await akp(`/v1/reviews/${id}/rollback`, {
+        method: "POST",
+        headers: { "idempotency-key": idempotencyKey },
+        body: JSON.stringify({ reason }),
+      });
+    } catch (error) {
+      refusedCode = errorCode(error);
+      if (!Object.hasOwn(ROLLBACK_REFUSALS, refusedCode)) throw error;
+    }
     revalidatePath(`/reviews/${id}`);
+    redirect(`/reviews/${id}${refusedCode ? `?kept=${refusedCode}` : ""}`);
   }
 
   return (
@@ -245,21 +260,35 @@ export default async function ReviewPage({
         }
       />
 
-      {pending && refusal ? (
+      {refusal && (pending || refused === "REVIEW_ALREADY_DECIDED") ? (
         <Notice
           tone="critical"
           role="alert"
-          title={t("No puedes aprobar esta propuesta")}
+          title={
+            byPolicy
+              ? t("No puedes aprobar esta propuesta")
+              : t("No se ha publicado esta propuesta")
+          }
         >
           <p>{refusal.why}</p>
           <p>{refusal.next}</p>
-          {review.vault_id ? (
+          {byPolicy && review.vault_id ? (
             <p>
               <Link href={`/admin/team-policies?vaultId=${review.vault_id}`}>
                 {t("Ver las políticas del equipo")}
               </Link>
             </p>
           ) : null}
+        </Notice>
+      ) : null}
+      {review.status === "APPROVED" && undoRefusal ? (
+        <Notice
+          tone="critical"
+          role="alert"
+          title={t("No se ha deshecho la publicación")}
+        >
+          <p>{undoRefusal.why}</p>
+          <p>{undoRefusal.next}</p>
         </Notice>
       ) : null}
 

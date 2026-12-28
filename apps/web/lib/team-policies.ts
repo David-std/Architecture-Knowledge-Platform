@@ -171,6 +171,49 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
       ),
       next: t("Solicita cambios para que conserve el id que tenía."),
     },
+    PUBLICATION_CONFLICT: {
+      why: t(
+        "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.",
+      ),
+      next: t(
+        "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.",
+      ),
+    },
+    PUBLICATION_LOCKED: {
+      why: t(
+        "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.",
+      ),
+      next: t("Vuelve a intentarlo dentro de un momento."),
+    },
+    SOURCE_REVISION_SUPERSEDED: {
+      why: t(
+        "El archivo del que salió esta propuesta tiene una versión más nueva. No se ha publicado.",
+      ),
+      next: t("Recházala y revisa la propuesta de la versión nueva."),
+    },
+    REVIEW_ALREADY_DECIDED: {
+      why: t("Otra persona decidió esta propuesta antes que tú."),
+      next: t("Aquí ves cómo quedó."),
+    },
+  }));
+
+/** Why a publication could not be undone and what to do, for the review page. */
+export const ROLLBACK_REFUSALS: Record<string, { why: string; next: string }> =
+  localized(() => ({
+    ROLLBACK_CONFLICT: {
+      why: t(
+        "Una publicación posterior cambió los mismos documentos, y deshacer esta quitaría parte de aquella. No ha cambiado nada.",
+      ),
+      next: t(
+        "Deshaz antes la publicación posterior, o propón un cambio que deje el documento como debe quedar.",
+      ),
+    },
+    PUBLICATION_LOCKED: {
+      why: t(
+        "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.",
+      ),
+      next: t("Vuelve a intentarlo dentro de un momento."),
+    },
   }));
 
 const POLICY_RESULTS: Record<string, string> = localized(() => ({

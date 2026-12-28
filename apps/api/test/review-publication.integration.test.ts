@@ -1009,8 +1009,8 @@ validation, resubmission, or human approval.
       headers: await personWebSessionHeaders(app, headers),
       payload: { reason: "Undo the first edition" },
     });
-    expect(rollback.statusCode).toBe(500);
-    expect(rollback.json()).toEqual({ code: "ROLLBACK_FAILED" });
+    expect(rollback.statusCode).toBe(409);
+    expect(rollback.json()).toEqual({ code: "ROLLBACK_CONFLICT" });
     const stored = await db.pool.query(
       `select r.status,v.current_revision from reviews r
          join vaults v on v.id=r.vault_id where r.id=$1`,

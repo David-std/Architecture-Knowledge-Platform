@@ -1,5 +1,25 @@
 /** The texts of the console in English, by their Spanish. Checked by i18n.test.ts. */
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.":
+    "Another proposal published changes to the same documents after this one was written. It was not published, and it is back with whoever proposed it.",
+  "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.":
+    "Whoever proposed it has to redo it on the present version. You can also reject it.",
+  "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.":
+    "Another proposal is being published right now, and they are published one at a time. Nothing changed.",
+  "Vuelve a intentarlo dentro de un momento.": "Try again in a moment.",
+  "El archivo del que salió esta propuesta tiene una versión más nueva. No se ha publicado.":
+    "The file this proposal came from has a newer version. It was not published.",
+  "Recházala y revisa la propuesta de la versión nueva.":
+    "Reject it and review the proposal of the new version.",
+  "Otra persona decidió esta propuesta antes que tú.":
+    "Another person decided this proposal before you.",
+  "Aquí ves cómo quedó.": "Here you see how it ended.",
+  "Una publicación posterior cambió los mismos documentos, y deshacer esta quitaría parte de aquella. No ha cambiado nada.":
+    "A later publication changed the same documents, and undoing this one would take part of that one away. Nothing changed.",
+  "Deshaz antes la publicación posterior, o propón un cambio que deje el documento como debe quedar.":
+    "Undo the later publication first, or propose a change that leaves the document as it should be.",
+  "No se ha publicado esta propuesta": "This proposal was not published",
+  "No se ha deshecho la publicación": "The publication was not undone",
   "Otro documento de esta base ya tiene el mismo id, y dos no pueden compartirlo. La propuesta no se ha publicado.":
     "Another document of this base already has the same id, and two cannot share it. The proposal was not published.",
   "Solicita cambios para que lleve un id que no se use, o recházala y propón el cambio sobre el documento que ya existe.":
