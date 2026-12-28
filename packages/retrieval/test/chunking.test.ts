@@ -73,6 +73,18 @@ describe("hierarchical chunking", () => {
     ]);
   });
 
+  it("ends an equation written on one line where it closes", () => {
+    const units = parseKnowledgeUnits(
+      "Queue",
+      "# Queue\n\n$$L = \\lambda W$$\n\nThe wait grows with the load.\n\n- first\n",
+    ).filter((unit) => unit.embeddingEligible);
+    expect(units.map(({ unitType, body }) => [unitType, body])).toEqual([
+      ["EQUATION", "$$L = \\lambda W$$"],
+      ["PARAGRAPH", "The wait grows with the load."],
+      ["LIST", "- first"],
+    ]);
+  });
+
   it("splits oversized prose into bounded retrievable fragments", () => {
     const decisive =
       "The final recovery marker remains discoverable after splitting.";

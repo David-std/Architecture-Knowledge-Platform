@@ -324,6 +324,12 @@ function markdownBlocks(
       continue;
     }
     const line = lines[index] ?? "";
+    // An equation that closes on its own line ends there.
+    if (/^\s*\$\$.*\S.*\$\$\s*$/.test(line)) {
+      push(start, start, "EQUATION");
+      index += 1;
+      continue;
+    }
     if (/^\s*\$\$/.test(line)) {
       index += 1;
       while (index < lines.length && !/^\s*\$\$\s*$/.test(lines[index] ?? ""))
