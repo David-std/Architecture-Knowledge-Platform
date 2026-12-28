@@ -53,6 +53,7 @@ import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
   actorOf,
   audit,
+  hasUnrestrictedPathAccess,
   requirePermission,
   requirePrincipalAction,
   unrestrictedSpaceIdsForPermission,
@@ -280,7 +281,11 @@ async function authorizedSession(
       vaultIds: [session.vaultId],
       federated: false,
     });
-    if (scope.accessByVault[session.vaultId]?.pathPrefix !== null) {
+    if (
+      scope.accessByVault[session.vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, session.spaceId, "knowledge:read")
+    ) {
       await reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       return null;
     }

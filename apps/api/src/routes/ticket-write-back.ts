@@ -144,7 +144,9 @@ async function requireWholeVaultAdmin(
     if (
       scope.vaultIds.length === 1 &&
       scope.vaultIds[0] === vaultId &&
-      scope.accessByVault[vaultId]?.pathPrefix === null
+      scope.accessByVault[vaultId]?.pathPrefix === null &&
+      // The person may, but their token may be for other spaces.
+      hasUnrestrictedPathAccess(actor, spaceId, "admin")
     ) {
       return true;
     }

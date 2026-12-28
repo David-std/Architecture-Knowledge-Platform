@@ -23,7 +23,12 @@ import {
   type Postgres,
   type ToolConnection,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+} from "../auth.js";
 import {
   jiraSite,
   readToolAccount,
@@ -160,7 +165,9 @@ export function registerToolConnectionRoutes(
     }).catch(() => null);
     if (
       actor.principalKind === "AGENT_PROCESS" ||
-      scope?.accessByVault[vaultId]?.pathPrefix !== null
+      scope?.accessByVault[vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, spaceId, "admin")
     ) {
       await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       return null;

@@ -17,7 +17,13 @@ import {
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission, type Permission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+  type Permission,
+} from "../auth.js";
 
 const UUID = z.string().guid();
 const CONNECTOR_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -635,7 +641,9 @@ async function requireWholeVault(
     if (
       scope.vaultIds.length !== 1 ||
       scope.vaultIds[0] !== vaultId ||
-      scope.accessByVault[vaultId]?.pathPrefix !== null
+      scope.accessByVault[vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, spaceId, permission)
     ) {
       await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       return false;

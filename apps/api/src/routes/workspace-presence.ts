@@ -6,29 +6,40 @@ import {
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+  type Actor,
+} from "../auth.js";
 
 async function ensureAuthorizedSession(
   db: Postgres,
-  actorId: string,
+  actor: Actor,
   sessionId: string,
 ): Promise<{ spaceId: string; vaultId: string } | null> {
   const session = await getWorkspaceSessionForParticipant(
     db,
     sessionId,
-    actorId,
+    actor.id,
   );
   if (!session) return null;
   try {
     const scope = await resolveAuthorizedVaultScope(db, {
-      userId: actorId,
+      userId: actor.id,
       spaceId: session.spaceId,
       permission: "knowledge:read",
       vaultId: session.vaultId,
       vaultIds: [session.vaultId],
       federated: false,
     });
-    if (scope.accessByVault[session.vaultId]?.pathPrefix !== null) return null;
+    if (
+      scope.accessByVault[session.vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, session.spaceId, "knowledge:read")
+    )
+      return null;
   } catch {
     return null;
   }
@@ -45,11 +56,7 @@ export function registerWorkspacePresenceRoutes(
     async (request, reply) => {
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      const scope = await ensureAuthorizedSession(
-        db,
-        actor.id,
-        request.params.id,
-      );
+      const scope = await ensureAuthorizedSession(db, actor, request.params.id);
       if (!scope) return reply.code(404).send({ code: "SESSION_NOT_FOUND" });
       return {
         sessionId: request.params.id,
@@ -68,11 +75,7 @@ export function registerWorkspacePresenceRoutes(
     async (request, reply) => {
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      const scope = await ensureAuthorizedSession(
-        db,
-        actor.id,
-        request.params.id,
-      );
+      const scope = await ensureAuthorizedSession(db, actor, request.params.id);
       if (!scope) return reply.code(404).send({ code: "SESSION_NOT_FOUND" });
       const presence = await heartbeatWorkspacePresence(db, {
         sessionId: request.params.id,
