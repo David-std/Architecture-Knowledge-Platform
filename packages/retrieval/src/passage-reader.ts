@@ -23,11 +23,13 @@ export const READ_CHARACTERS = 450;
 const TITLE_CHARACTERS = 80;
 
 const wordsOf = (text: string) =>
-  text.toLowerCase().matchAll(/[\p{L}\p{N}]+/gu);
+  text.toLowerCase().matchAll(/[\p{L}\p{N}\p{M}]+/gu);
 
-/** Short words whole and long ones by their start, as word search does. */
-const stem = (word: string) =>
-  word.length > 5 && !/\d/u.test(word) ? word.slice(0, 5) : word;
+/** Without accents, short words whole and long ones by their start: as word search does. */
+const stem = (word: string) => {
+  const plain = word.normalize("NFD").replace(/\p{M}/gu, "");
+  return plain.length > 5 && !/\d/u.test(plain) ? plain.slice(0, 5) : plain;
+};
 
 /** The stretch of a passage that has most of the question's words. */
 export function readablePart(

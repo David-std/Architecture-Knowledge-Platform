@@ -28,6 +28,16 @@ describe("readablePart", () => {
       ]),
     ).toContain("La fianza se devuelve en 14 días.");
   });
+
+  it("looks for them with and without accents", () => {
+    const filler = "Nada de interés por aquí. ".repeat(40);
+    for (const place of ["devolución", "devolucio\u0301n"])
+      expect(
+        readablePart("Reglas", `${filler}La ${place} tarda 14 días.`, [
+          "devolucion",
+        ]),
+      ).toContain("tarda 14 días.");
+  });
 });
 
 describe("answerMargin", () => {
