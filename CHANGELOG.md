@@ -34,6 +34,8 @@ Fixed:
 - A file that brings the worker down stops being tried when its attempts run out (`WORKER_STOPPED`): it was taken again for ever, before every other file.
 - An issue of a Linear team or a Jira project that is no longer read, or that moved to another one, is withheld, as those of GitHub are; it stayed in the searches with its old text.
 - Undoing a publication that a later one changed says so (409 `ROLLBACK_CONFLICT`) and what to do, and so do the approval of a proposal that another one overtook, that somebody already decided, or that meets another publication. The console showed a page that failed to load.
+- A search in several bases orders its matches by meaning by how close they are; every match of the first base came before the best one of the next.
+- An equation written on one line, `$$x = 1$$`, no longer takes in the rest of its section, whose paragraphs could not be found or quoted on their own.
 
 ## 0.5.0 — A workspace for the whole team
 
