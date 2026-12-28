@@ -120,11 +120,32 @@ export function projectTableRows(
   const children = new Map<string, ParsedKnowledgeUnit[]>();
   for (const unit of units) {
     if (!unit.parentUnitKey) continue;
-    children.set(unit.parentUnitKey, [
-      ...(children.get(unit.parentUnitKey) ?? []),
-      unit,
-    ]);
+    const siblings = children.get(unit.parentUnitKey);
+    if (siblings) siblings.push(unit);
+    else children.set(unit.parentUnitKey, [unit]);
   }
+  // Read once for each table, not once for each of its rows.
+  const tables = new Map(
+    units.flatMap((table) => {
+      if (table.unitType !== "TABLE") return [];
+      const parsed = markdownTableEvidence(table.body)[0];
+      if (!parsed) return [];
+      return [
+        [
+          table.unitKey,
+          {
+            headerByColumn: new Map(
+              parsed.header.cells.map((cell) => [
+                cell.columnIndex + 1,
+                cell.source.trim(),
+              ]),
+            ),
+            caption: captionForTable(units, table),
+          },
+        ] as const,
+      ];
+    }),
+  );
 
   return units.flatMap((row): TableRowProjection[] => {
     if (row.unitType !== "TABLE_ROW" || !row.parentUnitKey) return [];
@@ -134,14 +155,9 @@ export function projectTableRows(
     const rowIndex = row.locator.row;
     if (tableIndex === undefined || rowIndex === undefined) return [];
 
-    const parsedTable = markdownTableEvidence(table.body)[0];
-    if (!parsedTable) return [];
-    const headerByColumn = new Map(
-      parsedTable.header.cells.map((cell) => [
-        cell.columnIndex + 1,
-        cell.source.trim(),
-      ]),
-    );
+    const read = tables.get(table.unitKey);
+    if (!read) return [];
+    const { headerByColumn, caption } = read;
     const cells = (children.get(row.unitKey) ?? [])
       .filter(
         (unit) =>
@@ -172,7 +188,6 @@ export function projectTableRows(
       });
     if (cells.length === 0) return [];
 
-    const caption = captionForTable(units, table);
     const text = rowText(title, table.headingPath, caption, cells);
     return [
       {

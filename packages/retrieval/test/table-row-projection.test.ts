@@ -218,4 +218,20 @@ describe("table row projection", () => {
       ).toBe(cell.rawValue);
     }
   });
+
+  it("reads a long table once, not once for each of its rows", () => {
+    // A thousand rows used to take the worker about a minute.
+    const rows = Array.from(
+      { length: 3000 },
+      (_, index) => `| ref${index} | ${index} |`,
+    );
+    const body = ["# Stock", "", "| Ref | Units |", "| --- | --- |", ...rows];
+    const projected = projectTableRows("Stock", body.join("\n"));
+    expect(projected).toHaveLength(3000);
+    expect(projected.at(-1)?.lexicalText).toContain("Units = 2999");
+    const last = parseKnowledgeUnits("Stock", body.join("\n")).findLast(
+      (unit) => unit.unitType === "TABLE_ROW",
+    );
+    expect(last?.locator).toMatchObject({ startLine: 3004, endLine: 3004 });
+  }, 20_000);
 });

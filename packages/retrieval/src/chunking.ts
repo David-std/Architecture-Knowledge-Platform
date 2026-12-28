@@ -484,13 +484,20 @@ function atomicType(
 
 type StructuredLocatorHint = SourceCoordinates;
 
-function lineOffsetAt(source: string, offset: number): number {
-  let lines = 0;
-  const bounded = Math.max(0, Math.min(offset, source.length));
-  for (let index = 0; index < bounded; index++) {
-    if (source.charCodeAt(index) === 10) lines += 1;
-  }
-  return lines;
+/** How many lines come before an offset; the lines are looked for only once. */
+function lineOffsets(value: string): (offset: number) => number {
+  const starts: number[] = [];
+  for (const ending of value.matchAll(/\n/gu)) starts.push(ending.index + 1);
+  return (offset) => {
+    let low = 0;
+    let high = starts.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (starts[middle]! <= offset) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
 }
 
 function trimmedSourceSpan(
@@ -762,6 +769,7 @@ export function parseKnowledgeUnits(
       });
     }
     for (const block of blocks) {
+      const lineAt = lineOffsets(block.body);
       const contentHash = hash(block.body);
       const unitType = atomicType(block, path);
       const table =
@@ -827,13 +835,10 @@ export function parseKnowledgeUnits(
         for (const [fragmentIndex, fragment] of embeddingFragments.entries()) {
           const fragmentHash = hash(fragment.body);
           const fragmentStartLine =
-            block.startLine + lineOffsetAt(block.body, fragment.startOffset);
+            block.startLine + lineAt(fragment.startOffset);
           const fragmentEndLine =
             block.startLine +
-            lineOffsetAt(
-              block.body,
-              Math.max(fragment.startOffset, fragment.endOffset - 1),
-            );
+            lineAt(Math.max(fragment.startOffset, fragment.endOffset - 1));
           units.push({
             unitKey: `${unitKey}-fragment-${String(fragmentIndex + 1).padStart(4, "0")}-${fragmentHash.slice(0, 10)}`,
             parentUnitKey: unitKey,
@@ -881,14 +886,10 @@ export function parseKnowledgeUnits(
         const rowNumber = rowIndex + 1;
         const rowHash = hash(row.source);
         const rowKey = `${unitKey}-row-${String(rowNumber).padStart(4, "0")}-${rowHash.slice(0, 10)}`;
-        const rowStartLine =
-          block.startLine + lineOffsetAt(block.body, row.span.startOffset);
+        const rowStartLine = block.startLine + lineAt(row.span.startOffset);
         const rowEndLine =
           block.startLine +
-          lineOffsetAt(
-            block.body,
-            Math.max(row.span.startOffset, row.span.endOffset - 1),
-          );
+          lineAt(Math.max(row.span.startOffset, row.span.endOffset - 1));
         const rowHasContent = row.cells.some((cell) => cell.source.trim());
         units.push({
           unitKey: rowKey,
@@ -922,14 +923,10 @@ export function parseKnowledgeUnits(
           const columnNumber = cell.columnIndex + 1;
           const header =
             structuredTable.header.cells[cell.columnIndex]?.source.trim();
-          const cellStartLine =
-            block.startLine + lineOffsetAt(block.body, cell.span.startOffset);
+          const cellStartLine = block.startLine + lineAt(cell.span.startOffset);
           const cellEndLine =
             block.startLine +
-            lineOffsetAt(
-              block.body,
-              Math.max(cell.span.startOffset, cell.span.endOffset - 1),
-            );
+            lineAt(Math.max(cell.span.startOffset, cell.span.endOffset - 1));
           units.push({
             unitKey: `${rowKey}-cell-${String(columnNumber).padStart(3, "0")}-${cellHash.slice(0, 10)}`,
             parentUnitKey: rowKey,
