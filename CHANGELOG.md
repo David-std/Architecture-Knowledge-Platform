@@ -38,6 +38,8 @@ Fixed:
 - An equation written on one line, `$$x = 1$$`, no longer takes in the rest of its section, whose paragraphs could not be found or quoted on their own.
 - The variable that holds the token of another AKP server (`credentialRef`) must now contain `PEER` or `FEDERATION` and end in `_TOKEN`, so that no other secret of the server can be sent to an address that an administrator of a space writes. A peer that uses another name must be registered again with the new one.
 - A federated server that answers and then stalls no longer holds a query past its time limit.
+- What is written in a decision, in a handoff between agents or in the outcome of a session may take several lines; pressing Enter in one of its boxes made the server refuse the whole form.
+- Going back to the model of the server also deletes the key that was pasted for the one of the space, when nothing else uses it.
 
 ## 0.5.0 — A workspace for the whole team
 
