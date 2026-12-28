@@ -1,4 +1,3 @@
-import { managedRepositoryPath } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -28,7 +27,6 @@ import {
   importVaultReadOnly,
   type VaultImportProfile,
 } from "@akp/vault-importer";
-import { GitKnowledgeStore } from "@akp/git-store";
 import {
   actorOf,
   audit,
@@ -41,6 +39,7 @@ import {
 } from "../auth.js";
 import {
   rebuildManagedRelations,
+  projectedManagedRevision,
   rebuildSpaceProjections,
   withVaultIndexTurn,
 } from "@akp/indexing";
@@ -852,8 +851,12 @@ export function registerGovernanceRoutes(
         );
         imports.push(imported);
       }
-      const store = new GitKnowledgeStore(managedRepositoryPath());
-      const managedRevision = await store.revision().catch(() => null);
+      // Not the present one of Git, which may have publications that the
+      // worker has not reached: see projectedManagedRevision.
+      const managedRevision = await projectedManagedRevision(db, {
+        spaceId,
+        vaultId,
+      });
       const turn = await withVaultIndexTurn(db, vaultId, async () => ({
         relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
         projection: await rebuildSpaceProjections(

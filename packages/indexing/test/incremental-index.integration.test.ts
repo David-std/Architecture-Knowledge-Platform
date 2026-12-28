@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { Postgres, appendOutboxEvent } from "@akp/postgres";
 import { MAX_EMBEDDING_UNIT_CHARACTERS } from "@akp/retrieval";
-import { incrementalIndex, reconcileIncrementalIndex } from "../src/index.js";
+import {
+  incrementalIndex,
+  projectedManagedRevision,
+  rebuildSpaceProjections,
+  reconcileIncrementalIndex,
+} from "../src/index.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -726,6 +731,31 @@ const rule = (id: string, text: string) =>
   `---\nid: ${id}\ntitle: ${id}\ntype: rule\n---\n\n# ${id}\n\n${text}\n`;
 
 describe("publications and what is already in the base", () => {
+  it.skipIf(!databaseUrl)(
+    "projects a publication that a rebuild overtook",
+    () =>
+      withManagedBase(async ({ db, scope, publish, project, documents }) => {
+        const first = await publish("first.md", rule("RB-1", "Projected."));
+        await project("first.md", first);
+        const second = await publish("second.md", rule("RB-2", "Waiting."));
+
+        // Someone rebuilds the index before the worker reaches the second.
+        const { corpusRevision } = await rebuildSpaceProjections(
+          db,
+          scope.spaceId,
+          scope.vaultId,
+          await projectedManagedRevision(db, scope),
+        );
+        expect(corpusRevision).toContain(first);
+        await project("second.md", second);
+
+        expect(await documents()).toMatchObject([
+          { path: "managed/first.md", lifecycle: "ACTIVE" },
+          { path: "managed/second.md", lifecycle: "ACTIVE" },
+        ]);
+      }),
+  );
+
   it.skipIf(!databaseUrl)(
     "publishes a new document where a removed one was",
     () =>
