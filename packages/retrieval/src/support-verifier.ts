@@ -519,11 +519,16 @@ const QUESTION_SHAPE_TOKENS = new Set([
   "why",
 ]);
 
+/**
+ * Words that say the same count as one, by their start. Where another common
+ * word starts alike ("message" and "mes", "imported" and "importe", "against"
+ * and "again"), only the forms of the word itself count.
+ */
 function canonicalSemanticToken(token: string): string {
   if (/^(architect|arquitect)/u.test(token)) return "architecture";
   if (/^(pattern|patron)/u.test(token)) return "pattern";
   if (/^(system|sistema)/u.test(token)) return "system";
-  if (/^(defin|determin)/u.test(token)) return "define";
+  if (/^(defin(?!ite|itiv)|determin(?!is))/u.test(token)) return "define";
   if (/^(requir|exig|requier)/u.test(token)) return "require";
   if (/^(view|vista|diagram|diagrama)/u.test(token)) return "view";
   if (/^(mandatory|obligat|obligatori)/u.test(token)) return "require";
@@ -537,14 +542,16 @@ function canonicalSemanticToken(token: string): string {
     return "enrollment";
   if (/^(universit|universidad)/u.test(token)) return "university";
   if (/^(before|antes)/u.test(token)) return "before";
-  if (/^(deadline|limite|vencim)/u.test(token)) return "deadline";
+  if (/^(deadline|limites?$|vencim)/u.test(token)) return "deadline";
   if (/^(charge|payment|pago|cobro)/u.test(token)) return "payment";
-  if (/^(recurr|repeat|repet|again|otra)/u.test(token)) return "repeat";
+  if (/^(recurr|repeat|repet|again$|otras?$)/u.test(token)) return "repeat";
   if (/^(redeliver|replay|retry|reintent|reenv)/u.test(token)) return "retry";
   if (/^(idempot|deduplic|suppress|stop|prevent|evit|deten)/u.test(token))
     return "prevent-repeat";
   if (
-    /^(cost|costo|coste|precio|importe|price|overhead|sobrecarga)/u.test(token)
+    /^(cost(?!um|a(?!r))|precio|importes?$|price|overhead|sobrecarga)/u.test(
+      token,
+    )
   )
     return "cost";
   if (/^(operat|operacion)/u.test(token)) return "operational";
@@ -552,12 +559,12 @@ function canonicalSemanticToken(token: string): string {
   if (/^(external|exterior|extern)/u.test(token)) return "external";
   if (/^(detail|detalle)/u.test(token)) return "detail";
   if (/^(toward|towards|hacia)/u.test(token)) return "toward";
-  if (/^(month|monthly|mensual|mes)/u.test(token)) return "month";
-  if (/^(year|ano)/u.test(token)) return "year";
-  if (/^(reason|razon|motivo|because|porque|debido)/u.test(token))
+  if (/^(month|mensual|mes(?:es)?$)/u.test(token)) return "month";
+  if (/^(year|anos?$)/u.test(token)) return "year";
+  if (/^(reasons?$|razon(?:es)?$|motivo|because|porque|debido)/u.test(token))
     return "rationale";
   if (/^(point|apunt)/u.test(token)) return "points";
-  if (/^(call|llam)/u.test(token)) return "call";
+  if (/^(call(?!e(?!d|r))|llam(?!at))/u.test(token)) return "call";
   return token;
 }
 
@@ -1285,9 +1292,12 @@ export function quantitativeEvidenceMatches(
   query: string,
   scope: string = window,
 ): boolean {
-  const hasNumber = /(?:^|\s)(?:[$€£S\/]\s*)?\d+(?:[.,]\d+)?(?:\s*%|\b)/u.test(
-    window,
-  );
+  // Emphasis, brackets and currency may stand before the number and its unit
+  // may be written against it; an identifier or an ordinal is not a quantity.
+  const hasNumber =
+    /(?:^|[\s*(["'«“‘|~≈<>=±])(?:(?:[A-Z]{1,3})?[$€£]\s*|S\/\s*)?\d+(?:[.,]\d+)*(?!\d|(?:st|nd|rd|th)\b|[ºª])/u.test(
+      window,
+    );
   return hasNumber && quantityMeasureScopeMatches(query, scope);
 }
 
