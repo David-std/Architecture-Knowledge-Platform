@@ -41,6 +41,7 @@ Fixed:
 - What is written in a decision, in a handoff between agents or in the outcome of a session may take several lines; pressing Enter in one of its boxes made the server refuse the whole form.
 - Going back to the model of the server also deletes the key that was pasted for the one of the space, when nothing else uses it.
 - The map of the code: a repository with very many uses, or a Python file with `__next__ = next`, no longer leaves it without a map; Python functions that write a text such as `")"` or `"]"`, and those after a text that goes on in the next line of a Windows file, are no longer left out.
+- The map of the code reads more of what Java and Kotlin may say (a value given inside a `?:`, annotations before `[]`, `Map.Builder<K, V>::new`, numbers such as `1.` and `0x1.0p-53`, a lambda with a label), whose methods lost all their uses, and keeps the right lines after a text that joins two.
 
 ## 0.5.0 — A workspace for the whole team
 
