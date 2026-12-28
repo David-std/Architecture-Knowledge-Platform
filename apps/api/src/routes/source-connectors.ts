@@ -901,6 +901,11 @@ export function registerSourceConnectorRoutes(
         });
       }
 
+      // The same webhook also tells of comments, labels and projects.
+      const kind = textValue(objectValue(request.body).type);
+      if (provider === "linear" && kind && kind !== "Issue")
+        return reply.send({ connectorId: row.id, provider, ignored: true });
+
       let event: Omit<
         Parameters<typeof appendProviderSourceConnectorEvent>[1],
         "connectorId" | "payloadHash"

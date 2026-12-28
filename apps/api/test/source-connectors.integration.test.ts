@@ -377,6 +377,31 @@ describeDb("authenticated generic source connector webhook", () => {
       sequence: 1,
     });
 
+    // A webhook also tells of comments, labels and projects: not issues.
+    const comment = JSON.stringify({
+      ...body,
+      type: "Comment",
+      data: {
+        id: "linear-comment-1",
+        body: "Hello",
+        updatedAt: body.data.updatedAt,
+      },
+    });
+    const ignored = await app.inject({
+      method: "POST",
+      url: `/hooks/source-connectors/${providerConnectorId}/provider-events`,
+      headers: {
+        ...headers,
+        "linear-delivery": randomUUID(),
+        "linear-signature": createHmac("sha256", providerWebhookSecret)
+          .update(comment)
+          .digest("hex"),
+      },
+      payload: comment,
+    });
+    expect(ignored.statusCode, ignored.body).toBe(200);
+    expect(ignored.json()).toMatchObject({ ignored: true });
+
     const stored = await db.pool.query<{
       metadata: Record<string, unknown>;
       status: string;
@@ -386,6 +411,11 @@ describeDb("authenticated generic source connector webhook", () => {
         where connector_id=$1 and event_id=$2`,
       [providerConnectorId, deliveryId],
     );
+    const events = await db.pool.query(
+      "select 1 from source_connector_events where connector_id=$1",
+      [providerConnectorId],
+    );
+    expect(events.rowCount).toBe(1);
     expect(stored.rows[0]).toMatchObject({
       status: "PENDING",
       metadata: {

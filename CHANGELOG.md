@@ -20,6 +20,7 @@ Fixed:
 - Restoring a backup lost the proposals that were waiting for a review, on this computer and on a public node, and `pnpm restore` could not read a backup with more than 2 GiB of original files. A public node that refuses a restore now starts again instead of staying stopped.
 - A Linear issue deleted for good, or one its key no longer sees, is withheld as those of the other tools. It read as an outage of Linear, and the connection stopped moving forward.
 - A connected tool no longer stops when an issue it reads again changed without a newer date, such as those of a repository that became public.
+- The webhook of Linear records only issues: comments, labels and projects entered as issues without a title.
 
 ## 0.5.0 — A workspace for the whole team
 

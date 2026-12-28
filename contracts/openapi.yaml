@@ -7601,7 +7601,7 @@ paths:
       responses:
         "200":
           {
-            description: "Duplicate provider delivery already recorded.",
+            description: "Duplicate provider delivery already recorded, or one of something other than an issue, which is ignored.",
             content:
               {
                 application/json:
