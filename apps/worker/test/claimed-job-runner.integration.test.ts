@@ -5,6 +5,7 @@ import {
   RepositoryBusyError,
   RepositoryMaintenanceInProgressError,
   claimNextIngestJob,
+  retryIngestJob,
   withManagedRepositoryDraftLock,
   withManagedRepositoryMaintenanceLock,
 } from "@akp/postgres";
@@ -287,6 +288,41 @@ describe("claimed ingest job liveness", () => {
         );
       } finally {
         await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
+    "gives a job that is asked for again all its attempts",
+    async () => {
+      const db = new Postgres(databaseUrl!);
+      const vaultId = randomUUID();
+      try {
+        const jobId = await seedIngestJob(db, { attempts: 5 });
+        await db.pool.query(
+          `insert into vaults(id,space_id,canonical_path,name,read_only,current_revision,vault_key,local_path)
+           select $1,space_id,$2,'Retry',true,'rev-1',$2,$2 from ingest_jobs where id=$3`,
+          [vaultId, `retry-${vaultId}`, jobId],
+        );
+        const { rows } = await db.pool.query<{ space_id: string }>(
+          "update ingest_jobs set state='FAILED',vault_id=$2 where id=$1 returning space_id",
+          [jobId, vaultId],
+        );
+        expect(
+          await retryIngestJob(db, {
+            jobId,
+            spaceIds: [rows[0]!.space_id],
+            vaultIds: [vaultId],
+          }),
+        ).toMatchObject({ state: "RECEIVED" });
+        // One more failure must not end it again.
+        expect(await jobRow(db, jobId)).toMatchObject({ attempts: 0 });
+      } finally {
+        await db.pool.query("delete from ingest_jobs where vault_id=$1", [
+          vaultId,
+        ]);
+        await db.pool.query("delete from vaults where id=$1", [vaultId]);
+        await db.pool.end();
       }
     },
   );

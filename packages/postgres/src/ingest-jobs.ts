@@ -194,7 +194,7 @@ export async function retryIngestJob(
 ): Promise<IngestJobTransitionRow | undefined> {
   const result = await db.pool.query<IngestJobTransitionRow>(
     `
-        update ingest_jobs set state='RECEIVED', error=null, next_attempt_at=now(),
+        update ingest_jobs set state='RECEIVED', error=null, attempts=0, next_attempt_at=now(),
                cancelled_at=null, lease_owner=null, lease_expires_at=null, updated_at=now()
          where id=$1 and space_id=any($2::uuid[])
            and vault_id=any($3::uuid[])
