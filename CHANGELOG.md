@@ -50,6 +50,7 @@ Fixed:
 - Files uploaded before this version are read again by themselves, once, when the worker has nothing else to do; an approved document gets a proposal only when its reading gives another text, and stays as it is until somebody approves it. One that a person edited, or that came from a folder of the computer, is left for **Volver a leer**. PDFs and images read as they did.
 - The check that confirms a passage sees a quantity in bold, between brackets, after a currency (`US$49`) or written against its unit (`30s`, `512MB`), and no longer takes for the same word two that only start alike, such as "message" and "month", or "imported" and "cost", which confirmed passages that said nothing of what was asked.
 - What a model quotes from a passage is found there although it leaves out the asterisks of the bold words; its answer was thrown away.
+- - **The doctor reports what is wrong now.** `akp-operator doctor` reads backups made with Windows PowerShell, finds those kept under a date and those of a public node, and looks for the managed repository where AKP keeps it when no folder is set. A vector build that failed and later went well, a text already taken out of the index, finished agent work and the pending events of a disconnected tool no longer count as failures, and a setting that cannot be read is no longer quoted.
 
 ## 0.5.0 — A workspace for the whole team
 
