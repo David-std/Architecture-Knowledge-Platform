@@ -295,6 +295,13 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         message: "The requested identifier has an invalid format.",
       });
     }
+    // A NUL, or half a character, that PostgreSQL does not store.
+    if (errorCode === "22021" || errorCode === "22P05") {
+      return reply.code(400).send({
+        code: "INVALID_TEXT",
+        message: "The request holds characters that cannot be stored.",
+      });
+    }
     request.log.error(error);
     const statusCode = Number((error as { statusCode?: unknown }).statusCode);
     const status =

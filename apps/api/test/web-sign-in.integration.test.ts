@@ -343,6 +343,16 @@ describe("local account password sign-in", () => {
     expect(expired.statusCode).toBe(401);
   });
 
+  it("refuses text that cannot be stored instead of failing", async () => {
+    const refused = await app.inject({
+      method: "POST",
+      url: "/v1/auth/sign-in/password",
+      payload: { email: "a\u0000b@example.test", password: "whatever" },
+    });
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toMatchObject({ code: "INVALID_TEXT" });
+  });
+
   it("rotates the session: signing in again revokes the session the browser presented", async () => {
     const person = await createPerson();
     const first = await signIn(person.email, person.password, freshAddress());

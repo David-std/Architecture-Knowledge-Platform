@@ -21,6 +21,7 @@ Fixed:
 - A Linear issue deleted for good, or one its key no longer sees, is withheld as those of the other tools. It read as an outage of Linear, and the connection stopped moving forward.
 - A connected tool no longer stops when an issue it reads again changed without a newer date, such as those of a repository that became public.
 - The webhook of Linear records only issues: comments, labels and projects entered as issues without a title.
+- Text that cannot be stored, such as one with a NUL, is refused (400 `INVALID_TEXT`) instead of failing as an internal error.
 
 ## 0.5.0 — A workspace for the whole team
 
