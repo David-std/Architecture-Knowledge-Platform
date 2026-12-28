@@ -9,6 +9,7 @@ Fixed:
 - Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
 - A rollback that later changes make impossible, or a publication cut short, no longer blocks the publications that follow nor leaves its files inside the next one, which could be of another base.
 - A proposal can be written while another one is being published.
+- A document can be published or imported where a removed one was, and an approved edition takes the place of the imported one. Either stopped the index of the base for good (`VAULT_DOCUMENT_IDENTITY_CONFLICT`).
 
 ## 0.5.0 — A workspace for the whole team
 
