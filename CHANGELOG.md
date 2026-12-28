@@ -7,6 +7,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 Fixed:
 
 - Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
+- A rollback that later changes make impossible, or a publication cut short, no longer blocks the publications that follow nor leaves its files inside the next one, which could be of another base.
+- A proposal can be written while another one is being published.
 
 ## 0.5.0 — A workspace for the whole team
 

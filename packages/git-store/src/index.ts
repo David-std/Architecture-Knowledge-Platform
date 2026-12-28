@@ -770,7 +770,7 @@ export class GitKnowledgeStore {
       // An existing repository is never reinitialized after a checkout or
       // revision failure. In particular, this preserves linked worktrees,
       // whose main branch may be checked out elsewhere.
-      await this.git(["checkout", "main"]);
+      await this.checkoutMain();
       return await this.revision();
     }
 
@@ -783,7 +783,7 @@ export class GitKnowledgeStore {
     if (after.kind === "repository") {
       this.repositoryPath = after.root;
       await this.configureHousekeeping();
-      await this.git(["checkout", "main"]);
+      await this.checkoutMain();
       return await this.revision();
     }
 
@@ -808,6 +808,38 @@ export class GitKnowledgeStore {
       "chore: initialize managed knowledge repository",
     ]);
     return this.revision();
+  }
+
+  /**
+   * Put main in the work tree. A repository already on it is left alone:
+   * checking it out again takes the index lock, and drafts are started while
+   * others are published.
+   */
+  private async checkoutMain(): Promise<void> {
+    const branch = await this.git([
+      "rev-parse",
+      "--symbolic-full-name",
+      "HEAD",
+    ]).catch(() => "");
+    if (branch !== "refs/heads/main") await this.git(["checkout", "main"]);
+  }
+
+  /**
+   * Run a change of main that Git makes in several commands. What an earlier
+   * one left half done, when its process stopped, is dropped first, or it
+   * would be committed with this one; what this one leaves when it fails is
+   * dropped too, or no later publication could check out main.
+   */
+  private async changeMain<T>(change: () => Promise<T>): Promise<T> {
+    const discard = () => this.git(["reset", "--quiet", "--merge", "HEAD"]);
+    await discard();
+    try {
+      await this.checkoutMain();
+      return await change();
+    } catch (error) {
+      await discard().catch(() => undefined);
+      throw error;
+    }
   }
 
   /**
@@ -1095,48 +1127,49 @@ export class GitKnowledgeStore {
       );
     }
 
-    await this.git(["checkout", "main"]);
-    const current = await this.revision();
-    if (current !== expectedBase) {
-      // Main moved since the draft was cut, usually because another review
-      // was published. Publishing is still safe when neither side touched a
-      // path the other changed: the squash merge then applies exactly the
-      // reviewed files. Any shared path is a real conflict to resolve in review.
-      const reviewedHead = expectedHead ?? branchHead;
-      const overlap = await this.pathsChangedOnBothSides(
-        expectedBase,
-        current,
-        reviewedHead,
-      );
-      if (overlap.length > 0) {
-        throw new Error(
-          `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+    return this.changeMain(async () => {
+      const current = await this.revision();
+      if (current !== expectedBase) {
+        // Main moved since the draft was cut, usually because another review
+        // was published. Publishing is still safe when neither side touched a
+        // path the other changed: the squash merge then applies exactly the
+        // reviewed files. Any shared path is a real conflict to resolve in review.
+        const reviewedHead = expectedHead ?? branchHead;
+        const overlap = await this.pathsChangedOnBothSides(
+          expectedBase,
+          current,
+          reviewedHead,
         );
+        if (overlap.length > 0) {
+          throw new Error(
+            `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+          );
+        }
       }
-    }
-    await this.git([
-      "-c",
-      `user.name=${authorName}`,
-      "-c",
-      `user.email=${authorEmail}`,
-      "merge",
-      "--squash",
-      expectedHead ?? branchHead,
-    ]);
-    await this.git([
-      "-c",
-      `user.name=${authorName}`,
-      "-c",
-      `user.email=${authorEmail}`,
-      "commit",
-      // A reviewed text can end up equal to what is published (a source read
-      // again, say). It was approved all the same, and its own commit is what
-      // recovery and rollback attribute the approval to.
-      "--allow-empty",
-      "-m",
-      `review: publish ${branchName}`,
-    ]);
-    return this.revision();
+      await this.git([
+        "-c",
+        `user.name=${authorName}`,
+        "-c",
+        `user.email=${authorEmail}`,
+        "merge",
+        "--squash",
+        expectedHead ?? branchHead,
+      ]);
+      await this.git([
+        "-c",
+        `user.name=${authorName}`,
+        "-c",
+        `user.email=${authorEmail}`,
+        "commit",
+        // A reviewed text can end up equal to what is published (a source read
+        // again, say). It was approved all the same, and its own commit is what
+        // recovery and rollback attribute the approval to.
+        "--allow-empty",
+        "-m",
+        `review: publish ${branchName}`,
+      ]);
+      return this.revision();
+    });
   }
 
   /** Paths changed both on main and on the draft since their common base. */
@@ -1379,17 +1412,18 @@ export class GitKnowledgeStore {
   }
 
   async rollbackMain(commit: string): Promise<string> {
-    await this.git(["checkout", "main"]);
-    const [tree, before] = await Promise.all(
-      [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
-        this.git(["rev-parse", "--verify", revision]),
-      ),
-    );
-    // Git refuses to revert a commit that changed nothing.
-    if (tree === before)
-      await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
-    else await this.git(["revert", "--no-edit", commit]);
-    return this.revision();
+    return this.changeMain(async () => {
+      const [tree, before] = await Promise.all(
+        [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
+          this.git(["rev-parse", "--verify", revision]),
+        ),
+      );
+      // Git refuses to revert a commit that changed nothing.
+      if (tree === before)
+        await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
+      else await this.git(["revert", "--no-edit", commit]);
+      return this.revision();
+    });
   }
 
   /** Remove the linked worktree an earlier version kept for a draft. */

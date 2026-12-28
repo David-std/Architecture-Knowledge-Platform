@@ -1,9 +1,13 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GitKnowledgeStore } from "../src/index.js";
+
+const execFileAsync = promisify(execFile);
 
 describe("bases in one managed repository", { timeout: 60_000 }, () => {
   const first = randomUUID();
@@ -12,6 +16,15 @@ describe("bases in one managed repository", { timeout: 60_000 }, () => {
   let directory: string;
   let root: GitKnowledgeStore;
   let initial: string;
+
+  const git = async (args: string[]) =>
+    (
+      await execFileAsync("git", [
+        "-C",
+        path.join(directory, "managed"),
+        ...args,
+      ])
+    ).stdout.trim();
 
   const publish = async (store: GitKnowledgeStore, content: string) => {
     const base = await store.revision();
@@ -75,9 +88,61 @@ describe("bases in one managed repository", { timeout: 60_000 }, () => {
     );
   });
 
+  it("publishes only the reviewed files after a publication was cut short", async () => {
+    const store = root.scoped(`bases/${first}`);
+    const base = await store.revision();
+    const abandoned = await store.createDraftBranch(randomUUID(), base);
+    await store.writeDraftFile("rules/abandoned.md", "never committed");
+    await store.commitAll("draft", "Test", "test@localhost");
+    // The process stopped between applying the draft and committing it.
+    await git(["merge", "--squash", abandoned]);
+
+    const other = root.scoped(`bases/${second}`);
+    const branch = await other.createDraftBranch(randomUUID(), base);
+    await other.writeDraftFile("rules/next.md", "next text");
+    const head = await other.commitAll("draft", "Test", "test@localhost");
+    const published = await other.mergeDraft(
+      branch,
+      base,
+      head,
+      "Test",
+      "test@localhost",
+    );
+
+    expect(await git(["show", "--name-only", "--format=", published])).toBe(
+      `bases/${second}/rules/next.md`,
+    );
+    expect(await git(["status", "--porcelain"])).toBe("");
+  });
+
+  it("keeps publishing after a rollback that later changes make impossible", async () => {
+    const store = root.scoped(`bases/${first}`);
+    const overtaken = await publish(store, "one\n");
+    const latest = await publish(store, "two\n");
+
+    await expect(store.rollbackMain(overtaken)).rejects.toThrow();
+    expect(await store.revision()).toBe(latest);
+    expect(await git(["status", "--porcelain"])).toBe("");
+
+    const next = await publish(store, "three\n");
+    expect(await store.showFile(next, file)).toBe("three");
+  });
+
   it("reads what Git says in English wherever it runs", () => {
     const environment = root["gitEnvironment"]();
     expect(environment.LC_ALL).toBe("C");
     expect(environment.LANGUAGE).toBe("");
+  });
+
+  it("opens the repository while a publication holds its index", async () => {
+    const lock = path.join(directory, "managed", ".git", "index.lock");
+    await writeFile(lock, "");
+    try {
+      expect(await root.ensureRepository("Test", "test@localhost")).toBe(
+        await root.revision(),
+      );
+    } finally {
+      await rm(lock);
+    }
   });
 });
