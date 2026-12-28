@@ -1162,6 +1162,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/token-space-scope.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/tool-connections.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -8297,6 +8302,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "scripts/backup-restore.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "scripts/backup.ps1",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8623,6 +8633,11 @@
     },
     {
       "path": "scripts/requested-answer-slot-projection-experiment.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/restore-files.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
