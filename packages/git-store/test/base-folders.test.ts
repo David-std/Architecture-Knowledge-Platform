@@ -145,4 +145,30 @@ describe("bases in one managed repository", { timeout: 60_000 }, () => {
       await rm(lock);
     }
   });
+
+  it("finds which files of a base have an id", async () => {
+    const store = root.scoped(`bases/${first}`);
+    const document = (id: string) => `---\nid: ${id}\n---\ntext\n`;
+    const base = await store.revision();
+    const branch = await store.createDraftBranch(randomUUID(), base);
+    await store.writeDraftFile("ids/plain.md", document("RULE-1.0 (a+b)"));
+    await store.writeDraftFile("ids/quoted.md", document('"RULE-1.0 (a+b)"'));
+    await store.writeDraftFile("ids/longer.md", document("RULE-1.0 (a+b)c"));
+    const head = await store.commitAll("draft", "Test", "test@localhost");
+    const published = await store.mergeDraft(
+      branch,
+      base,
+      head,
+      "Test",
+      "test@localhost",
+    );
+    expect(await store.filesDeclaringId(published, "RULE-1.0 (a+b)")).toEqual([
+      "ids/plain.md",
+      "ids/quoted.md",
+    ]);
+    expect(await store.filesDeclaringId(published, "NONE")).toEqual([]);
+    expect(await root.filesDeclaringId(published, "RULE-1.0 (a+b)")).toEqual(
+      [],
+    );
+  });
 });

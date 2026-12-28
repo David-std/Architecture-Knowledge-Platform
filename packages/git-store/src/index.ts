@@ -1008,6 +1008,36 @@ export class GitKnowledgeStore {
   }
 
   /**
+   * Files with a line that gives them this `id`. It is a first look: whoever
+   * asks reads them to know whether the line is in their frontmatter.
+   */
+  async filesDeclaringId(revision: string, id: string): Promise<string[]> {
+    const literal = id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    let output: string;
+    try {
+      output = await this.gitRaw([
+        "grep",
+        "-l",
+        "-z",
+        "-E",
+        "-e",
+        `^id:[[:space:]]*["']?${literal}["']?[[:space:]]*(#.*)?$`,
+        revision,
+        ...(this.root ? ["--", `${this.root}/`] : this.rootPathspec()),
+      ]);
+    } catch (error) {
+      // It ends with 1 when there is none.
+      if ((error as { code?: unknown }).code === 1) return [];
+      throw error;
+    }
+    return output
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => entry.slice(revision.length + 1))
+      .map((file) => (this.root ? file.slice(this.root.length + 1) : file));
+  }
+
+  /**
    * Files that differ between two commits, as create/update/delete. With a
    * null base, everything published after the repository's initial commit.
    */

@@ -89,6 +89,10 @@ import {
   vaultProfileContext,
 } from "../review-policy.js";
 import { createReviewDraft } from "../review-draft.js";
+import {
+  DocumentIdentityError,
+  assertDocumentIdentities,
+} from "../document-identity.js";
 
 // Keep review routes importable by lightweight API tests that mock only the
 // Postgres constructor. The helper is resolved lazily when a review is
@@ -1117,6 +1121,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           // canonical revision. Drafting on the original base would keep a review
           // that main has since overtaken unpublishable forever.
           const baseRevision = await store.revision();
+          await assertDocumentIdentities(
+            db,
+            store,
+            String(review.vault_id),
+            changes,
+          );
           const branchName = await store.createDraftBranch(
             `${request.params.id}-r${draftRevision}`,
             baseRevision,
@@ -1558,6 +1568,31 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             if (error instanceof ManagedRepositoryUnavailableError) {
               return reply.code(503).send({ code: error.code });
             }
+            throw error;
+          }
+          // Another review may have taken the id since this was proposed.
+          try {
+            const head = String(review.head_commit);
+            const changes = await Promise.all(
+              reviewPaths(review).map(async (path) => {
+                // A draft that is gone fails as a publication, below.
+                const content = await store
+                  .showFile(head, path)
+                  .catch(() => null);
+                return content === null ? [] : [{ path, content }];
+              }),
+            );
+            await assertDocumentIdentities(
+              db,
+              store,
+              String(review.vault_id),
+              changes.flat(),
+            );
+          } catch (error) {
+            if (error instanceof DocumentIdentityError)
+              return reply
+                .code(error.statusCode)
+                .send({ code: error.code, path: error.path });
             throw error;
           }
           let claimedReview: Record<string, unknown>;

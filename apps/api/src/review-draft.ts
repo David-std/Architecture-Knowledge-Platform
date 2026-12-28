@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { managedPathsOfOtherVaults, type Postgres } from "@akp/postgres";
+import { assertDocumentIdentities } from "./document-identity.js";
 import {
   knowledgeStoreOf,
   managedRepositoryPath,
@@ -59,6 +60,7 @@ export async function createReviewDraft(
       process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
       process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
     );
+    await assertDocumentIdentities(db, store, input.vaultId, input.changes);
     const branchName = await store.createDraftBranch(reviewId, baseRevision);
     try {
       const proposedChanges = await Promise.all(

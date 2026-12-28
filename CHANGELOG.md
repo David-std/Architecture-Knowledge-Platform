@@ -15,6 +15,7 @@ Fixed:
 - The rules about what a person's API token may not do hold however the address of the request is written.
 - Asking for changes on a proposal that came from a file no longer makes a second, unchanged proposal of the same file.
 - A rollback that could not be made leaves the base at its present revision.
+- Two documents of a base cannot be approved with the same `id`, nor a document with another one than it has: the proposal says so (409 `DOCUMENT_ID_TAKEN`, `DOCUMENT_ID_CHANGED`). Approving one stopped the index of the base, and nothing approved after it could be found.
 
 ## 0.5.0 — A workspace for the whole team
 
