@@ -557,6 +557,20 @@ describe("a person's API token never obtains a Web session", () => {
           governanceRoutes += 1;
           expect(response.statusCode, `${method} ${route}`).toBe(403);
           expect(response.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
+          // The router decodes the path: the rule must see the same route.
+          const encoded = await app.inject({
+            method: method.toUpperCase() as "POST",
+            url: url.replace(
+              /^\/v1\/(.)/u,
+              (_, letter: string) =>
+                `/v1/%${letter.charCodeAt(0).toString(16)}`,
+            ),
+            remoteAddress: freshAddress(),
+            headers: { authorization: `Bearer ${token}` },
+            payload: {},
+          });
+          expect(encoded.statusCode, `${method} ${route} encoded`).toBe(403);
+          expect(encoded.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
         }
       }
     }
