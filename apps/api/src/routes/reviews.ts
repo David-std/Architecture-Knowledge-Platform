@@ -1782,9 +1782,11 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const relatedJobId = (review.impact_manifest as Record<string, unknown>)
         ?.jobId;
       if (typeof relatedJobId === "string") {
+        // While changes are made the job goes on waiting for its review: in
+        // any earlier state the worker would take it and propose it again.
         await recordReviewDecisionOnIngestJob(db, {
           jobId: relatedJobId,
-          state: decision === "REJECT" ? "CANCELLED" : "DRAFTED",
+          state: decision === "REJECT" ? "CANCELLED" : "REVIEW_REQUIRED",
           result: {
             reviewDecision: decision,
             reason: request.body.reason ?? null,

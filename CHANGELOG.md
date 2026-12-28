@@ -13,6 +13,7 @@ Fixed:
 - Rebuilding the index of a base no longer leaves out of every search what was approved and still waited for the worker.
 - Importing a folder again leaves in place what was approved in AKP. It marked those documents as removed, or put the text of the folder back over the approved one. **Upgrade:** a base that was imported again after approving something recovers it by importing it once more and approving any change.
 - The rules about what a person's API token may not do hold however the address of the request is written.
+- Asking for changes on a proposal that came from a file no longer makes a second, unchanged proposal of the same file.
 
 ## 0.5.0 — A workspace for the whole team
 

@@ -861,6 +861,42 @@ validation, resubmission, or human approval.
     );
   });
 
+  it("does not propose a source again while its changes are being made", async () => {
+    const repository = repositoryFor("requested-source-changes");
+    const proposal = await propose(repository, "requested-source-changes");
+    const jobId = randomUUID();
+    await db.pool.query(
+      `insert into ingest_jobs(id,space_id,vault_id,source_uri,state,payload)
+       values($1,$2,$3,'upload:changes','REVIEW_REQUIRED','{}')`,
+      [jobId, defaultSpace, defaultVault],
+    );
+    try {
+      await db.pool.query(
+        `update reviews
+            set impact_manifest=impact_manifest||jsonb_build_object('jobId',$2::text)
+          where id=$1`,
+        [proposal.reviewId, jobId],
+      );
+      const requested = await decide(
+        proposal.reviewId,
+        "REQUEST_CHANGES",
+        "Say who decided it",
+      );
+      expect(requested.statusCode, requested.body).toBe(200);
+      // The worker takes any job in a state before the review.
+      const waiting = await db.pool.query(
+        "select state,result->>'reviewDecision' decision from ingest_jobs where id=$1",
+        [jobId],
+      );
+      expect(waiting.rows[0]).toEqual({
+        state: "REVIEW_REQUIRED",
+        decision: "REQUEST_CHANGES",
+      });
+    } finally {
+      await db.pool.query("delete from ingest_jobs where id=$1", [jobId]);
+    }
+  });
+
   it("keeps a pending draft as a branch without a worktree and removes it after rejection", async () => {
     const repository = repositoryFor("reject-cleanup");
     const proposal = await propose(repository, "reject-cleanup");
