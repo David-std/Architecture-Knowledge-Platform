@@ -1738,67 +1738,78 @@ export class PostgresTemporalTruthStore {
              }
         )`;
     }
-    const result = await this.db.pool.query<FactRow>(
-      `select f.* from temporal_facts f
-        where ${where}
-        order by f.recorded_at desc,f.id
-        limit $4`,
-      values,
-    );
-    const factIds = result.rows.map((row) => row.id);
-    const superseded = factIds.length
-      ? await this.db.pool.query<{ old_fact_id: string }>(
-          `select distinct s.old_fact_id
-             from temporal_fact_supersessions s
-             join temporal_facts replacement on replacement.id=s.new_fact_id
-            where s.old_fact_id=any($1::uuid[])
-              and s.truth_revision_seq<=$2
-              and replacement.valid_from<=$3
-              and (replacement.valid_to is null or replacement.valid_to>$3)
-              and ($4::timestamptz is null or s.recorded_at<=$4)`,
-          [factIds, cutoff.seq, validAt, query.recordedAtOrBefore ?? null],
-        )
-      : { rows: [] as Array<{ old_fact_id: string }> };
-    const supersededFactIds = new Set(
-      superseded.rows.map((row) => row.old_fact_id),
-    );
-
+    values.push(0);
     const output: TemporalFactView[] = [];
-    for (const row of result.rows) {
-      const fact = normalizeFact(row);
-      if (
-        !pathAllowed(fact.authorizationPath, query.authorizationPathPrefixes)
-      ) {
-        continue;
-      }
-      const supportRow = await this.db.pool.query<SupportSetRow>(
-        `select * from truth_support_sets where id=$1 limit 1`,
-        [fact.supportSetId],
+    // Some are left out only once read (a path of others, a support that was
+    // withdrawn), and the next ones take their place.
+    for (let offset = 0; output.length < query.limit; offset += query.limit) {
+      values[values.length - 1] = offset;
+      const page = await this.db.pool.query<FactRow>(
+        `select f.* from temporal_facts f
+          where ${where}
+          order by f.recorded_at desc,f.id
+          limit $4 offset $${values.length}`,
+        values,
       );
-      const support = supportRow.rows[0]
-        ? normalizeSupportSet(supportRow.rows[0])
-        : null;
-      const supportState = support
-        ? await this.supportEvaluation(
-            support,
-            validAt,
-            cutoff.seq,
-            query.recordedAtOrBefore,
+      const facts = page.rows
+        .map(normalizeFact)
+        .filter((fact) =>
+          pathAllowed(fact.authorizationPath, query.authorizationPathPrefixes),
+        );
+      const superseded = facts.length
+        ? await this.db.pool.query<{ old_fact_id: string }>(
+            `select distinct s.old_fact_id
+               from temporal_fact_supersessions s
+               join temporal_facts replacement on replacement.id=s.new_fact_id
+              where s.old_fact_id=any($1::uuid[])
+                and s.truth_revision_seq<=$2
+                and replacement.valid_from<=$3
+                and (replacement.valid_to is null or replacement.valid_to>$3)
+                and ($4::timestamptz is null or s.recorded_at<=$4)`,
+            [
+              facts.map(({ id }) => id),
+              cutoff.seq,
+              validAt,
+              query.recordedAtOrBefore ?? null,
+            ],
           )
-        : "UNSUPPORTED";
-      if (query.mode === "CURRENT" && supportState === "UNSUPPORTED") continue;
-      output.push({
-        ...fact,
-        supportState,
-        truthState: temporalFactTruthState(
-          fact,
+        : { rows: [] as Array<{ old_fact_id: string }> };
+      const supersededFactIds = new Set(
+        superseded.rows.map((row) => row.old_fact_id),
+      );
+      for (const fact of facts) {
+        if (output.length >= query.limit) break;
+        const supportRow = await this.db.pool.query<SupportSetRow>(
+          `select * from truth_support_sets where id=$1 limit 1`,
+          [fact.supportSetId],
+        );
+        const support = supportRow.rows[0]
+          ? normalizeSupportSet(supportRow.rows[0])
+          : null;
+        const supportState = support
+          ? await this.supportEvaluation(
+              support,
+              validAt,
+              cutoff.seq,
+              query.recordedAtOrBefore,
+            )
+          : "UNSUPPORTED";
+        if (query.mode === "CURRENT" && supportState === "UNSUPPORTED")
+          continue;
+        output.push({
+          ...fact,
           supportState,
-          validAt,
-          supersededFactIds.has(fact.id),
-        ),
-        queryRevisionHash: cutoff.hash,
-        queryRevisionSeq: cutoff.seq,
-      });
+          truthState: temporalFactTruthState(
+            fact,
+            supportState,
+            validAt,
+            supersededFactIds.has(fact.id),
+          ),
+          queryRevisionHash: cutoff.hash,
+          queryRevisionSeq: cutoff.seq,
+        });
+      }
+      if (page.rows.length < query.limit) break;
     }
     return output;
   }
