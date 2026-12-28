@@ -21,7 +21,7 @@ export async function searchContextPackDocuments(
     knowledgeRetrievalScopeSql(scope);
   const result = await db.pool.query<DocumentChannelRow>(
     `
-          with query as (select plainto_tsquery('simple',$2) terms)
+          with query as (select plainto_tsquery('simple',akp_search_text($2)) terms)
           select d.id,d.vault_id,d.current_revision document_revision
             from knowledge_documents d
             cross join query
@@ -65,7 +65,7 @@ export async function searchRawSourceDocuments(
   } = knowledgeRetrievalScopeSql(scope);
   const result = await db.pool.query<DocumentChannelRow>(
     `
-          with query as (select plainto_tsquery('simple',$2) terms),
+          with query as (select plainto_tsquery('simple',akp_search_text($2)) terms),
           raw_scopes as (
             select scope.vault_id,scope.path_prefix
               from jsonb_to_recordset($4::jsonb)
@@ -119,7 +119,7 @@ export async function searchProjectCodeDocuments(
     knowledgeRetrievalScopeSql(scope);
   const result = await db.pool.query<DocumentChannelRow>(
     `
-          with query as (select plainto_tsquery('simple',$2) terms)
+          with query as (select plainto_tsquery('simple',akp_search_text($2)) terms)
           select d.id,d.current_revision document_revision
             from knowledge_documents d
             cross join query

@@ -45,6 +45,7 @@ Fixed:
 - Answer no longer tells the model that it has the whole of a document when a section of it did not fit: it could answer that the document does not mention something that is there.
 - Facts: somebody limited to a folder gets the facts of that folder even when newer ones are elsewhere in the base; the list could come back empty.
 - Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
+- Search ignores accents: "politica" finds "Política", and the other way round. **Upgrade:** the first start rewrites the search columns, which takes a while on a large base; nothing has to be added or read again.
 
 ## 0.5.0 — A workspace for the whole team
 
