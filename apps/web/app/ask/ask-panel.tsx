@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Icon } from "../components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { KeptQuestion } from "../../lib/ask-server";
+import { followQuestion } from "../../lib/follow-question";
 import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
 import { CopyValue } from "../components/copy-value";
@@ -175,11 +176,8 @@ export function AskPanel({
     const timer = setInterval(async () => {
       const question = waiting.current;
       if (document.hidden || !question) return;
-      const answer = await fetch(`/api/ask?id=${String(question.questionId)}`)
-        .then((got) => (got.ok ? (got.json() as Promise<KeptQuestion>) : null))
-        .catch(() => null);
-      if (answer?.result && waiting.current === question)
-        setResult(answer.result);
+      const answer = await followQuestion(question, askOnce);
+      if (answer && waiting.current === question) setResult(answer);
     }, 2500);
     return () => clearInterval(timer);
   }, [running]);

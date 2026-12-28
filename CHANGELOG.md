@@ -44,6 +44,7 @@ Fixed:
 - The map of the code reads more of what Java and Kotlin may say (a value given inside a `?:`, annotations before `[]`, `Map.Builder<K, V>::new`, numbers such as `1.` and `0x1.0p-53`, a lambda with a label), whose methods lost all their uses, and keeps the right lines after a text that joins two.
 - Answer no longer tells the model that it has the whole of a document when a section of it did not fit: it could answer that the document does not mention something that is there.
 - Facts: somebody limited to a folder gets the facts of that folder even when newer ones are elsewhere in the base; the list could come back empty.
+- Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
 
 ## 0.5.0 — A workspace for the whole team
 
