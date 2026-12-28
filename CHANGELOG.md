@@ -24,6 +24,7 @@ Fixed:
 - Text that cannot be stored, such as one with a NUL, is refused (400 `INVALID_TEXT`) instead of failing as an internal error.
 - A PDF whose text has a NUL, usual when a font does not name its ligatures, is read: it failed at every attempt.
 - Asking again for a source that failed gives it all its attempts; it had one, and a passing failure ended it again.
+- Restoring a backup of an earlier version also brings its database to the present one; AKP started on tables that it no longer knew.
 
 ## 0.5.0 — A workspace for the whole team
 

@@ -147,6 +147,16 @@ if (existsSync(bundle)) {
   console.log(`Approved knowledge restored in ${repository}`);
 } else console.log("The backup has no approved knowledge.");
 
+// A backup of an earlier version has the tables of that version.
+console.log(
+  run(process.execPath, [
+    path.join(root, "node_modules/tsx/dist/cli.mjs"),
+    path.join(root, "apps/cli/src/operator/main.ts"),
+    "db",
+    "migrate",
+  ]) || "The database is of this version.",
+);
+
 console.log(
   "\nRestored. Run `pnpm start`. If a base does not say “Al día”, rebuild its index in its settings.",
 );
