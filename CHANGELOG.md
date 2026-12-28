@@ -30,6 +30,9 @@ Fixed:
 - Reading a file no longer leaves out, without a word, the tables and loose text of a web page, the content controls, accepted insertions, text boxes and inner tables of a Word document, the tables and grouped shapes of a presentation, and the sheets of a workbook that has a chart sheet or other file names. A date of a workbook reads as a date and not as a number of days. **Upgrade:** a source read before keeps its text; add the file again to read it whole.
 - Files that Windows saves with a mark of their encoding are read as they are; a line that starts with a price is not a formula; and a PDF whose font gives half characters no longer fails at every attempt.
 - The extractor answers while it reads a long file: neither its health check nor the pages of other documents waited for an answer before.
+- A scan that takes more than five minutes to read, some thirty pages, is read: it failed at every attempt, whatever time its stage had.
+- A file that brings the worker down stops being tried when its attempts run out (`WORKER_STOPPED`): it was taken again for ever, before every other file.
+- An issue of a Linear team or a Jira project that is no longer read, or that moved to another one, is withheld, as those of GitHub are; it stayed in the searches with its old text.
 
 ## 0.5.0 — A workspace for the whole team
 

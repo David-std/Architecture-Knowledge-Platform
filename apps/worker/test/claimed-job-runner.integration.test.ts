@@ -148,6 +148,51 @@ describe("claimed ingest job liveness", () => {
   );
 
   it.skipIf(!databaseUrl)(
+    "gives up on a job that keeps stopping the worker",
+    async () => {
+      const db = new Postgres(databaseUrl!);
+      const workerId = `stopped-worker-${randomUUID()}`;
+      try {
+        const jobId = await seedIngestJob(db, { maxAttempts: 2 });
+        const terminal: string[] = [];
+        let runs = 0;
+        const run = createClaimedJobRunner({
+          db,
+          workerId,
+          stageTimeoutMs: () => 5_000,
+          processJob: async () => {
+            runs += 1;
+          },
+          onTerminalFailure: async (failed) => {
+            terminal.push(String(failed.id));
+          },
+        });
+        // Two workers take it and stop without a word.
+        for (const attempts of [0, 1]) {
+          const job = await claim(db, `gone-${attempts}`, jobId);
+          expect(job.attempts).toBe(attempts);
+          await db.pool.query(
+            "update ingest_jobs set lease_expires_at=now()-interval '1 second' where id=$1",
+            [jobId],
+          );
+        }
+        await run(await claim(db, workerId, jobId));
+        expect(runs).toBe(0);
+        expect(await jobRow(db, jobId)).toMatchObject({
+          state: "FAILED",
+          attempts: 2,
+          lease_owner: null,
+          error: { code: "WORKER_STOPPED" },
+        });
+        expect(terminal).toEqual([jobId]);
+        await db.pool.query("delete from ingest_jobs where id=$1", [jobId]);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
     "defers a draft that meets repository maintenance without spending an attempt",
     async () => {
       const db = new Postgres(databaseUrl!);
