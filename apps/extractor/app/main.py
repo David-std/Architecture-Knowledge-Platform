@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from .adapters.base import flatten_document_artifact
 from .models import ExtractRequest, ExtractResponse
@@ -358,7 +359,10 @@ async def extract_upload(
                 status_code=409,
                 detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"},
             )
-        return _extract_path(
+        # Reading a file can take minutes; on the event loop nothing else, not
+        # even /health, would be answered meanwhile.
+        return await run_in_threadpool(
+            _extract_path,
             temporary_path,
             media_type,
             source_uri,
@@ -443,7 +447,9 @@ async def page_image(
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
         try:
-            png, count = page_png(temporary_path, media_type, page)
+            png, count = await run_in_threadpool(
+                page_png, temporary_path, media_type, page
+            )
         except PageImageError as error:
             status = 404 if error.code == "PAGE_IMAGE_PAGE_OUT_OF_RANGE" else 422
             raise HTTPException(status_code=status, detail={"code": error.code}) from error
