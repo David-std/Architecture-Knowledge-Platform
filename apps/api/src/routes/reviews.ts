@@ -1971,8 +1971,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           }
         }
         if (recoverySucceeded) {
+          // Nothing was undone: main is where the last publication left it.
           const canonicalRevision =
-            recoveryRevision ?? String(review.merged_commit ?? "");
+            recoveryRevision ?? (await store.revision().catch(() => null));
           if (!canonicalRevision) {
             recoverySucceeded = false;
           } else {

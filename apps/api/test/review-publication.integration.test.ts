@@ -861,6 +861,62 @@ validation, resubmission, or human approval.
     );
   });
 
+  it("goes on publishing after a rollback that a later change prevents", async () => {
+    const repository = repositoryFor("late-rollback");
+    const id = `TEST-LATE-ROLLBACK-${randomUUID()}`;
+    const proposeEdition = async (text: string) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/proposals",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId: defaultVault,
+          summary: text,
+          changes: [
+            {
+              path: `integration/${id}.md`,
+              content: `${documentContent(id)}\n${text}\n`,
+            },
+          ],
+        },
+      });
+      expect(response.statusCode, response.body).toBe(201);
+      const { reviewId } = response.json() as { reviewId: string };
+      createdReviewIds.add(reviewId);
+      return reviewId;
+    };
+    const publish = async (text: string) => {
+      const reviewId = await proposeEdition(text);
+      const response = await decide(reviewId, "APPROVE", text);
+      expect(response.statusCode, response.body).toBe(200);
+      return reviewId;
+    };
+    const first = await publish("First edition.");
+    await publish("Second edition.");
+    const main = await new GitKnowledgeStore(repository).revision();
+
+    const rollback = await app.inject({
+      method: "POST",
+      url: `/v1/reviews/${first}/rollback`,
+      headers: await personWebSessionHeaders(app, headers),
+      payload: { reason: "Undo the first edition" },
+    });
+    expect(rollback.statusCode).toBe(500);
+    expect(rollback.json()).toEqual({ code: "ROLLBACK_FAILED" });
+    const stored = await db.pool.query(
+      `select r.status,v.current_revision from reviews r
+         join vaults v on v.id=r.vault_id where r.id=$1`,
+      [first],
+    );
+    expect(stored.rows[0]).toEqual({
+      status: "APPROVED",
+      current_revision: main,
+    });
+
+    await publish("Third edition.");
+  });
+
   it("does not propose a source again while its changes are being made", async () => {
     const repository = repositoryFor("requested-source-changes");
     const proposal = await propose(repository, "requested-source-changes");
