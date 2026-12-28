@@ -4,6 +4,7 @@ import {
   AnswerRequest,
   buildAnswerContext,
   fitWriterContext,
+  fittedAnswerContext,
   leadDocumentContext,
   locatePassage,
   rankAnswerCandidates,
@@ -726,6 +727,40 @@ describe("fitWriterContext", () => {
         throw new Error("ANSWER_WRITER_TIMEOUT");
       }),
     ).rejects.toThrow("ANSWER_WRITER_TIMEOUT");
+  });
+});
+
+describe("fittedAnswerContext", () => {
+  const passage = (document: string, label: string) => ({
+    documentId: document,
+    vaultId: "v",
+    revision: "r1",
+    path: `notes/${document}.md`,
+    unitId: null,
+    startUtf16: 0,
+    endUtf16: 1,
+    text: "x",
+    label: `notes/${document}.md (${label})`,
+  });
+  const context = [
+    passage("1", "complete document, section 1 of 1"),
+    passage("2", "superseded edition, complete document, section 1 of 2"),
+    passage("2", "superseded edition, complete document, section 2 of 2"),
+    passage("3", "excerpt"),
+  ];
+  const labels = (kept: number) =>
+    fittedAnswerContext(context.slice(0, kept), context).map(
+      ({ label }) => label,
+    );
+
+  it("does not call complete a document that lost a section", () => {
+    expect(labels(2)).toEqual([
+      "notes/1.md (complete document, section 1 of 1)",
+      "notes/2.md (superseded edition, section 1 of 2)",
+    ]);
+  });
+  it("changes nothing while the documents are whole", () => {
+    expect(labels(3)).toEqual(context.slice(0, 3).map(({ label }) => label));
   });
 });
 
