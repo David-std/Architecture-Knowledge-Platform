@@ -8,6 +8,7 @@
 import { Readable } from "node:stream";
 import type { Postgres } from "@akp/postgres";
 import type { ObjectStore } from "@akp/object-store";
+import { longFetch } from "./long-fetch.js";
 
 export const VISUAL_MEDIA_TYPES = new Set([
   "application/pdf",
@@ -50,7 +51,7 @@ export async function embedVisualPages(
     mediaType: string;
     file: Blob;
     fileName: string;
-    fetchImpl?: typeof fetch;
+    fetchImpl?: typeof longFetch;
   },
 ): Promise<{ pages: number }> {
   if (!VISUAL_MEDIA_TYPES.has(input.mediaType)) return { pages: 0 };
@@ -64,7 +65,7 @@ export async function embedVisualPages(
   form.set("file", input.file, input.fileName);
   form.set("expected_sha256", input.sourceSha256);
   form.set("media_type", input.mediaType);
-  const response = await (input.fetchImpl ?? fetch)(
+  const response = await (input.fetchImpl ?? longFetch)(
     `${input.extractorUrl}/v1/visual/embed-upload`,
     {
       method: "POST",

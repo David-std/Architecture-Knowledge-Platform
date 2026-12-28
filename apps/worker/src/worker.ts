@@ -83,6 +83,7 @@ import {
   parseUploadedSource,
   resolveAuthorizedLocalSource,
 } from "./source-boundary.js";
+import { longFetch } from "./long-fetch.js";
 import { operationalErrorRecord } from "./operational-error.js";
 import {
   createClaimedJobRunner,
@@ -673,7 +674,7 @@ async function processJob(
 
       let canonical: ReturnType<typeof parseCanonicalExtractionResponse>;
       try {
-        const response = await fetch(`${extractorUrl}/v1/extract-upload`, {
+        const response = await longFetch(`${extractorUrl}/v1/extract-upload`, {
           method: "POST",
           headers: {
             "x-akp-extractor-token":
