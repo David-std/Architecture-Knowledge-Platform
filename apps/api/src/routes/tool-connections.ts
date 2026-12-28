@@ -18,7 +18,7 @@ import {
   resolveAuthorizedVaultScope,
   saveProviderCredential,
   updateToolConnection,
-  withStoredCredentials,
+  connectorCredentials,
   type ToolProvider,
   type Postgres,
   type ToolConnection,
@@ -423,7 +423,7 @@ export function registerToolConnectionRoutes(
         );
         const reference =
           before?.config?.writeCredentialRef || rows[0]!.credential_ref;
-        const known = await withStoredCredentials(db, spaceId, [reference]);
+        const known = await connectorCredentials(db, spaceId, [reference]);
         const secret = known[reference] ?? "";
         const cut = provider === "jira" ? secret.indexOf(":") : -1;
         if (

@@ -21,6 +21,7 @@ import {
   listTicketWriteIntents,
   listToolConnections,
   readTicketWriteConnector,
+  refusedConnectorCredentials,
   requestTicketAction,
   resolveAuthorizedVaultScope,
   type Postgres,
@@ -280,6 +281,13 @@ export function registerTicketWriteBackRoutes(
       ) {
         return;
       }
+      const refused = await refusedConnectorCredentials(db, connector.spaceId, [
+        parsed.data.writeCredentialRef,
+      ]);
+      if (refused.length)
+        return reply
+          .code(403)
+          .send({ code: "CONNECTOR_CREDENTIAL_NOT_ALLOWED", refused });
       const actor = actorOf(request)!;
       const github = connector.provider === "github";
       if (!github && parsed.data.workStateLabels) {

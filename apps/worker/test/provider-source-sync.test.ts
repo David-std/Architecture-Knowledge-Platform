@@ -21,6 +21,8 @@ function fakeDatabase(
   const objectCheckUpdates: unknown[][] = [];
   const linkedHealthUpdates: unknown[][] = [];
   const poolQuery = vi.fn(async (sql: string, values?: unknown[]) => {
+    if (sql.includes("from spaces s join organizations o"))
+      return { rows: [{ places: [], shared: false }] };
     if (sql.includes("from source_connector_registrations r")) {
       return {
         rows: [

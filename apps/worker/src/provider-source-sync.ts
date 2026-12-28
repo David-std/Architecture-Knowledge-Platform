@@ -8,7 +8,7 @@ import {
   appendProviderSourceConnectorEvent,
   applyNextSourceConnectorEvent,
   withholdProviderSourceConnectorObject,
-  withStoredCredentials,
+  connectorCredentials,
   type Postgres,
   type ProviderSourceConnectorEventInput,
   type SourceConnectorObjectLifecycle,
@@ -366,7 +366,7 @@ export async function syncProviderSourceConnector(
     provider = row.source_system;
     const port = (dependencies.providerPort ?? providerPort)(
       row,
-      await withStoredCredentials(
+      await connectorCredentials(
         db,
         row.space_id,
         [row.credential_ref],

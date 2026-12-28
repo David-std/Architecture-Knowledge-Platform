@@ -57,6 +57,7 @@ Start from `.env.example`, but replace every credential placeholder. Core runtim
 - `AKP_CONTEXT_FABRIC_MODE` and `AKP_CONTEXT_FABRIC_NODE_ID` for shared deployments.
 - `AKP_VECTOR_ENABLED`, `AKP_SOURCE_VECTOR_ENABLED` and `AKP_EMBEDDING_PROVIDER` for search by meaning, and `AKP_ENTITY_GRAPH_ENABLED` for the entity graph. The Team Node files turn them on with a small local model, downloaded once to `AKP_MODEL_CACHE_DIR`.
 - `AKP_CREDENTIALS_KEY`, which opens the tokens and keys pasted in the console (`openssl rand -hex 32`). Keep a copy apart from the backups: without it every tool has to be connected again.
+- `AKP_CONNECTOR_CREDENTIALS`, which organization or space may use each server variable that holds the token of a connector; needed when several organizations share the server and one names such a variable ([connectors](connector-contract.md)).
 - OpenTelemetry exporter settings when telemetry is required.
 
 Legacy knowledge compilation can use `AKP_LLM_PROVIDER`, `AKP_LLM_BASE_URL`, `AKP_LLM_MODEL` and related timeout/retry settings. Role-policy routing additionally supports explicit endpoint references and residency classification; endpoint credentials remain deployment secrets and are not persisted in policy.

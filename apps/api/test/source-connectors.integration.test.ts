@@ -87,6 +87,9 @@ describeDb("authenticated generic source connector webhook", () => {
 
     previousProviderWebhookSecret = process.env.AKP_TEST_LINEAR_WEBHOOK_SECRET;
     process.env.AKP_TEST_LINEAR_WEBHOOK_SECRET = providerWebhookSecret;
+    // The organizations of the other tests share this database.
+    process.env.AKP_CONNECTOR_CREDENTIALS =
+      "AKP_TEST_LINEAR_WEBHOOK_SECRET=*,AKP_TEST_GITHUB_TOKEN=*";
     const providerConnector = await registerSourceConnector(db, {
       spaceId,
       vaultId,

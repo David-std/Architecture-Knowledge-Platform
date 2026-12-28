@@ -46,6 +46,7 @@ Fixed:
 - Facts: somebody limited to a folder gets the facts of that folder even when newer ones are elsewhere in the base; the list could come back empty.
 - Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
 - Search ignores accents: "politica" finds "Política", and the other way round. **Upgrade:** the first start rewrites the search columns, which takes a while on a large base; nothing has to be added or read again.
+- On a server shared by several organizations, the administrator of one could name the variable with the token of another for Jira, Linear or GitHub. The operator now says who may use each one in `AKP_CONNECTOR_CREDENTIALS`. **Upgrade:** only a server with people in more than one organization and connectors that name server variables has to set it; those connections stop until it does. Tokens pasted in the console are not affected.
 
 ## 0.5.0 — A workspace for the whole team
 

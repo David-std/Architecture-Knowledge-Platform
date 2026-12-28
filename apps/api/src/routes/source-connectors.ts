@@ -11,8 +11,10 @@ import { z } from "zod";
 import {
   appendProviderSourceConnectorEvent,
   appendSourceConnectorEvent,
+  connectorCredentials,
   readSourceConnectorProvider,
   readSourceConnectorWebhookKey,
+  refusedConnectorCredentials,
   registerSourceConnector,
   resolveAuthorizedVaultScope,
   type Postgres,
@@ -781,6 +783,16 @@ export function registerSourceConnectorRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
 
+      const refused = await refusedConnectorCredentials(
+        db,
+        parsed.data.spaceId,
+        [parsed.data.credentialRef, parsed.data.webhookSecretRef],
+      );
+      if (refused.length)
+        return reply
+          .code(403)
+          .send({ code: "CONNECTOR_CREDENTIAL_NOT_ALLOWED", refused });
+
       const provider = parsed.data.provider;
       const descriptor = providerDescriptor(provider, {
         webhook: Boolean(parsed.data.webhookSecretRef),
@@ -890,7 +902,11 @@ export function registerSourceConnectorRoutes(
           ? row.provider_config
           : {};
       const secretRef = textValue(config.webhookSecretRef);
-      const secret = secretRef ? process.env[secretRef]?.trim() : undefined;
+      const secret = secretRef
+        ? (await connectorCredentials(db, row.space_id, [secretRef]))[
+            secretRef
+          ]?.trim()
+        : undefined;
       if (!secret) {
         return reply
           .code(401)
