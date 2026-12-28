@@ -205,11 +205,25 @@ export function documentArtifactInvalidCode(
   );
 }
 
+/**
+ * A PDF whose font does not say what a glyph is, often a ligature, gives NUL
+ * for it, and PostgreSQL stores no NUL. The replacement character has the same
+ * length, so the locators by character still hold.
+ */
+function withoutNul(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll("\0", "\uFFFD");
+  if (Array.isArray(value)) return value.map(withoutNul);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, withoutNul(entry)]),
+  );
+}
+
 export function parseCanonicalExtractionResponse(
   value: unknown,
   expected: ExpectedDocumentArtifactIdentity,
 ): CanonicalExtractionResult {
-  const response = asRecord(value);
+  const response = asRecord(withoutNul(value));
   if (!("document_artifact" in response)) {
     throw new Error("EXTRACTOR_DOCUMENT_ARTIFACT_REQUIRED");
   }

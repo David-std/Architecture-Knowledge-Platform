@@ -22,6 +22,7 @@ Fixed:
 - A connected tool no longer stops when an issue it reads again changed without a newer date, such as those of a repository that became public.
 - The webhook of Linear records only issues: comments, labels and projects entered as issues without a title.
 - Text that cannot be stored, such as one with a NUL, is refused (400 `INVALID_TEXT`) instead of failing as an internal error.
+- A PDF whose text has a NUL, usual when a font does not name its ligatures, is read: it failed at every attempt.
 
 ## 0.5.0 — A workspace for the whole team
 
