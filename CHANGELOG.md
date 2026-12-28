@@ -4,6 +4,8 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+- [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough, and there is a [folder to copy](examples/knowledge-folder/README.md) for the smaller ones.
+
 ## 0.5.0 — A workspace for the whole team
 
 The first version meant to be used every day by a team and its assistants. In short:

@@ -4747,6 +4747,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/choosing-a-method.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/context-fabric.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -5270,6 +5275,41 @@
       "path": "evals/schemas/retrieval-case.schema.json",
       "category": "PRODUCT_CONTRACT",
       "reason": "evaluation case schema contract"
+    },
+    {
+      "path": "examples/knowledge-folder/AGENTS.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/knowledge/index.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/knowledge/log.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/knowledge/sources/.gitkeep",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/knowledge/wiki/.gitkeep",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/outputs/.gitkeep",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
+    },
+    {
+      "path": "examples/knowledge-folder/README.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "reference client example"
     },
     {
       "path": "examples/mcp-agents/package.json",
