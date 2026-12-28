@@ -375,8 +375,13 @@ class Scanner {
         this.line += 1;
         this.at += 1;
       } else if (sign === "\\") {
-        if (text[this.at + 1] === "\n") this.line += 1;
-        this.at += 2;
+        // The new line of Windows is two characters, and the "{" of an
+        // expression keeps its meaning.
+        const next = text.startsWith("\r\n", this.at + 1)
+          ? "\r\n"
+          : (text[this.at + 1] ?? "");
+        if (next.endsWith("\n")) this.line += 1;
+        this.at += template && next === "{" ? 1 : 1 + next.length;
       } else if (
         template &&
         sign === "{" &&

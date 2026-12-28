@@ -206,11 +206,13 @@ export async function buildCodeMap(options: BuildOptions): Promise<CodeMap> {
     if (!files.length) continue;
     say(`${extractor.language}: ${files.length} files`);
     const read = await extractor.extract({ root, files, manifests });
-    drafts.push(...read.symbols);
-    map.edges.push(...read.edges);
+    // One by one: a call does not take the hundreds of thousands of a big
+    // repository as arguments.
+    for (const symbol of read.symbols) drafts.push(symbol);
+    for (const edge of read.edges) map.edges.push(edge);
     read.libraries.forEach((names, file) => libraries.set(file, names));
     read.docs.forEach((doc, file) => docs.set(file, doc));
-    gaps.push(...read.gaps);
+    for (const gap of read.gaps) gaps.push(gap);
   }
 
   const symbolFile = new Map(drafts.map(({ id, file }) => [id, file]));

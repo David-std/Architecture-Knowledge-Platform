@@ -40,6 +40,7 @@ Fixed:
 - A federated server that answers and then stalls no longer holds a query past its time limit.
 - What is written in a decision, in a handoff between agents or in the outcome of a session may take several lines; pressing Enter in one of its boxes made the server refuse the whole form.
 - Going back to the model of the server also deletes the key that was pasted for the one of the space, when nothing else uses it.
+- The map of the code: a repository with very many uses, or a Python file with `__next__ = next`, no longer leaves it without a map; Python functions that write a text such as `")"` or `"]"`, and those after a text that goes on in the next line of a Windows file, are no longer left out.
 
 ## 0.5.0 — A workspace for the whole team
 
