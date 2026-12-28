@@ -207,6 +207,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/bounded-text.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/build-commit.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1457,7 +1462,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/html_blocks.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/markdown_text.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/ocr_local.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/office.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1573,6 +1593,11 @@
     },
     {
       "path": "apps/extractor/tests/test_native_providers.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_nothing_lost.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2045,6 +2070,11 @@
       "path": "apps/web/app/ask/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/author/actions.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/web/app/author/actions.ts",
@@ -3532,6 +3562,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/long-fetch.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/model-json.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3753,6 +3788,11 @@
     },
     {
       "path": "apps/worker/test/lifecycle.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/long-fetch.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -7398,6 +7438,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/source-policy-priority.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/truth-guard.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
