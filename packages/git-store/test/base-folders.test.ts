@@ -74,4 +74,10 @@ describe("bases in one managed repository", { timeout: 60_000 }, () => {
       "first text",
     );
   });
+
+  it("reads what Git says in English wherever it runs", () => {
+    const environment = root["gitEnvironment"]();
+    expect(environment.LC_ALL).toBe("C");
+    expect(environment.LANGUAGE).toBe("");
+  });
 });

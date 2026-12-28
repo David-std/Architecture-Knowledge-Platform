@@ -374,6 +374,10 @@ export class GitKnowledgeStore {
     delete environment.GIT_ALTERNATE_OBJECT_DIRECTORIES;
     // A Git child must never wait for a credential prompt.
     environment.GIT_TERMINAL_PROMPT = "0";
+    // Its messages are read below (a missing path, not a repository), so they
+    // must not depend on the language of the machine.
+    environment.LC_ALL = "C";
+    environment.LANGUAGE = "";
     return environment;
   }
 

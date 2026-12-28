@@ -4,6 +4,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+Fixed:
+
+- Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
+
 ## 0.5.0 — A workspace for the whole team
 
 The first version meant to be used every day by a team and its assistants. In short:
