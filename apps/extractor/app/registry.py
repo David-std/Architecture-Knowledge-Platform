@@ -12,8 +12,11 @@ from pydantic import BaseModel, Field
 
 from .adapters.base import infer_media_type
 from .adapters.deterministic import DeterministicTextAdapter
-from .adapters.ocr_local import TesseractOcrAdapter
+from .adapters.ocr_engines import RAPIDOCR, chosen_engine_name
+from .adapters.ocr_local import LocalOcrAdapter, TesseractOcrAdapter
 from .adapters.optional import DoclingAdapter
+from .adapters.pdf_by_page import PdfByPageAdapter
+from .adapters.pdf_pages import BLANK, NO_TEXT_LAYER, TO_BE_READ, page_plans
 from .adapters.transcription import OpenAICompatibleTranscriptionAdapter
 from .models import DocumentArtifact
 from .ports import (
@@ -27,6 +30,9 @@ from .ports import (
     PrivacyPolicy,
     UnsupportedMediaType,
 )
+
+#: The adapters that read a page image on this machine.
+LOCAL_OCR = ("rapidocr", "tesseract-ocr")
 
 
 class RoutingDecision(BaseModel):
@@ -59,49 +65,18 @@ class _RouteRule:
     priority: int
 
 
-IMAGE_ONLY_PAGE_TEXT_CHARACTERS = 32
-PDF_PROBE_PAGE_LIMIT = 200
-# A blank page or a ruled frame draws less than this; a line of outlined
-# letters already draws more.
-OUTLINED_PAGE_DRAWING_BYTES = 4_000
-
-
-def pdf_has_image_only_pages(path: Path) -> bool:
-    """Whether some PDF page shows its content without a text layer for it.
-
-    Scans, phone photos and drawings exported as a raster put their content
-    in an image; some printers draw every letter as an outline instead. The
-    deterministic text extractor then returns nothing or only a page footer.
-    Such a page needs OCR whatever the file is called. A broken
-    or encrypted PDF is left to the extractor that reports it.
-    """
+def pdf_complexity(path: Path) -> str:
+    """``scanned`` when no page has words of its own, ``mixed`` when some have
+    not and ``digital`` otherwise, whatever the file is called. A broken or
+    encrypted PDF is left to the extractor that reports it."""
 
     try:
-        from pypdf import PdfReader
-
-        reader = PdfReader(str(path))
-        for page in reader.pages[:PDF_PROBE_PAGE_LIMIT]:
-            text = "".join((page.extract_text() or "").split())
-            if len(text) >= IMAGE_ONLY_PAGE_TEXT_CHARACTERS:
-                continue
-            resources = page.get("/Resources")
-            resources = resources.get_object() if resources is not None else {}
-            objects = resources.get("/XObject") if resources else None
-            objects = objects.get_object() if objects is not None else {}
-            if any(
-                objects[name].get_object().get("/Subtype") == "/Image"
-                for name in objects
-            ):
-                return True
-            contents = page.get_contents() if not text else None
-            if (
-                contents is not None
-                and len(contents.get_data()) >= OUTLINED_PAGE_DRAWING_BYTES
-            ):
-                return True
-    except Exception:  # noqa: BLE001 - a probe never decides failure
-        return False
-    return False
+        reasons = [plan.reason for plan in page_plans(path)]
+    except Exception:  # noqa: BLE001 - looking at a file never decides its failure
+        return "digital"
+    if not any(reason in TO_BE_READ for reason in reasons):
+        return "digital"
+    return "mixed" if any(r not in {NO_TEXT_LAYER, BLANK} for r in reasons) else "scanned"
 
 
 def infer_complexity(request: DocumentExtractionRequest) -> str:
@@ -123,8 +98,7 @@ def infer_complexity(request: DocumentExtractionRequest) -> str:
     # What a file holds decides, never what it is called: an upload is read from
     # a temporary file, and the letters of its random name mean nothing.
     if media == "application/pdf" or request.source_path.suffix.lower() == ".pdf":
-        if pdf_has_image_only_pages(request.source_path):
-            return "scanned"
+        return pdf_complexity(request.source_path)
     suffix = request.source_path.suffix.lower()
     if suffix in {
         ".md",
@@ -137,8 +111,6 @@ def infer_complexity(request: DocumentExtractionRequest) -> str:
         ".xlsx",
     }:
         return "simple"
-    if suffix == ".pdf":
-        return "digital"
     return "unknown"
 
 
@@ -182,6 +154,10 @@ class ExtractorRegistry:
                 priority=priority,
             )
         )
+
+    @staticmethod
+    def _local_ocr_order() -> tuple[str, ...]:
+        return LOCAL_OCR if chosen_engine_name() == RAPIDOCR else LOCAL_OCR[::-1]
 
     def adapter(self, name: str) -> DocumentIntelligencePort:
         try:
@@ -252,13 +228,13 @@ class ExtractorRegistry:
     ) -> bool:
         return (
             request.ocr_required
-            or complexity == "scanned"
+            or complexity in {"scanned", "mixed"}
             or media_type.startswith("image/")
         )
 
     @staticmethod
     def _supports_ocr(name: str, availability: AdapterAvailability) -> bool:
-        return availability.ocr or name in {"tesseract-ocr", "docling"}
+        return availability.ocr or name in {*LOCAL_OCR, "docling"}
 
     @staticmethod
     def _rank(
@@ -281,7 +257,9 @@ class ExtractorRegistry:
 
         needs_ocr = ExtractorRegistry._needs_ocr(request, media_type, complexity)
         if needs_ocr and ExtractorRegistry._supports_ocr(name, availability):
-            if name == "tesseract-ocr":
+            if name == "pdf-by-page" and complexity == "mixed":
+                return (-8_500, rule.priority, "some-pages-without-text")
+            if name in LOCAL_OCR:
                 return (-8_000, rule.priority, "local-ocr-required")
             if name == "docling":
                 return (-7_500, rule.priority, "structured-ocr-required")
@@ -488,7 +466,10 @@ class ExtractorRegistry:
         except DocumentIntelligenceError as error:
             # A PDF without a word may still show something: it is looked at as
             # a picture before anybody is told that it cannot be read.
-            ocr = self._adapters.get("tesseract-ocr")
+            ocr = next(
+                (self._adapters[name] for name in self._local_ocr_order() if name in self._adapters),
+                None,
+            )
             if (
                 str(error) != "DOCUMENT_EXTRACTION_EMPTY"
                 or decision.media_type != "application/pdf"
@@ -536,6 +517,7 @@ def build_default_registry() -> ExtractorRegistry:
         complexities={
             "simple",
             "digital",
+            "mixed",
             "complex",
             "scanned",
             "formula",
@@ -544,17 +526,29 @@ def build_default_registry() -> ExtractorRegistry:
         },
         priority=100,
     )
+    readers: dict[str, LocalOcrAdapter] = {
+        "rapidocr": LocalOcrAdapter(),
+        "tesseract-ocr": TesseractOcrAdapter(),
+    }
+    order = registry._local_ocr_order()
+    for place, name in enumerate(order):
+        registry.register(
+            readers[name],
+            media={
+                "application/pdf",
+                "image/png",
+                "image/jpeg",
+                "image/webp",
+                "image/tiff",
+            },
+            complexities={"scanned", "mixed", "ocr", "image", "unknown"},
+            priority=40 + place,
+        )
     registry.register(
-        TesseractOcrAdapter(),
-        media={
-            "application/pdf",
-            "image/png",
-            "image/jpeg",
-            "image/webp",
-            "image/tiff",
-        },
-        complexities={"scanned", "ocr", "image", "unknown"},
-        priority=40,
+        PdfByPageAdapter(readers[order[0]]),
+        media={"application/pdf"},
+        complexities={"mixed"},
+        priority=39,
     )
     registry.register(
         DoclingAdapter(),
@@ -570,6 +564,7 @@ def build_default_registry() -> ExtractorRegistry:
         complexities={
             "simple",
             "digital",
+            "mixed",
             "complex",
             "scanned",
             "formula",

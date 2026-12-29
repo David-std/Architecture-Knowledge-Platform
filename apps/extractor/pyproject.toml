@@ -16,6 +16,10 @@ dependencies = [
   "python-docx>=1.1,<2",
   "python-multipart>=0.0.12,<1",
   "python-pptx>=1.0,<2",
+  # Reads scanned pages (ADR 0010). Its models come inside the package, so
+  # nothing is downloaded when it runs.
+  "onnxruntime>=1.20,<2",
+  "rapidocr>=3.10,<4",
   "uvicorn[standard]>=0.30,<1"
 ]
 

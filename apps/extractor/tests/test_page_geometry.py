@@ -13,7 +13,13 @@ from pydantic import ValidationError
 
 from app.adapters.deterministic import DeterministicTextAdapter
 from app.adapters.docling_native import map_docling_document
-from app.adapters.ocr_local import TesseractOcrAdapter, _OcrWord, _page_items
+from app.adapters.ocr_local import (
+    TesseractOcrAdapter,
+    _lines_of_words,
+    _OcrWord,
+    page_items,
+)
+from app.adapters.page_reading import READ, PageReading
 from app.adapters.pdf_text_geometry import TextLine, locate_units
 from app.models import PageBox
 from app.ports import DocumentExtractionRequest
@@ -155,12 +161,17 @@ def test_ocr_line_boxes_are_normalized_by_the_scanned_page_size() -> None:
             [("Retry", 100, 60), ("policy", 170, 70)], start=1
         )
     ]
-    items, _, _ = _page_items(
-        words,
+    items = page_items(
+        PageReading(
+            status=READ,
+            confidence=0.92,
+            lines=tuple(_lines_of_words(words)),
+            engine="tesseract",
+            size=(1000, 500),
+        ),
         source_hash=SOURCE_HASH,
         source_ref="fixture://scan.png",
         page=1,
-        page_size=(1000, 500),
     )
     assert items[0].text == "Retry policy"
     assert items[0].locator.region is not None

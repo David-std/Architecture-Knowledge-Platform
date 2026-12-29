@@ -249,15 +249,14 @@ def test_layout_pass_replaces_a_page_only_when_it_reads_more_confident_words(
     artifact = TesseractOcrAdapter().extract(_request(source, "image/png"))
     assert "Pharmacy" in artifact.text_content()
     assert "Floor" not in artifact.text_content()
-    assert artifact.pages[0].metadata["ocr_pass"] == "layout"
-    assert calls == [("figure.png", 6), ("layout-figure.png", 3)]
+    assert calls == [("page.png", 6), ("layout-page.png", 3)]
 
     calls.clear()
     plain = TesseractOcrAdapter().extract(
         _request(source, "image/png", ocr_layout_pass=False)
     )
     assert "Floor" in plain.text_content()
-    assert calls == [("figure.png", 6)]
+    assert calls == [("page.png", 6)]
 
 
 def test_a_quotation_mark_in_the_picture_does_not_swallow_what_follows(
