@@ -113,6 +113,11 @@ import {
   type InertPart,
 } from "./draft-warnings.js";
 import { completeWaitingImages } from "./image-reading.js";
+import {
+  completeWaitingPages,
+  pagesToRead,
+  planWithPagesToLookAt,
+} from "./page-reading.js";
 import { completeWaitingRelations } from "./relation-completion.js";
 import { runSourceClassificationPass } from "./source-classification.js";
 import { runThemeDetectionPass, runThemeReportPass } from "./theme-reports.js";
@@ -233,8 +238,14 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     authorName,
     authorEmail,
   };
-  // One after the other: both may complete the same proposal.
+  // One after the other: all may complete the same proposal.
   await completeWaitingImages(db, objects, drafts);
+  await completeWaitingPages(db, objects, {
+    ...drafts,
+    extractorUrl,
+    extractorToken:
+      process.env.AKP_EXTRACTOR_TOKEN ?? "local-extractor-development-token",
+  });
   await completeWaitingRelations(db, drafts);
   // A full batch suggests more pending work: continue on the next idle tick.
   if (
@@ -1105,7 +1116,11 @@ async function processJob(
     });
     const { plan, madeInert } = withInertDrafts(
       withLookAtOriginal(
-        CompilationPlan.parse(compilationStage.plan),
+        planWithPagesToLookAt(
+          CompilationPlan.parse(compilationStage.plan),
+          String(outputs.sourceId),
+          pagesToRead(artifactResult.artifact),
+        ),
         String(outputs.sourceId),
         lookAtOriginal({
           mediaType: String(outputs.mediaType ?? payload.mediaType ?? ""),

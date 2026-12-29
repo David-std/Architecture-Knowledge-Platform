@@ -627,6 +627,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Buscando{0}…": "Searching{0}…",
   Buscar: "Search",
   "Buscar contexto de código": "Look for code context",
+  "También en la página": "Also on page",
   "Se entendió: {0}": "Understood as: {0}",
   "Buscar tal cual: {0}": "Search exactly: {0}",
   "Resultados de": "Results for",

@@ -104,6 +104,11 @@
 .result h3 a:hover {
   color: var(--accent);
 }
+.result-also {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
 .result-where {
   margin: 3px 0 0;
   color: var(--text-muted);

@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 import math
 import os
 import random
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any, Protocol
 from weakref import WeakKeyDictionary
 
@@ -85,6 +87,7 @@ class SiglipEncoder:
         self.batch_size = max(1, batch_size)
         self._model: Any = None
         self._processor: Any = None
+        self._loading = Lock()
         self.descriptor: dict[str, Any] = {
             "provider": "siglip",
             "model": model,
@@ -92,9 +95,16 @@ class SiglipEncoder:
             "normalization": "l2",
         }
 
+    @property
+    def ready(self) -> bool:
+        return self._model is not None
+
     def _load(self) -> None:
-        if self._model is not None:
-            return
+        with self._loading:
+            if self._model is None:
+                self._load_model()
+
+    def _load_model(self) -> None:
         import torch
         from transformers import AutoModel, AutoProcessor
 
@@ -102,12 +112,13 @@ class SiglipEncoder:
         if self.revision:
             options["revision"] = self.revision
         self._processor = AutoProcessor.from_pretrained(self.model_name, **options)
-        self._model = AutoModel.from_pretrained(self.model_name, **options).eval()
+        model = AutoModel.from_pretrained(self.model_name, **options).eval()
         torch.set_grad_enabled(False)
-        text_config = self._model.config.text_config
+        text_config = model.config.text_config
         self.descriptor["dimensions"] = int(
             getattr(text_config, "projection_size", None) or text_config.hidden_size
         )
+        self._model = model
 
     @staticmethod
     def _normalized(tensor: Any) -> list[list[float]]:
@@ -168,6 +179,20 @@ def configured_visual_model() -> tuple[str, str | None]:
     if revision is None and model == DEFAULT_MODEL:
         revision = DEFAULT_MODEL_REVISION
     return model, revision
+
+
+def load_in_background() -> None:
+    """Fetches the model when the service starts and not when somebody waits.
+
+    The first time it is a long download; a failure is told by the first use.
+    """
+
+    try:
+        encoder = configured_visual_encoder()
+        if isinstance(encoder, SiglipEncoder):
+            encoder._load()
+    except Exception:
+        logging.getLogger(__name__).exception("The visual model could not be loaded")
 
 
 _ENCODERS: dict[tuple[str, str | None, bool], SiglipEncoder] = {}

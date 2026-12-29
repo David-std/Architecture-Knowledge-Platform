@@ -110,6 +110,12 @@ export function withoutRepeats(hits: readonly SearchHit[]): SearchHit[] {
   });
 }
 
+/** Found by what a page shows and not by what its text says. */
+export const isFoundByPicture = (
+  hit: Pick<SearchHit, "fusionContributions">,
+): boolean =>
+  hit.fusionContributions?.some(({ channel }) => channel === "visual") ?? false;
+
 /** Pages that clearly look like the query, as hits on their documents. */
 export async function visualHits(
   db: Postgres,
@@ -144,7 +150,7 @@ export async function visualHits(
     ? TrustTier.options.indexOf(input.minimumTrust)
     : -1;
   const hits: SearchHit[] = [];
-  const seenDocuments = new Set<string>();
+  const seen = new Set<string>();
   for (const page of pages) {
     if (hits.length >= limit) break;
     const units = (await readVisualPageUnits(db, {
@@ -159,21 +165,21 @@ export async function visualHits(
         TrustTier.options.indexOf(unit.trust_tier) >= floor,
     );
     const first = readable[0];
-    if (!first || seenDocuments.has(first.document_id)) continue;
-    seenDocuments.add(first.document_id);
+    if (!first || seen.has(`${first.document_id}:${page.page}`)) continue;
+    seen.add(`${first.document_id}:${page.page}`);
+    const onPage = readable.filter(
+      (unit) => unit.document_id === first.document_id && unit.on_page,
+    );
     const text =
-      readable
-        .filter(
-          (unit) => unit.document_id === first.document_id && unit.on_page,
-        )
-        .map((unit) => unit.body.trim())
-        .join("\n\n") ||
+      onPage.map((unit) => unit.body.trim()).join("\n\n") ||
       `Page ${page.page} has nothing written that could be read; open it to see it.`;
     hits.push({
       documentId: first.document_id,
       vaultId: first.vault_id,
-      unitId: first.unit_id,
-      headingPath: first.heading_path,
+      // A page with nothing read has no passage of its own to point at.
+      ...(onPage[0]
+        ? { unitId: onPage[0].unit_id, headingPath: onPage[0].heading_path }
+        : {}),
       document: {
         externalId: first.external_id,
         path: first.path,
@@ -214,7 +220,8 @@ export function fuseVisual(
   indexed: readonly SearchHit[],
   visual: readonly SearchHit[],
 ): SearchHit[] {
-  const key = (hit: SearchHit) => `${hit.documentId}:${hit.unitId ?? ""}`;
+  const key = (hit: SearchHit) =>
+    `${hit.documentId}:${hit.unitId ?? `page ${hit.sourceLocation?.page ?? ""}`}`;
   const fused = new Map<string, { hit: SearchHit; score: number }>();
   const add = (hits: readonly SearchHit[]) =>
     hits.forEach((hit, rank) => {

@@ -2,7 +2,10 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Thread
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
@@ -21,7 +24,16 @@ from .ports import (
 )
 from .registry import default_registry
 
-app = FastAPI(title="AKP Extractor", version="0.3.0")
+
+@asynccontextmanager
+async def _started(_: FastAPI) -> AsyncIterator[None]:
+    from .visual import load_in_background
+
+    Thread(target=load_in_background, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="AKP Extractor", version="0.3.0", lifespan=_started)
 
 
 def _configured_adapter(
@@ -412,6 +424,9 @@ def visual_embed_text(
     from .visual import embed_queries, plain_likeness
 
     encoder = _visual_encoder()
+    # Whoever searches does not wait for a download.
+    if not getattr(encoder, "ready", True):
+        raise HTTPException(status_code=503, detail={"code": "VISUAL_MODEL_LOADING"})
     vectors = embed_queries(encoder, [str(text) for text in texts])
     return {
         "descriptor": encoder.descriptor,
@@ -426,11 +441,15 @@ async def page_image(
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
     media_type: Annotated[str, Form()],
     page: Annotated[int, Form(ge=1, le=100000)],
+    largest_bytes: Annotated[int | None, Form(ge=50_000)] = None,
     x_akp_extractor_token: Annotated[str | None, Header()] = None,
 ) -> Response:
-    """One page of a source as a bounded PNG (see ``page_image``)."""
+    """One page of a source as a bounded PNG (see ``page_image``).
 
-    from .page_image import PAGE_TYPES, PageImageError, page_png
+    A page whose PNG is larger than ``largest_bytes`` comes as a JPEG.
+    """
+
+    from .page_image import PAGE_TYPES, PageImageError, page_picture
 
     _authorize(x_akp_extractor_token)
     if media_type not in PAGE_TYPES:
@@ -453,14 +472,16 @@ async def page_image(
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
         try:
-            png, count = await run_in_threadpool(
-                page_png, temporary_path, media_type, page
+            picture, picture_type, count = await run_in_threadpool(
+                page_picture, temporary_path, media_type, page, largest_bytes
             )
         except PageImageError as error:
             status = 404 if error.code == "PAGE_IMAGE_PAGE_OUT_OF_RANGE" else 422
             raise HTTPException(status_code=status, detail={"code": error.code}) from error
         return Response(
-            content=png, media_type="image/png", headers={"x-akp-page-count": str(count)}
+            content=picture,
+            media_type=picture_type,
+            headers={"x-akp-page-count": str(count)},
         )
     finally:
         if temporary_path is not None:

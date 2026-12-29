@@ -15,6 +15,7 @@ import {
 import type { ObjectStore, RawObjectRef } from "@akp/object-store";
 import { withinAgentFloor } from "../agent-content-policy.js";
 import { actorOf, requirePermission } from "../auth.js";
+import { drawnPage } from "../drawn-page.js";
 import { authorizedVaultIds } from "./knowledge.js";
 
 const INLINE_TYPES = new Set([
@@ -146,42 +147,13 @@ export function registerSourceOriginalRoutes(
         return reply
           .code(415)
           .send({ code: "PAGE_IMAGE_UNSUPPORTED_MEDIA_TYPE" });
-      const chunks: Buffer[] = [];
-      for await (const chunk of await store.get(stored))
-        chunks.push(Buffer.from(chunk as Uint8Array));
-      const form = new FormData();
-      form.set(
-        "file",
-        new Blob([Buffer.concat(chunks)], { type: mediaType }),
-        "source",
-      );
-      form.set("expected_sha256", row.sha256);
-      form.set("media_type", mediaType);
-      form.set("page", String(page));
-      let response: Response;
-      try {
-        response = await fetch(
-          `${process.env.AKP_EXTRACTOR_URL ?? "http://127.0.0.1:8090"}/v1/page-image`,
-          {
-            method: "POST",
-            headers: {
-              "x-akp-extractor-token":
-                process.env.AKP_EXTRACTOR_TOKEN ??
-                "local-extractor-development-token",
-            },
-            body: form,
-            signal: AbortSignal.timeout(120_000),
-          },
-        );
-      } catch {
-        return reply
-          .code(503)
-          .send({ code: "PAGE_IMAGE_RENDERER_UNAVAILABLE" });
-      }
-      if (response.status === 404)
-        return reply.code(404).send({ code: "PAGE_IMAGE_PAGE_OUT_OF_RANGE" });
-      if (!response.ok)
-        return reply.code(502).send({ code: "PAGE_IMAGE_RENDER_FAILED" });
+      const drawn = await drawnPage(store, stored, {
+        sha256: row.sha256,
+        mediaType,
+        page,
+      });
+      if ("code" in drawn)
+        return reply.code(drawn.status).send({ code: drawn.code });
       return reply
         .header("content-type", "image/png")
         .header(
@@ -191,12 +163,9 @@ export function registerSourceOriginalRoutes(
         .header("x-content-type-options", "nosniff")
         .header("content-security-policy", "sandbox; default-src 'none'")
         .header("cache-control", "private, no-store")
-        .header(
-          "x-akp-page-count",
-          response.headers.get("x-akp-page-count") ?? "",
-        )
+        .header("x-akp-page-count", drawn.pageCount)
         .header("x-akp-source-sha256", row.sha256)
-        .send(Buffer.from(await response.arrayBuffer()));
+        .send(drawn.image);
     },
   );
 }

@@ -68,7 +68,8 @@ export interface ImageReadingMetadata {
   taskId?: string;
 }
 
-async function imageReader(
+/** Who looks at the pictures of a space, when somebody does. */
+export async function imageReader(
   db: Postgres,
   spaceId: string,
 ): Promise<ModelRoleSetting | undefined> {

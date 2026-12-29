@@ -94,6 +94,22 @@ describe("readPassages", () => {
     });
   });
 
+  it("does not judge a page found by its picture by its text", async () => {
+    const picture = hit("picture", {
+      fusionContributions: [
+        { channel: "visual", rank: 1, channelWeight: 1, reason: "looks alike" },
+      ],
+    });
+    const read = reader({ b: 9 });
+    const result = await readPassages(read, {
+      question: "what is it",
+      order: [hit("a"), picture, hit("b")],
+      confirmed: new Set(),
+    });
+    expect(read.read.mock.calls[0]![1]).toHaveLength(2);
+    expect(names(result.order)[1]).toBe("picture");
+  });
+
   it("changes nothing without a reader", async () => {
     const order = [hit("a")];
     expect(

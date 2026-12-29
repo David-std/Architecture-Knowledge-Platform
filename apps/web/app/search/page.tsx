@@ -14,6 +14,7 @@ import { BaseSelect } from "../components/base-select";
 import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
 import Link from "next/link";
+import { Fragment } from "react";
 import {
   Authority,
   Empty,
@@ -189,11 +190,13 @@ function Result({
   hit,
   query,
   evidence,
+  alsoOn = [],
   unconfirmed = false,
 }: {
   hit: SearchHit;
   query: string;
   evidence?: EvidenceProjection | null | undefined;
+  alsoOn?: readonly number[];
   unconfirmed?: boolean;
 }) {
   const sources = evidence?.evidence ?? [];
@@ -203,9 +206,13 @@ function Result({
   const at =
     locators.find(({ locator }) => page && locator.page === page) ??
     locators[0];
-  const original = at
-    ? `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`
-    : null;
+  const openAt = (number: number) =>
+    `/sources/${at!.source_id}?pagina=${number}#documento-original`;
+  const original = !at
+    ? null
+    : page && at.locator.page !== page
+      ? openAt(page)
+      : `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`;
   const { section } = readPassage(hit.excerpt, {
     title: hit.title,
     ...(hit.headingPath ? { headingPath: hit.headingPath } : {}),
@@ -229,6 +236,17 @@ function Result({
           headingPath={hit.headingPath}
           query={query}
         />
+        {at && alsoOn.length ? (
+          <p className="result-also">
+            {t("También en la página")}{" "}
+            {alsoOn.map((number, index) => (
+              <Fragment key={number}>
+                {index ? ", " : null}
+                <Link href={openAt(number)}>{number}</Link>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
         <div className="result-state">
           <Authority
             kind={isReviewed(hit.trust) ? "approved" : "draft"}
@@ -633,12 +651,13 @@ export default async function SearchPage({
           )}
         >
           <ol className="results">
-            {found.map(({ hit, confirmed }) => (
+            {found.map(({ hit, confirmed, alsoOn }) => (
               <Result
                 key={hit.documentId}
                 hit={hit}
                 query={searched}
                 evidence={evidenceByDocument.get(hit.documentId)}
+                alsoOn={alsoOn}
                 unconfirmed={!confirmed}
               />
             ))}

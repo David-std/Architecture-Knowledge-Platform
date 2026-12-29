@@ -12,9 +12,12 @@ import {
 } from "@akp/postgres";
 import type { ObjectStore } from "@akp/object-store";
 import { actorOf, audit, requirePermission } from "../auth.js";
+import { drawnPage } from "../drawn-page.js";
 import { authorizedVaultIds } from "./knowledge.js";
 
 const ANSWER_BYTES = 256 * 1024;
+/** What an assistant takes in one answer of a tool. */
+const LARGEST_PAGE_BYTES = 700_000;
 const Answer = z
   .object({
     answer: z.record(z.string(), z.unknown()),
@@ -93,6 +96,20 @@ export function registerModelTaskRoutes(
       const stored = image && (await rawStore?.exists(image.sha256));
       if (!image || !stored || stored.key !== image.objectKey)
         return reply.code(404).send({ code: "MODEL_TASK_NOT_TAKEN" });
+      if (image.page) {
+        const drawn = await drawnPage(
+          rawStore!,
+          stored,
+          { ...image, page: image.page },
+          LARGEST_PAGE_BYTES,
+        );
+        if ("code" in drawn)
+          return reply.code(drawn.status).send({ code: drawn.code });
+        return reply
+          .type(drawn.mediaType)
+          .header("cache-control", "no-store")
+          .send(drawn.image);
+      }
       return reply
         .type(image.mediaType)
         .header("cache-control", "no-store")

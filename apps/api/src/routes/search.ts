@@ -2,6 +2,7 @@ import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
+  isFoundByPicture,
   visualChannelEnabled,
   visualHits,
   withoutRepeats,
@@ -55,6 +56,7 @@ import {
   documentScreenings,
   documentsToLookAt,
   type DocumentScreening,
+  type ToLookAt,
 } from "@akp/postgres";
 import { LookAtOriginal } from "@akp/contracts";
 import {
@@ -566,7 +568,7 @@ export function registerSearchRoutes(
           .map((hit) => ({
             ...hit,
             screening: screeningSummary(screenings.get(hit.documentId)),
-            ...lookAtSignal(toLookAt.get(hit.documentId)),
+            ...lookAtSignal(toLookAt.get(hit.documentId), hit),
           }));
       const screenedHits = screened(partitioned.hits);
       const screenedExploratory = screened(partitioned.exploratoryHits);
@@ -791,12 +793,21 @@ export function registerSearchRoutes(
   );
 }
 
-/** Why the original of a document has to be looked at, when it says so. */
-export function lookAtSignal(reason: string | undefined): {
-  lookAtOriginal?: LookAtOriginal;
-} {
-  const known = LookAtOriginal.safeParse(reason);
-  return known.success ? { lookAtOriginal: known.data } : {};
+/** Why the original has to be looked at where this passage is, if it has. */
+export function lookAtSignal(
+  known: ToLookAt | undefined,
+  hit: Pick<SearchHit, "sourceLocation" | "fusionContributions">,
+): { lookAtOriginal?: LookAtOriginal } {
+  const page = hit.sourceLocation?.page;
+  const reason =
+    // It was found by what the page shows, not by what its text says.
+    isFoundByPicture(hit)
+      ? "PICTURE"
+      : page && known?.pages
+        ? known.pages.get(page)
+        : known?.reason;
+  const signal = LookAtOriginal.safeParse(reason);
+  return signal.success ? { lookAtOriginal: signal.data } : {};
 }
 
 /** What a client sees of a document's screening; findings stay server-side. */

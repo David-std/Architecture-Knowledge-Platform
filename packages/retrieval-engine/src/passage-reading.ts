@@ -1,5 +1,6 @@
 import type { SearchHit } from "@akp/contracts";
 import { recordProviderActivation } from "@akp/observability";
+import { isFoundByPicture } from "./visual.js";
 import {
   askedForByName,
   readablePart,
@@ -50,7 +51,10 @@ export async function readPassages(
   const read = order
     .slice(0, PASSAGES_READ)
     .map((hit, found) => ({ hit, found }))
-    .filter(({ hit }) => !askedForByName(hit, question));
+    // The answer of a picture is not in its text: it is not judged by it.
+    .filter(
+      ({ hit }) => !askedForByName(hit, question) && !isFoundByPicture(hit),
+    );
   if (!reader || !read.length) return asFound;
   let margins: number[];
   recordProviderActivation("nli-qa", "local-multilingual-qa", "SELECTED");

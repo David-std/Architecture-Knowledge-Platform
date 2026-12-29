@@ -2545,7 +2545,7 @@ paths:
           }
       responses:
         "200":
-          description: The picture as it was added
+          description: The picture as it was added, or the page of the document it is about
           content:
             image/*:
               schema: { type: string, format: binary }

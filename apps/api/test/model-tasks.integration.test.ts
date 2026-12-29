@@ -1,4 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { Postgres, askAssistant } from "@akp/postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -8,6 +11,7 @@ import {
   signInAtConsole,
   type ConsoleSession,
 } from "./console-session.js";
+import { MemoryObjectStore } from "./support/memory-object-store.js";
 
 const run = randomUUID().slice(0, 8);
 const password = `correct horse ${run}`;
@@ -18,6 +22,7 @@ const VERDICT = {
   properties: { attempt: { type: "boolean" }, reason: { type: "string" } },
 };
 
+const store = new MemoryObjectStore();
 let db: Postgres;
 let app: FastifyInstance;
 let ana: ConsoleSession;
@@ -84,7 +89,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = "test";
   db = new Postgres(process.env.DATABASE_URL!);
   const { buildServer } = await import("../src/server.js");
-  app = buildServer();
+  app = buildServer({ rawObjectStore: store });
   const person = async (name: string) => {
     const email = `${name}-${run}@example.test`;
     const id = await createAccount(db, { email, name, password });
@@ -195,6 +200,78 @@ describe("model work for connected assistants", () => {
     expect((await call(ana, "POST", "/v1/model-tasks/next", {})).status).toBe(
       403,
     );
+  });
+
+  it("brings the page of the document it is about, and to nobody else", async () => {
+    const sourceId = randomUUID();
+    const book = Buffer.from(`%PDF ${sourceId}`);
+    const sha256 = createHash("sha256").update(book).digest("hex");
+    const kept = await store.putImmutable({ stream: Readable.from(book) });
+    await db.pool.query(
+      `insert into sources(id,space_id,vault_id,title,source_uri,media_type,
+         sha256,byte_size,object_key)
+       values($1,$2,$3,'Book','x','application/pdf',$4,$5,$6)`,
+      [sourceId, spaceId, vaultId, sha256, book.length, kept.key],
+    );
+    const drawn: string[] = [];
+    const extractor = createServer((request, response) => {
+      void (async () => {
+        const parts: Buffer[] = [];
+        for await (const part of request) parts.push(part as Buffer);
+        const form = await new Response(Buffer.concat(parts), {
+          headers: { "content-type": String(request.headers["content-type"]) },
+        }).formData();
+        drawn.push(String(form.get("page")));
+        expect(form.get("expected_sha256")).toBe(sha256);
+        expect(Number(form.get("largest_bytes"))).toBeGreaterThan(0);
+        response.writeHead(200, { "content-type": "image/jpeg" }).end("page");
+      })();
+    });
+    await new Promise<void>((done) => extractor.listen(0, "127.0.0.1", done));
+    const before = process.env.AKP_EXTRACTOR_URL;
+    process.env.AKP_EXTRACTOR_URL = `http://127.0.0.1:${(extractor.address() as AddressInfo).port}`;
+    try {
+      const asked = (page: number) =>
+        askAssistant(db, {
+          spaceId,
+          vaultId,
+          role: "IMAGE_READER",
+          title: `Book · ${page}`,
+          instructions: "Compare.",
+          material: "The same words.",
+          answerSchema: VERDICT,
+          requestedBy: null,
+          imageSourceId: sourceId,
+          imagePage: page,
+        });
+      // Two pages may read the same, and are still two tasks.
+      expect((await asked(7)).taskId).not.toBe((await asked(8)).taskId);
+      const agent = await assistant(ana);
+      const { task } = (
+        await call(agent, "POST", "/v1/model-tasks/next", {
+          role: "IMAGE_READER",
+        })
+      ).body;
+      expect(task.image).toBe(true);
+      const image = (who: string) =>
+        app.inject({
+          method: "GET",
+          url: `/v1/model-tasks/${task.id}/image`,
+          headers: { authorization: `Bearer ${who}` },
+        });
+      const page = await image(agent);
+      expect(page.statusCode, page.body).toBe(200);
+      expect(page.headers["content-type"]).toBe("image/jpeg");
+      expect(page.body).toBe("page");
+      expect(drawn).toEqual([String(task.title.split(" ").at(-1))]);
+      expect((await image(await assistant(luis))).statusCode).toBe(404);
+      expect(drawn).toHaveLength(1);
+    } finally {
+      if (before === undefined) delete process.env.AKP_EXTRACTOR_URL;
+      else process.env.AKP_EXTRACTOR_URL = before;
+      extractor.close();
+      await db.pool.query("delete from sources where id=$1", [sourceId]);
+    }
   });
 
   it("can be chosen for the tasks that can wait, and no others", async () => {

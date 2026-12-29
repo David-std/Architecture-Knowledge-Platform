@@ -36,6 +36,7 @@ export function SourceViewer({
   parts,
   passages = [],
   initialHighlight,
+  initialPage,
 }: {
   sourceId: string;
   mediaType: string;
@@ -47,6 +48,8 @@ export function SourceViewer({
   passages?: HighlightPassage[];
   /** Key of a passage or fragment to highlight when the page opens. */
   initialHighlight?: string | undefined;
+  /** Where to open it when nothing is highlighted. */
+  initialPage?: number | undefined;
 }) {
   const fragmentHighlights = useMemo(
     () =>
@@ -70,7 +73,9 @@ export function SourceViewer({
     [fragmentHighlights, passages],
   );
   const initial = initialHighlight ? highlights.get(initialHighlight) : null;
-  const [page, setPage] = useState<number | null>(initial?.page ?? null);
+  const [page, setPage] = useState<number | null>(
+    initial?.page ?? initialPage ?? null,
+  );
   const [selected, setSelected] = useState<string | null>(initial?.key ?? null);
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
