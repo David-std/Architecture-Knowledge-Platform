@@ -83,3 +83,34 @@ it("stops when it is told to and when nobody answers", async () => {
     }),
   ).rejects.toMatchObject({ code: "ECONNREFUSED" });
 });
+
+it("ends quietly when the connection drops halfway through the file", async () => {
+  // Node went on reading a form that nobody was sending any more, and the
+  // failure had nobody to tell: it took the whole worker down.
+  const loose: unknown[] = [];
+  const hear = (reason: unknown) => void loose.push(reason);
+  const others = process.listeners("unhandledRejection");
+  process.removeAllListeners("unhandledRejection");
+  process.on("unhandledRejection", hear);
+  try {
+    const url = await serve((request) => request.socket.destroy());
+    const failures = await Promise.all(
+      Array.from({ length: 60 }, (_, index) =>
+        longFetch(index % 2 ? url : "http://127.0.0.1:1/", {
+          method: "POST",
+          headers: {},
+          body: form("a".repeat(400_000)),
+        }).then(
+          () => "answered",
+          () => "failed",
+        ),
+      ),
+    );
+    expect(new Set(failures)).toEqual(new Set(["failed"]));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(loose).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", hear);
+    for (const listener of others) process.on("unhandledRejection", listener);
+  }
+});
