@@ -5,6 +5,7 @@ import {
   LOCAL_MULTILINGUAL_QA_EVIDENCE_REVISION,
 } from "./local-multilingual-qa-evidence.js";
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
+import { rootsOf, wordsOf } from "./words.js";
 
 /**
  * Reads passages with the question in hand. For each one it gives a margin:
@@ -22,15 +23,6 @@ export interface PassageReader {
 export const READ_CHARACTERS = 450;
 const TITLE_CHARACTERS = 80;
 
-const wordsOf = (text: string) =>
-  text.toLowerCase().matchAll(/[\p{L}\p{N}\p{M}]+/gu);
-
-/** Without accents, short words whole and long ones by their start: as word search does. */
-const stem = (word: string) => {
-  const plain = word.normalize("NFD").replace(/\p{M}/gu, "");
-  return plain.length > 5 && !/\d/u.test(plain) ? plain.slice(0, 5) : plain;
-};
-
 /** The stretch of a passage that has most of the question's words. */
 export function readablePart(
   title: string,
@@ -43,15 +35,16 @@ export function readablePart(
     .replace(/\.[a-z0-9]{2,5}$/iu, "")
     .slice(0, TITLE_CHARACTERS);
   if (text.length <= characters) return `${name}. ${text}`;
-  const asked = new Set(
-    phrasings
-      .flatMap((phrase) => [...wordsOf(phrase)].map(([word]) => word))
-      .filter((word) => word.length > 3 || /\d/u.test(word))
-      .map(stem),
-  );
-  const found = [...wordsOf(text)]
-    .map((match) => ({ at: match.index, word: stem(match[0]) }))
-    .filter(({ word }) => asked.has(word));
+  // Each root of a word stands for the first word asked that has it.
+  const asked = new Map<string, string>();
+  for (const { word } of phrasings.flatMap(wordsOf))
+    if (word.length > 3 || /\d/u.test(word))
+      for (const root of [word, ...rootsOf(word)])
+        if (!asked.has(root)) asked.set(root, word);
+  const found = wordsOf(text).flatMap(({ word, at }) => {
+    const root = [word, ...rootsOf(word)].find((each) => asked.has(each));
+    return root ? [{ at, word: asked.get(root)! }] : [];
+  });
   let start = 0;
   let most = 0;
   for (const { at } of found) {

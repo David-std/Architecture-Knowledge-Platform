@@ -435,6 +435,7 @@ export function registerSearchRoutes(
           {
             allowGraphSupport: plan.intent === "IMPACT_ANALYSIS",
             comparisonHits: pool,
+            alsoAs: parsed.data.alsoAs,
           },
         );
         return {

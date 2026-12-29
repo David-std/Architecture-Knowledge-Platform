@@ -3,6 +3,7 @@ import {
   assertionRecallSelectionReason,
   boundedAssertionRecallQuery,
   boundedUnitLexicalRecallQuery,
+  queryTerms,
 } from "@akp/retrieval";
 import {
   searchBm25KnowledgeUnits,
@@ -17,6 +18,7 @@ import {
 } from "./channel-rows.js";
 import type { ChannelContext, UnitChannelBounds } from "./channel-context.js";
 import type { AssistedRetrievalQuery } from "./query-variants.js";
+import { vocabularyOf } from "./search-words.js";
 import { observedRetrieval, recordRetrievalCandidates } from "./telemetry.js";
 
 /** Exact identifier and title matches, including a query acronym locator. */
@@ -91,11 +93,14 @@ export async function collectLexicalRows(
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   if (channels.has("lexical") || channels.has("graph")) {
+    const vocabulary = await vocabularyOf(db, context.vaultIds);
     for (const assisted of assistedQueries) {
+      const terms = queryTerms(assisted.query, vocabulary);
       const queryLexical = (orTerms: string | null, unitOnly = false) =>
         observedRetrieval("lexical", () =>
           searchLexicalKnowledgeDocuments(db, retrievalScope, {
             query: assisted.query,
+            terms,
             limit: internalCandidateLimit,
             orTerms,
             unitOnly,
@@ -107,7 +112,7 @@ export async function collectLexicalRows(
       if (lexicalBm25) {
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
-            query: assisted.query,
+            terms,
             limit: unitChannelFetchLimit,
           }),
         );

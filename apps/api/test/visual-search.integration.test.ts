@@ -60,6 +60,7 @@ beforeAll(async () => {
           vectors: texts.map((text) =>
             /topology|diagram|picture/u.test(text) ? [1, 0, 0] : [0, 0, 1],
           ),
+          plainLikeness: texts.map(() => 0),
         }),
       );
     });

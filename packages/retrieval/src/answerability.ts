@@ -37,6 +37,12 @@ export interface RetrievalAnswerabilityContext {
    * established independently for each concrete passage.
    */
   comparisonHits?: readonly SearchHit[];
+  /**
+   * The same question in other words, above all in the other language of the
+   * documents. Rules compare words, so a passage is confirmed in the language
+   * it is written in, and never by guessing what a word means in another.
+   */
+  alsoAs?: readonly string[] | undefined;
 }
 
 export type QueryConditionedEvidenceDecision =
@@ -350,11 +356,20 @@ export function collectCandidateAnswerabilitySignals(
   hits: readonly SearchHit[],
   query: string,
   policyInput: RetrievalAnswerabilityPolicyInput = {},
-  context: Pick<RetrievalAnswerabilityContext, "allowGraphSupport"> = {},
+  context: Pick<
+    RetrievalAnswerabilityContext,
+    "allowGraphSupport" | "alsoAs"
+  > = {},
 ): CandidateAnswerabilitySignal[] {
   const policy = resolveRetrievalAnswerabilityPolicy(policyInput);
   return hits.map((hit, index) => {
-    const passage = verifyDeterministicPassageSupport(hit, query, policy);
+    const passage = [query, ...(context.alsoAs ?? [])].reduce<
+      DeterministicPassageSupportSignal | undefined
+    >((kept, phrasing) => {
+      if (kept?.supported) return kept;
+      const read = verifyDeterministicPassageSupport(hit, phrasing, policy);
+      return kept && !read.supported ? kept : read;
+    }, undefined)!;
     const supportReason = supportReasonForCandidate(
       hit,
       passage,

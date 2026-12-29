@@ -409,9 +409,15 @@ def visual_embed_text(
         or not all(isinstance(text, str) and 0 < len(text) <= 2000 for text in texts)
     ):
         raise HTTPException(status_code=400, detail={"code": "INVALID_VISUAL_TEXTS"})
+    from .visual import embed_queries, plain_likeness
+
     encoder = _visual_encoder()
-    vectors = encoder.embed_texts([str(text) for text in texts])
-    return {"descriptor": encoder.descriptor, "vectors": vectors}
+    vectors = embed_queries(encoder, [str(text) for text in texts])
+    return {
+        "descriptor": encoder.descriptor,
+        "vectors": vectors,
+        "plainLikeness": plain_likeness(encoder, vectors),
+    }
 
 
 @app.post("/v1/page-image")
@@ -466,16 +472,26 @@ async def visual_embed_upload(
     file: Annotated[UploadFile, File(...)],
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
     media_type: Annotated[str, Form()],
+    asked_pages: Annotated[str, Form(max_length=40_000)] = "",
+    first_page: Annotated[int, Form(ge=1)] = 1,
+    last_page: Annotated[int, Form(ge=1)] = 100_000,
     x_akp_extractor_token: Annotated[str | None, Header()] = None,
 ) -> dict[str, Any]:
-    """Render a PDF's pages (or take an image) and embed each page image."""
+    """Embed what the pages of a PDF, or an image, show between two pages.
+
+    ``asked_pages`` are pages, separated by commas, wanted though nothing is
+    drawn on them: those whose words could not be read.
+    """
 
     import base64
 
-    from .visual import embed_source
+    from .visual import VISUAL_MEDIA_TYPES, embed_source, page_count
 
     _authorize(x_akp_extractor_token)
-    if media_type not in {"application/pdf", "image/png", "image/jpeg", "image/webp"}:
+    if not all(part.strip().isdecimal() for part in asked_pages.split(",") if part.strip()):
+        raise HTTPException(status_code=400, detail={"code": "INVALID_VISUAL_PAGES"})
+    asked = {int(part) for part in asked_pages.split(",") if part.strip()}
+    if media_type not in VISUAL_MEDIA_TYPES:
         raise HTTPException(status_code=415, detail={"code": "VISUAL_UNSUPPORTED_MEDIA_TYPE"})
     encoder = _visual_encoder()
     maximum_bytes = int(os.getenv("AKP_MAX_SOURCE_BYTES", str(512 * 1024 * 1024)))
@@ -495,12 +511,23 @@ async def visual_embed_upload(
                 handle.write(chunk)
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
-        pages = embed_source(temporary_path, media_type, encoder)
+        pages = await run_in_threadpool(
+            embed_source,
+            temporary_path,
+            media_type,
+            encoder,
+            asked=asked,
+            first=first_page,
+            last=last_page,
+        )
         return {
             "descriptor": encoder.descriptor,
+            "pageCount": page_count(temporary_path, media_type),
             "pages": [
                 {
                     "page": page.page,
+                    "regionIndex": page.region_index,
+                    "region": page.region,
                     "width": page.width,
                     "height": page.height,
                     "imageSha256": page.image_sha256,

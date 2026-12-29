@@ -14,10 +14,14 @@
   "dependencies": {
     "@akp/contracts": "*",
     "@huggingface/transformers": "4.2.0",
+    "@orama/stemmers": "3.1.18",
+    "dictionary-en": "4.0.0",
+    "dictionary-es": "4.0.0",
     "mdast-util-from-markdown": "2.0.3",
     "mdast-util-gfm-table": "2.0.0",
     "micromark-extension-gfm-table": "2.1.2",
     "ngraph.graph": "20.1.2",
-    "ngraph.leiden": "0.3.0"
+    "ngraph.leiden": "0.3.0",
+    "nspell": "2.1.5"
   }
 }

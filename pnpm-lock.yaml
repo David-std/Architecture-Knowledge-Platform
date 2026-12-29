@@ -457,6 +457,15 @@ importers:
       "@huggingface/transformers":
         specifier: 4.2.0
         version: 4.2.0(@types/node@24.13.3)
+      "@orama/stemmers":
+        specifier: 3.1.18
+        version: 3.1.18
+      dictionary-en:
+        specifier: 4.0.0
+        version: 4.0.0
+      dictionary-es:
+        specifier: 4.0.0
+        version: 4.0.0
       mdast-util-from-markdown:
         specifier: 2.0.3
         version: 2.0.3
@@ -472,6 +481,9 @@ importers:
       ngraph.leiden:
         specifier: 0.3.0
         version: 0.3.0
+      nspell:
+        specifier: 2.1.5
+        version: 2.1.5
 
   packages/retrieval-engine:
     dependencies:
@@ -2004,6 +2016,13 @@ packages:
     peerDependencies:
       "@opentelemetry/api": ^1.1.0
 
+  "@orama/stemmers@3.1.18":
+    resolution:
+      {
+        integrity: sha512-xXs5fpiUvBs4jJZtnayJmUSomdxxiwwwvTbAzPHSyI6geLM7bxXHgpVlYz4JeMBycHX8bHF7j9m7F35BxhuZ8g==,
+      }
+    engines: { node: ">= 20.0.0" }
+
   "@oxc-project/types@0.139.0":
     resolution:
       {
@@ -2889,6 +2908,18 @@ packages:
         integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==,
       }
 
+  dictionary-en@4.0.0:
+    resolution:
+      {
+        integrity: sha512-3NHnE1uq33ZE/CIwaZ6gqxa4BnglHnxeAcTM0GJ7cmtRGcvX9InMK/IqLtYcUMFCUpUNgybH+DzkqdgAo3F1zg==,
+      }
+
+  dictionary-es@4.0.0:
+    resolution:
+      {
+        integrity: sha512-8J3IYdaHYmkojxqhB+DneQpek6N/s3MwbVk3bPNGQSTBT5kxJtmbuiT0LSDP0Al6K9Vevo1sjspG8AGP9Yvxiw==,
+      }
+
   dotenv@17.4.2:
     resolution:
       {
@@ -3445,6 +3476,13 @@ packages:
         integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==,
       }
     engines: { node: ">= 10" }
+
+  is-buffer@2.0.5:
+    resolution:
+      {
+        integrity: sha512-i2R6zNFDwgEHJyQUtJEk0XFi1i0dPFn/oqjK3/vPCcDeJvW5NQ83V8QbicfF1SupOaB0h8ntgBC2YiE7dfyctQ==,
+      }
+    engines: { node: ">=4" }
 
   is-core-module@2.16.2:
     resolution:
@@ -4076,6 +4114,12 @@ packages:
         integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==,
       }
     engines: { node: ^12.20.0 || ^14.13.1 || >=16.0.0 }
+
+  nspell@2.1.5:
+    resolution:
+      {
+        integrity: sha512-PSStyugKMiD9mHmqI/CR5xXrSIGejUXPlo88FBRq5Og1kO5QwQ5Ilu8D8O5I/SHpoS+mibpw6uKA8rd3vXd2Sg==,
+      }
 
   object-assign@4.1.1:
     resolution:
@@ -6284,6 +6328,8 @@ snapshots:
       "@opentelemetry/api": 1.9.1
       "@opentelemetry/core": 2.11.0(@opentelemetry/api@1.9.1)
 
+  "@orama/stemmers@3.1.18": {}
+
   "@oxc-project/types@0.139.0": {}
 
   "@pinojs/redact@0.4.0": {}
@@ -6728,6 +6774,10 @@ snapshots:
     dependencies:
       dequal: 2.0.3
 
+  dictionary-en@4.0.0: {}
+
+  dictionary-es@4.0.0: {}
+
   dotenv@17.4.2: {}
 
   dotparser@1.1.1: {}
@@ -7092,6 +7142,8 @@ snapshots:
   ipaddr.js@2.4.0: {}
 
   ipaddr.js@2.5.0: {}
+
+  is-buffer@2.0.5: {}
 
   is-core-module@2.16.2:
     dependencies:
@@ -7520,6 +7572,10 @@ snapshots:
       data-uri-to-buffer: 4.0.1
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
+
+  nspell@2.1.5:
+    dependencies:
+      is-buffer: 2.0.5
 
   object-assign@4.1.1: {}
 

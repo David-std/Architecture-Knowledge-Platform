@@ -5,6 +5,11 @@
  * that source, with that page's extracted text as its excerpt, so it is
  * scoped, governed and cited like any other hit. Off unless
  * AKP_VISUAL_ENABLED=true.
+ *
+ * Every image looks a little like every question, so a page counts only when
+ * it looks like the question clearly more than a plain page of words does.
+ * Those few pages take their place among the passages; the rest are left out
+ * instead of filling the list with resemblances.
  */
 import { TrustTier, type SearchHit } from "@akp/contracts";
 import {
@@ -22,6 +27,22 @@ type PageUnit = VisualPageUnitRow & {
   lifecycle: SearchHit["lifecycle"];
 };
 const EXCERPT_CHARACTERS = 900;
+/**
+ * How much more than a plain page of words an image has to look like the
+ * question. Measured for the default model (docs/quality.md): 1 to 3
+ * in 100 questions about the text pass it, and 8 in 10 about a picture do. Another
+ * model has another scale.
+ */
+const CLEAR_MATCH = 0.07;
+/** What a list of passages can take in without becoming one of pictures. */
+const MOST_PAGES = 3;
+
+const clearMatch = (env: NodeJS.ProcessEnv = process.env): number => {
+  const configured = Number(env.AKP_VISUAL_MATCH_MARGIN);
+  return Number.isFinite(configured) && configured > 0
+    ? configured
+    : CLEAR_MATCH;
+};
 
 export function visualChannelEnabled(
   env: NodeJS.ProcessEnv = process.env,
@@ -38,12 +59,18 @@ export const visualEncoderUrl = (
 interface TextEmbedding {
   descriptor: { model: string; modelRevision: string; dimensions: number };
   vectors: number[][];
+  /** How much each text looks like a page of words. */
+  plainLikeness: number[];
 }
 
 export async function embedVisualQuery(
   query: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ vector: number[]; descriptor: TextEmbedding["descriptor"] }> {
+): Promise<{
+  vector: number[];
+  plainLikeness: number;
+  descriptor: TextEmbedding["descriptor"];
+}> {
   const response = await fetchImpl(
     `${visualEncoderUrl()}/v1/visual/embed-text`,
     {
@@ -63,7 +90,10 @@ export async function embedVisualQuery(
   const vector = body.vectors[0];
   if (!vector || vector.length !== body.descriptor.dimensions)
     throw new Error("VISUAL_QUERY_VECTOR_INVALID");
-  return { vector, descriptor: body.descriptor };
+  const plainLikeness = body.plainLikeness?.[0];
+  if (typeof plainLikeness !== "number")
+    throw new Error("VISUAL_ENCODER_OUTDATED");
+  return { vector, plainLikeness, descriptor: body.descriptor };
 }
 
 /**
@@ -80,7 +110,7 @@ export function withoutRepeats(hits: readonly SearchHit[]): SearchHit[] {
   });
 }
 
-/** Pages that look like the query, as hits on their extracted documents. */
+/** Pages that clearly look like the query, as hits on their documents. */
 export async function visualHits(
   db: Postgres,
   input: {
@@ -93,10 +123,10 @@ export async function visualHits(
     embed?: typeof embedVisualQuery;
   },
 ): Promise<SearchHit[]> {
-  const { vector, descriptor } = await (input.embed ?? embedVisualQuery)(
-    input.query,
-  );
-  const pages = await searchVisualPages(db, {
+  const { vector, plainLikeness, descriptor } = await (
+    input.embed ?? embedVisualQuery
+  )(input.query);
+  const nearest = await searchVisualPages(db, {
     spaceId: input.spaceId,
     vaultIds: input.vaultIds,
     model: descriptor.model,
@@ -105,13 +135,18 @@ export async function visualHits(
     queryVector: `[${vector.join(",")}]`,
     limit: PAGES_CONSIDERED,
   });
+  const margin = clearMatch();
+  const pages = nearest.filter(
+    ({ similarity }) => similarity - plainLikeness >= margin,
+  );
+  const limit = Math.min(input.limit, MOST_PAGES);
   const floor = input.minimumTrust
     ? TrustTier.options.indexOf(input.minimumTrust)
     : -1;
   const hits: SearchHit[] = [];
   const seenDocuments = new Set<string>();
   for (const page of pages) {
-    if (hits.length >= input.limit) break;
+    if (hits.length >= limit) break;
     const units = (await readVisualPageUnits(db, {
       spaceId: input.spaceId,
       vaultIds: input.vaultIds,
@@ -126,10 +161,14 @@ export async function visualHits(
     const first = readable[0];
     if (!first || seenDocuments.has(first.document_id)) continue;
     seenDocuments.add(first.document_id);
-    const text = readable
-      .filter((unit) => unit.document_id === first.document_id)
-      .map((unit) => unit.body.trim())
-      .join("\n\n");
+    const text =
+      readable
+        .filter(
+          (unit) => unit.document_id === first.document_id && unit.on_page,
+        )
+        .map((unit) => unit.body.trim())
+        .join("\n\n") ||
+      `Page ${page.page} has nothing written that could be read; open it to see it.`;
     hits.push({
       documentId: first.document_id,
       vaultId: first.vault_id,
@@ -148,11 +187,12 @@ export async function visualHits(
       refreshStatus: first.refresh_status,
       score: page.similarity,
       reasons: [`visual match on page ${page.page}`],
+      sourceLocation: { page: page.page },
       fusionContributions: [
         {
           channel: "visual",
           rank: hits.length + 1,
-          channelWeight: VISUAL_WEIGHT,
+          channelWeight: 1,
           reason: "the rendered page image resembles the query",
           rawScore: page.similarity,
           candidateRevision: first.current_revision,
@@ -169,13 +209,6 @@ export async function visualHits(
   return hits;
 }
 
-/**
- * What a page looks like is a weaker sign than what a passage says: with the
- * same vote, pages that only resemble the question pushed out passages that
- * answer it. At half, a page still leads when nothing written matches.
- */
-const VISUAL_WEIGHT = 0.5;
-
 /** Reciprocal-rank fusion of two candidate lists, each hit kept once. */
 export function fuseVisual(
   indexed: readonly SearchHit[],
@@ -183,22 +216,24 @@ export function fuseVisual(
 ): SearchHit[] {
   const key = (hit: SearchHit) => `${hit.documentId}:${hit.unitId ?? ""}`;
   const fused = new Map<string, { hit: SearchHit; score: number }>();
-  const add = (hits: readonly SearchHit[], weight: number) =>
+  const add = (hits: readonly SearchHit[]) =>
     hits.forEach((hit, rank) => {
       const entry = fused.get(key(hit));
-      const score = weight / (60 + rank + 1);
-      if (entry) entry.score += score;
-      else fused.set(key(hit), { hit, score });
+      const score = 1 / (60 + rank + 1);
+      if (!entry) fused.set(key(hit), { hit, score });
+      else {
+        entry.score += score;
+        // Found by its words and by its picture: it says both.
+        entry.hit = {
+          ...entry.hit,
+          reasons: [...(entry.hit.reasons ?? []), ...(hit.reasons ?? [])],
+          warnings: [...(entry.hit.warnings ?? []), ...(hit.warnings ?? [])],
+        };
+      }
     });
-  add(indexed, 1);
+  add(indexed);
   // On the scale of the passages, so both can be placed in one ranking.
-  add(
-    visual.map((hit, rank) => ({
-      ...hit,
-      score: VISUAL_WEIGHT / (60 + rank + 1),
-    })),
-    VISUAL_WEIGHT,
-  );
+  add(visual.map((hit, rank) => ({ ...hit, score: 1 / (60 + rank + 1) })));
   return [...fused.values()]
     .sort((left, right) => right.score - left.score)
     .map((entry) => entry.hit);

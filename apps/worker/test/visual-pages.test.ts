@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Postgres } from "@akp/postgres";
 import {
   embedVisualPages,
+  pagesToSee,
   visualEmbeddingEnabled,
 } from "../src/visual-pages.js";
 
@@ -39,8 +40,11 @@ describe("visual page embeddings", () => {
         };
       },
     };
-    const fetchImpl = (async () =>
-      new Response(
+    const asked: unknown[] = [];
+    const fetchImpl = (async (_url: string, init: { body: FormData }) => {
+      const form = init.body;
+      asked.push([form.get("first_page"), form.get("asked_pages")]);
+      return new Response(
         JSON.stringify({
           descriptor: {
             provider: "siglip",
@@ -48,9 +52,12 @@ describe("visual page embeddings", () => {
             modelRevision: "r",
             dimensions: 2,
           },
+          pageCount: 150,
           pages: [
             {
-              page: 1,
+              page: form.get("first_page") === "1" ? 1 : 101,
+              regionIndex: 1,
+              region: [0.1, 0.2, 0.3, 0.4],
               width: 10,
               height: 20,
               imageSha256: sha,
@@ -59,7 +66,8 @@ describe("visual page embeddings", () => {
             },
           ],
         }),
-      )) as unknown as typeof fetch;
+      );
+    }) as unknown as typeof fetch;
     const result = await embedVisualPages(db, objects, {
       extractorUrl: "http://extractor",
       extractorToken: "t",
@@ -68,10 +76,15 @@ describe("visual page embeddings", () => {
       mediaType: "application/pdf",
       file: new Blob(["%PDF"]),
       fileName: "a.pdf",
+      askedPages: [7, 120],
       fetchImpl,
     });
-    expect(result).toEqual({ pages: 1 });
-    expect(stored).toEqual([sha]);
+    expect(result).toEqual({ pages: 2 });
+    expect(asked).toEqual([
+      ["1", "7"],
+      ["101", "120"],
+    ]);
+    expect(stored).toEqual([sha, sha]);
     const insert = queries.find((entry) =>
       /insert into visual_page_embeddings/u.test(entry.sql),
     )!;
@@ -82,7 +95,30 @@ describe("visual page embeddings", () => {
       "s".repeat(64),
       1,
     ]);
-    expect(insert.params.at(-1)).toBe("[0.6,0.8]");
+    expect(insert.params.slice(-3)).toEqual([
+      1,
+      "[0.1,0.2,0.3,0.4]",
+      "[0.6,0.8]",
+    ]);
+  });
+
+  it("asks for the pages whose words are missing or doubtful", () => {
+    const page = (number: number, status?: string) => ({
+      page: number,
+      metadata: status ? { status } : {},
+    });
+    expect(
+      pagesToSee({
+        pages: [
+          page(1),
+          page(2, "READ"),
+          page(3, "DOUBTFUL"),
+          page(4, "UNREADABLE"),
+          page(5, "BLANK"),
+          page(6, "PICTURE"),
+        ],
+      }),
+    ).toEqual([3, 4, 6]);
   });
 
   it("skips media without pages", async () => {

@@ -79,8 +79,8 @@ describe("words that only start alike", () => {
   it("still count as one word in their own forms", () => {
     expect(
       supported(
-        "How much does it cost per month?",
-        "El coste es de 20 euros al mes.",
+        "¿Cuánto cuestan los planes por mes?",
+        "El plan cuesta 20 euros mensuales.",
       ),
     ).toBe(true);
   });

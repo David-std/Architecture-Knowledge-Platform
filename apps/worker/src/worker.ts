@@ -2,6 +2,7 @@ import { loadRepositoryEnvironment } from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
+  pagesToSee,
   visualEmbeddingEnabled,
 } from "./visual-pages.js";
 import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
@@ -757,6 +758,7 @@ async function processJob(
             mediaType,
             file: await openAsBlob(immutablePath, { type: mediaType }),
             fileName: String(outputs.originalName ?? basename(sourceUri)),
+            askedPages: pagesToSee(canonical.artifact),
           });
           await recordProviderTaskEvent(id, state, "VISUAL_PAGES_EMBEDDED", {
             attempt,

@@ -263,7 +263,7 @@ describe("source-bound quantitative answer is checked, not merely an incidental 
     expect(result).toMatchObject({
       layer: "STRUCTURAL_GUARD",
       verdict: { kind: "INSUFFICIENT" },
-      reason: "STRUCTURAL_ANSWER_VALUE_REQUIRED_FACT_MISSING",
+      reason: "STRUCTURAL_REQUIRED_FACT_MISSING",
     });
   });
 

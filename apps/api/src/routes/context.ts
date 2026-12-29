@@ -933,6 +933,7 @@ export function registerContextRoutes(
               ),
             )),
         comparisonHits: answerabilityPool,
+        alsoAs: parsed.data.alsoAs,
       };
       const admissionStart = performance.now();
       const answerability = await assessCandidateAnswerability(

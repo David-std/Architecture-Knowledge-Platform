@@ -50,6 +50,7 @@ export * from "./knowledge-entity-navigation.js";
 export * from "./knowledge-retrieval-readiness.js";
 export * from "./knowledge-retrieval-as-of.js";
 export * from "./knowledge-retrieval-visual.js";
+export * from "./search-vocabulary.js";
 export * from "./context-packets.js";
 export * from "./extraction-provider-activation.js";
 export * from "./tool-connections.js";
