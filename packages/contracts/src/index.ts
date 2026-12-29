@@ -805,6 +805,12 @@ export const OtherPhrasings = z
 export const SearchRequest = z.object({
   query: z.string().min(1),
   alsoAs: OtherPhrasings,
+  /**
+   * Search the words exactly as they were typed. Otherwise a word that is
+   * neither in the documents nor in a dictionary is corrected, and the
+   * answer says so in `understood`.
+   */
+  exactWords: z.boolean().optional(),
   intent: QueryIntent.optional(),
   organizationId: z.string().guid().optional(),
   spaceId: z.string().guid(),
@@ -838,6 +844,62 @@ export const SearchRequest = z.object({
   limit: z.number().int().min(1).max(100).default(20),
 });
 export type SearchRequest = z.infer<typeof SearchRequest>;
+
+const WordCorrections = z.array(
+  z.object({ from: z.string(), to: z.string() }).strict(),
+);
+/** What was searched when it is not letter by letter what was asked. */
+export const UnderstoodQuery = z
+  .object({
+    asked: z.string(),
+    /** What was searched: the question with its slips corrected. */
+    query: z.string(),
+    corrections: WordCorrections,
+    /** Another question to offer: some of its words are not in the documents. */
+    suggestion: z
+      .object({ query: z.string(), corrections: WordCorrections })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type UnderstoodQuery = z.infer<typeof UnderstoodQuery>;
+
+/** What to offer below a search box while somebody writes. */
+export const SearchSuggestionsRequest = z
+  .object({
+    spaceId: z.string().guid(),
+    vaultId: z.string().guid().optional(),
+    vaultIds: z.array(z.string().guid()).max(20).default([]),
+    federated: z.boolean().default(false),
+    text: z.string().trim().min(2).max(200),
+    limit: z.number().int().min(1).max(10).default(6),
+  })
+  .strict();
+export type SearchSuggestionsRequest = z.infer<typeof SearchSuggestionsRequest>;
+export const SearchSuggestions = z
+  .object({
+    suggestions: z.array(
+      z.discriminatedUnion("kind", [
+        /** Words to search, corrected or completed. */
+        z
+          .object({
+            kind: z.literal("WORDS"),
+            text: z.string(),
+            corrected: z.boolean(),
+          })
+          .strict(),
+        z
+          .object({
+            kind: z.literal("DOCUMENT"),
+            text: z.string(),
+            documentId: z.string().guid(),
+          })
+          .strict(),
+      ]),
+    ),
+  })
+  .strict();
+export type SearchSuggestions = z.infer<typeof SearchSuggestions>;
 /** Independent source:read search. No canonical minimumTrust/mode implied. */
 export const SourcePassageSearchRequest = z
   .object({
@@ -1624,6 +1686,8 @@ export const ContextPacket = z.object({
   sections: z.array(ContextSection),
   /** Explicit discovery-only references, never counted as supported sections. */
   sourceDiscovery: SourceDiscovery.optional(),
+  /** Present when what was searched is not letter by letter what was asked. */
+  understood: UnderstoodQuery.optional(),
   citations: z.array(z.string()),
   gaps: z.array(z.string()),
   conflicts: z.array(z.string()),
@@ -1687,6 +1751,7 @@ export const CompactAgentPacket = z.object({
     requestedContextLevel: ContextDisclosureLevel,
     scope: ContextPacket.shape.scope,
     indexRevisions: ContextPacket.shape.indexRevisions,
+    understood: UnderstoodQuery.optional(),
   }),
   content: z.array(CompactContextSection),
   references: z.array(z.string()),

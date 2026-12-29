@@ -1,3 +1,4 @@
+import type { UnderstoodQuery } from "./search-words";
 import { locale, t } from "./i18n";
 /** Presentation rules for the results of POST /v1/answer in the Web. */
 
@@ -49,6 +50,8 @@ export interface AnswerResult {
   timings?: { totalMs: number; writerCalls: number };
   /** Present when the answer read the knowledge as of an earlier time. */
   asOf?: { requested: string; revision: string; committedAt: string };
+  /** Present when the question had slips that were corrected. */
+  understood?: UnderstoodQuery;
   /** With OVERVIEW_UNAVAILABLE: why, in the question's language. */
   message?: string;
   /** With an overview answer: the themes it read and how much it covered. */

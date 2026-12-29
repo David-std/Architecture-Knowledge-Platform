@@ -31,6 +31,9 @@ import {
 } from "../../../lib/knowledge-base";
 import { isSuccessCode, resultMessage } from "../../../lib/settings";
 import type { BaseCover } from "../../../lib/reading-room";
+import type { UnderstoodQuery } from "../../../lib/search-words";
+import { SearchBox } from "../../components/search-box";
+import { Understood } from "../../components/understood";
 import { FileMark } from "../../components/file-mark";
 import { ArtworkCover, Scene } from "../../components/artwork-cover";
 import { BaseForm } from "../../components/base-form";
@@ -91,6 +94,7 @@ export default async function KnowledgeBasePage({
     q?: string;
     page?: string;
     test?: string;
+    exact?: string;
     result?: string;
   }>;
 }) {
@@ -196,6 +200,7 @@ export default async function KnowledgeBasePage({
         ) : tab === "retrieval" ? (
           <RetrievalTest
             vault={vault}
+            exact={Boolean(query.exact)}
             question={(query.test ?? "").trim()}
             base={base}
           />
@@ -381,10 +386,13 @@ async function Documents({
 async function RetrievalTest({
   vault,
   question,
+  exact,
   base,
 }: {
   vault: Vault;
   question: string;
+  /** Search the words exactly as they were written. */
+  exact: boolean;
   base: string;
 }) {
   const [result, sample] = await Promise.all([
@@ -395,6 +403,7 @@ async function RetrievalTest({
           work: SearchWork;
           channels: string[];
           warnings: string[];
+          understood?: UnderstoodQuery;
         }>("/v1/search", {
           method: "POST",
           body: JSON.stringify({
@@ -403,6 +412,7 @@ async function RetrievalTest({
             vaultId: vault.id,
             vaultIds: [],
             federated: false,
+            ...(exact ? { exactWords: true } : {}),
             limit: 10,
           }),
         })
@@ -413,6 +423,8 @@ async function RetrievalTest({
           `/v1/vaults/${encodeURIComponent(vault.id)}/documents?limit=4`,
         ),
   ]);
+  const testing = (what: Record<string, string>) =>
+    `${base}?${new URLSearchParams({ tab: "retrieval", ...what }).toString()}`;
   const confirmed = new Set(result?.hits);
   const hits = result
     ? [...(result.hits ?? []), ...(result.exploratoryHits ?? [])]
@@ -426,17 +438,22 @@ async function RetrievalTest({
         <label className="visually-hidden" htmlFor="kb-test">
           {t("Pregunta de prueba")}
         </label>
-        <input
+        <SearchBox
           id="kb-test"
           name="test"
-          type="search"
-          defaultValue={question}
+          vaultId={vault.id}
+          initial={question}
           placeholder={t("Una pregunta que esta base debería responder")}
         />
         <button type="submit" className="button-primary">
           {t("Probar")}
         </button>
       </form>
+      <Understood
+        understood={result?.understood}
+        exactly={testing({ test: question, exact: "1" })}
+        instead={(test) => testing({ test })}
+      />
       <div className="try-search">
         {result ? null : (
           <section className="try-with" aria-labelledby="try-with">

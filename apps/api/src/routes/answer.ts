@@ -48,6 +48,7 @@ import {
   SearchWithSourceCandidatesRequest,
   TrustTier,
   type SearchHit,
+  type UnderstoodQuery,
 } from "@akp/contracts";
 import {
   freezeAnswerWriter,
@@ -87,6 +88,8 @@ export const AnswerRequest = z
     federated: z.boolean().default(false),
     query: z.string().trim().min(1).max(2000),
     alsoAs: OtherPhrasings,
+    /** Search the words exactly as they were typed, with no slip corrected. */
+    exactWords: z.boolean().optional(),
     language: z.enum(["en", "es"]),
     /** Lexical ranking of the underlying Search; deployment default if omitted. */
     lexicalRanking: LexicalRanking.optional(),
@@ -769,6 +772,7 @@ export function registerAnswerRoutes(
           federated: input.federated,
           query: input.query,
           ...(input.alsoAs ? { alsoAs: input.alsoAs } : {}),
+          ...(input.exactWords ? { exactWords: true } : {}),
           ...(input.lexicalRanking
             ? { lexicalRanking: input.lexicalRanking }
             : {}),
@@ -785,8 +789,12 @@ export function registerAnswerRoutes(
         retrievalOutcome?: string;
         warnings?: string[];
         asOf?: { requested: string; revision: string; committedAt: string };
+        understood?: UnderstoodQuery;
       };
       timings.searchMs = lap();
+      // What was found answers the question as it was understood.
+      const { understood } = searchBody;
+      if (understood) input.query = understood.query;
       const candidates = rankAnswerCandidates(
         searchBody.hits ?? [],
         searchBody.exploratoryHits ?? [],
@@ -836,6 +844,7 @@ export function registerAnswerRoutes(
             claims: [],
             evidence: [],
             retrievalOutcome: searchBody.retrievalOutcome ?? null,
+            ...(understood ? { understood } : {}),
             timings: finish(),
           };
         overview = built.ready;
@@ -913,6 +922,7 @@ export function registerAnswerRoutes(
           claims: [],
           evidence: [],
           retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          ...(understood ? { understood } : {}),
           timings: finish(),
         };
 
@@ -1108,6 +1118,7 @@ export function registerAnswerRoutes(
           claims: [],
           evidence,
           retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          ...(understood ? { understood } : {}),
           timings: finish(),
         };
       if (observation.abstained || observation.statements.length === 0)
@@ -1118,6 +1129,7 @@ export function registerAnswerRoutes(
           claims: [],
           evidence,
           retrievalOutcome: searchBody.retrievalOutcome ?? null,
+          ...(understood ? { understood } : {}),
           timings: finish(),
         };
       // Reviewed and unreviewed documents that the verified claims cite and
@@ -1202,6 +1214,7 @@ export function registerAnswerRoutes(
         evidence,
         retrievalOutcome: searchBody.retrievalOutcome ?? null,
         ...(asOf ? { asOf } : {}),
+        ...(understood ? { understood } : {}),
         timings: finish(),
         writer: {
           id: writer.id,

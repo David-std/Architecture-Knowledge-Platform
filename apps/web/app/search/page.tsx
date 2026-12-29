@@ -3,7 +3,9 @@ import { documentTypeLabel, fileKind } from "../../lib/knowledge-words";
 import { readPassage } from "../../lib/passage";
 import { PageImage } from "../components/page-image";
 import { Passage } from "../components/passage";
+import { SearchBox } from "../components/search-box";
 import { SearchScene } from "../components/searching";
+import { Understood } from "../components/understood";
 import Form from "next/form";
 import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
@@ -24,6 +26,7 @@ import {
 import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
 import { akp, akpOptional, akpVaults } from "../../lib/api";
 import { noAnswerText } from "../../lib/labels";
+import type { UnderstoodQuery } from "../../lib/search-words";
 import {
   scopedSearchRequest,
   selectVault,
@@ -99,6 +102,7 @@ export interface SearchResponse {
   hits: SearchHit[];
   exploratoryHits?: SearchHit[];
   asOf?: { requested: string; revision: string; committedAt: string };
+  understood?: UnderstoodQuery;
   noAnswer: {
     status?: string;
     reason: string;
@@ -355,6 +359,7 @@ export default async function SearchPage({
     intent?: string;
     reasoningMode?: string;
     asOfDate?: string;
+    exact?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -382,6 +387,7 @@ export default async function SearchPage({
             mode: "SOURCE_BACKED",
           }),
           ...(asOf ? { asOf } : {}),
+          ...(params.exact ? { exactWords: true } : {}),
         }
       : null;
   // Nothing was approved yet on a day before the first publication.
@@ -420,6 +426,14 @@ export default async function SearchPage({
   const [rawResult, packet] = await Promise.all([searching, reading]);
   const result = rawResult;
   const found = result ? foundDocuments(result) : [];
+  // What is marked in the results is what was searched.
+  const searched = result?.understood?.query ?? query;
+  const searchAgain = (changes: Record<string, string>) =>
+    `/search?${new URLSearchParams(
+      Object.entries({ ...params, exact: "", ...changes }).filter(
+        ([, value]) => value,
+      ),
+    ).toString()}`;
   const anyConfirmed = found.some(({ confirmed }) => confirmed);
   const evidenceEntries = result
     ? await Promise.all(
@@ -482,11 +496,10 @@ export default async function SearchPage({
           <label className="visually-hidden" htmlFor="search-q">
             {t("Qué buscas")}
           </label>
-          <input
+          <SearchBox
             id="search-q"
             name="q"
-            type="search"
-            defaultValue={query}
+            initial={query}
             placeholder={t(
               "Una pregunta, unas palabras o el identificador de un documento",
             )}
@@ -602,6 +615,11 @@ export default async function SearchPage({
         </Notice>
       ) : null}
 
+      <Understood
+        understood={result?.understood}
+        exactly={searchAgain({ exact: "1" })}
+        instead={(q) => searchAgain({ q })}
+      />
       {found.length ? (
         <Section
           id="search-results"
@@ -619,7 +637,7 @@ export default async function SearchPage({
               <Result
                 key={hit.documentId}
                 hit={hit}
-                query={query}
+                query={searched}
                 evidence={evidenceByDocument.get(hit.documentId)}
                 unconfirmed={!confirmed}
               />

@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+import {
+  completeQuery,
+  foldWord,
+  loadLexicon,
+  queryTerms,
+  SearchVocabulary,
+  understandQuery,
+  usualSpelling,
+  wordFilter,
+  wordsOf,
+  type QueryUnderstanding,
+} from "../src/index.js";
+
+/** What a person may read, and what the vault has besides. */
+function readingOf(
+  texts: readonly string[],
+  hidden: readonly string[] = [],
+  real = "politica poltrona month cobro electronica de la el un",
+): QueryUnderstanding {
+  const counts = new Map<string, number>();
+  for (const text of [...texts, ...hidden])
+    for (const word of new Set(wordsOf(text).map((each) => each.word)))
+      counts.set(word, (counts.get(word) ?? 0) + 1);
+  const having = (word: string) =>
+    texts.filter((text) => wordsOf(text).some((each) => each.word === word));
+  const known = new Set(real.split(" "));
+  return {
+    vocabulary: new SearchVocabulary(
+      [...counts].map(([word, count]) => ({ word, count })),
+    ),
+    isRealWord: (word) => known.has(word),
+    wordsInReach: async (words) =>
+      new Set(words.filter((word) => having(word).length)),
+    usesOf: async (words, beside) =>
+      new Map(
+        words.flatMap((word) => {
+          const found = having(word);
+          return found.length
+            ? [
+                [
+                  word,
+                  {
+                    passages: found.length,
+                    beside: found.filter((text) =>
+                      wordsOf(text).some((each) => beside.includes(each.word)),
+                    ).length,
+                  },
+                ] as const,
+              ]
+            : [];
+        }),
+      ),
+    spellingsOf: async (words) =>
+      new Map(
+        words.flatMap((word) => {
+          const spelled = usualSpelling(word, texts);
+          return spelled ? [[word, spelled] as const] : [];
+        }),
+      ),
+  };
+}
+
+const texts = [
+  "La política de devoluciones acepta un reembolso.",
+  "La política de cobros se revisa en enero.",
+  "El servicio getUserById responde a cada message.",
+  "La base de datos guarda los pedidos.",
+];
+
+describe("the words of a question", () => {
+  it.each([
+    ["poltica de devoluciones", "política de devoluciones"],
+    ["Poltica de debolusiones", "Política de devoluciones"],
+    ["polítcia de cobros", "política de cobros"],
+    ["la basededatos", "la base de datos"],
+  ])("reads %s as %s", async (query, corrected) => {
+    const read = await understandQuery(query, readingOf(texts));
+    expect(read.query).toBe(corrected);
+    expect(read.corrections.length).toBeGreaterThan(0);
+    expect(read.suggestion).toBeNull();
+  });
+
+  it.each([
+    "politica de devolucion",
+    "getUserByIdd",
+    '"poltica"',
+    "`poltica`",
+    "ERR-4472",
+    "poltica_v2",
+    "API de pedidos",
+  ])("leaves %s as it was typed", async (query) => {
+    const read = await understandQuery(query, readingOf(texts));
+    expect(read.query).toBe(query);
+    expect(read.corrections).toEqual([]);
+  });
+
+  it("offers another word for a real one, and searches what was asked", async () => {
+    const read = await understandQuery("month nuevo", {
+      ...readingOf(["Un monto nuevo"]),
+      isRealWord: () => true,
+    });
+    expect(read.query).toBe("month nuevo");
+    expect(read.corrections).toEqual([]);
+    expect(read.suggestion?.query).toBe("monto nuevo");
+  });
+
+  it("offers the usual word for a slip that a scan left in a document", async () => {
+    const many = Array.from({ length: 30 }, () => "La política de cobro");
+    const read = await understandQuery(
+      "poltica",
+      readingOf([...many, "la poltica vieja"]),
+    );
+    expect(read.query).toBe("poltica");
+    expect(read.suggestion?.query).toBe("política");
+  });
+
+  it("gives nothing away of what may not be read", async () => {
+    const reading = readingOf(texts, ["El proyecto Zarzaparrilla"]);
+    const read = await understandQuery("zarzaparrila", reading);
+    expect(read).toMatchObject({ corrections: [], suggestion: null });
+    expect((await completeQuery("zarza", 6, reading)).phrases).toEqual([]);
+  });
+
+  it("looks for a word in every form the documents have of it", () => {
+    const { vocabulary } = readingOf(["pedidos", "pedido", "pena", "mes"]);
+    const [term] = queryTerms("pedido", vocabulary);
+    expect([...term!.forms].sort()).toEqual(["pedido", "pedidos"]);
+    // Each is a word of its own, however alike its first letters are.
+    const other = readingOf(["message", "month", "messages"]).vocabulary;
+    expect(queryTerms("month", other)[0]!.forms).toEqual(["month"]);
+  });
+});
+
+describe("a question that is being written", () => {
+  const phrases = async (text: string) =>
+    (await completeQuery(text, 6, readingOf(texts))).phrases;
+
+  it("goes on with the word, those used beside the others first", async () => {
+    expect((await phrases("devo"))[0]).toEqual({
+      text: "devoluciones",
+      corrected: false,
+    });
+    expect((await phrases("reembolso dev"))[0]!.text).toBe(
+      "reembolso devoluciones",
+    );
+  });
+
+  it("corrects both what is written and what is being written", async () => {
+    expect((await phrases("poltica de devolu"))[0]).toEqual({
+      text: "política de devoluciones",
+      corrected: true,
+    });
+    expect((await phrases("polti"))[0]).toEqual({
+      text: "política",
+      corrected: true,
+    });
+  });
+
+  it("offers nothing for what is right already", async () => {
+    expect(await phrases("política ")).toEqual([]);
+    expect(await phrases("getUserById")).toEqual([]);
+  });
+});
+
+describe("the dictionaries", () => {
+  it("knows the words of both languages, and not their slips", async () => {
+    const isRealWord = await loadLexicon();
+    for (const word of ["politica", "devoluciones", "month", "messages"])
+      expect(isRealWord(word), word).toBe(true);
+    for (const word of ["poltica", "debolusiones", "mesages"])
+      expect(isRealWord(word), word).toBe(false);
+  }, 30_000);
+
+  it("never says that a word it was given is missing", () => {
+    const words = Array.from(
+      { length: 5_000 },
+      (_, index) => `palabra${index}`,
+    );
+    const has = wordFilter(words.map(foldWord), words.length);
+    expect(words.every(has)).toBe(true);
+    const wrong = words.filter((word) => has(`${word}x`)).length;
+    expect(wrong / words.length).toBeLessThan(0.01);
+  });
+});

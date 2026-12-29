@@ -15,7 +15,7 @@ function hashes(word: string): [number, number] {
     one = Math.imul(one ^ code, 0x01000193) >>> 0;
     two = (Math.imul(two, 31) + code * 0x9e3779b1) >>> 0;
   }
-  return [one, two | 1];
+  return [one, (two | 1) >>> 0];
 }
 
 const BITS_FOR_EACH = 16;

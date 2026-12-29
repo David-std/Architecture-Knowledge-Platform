@@ -541,6 +541,7 @@ paths:
                         type: array
                         description: The decided-kinds facet, when requested.
                         items: { type: string }
+                  understood: { $ref: "#/components/schemas/UnderstoodQuery" }
                   intent: { type: string }
                   plan: { type: object, additionalProperties: true }
                   degraded: { type: boolean }
@@ -617,6 +618,61 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/search/suggestions:
+    post:
+      tags: [Retrieval]
+      operationId: suggestSearches
+      x-akp-agent-action: knowledge:read
+      x-akp-command: search suggest
+      x-akp-command-summary: "How a search that is being written may go on, with its slips corrected"
+      x-akp-permission: knowledge:read
+      description: >-
+        What to offer below a search box: the last word completed or
+        corrected, and documents by their name. Only words and names of the
+        documents the caller may read are offered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, text]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  default: []
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                text: { type: string, minLength: 2, maxLength: 200 }
+                limit: { type: integer, minimum: 1, maximum: 10, default: 6 }
+      responses:
+        "200":
+          description: The best continuations first, then documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, text]
+                      properties:
+                        kind: { type: string, enum: [WORDS, DOCUMENT] }
+                        text: { type: string }
+                        corrected:
+                          type: boolean
+                          description: With WORDS, whether what was typed had a slip.
+                        documentId: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /v1/questions:
     get:
       tags: [Retrieval]
@@ -726,6 +782,12 @@ paths:
                   maxItems: 3
                   items: { type: string, minLength: 1, maxLength: 1000 }
                   description: The same question in other words, such as in the other language of the documents
+                exactWords:
+                  type: boolean
+                  description: >-
+                    Search the words exactly as they were typed. Otherwise a word that
+                    is neither in the documents nor in a dictionary is corrected, and
+                    the response says so under understood.
                 lexicalRanking:
                   type: string
                   enum: [BM25, ALL_TERMS]
@@ -809,6 +871,7 @@ paths:
                     description: >-
                       With OVERVIEW_UNAVAILABLE, the reason in the request
                       language, offering the STANDARD mode.
+                  understood: { $ref: "#/components/schemas/UnderstoodQuery" }
                   alternativeMode: { type: string, enum: [STANDARD] }
                   mode: { type: string, enum: [STANDARD, OVERVIEW] }
                   overview:
@@ -10208,6 +10271,37 @@ components:
         of these. Machine classification proposals never count. The facet
         only narrows the authorized vault, space and path scope, and cannot
         be combined with includeSourceCandidates.
+    UnderstoodQuery:
+      type: object
+      description: >-
+        Present when what was searched is not letter by letter what was asked.
+        A word is corrected only when it is neither in the documents that may
+        be read nor in a dictionary; quoted words, identifiers and figures
+        never are. `suggestion` is another question to offer, not searched.
+      required: [asked, query, corrections, suggestion]
+      additionalProperties: false
+      properties:
+        asked: { type: string }
+        query: { type: string }
+        corrections: { $ref: "#/components/schemas/WordCorrections" }
+        suggestion:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [query, corrections]
+              additionalProperties: false
+              properties:
+                query: { type: string }
+                corrections: { $ref: "#/components/schemas/WordCorrections" }
+    WordCorrections:
+      type: array
+      items:
+        type: object
+        required: [from, to]
+        additionalProperties: false
+        properties:
+          from: { type: string }
+          to: { type: string }
     SearchRequest:
       type: object
       required: [query, spaceId]
@@ -10218,6 +10312,12 @@ components:
           maxItems: 3
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: The same question in other words, such as in the other language of the documents
+        exactWords:
+          type: boolean
+          description: >-
+            Search the words exactly as they were typed. Otherwise a word that
+            is neither in the documents nor in a dictionary is corrected, and
+            the response says so under understood.
         intent:
           type: string
           enum:

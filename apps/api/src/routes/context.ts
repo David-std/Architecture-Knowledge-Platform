@@ -22,6 +22,7 @@ import {
   reasoningRevisionSetFromRows,
   RetrievalChannel,
   sameReasoningRevisionSet,
+  correctSearch,
   executeScopedKnowledgeRetrieval,
   kindOf,
   mayPrioritizeGovernedRule,
@@ -296,6 +297,7 @@ export function registerContextRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
+      const understood = await correctSearch(db, actorScope, parsed.data);
 
       const contextSessionId = parsed.data.sessionId ?? null;
       const contextObjectRefId = parsed.data.objectRefId ?? null;
@@ -1310,6 +1312,7 @@ export function registerContextRoutes(
             },
           },
           ...(sourceDiscovery ? { sourceDiscovery } : {}),
+          ...(understood ? { understood } : {}),
           candidates: contextHits.map((hit) => {
             const detail = detailById.get(hit.documentId);
             const kind = kindOf(

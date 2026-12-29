@@ -10,6 +10,7 @@
 import {
   foldWord,
   rootsOf,
+  sameRoot,
   slipsBetween,
   slipsForgiven,
   wordsOf,
@@ -17,14 +18,16 @@ import {
 
 /** The words of a set of documents, folded, ready to be looked up. */
 export class SearchVocabulary {
-  private readonly words: ReadonlySet<string>;
+  /** In how many texts each word is. */
+  private readonly words = new Map<string, number>();
   private readonly byRoot = new Map<string, string[]>();
   private readonly byLength = new Map<number, string[]>();
   private readonly sorted: string[];
 
-  constructor(words: Iterable<string>) {
-    this.words = new Set(words);
-    this.sorted = [...this.words].sort();
+  constructor(words: Iterable<{ word: string; count: number }>) {
+    for (const { word, count } of words)
+      this.words.set(word, (this.words.get(word) ?? 0) + count);
+    this.sorted = [...this.words.keys()].sort();
     for (const word of this.sorted) {
       for (const root of rootsOf(word)) {
         const forms = this.byRoot.get(root);
@@ -73,12 +76,17 @@ export class SearchVocabulary {
       }
     return found
       .sort(
-        (one, two) => one.slips - two.slips || (one.word < two.word ? -1 : 1),
+        (one, two) =>
+          one.slips - two.slips || this.mostUsed(one.word, two.word),
       )
       .slice(0, limit);
   }
 
-  /** The words that begin as given, the shortest first. */
+  private mostUsed(one: string, two: string): number {
+    return this.words.get(two)! - this.words.get(one)! || (one < two ? -1 : 1);
+  }
+
+  /** The words that begin as given, those in most texts first. */
   startingWith(start: string, limit = MOST_NEAR): string[] {
     let low = 0;
     let high = this.sorted.length;
@@ -91,10 +99,36 @@ export class SearchVocabulary {
     while (low < this.sorted.length && this.sorted[low]!.startsWith(start)) {
       found.push(this.sorted[low]!);
       low += 1;
-      if (found.length >= 500) break;
     }
+    return found.sort((one, two) => this.mostUsed(one, two)).slice(0, limit);
+  }
+
+  /** The words whose beginning is a few slips away from what is written. */
+  nearStart(
+    start: string,
+    limit = MOST_NEAR,
+  ): Array<{ word: string; slips: number }> {
+    const most = Math.min(1, slipsForgiven(start.length));
+    if (!most) return [];
+    const found: Array<{ word: string; slips: number }> = [];
+    for (const [size, words] of this.byLength)
+      if (size > start.length)
+        for (const word of words) {
+          // The first letter is right nearly always, and it saves the rest.
+          if (word[0] !== start[0]) continue;
+          let slips = most + 1;
+          for (let end = start.length - 1; end <= start.length + 1; end += 1)
+            slips = Math.min(
+              slips,
+              slipsBetween(start, word.slice(0, end), most),
+            );
+          if (slips <= most) found.push({ word, slips: slips + 0.25 });
+        }
     return found
-      .sort((one, two) => one.length - two.length || (one < two ? -1 : 1))
+      .sort(
+        (one, two) =>
+          one.slips - two.slips || this.mostUsed(one.word, two.word),
+      )
       .slice(0, limit);
   }
 
@@ -125,6 +159,8 @@ export class SearchVocabulary {
 
 const MOST_FORMS = 40;
 const MOST_NEAR = 24;
+/** How many times more a word is used than the slip that is taken for it. */
+const MUCH_MORE_USED = 20;
 /** Of a question this long only the beginning is read for its words. */
 const MOST_WORDS = 64;
 
@@ -181,7 +217,7 @@ export interface WordCorrection {
   to: string;
 }
 
-export interface UnderstoodQuery {
+export interface QueryReading {
   /** The question with its slips corrected; the same when it had none. */
   query: string;
   corrections: WordCorrection[];
@@ -275,7 +311,7 @@ export function queryTerms(
 export async function understandQuery(
   query: string,
   reading: QueryUnderstanding,
-): Promise<UnderstoodQuery> {
+): Promise<QueryReading> {
   const { vocabulary } = reading;
   const words = queryWordsOf(query);
   const open = words.filter(
@@ -290,7 +326,16 @@ export async function understandQuery(
   const missing = open.filter(
     ({ word }) => !formsOf.get(word)!.some((form) => inReach.has(form)),
   );
-  if (!missing.length)
+  // A slip that some document has too, as those read from a scan do: it is
+  // found as it is, and the word it is taken for is offered.
+  const doubtful = open.filter(
+    (each) =>
+      !missing.includes(each) &&
+      // A name is in few documents and in no dictionary.
+      !/^\p{Lu}/u.test(each.written) &&
+      !reading.isRealWord(each.word),
+  );
+  if (!missing.length && !doubtful.length)
     return {
       query,
       corrections: [],
@@ -298,9 +343,23 @@ export async function understandQuery(
       terms: queryTerms(query, vocabulary),
     };
 
-  const near = new Map(
-    missing.map(({ word }) => [word, vocabulary.near(word)] as const),
-  );
+  const near = new Map([
+    ...missing.map(({ word }) => [word, vocabulary.near(word)] as const),
+    ...doubtful.map(
+      ({ word }) =>
+        [
+          word,
+          vocabulary
+            .near(word)
+            .filter(
+              (other) =>
+                other.slips === 1 &&
+                !sameRoot(word, other.word) &&
+                reading.isRealWord(other.word),
+            ),
+        ] as const,
+    ),
+  ]);
   const apart = new Map(
     missing.map(({ word }) => [word, vocabulary.apart(word)] as const),
   );
@@ -310,12 +369,23 @@ export async function understandQuery(
   const candidates = [
     ...new Set([
       ...[...near.values()].flat().map(({ word }) => word),
+      ...doubtful
+        .filter(({ word }) => near.get(word)!.length)
+        .map(({ word }) => word),
       ...[...apart.values()].flatMap((parts) => parts ?? []),
     ]),
   ];
   const uses = candidates.length
     ? await reading.usesOf(candidates, beside)
     : new Map<string, WordUse>();
+  const unusual = doubtful.flatMap((each) => {
+    const nearest = bestNear(near.get(each.word)!, uses);
+    return nearest &&
+      uses.get(nearest)!.passages >=
+        MUCH_MORE_USED * (uses.get(each.word)?.passages ?? 0)
+      ? [{ ...each, to: [nearest], real: true }]
+      : [];
+  });
   const found = missing.flatMap((each) => {
     const nearest = bestNear(near.get(each.word)!, uses);
     const parts = apart.get(each.word);
@@ -326,6 +396,7 @@ export async function understandQuery(
         : null;
     return to ? [{ ...each, to, real: reading.isRealWord(each.word) }] : [];
   });
+  found.push(...unusual);
   if (!found.length)
     return {
       query,
@@ -379,4 +450,92 @@ export function usualSpelling(
         ways.set(written, (ways.get(written) ?? 0) + 1);
       }
   return [...ways].sort((one, two) => two[1] - one[1])[0]?.[0] ?? null;
+}
+
+export interface QueryCompletions {
+  phrases: Array<{ text: string; corrected: boolean }>;
+  /** What a title has to have to be offered, folded. */
+  titleWords: string[];
+}
+
+/** A beginning this short begins too many words. */
+const LEAST_START = 2;
+/** The candidates whose use is looked up for a word being written. */
+const MOST_COMPLETIONS = 16;
+
+/**
+ * How a question that is being written may go on: its last word completed or
+ * corrected, with the slips of the words before it corrected too.
+ */
+export async function completeQuery(
+  text: string,
+  limit: number,
+  reading: QueryUnderstanding,
+): Promise<QueryCompletions> {
+  const { vocabulary } = reading;
+  const words = queryWordsOf(text);
+  const last = words.at(-1);
+  if (!last) return { phrases: [], titleWords: [] };
+  const writing = !/\s$/u.test(text) && !last.exact;
+  const before = writing ? text.slice(0, last.at) : text;
+  const read = before.trim()
+    ? await understandQuery(before, reading)
+    : { query: before, corrections: [], suggestion: null, terms: [] };
+  const head = read.suggestion?.query ?? read.query;
+  const headChanged = head !== before;
+  const headWords = queryWordsOf(head).map(({ word }) => word);
+  const beside = headWords.filter((word) => word.length > 3);
+  if (!writing || last.word.length < LEAST_START)
+    return {
+      phrases: headChanged ? [{ text: head.trim(), corrected: true }] : [],
+      titleWords: headWords,
+    };
+
+  const starts = vocabulary.startingWith(last.word, MOST_COMPLETIONS);
+  let uses = starts.length
+    ? await reading.usesOf(starts, beside)
+    : new Map<string, WordUse>();
+  // While it begins some word that can be read, it is not a slip yet.
+  const slipsOf = new Map<string, number>();
+  if (!uses.size) {
+    for (const { word, slips } of [
+      ...vocabulary.near(last.word, MOST_COMPLETIONS),
+      ...vocabulary.nearStart(last.word, MOST_COMPLETIONS),
+    ])
+      slipsOf.set(word, Math.min(slips, slipsOf.get(word) ?? slips));
+    if (slipsOf.size) uses = await reading.usesOf([...slipsOf.keys()], beside);
+  }
+  const weight = (word: string) => {
+    const use = uses.get(word)!;
+    return (
+      Math.log(1 + use.passages) +
+      2 * Math.log(1 + use.beside) -
+      4 * (slipsOf.get(word) ?? 0) +
+      (word === last.word ? 1 : 0)
+    );
+  };
+  const best = [...uses.keys()]
+    .sort((one, two) => weight(two) - weight(one))
+    // Of the forms of a word one is enough.
+    .filter(
+      (word, index, all) =>
+        !all
+          .slice(0, index)
+          .some((other) =>
+            rootsOf(other).some((root) => rootsOf(word).includes(root)),
+          ),
+    )
+    .slice(0, limit);
+  const spelled = await reading.spellingsOf(best);
+  const phrases = best.map((word) => ({
+    text: `${head}${spelled.get(word) ?? word}`.replace(/\s+/gu, " ").trim(),
+    corrected: headChanged || slipsOf.has(word),
+  }));
+  const already = text.trim().toLowerCase();
+  return {
+    phrases: phrases.filter(
+      ({ text: phrase }) => phrase.toLowerCase() !== already,
+    ),
+    titleWords: [...headWords, starts.length || !best[0] ? last.word : best[0]],
+  };
 }

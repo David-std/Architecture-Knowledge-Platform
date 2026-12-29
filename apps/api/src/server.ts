@@ -57,8 +57,10 @@ import {
   type QueryConditionedEvidenceVerifierMode,
   type QueryTransformerPort,
   type Tokenizer,
+  loadLexicon,
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "./routes/search.js";
+import { registerSearchSuggestionRoutes } from "./routes/search-suggestions.js";
 import { registerContextRoutes } from "./routes/context.js";
 import {
   type RetrievalRuntimeDependencies,
@@ -555,6 +557,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     entityGraph: process.env.AKP_ENTITY_GRAPH_ENABLED === "true",
     maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
   };
+  registerSearchSuggestionRoutes(app, db);
   registerSearchRoutes(app, db, retrievalRouteDependencies, {
     settings: deploymentSettings,
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
@@ -676,6 +679,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
 if (process.env.NODE_ENV !== "test") {
   const runtimeConfig = loadApiRuntimeConfig();
   const app = buildServer();
+  // Read once here, or whoever searches first would wait for it. Without it
+  // the search still works, with no word corrected.
+  await loadLexicon().catch((error: unknown) =>
+    app.log.error(error, "The dictionaries could not be read"),
+  );
   const port = runtimeConfig.port;
   // A loopback bind is the right default for SOLO_LOCAL: the API stays
   // unreachable from the network unless an operator opts in. A Team Context

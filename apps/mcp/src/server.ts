@@ -705,6 +705,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         federated: z.boolean().default(false),
         query: z.string().trim().min(1).max(2000),
         alsoAs: OtherPhrasings,
+        exactWords: SearchRequest.shape.exactWords.describe(
+          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is corrected and the answer says so in understood: tell the person.",
+        ),
         language: z
           .enum(["en", "es"])
           .describe("Language of the question: en or es."),
@@ -782,6 +785,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         decidedKinds: DecidedKindsFilter.optional(),
         asOf: SearchWithSourceCandidatesRequest.shape.asOf.describe(
           "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
+        ),
+        exactWords: SearchRequest.shape.exactWords.describe(
+          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is corrected and the response says so in understood: tell the person.",
         ),
         view: z
           .enum(["BRIEF", "FULL"])

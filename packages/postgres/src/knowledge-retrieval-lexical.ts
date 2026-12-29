@@ -165,6 +165,35 @@ export function scopedUnitsSql(
 }
 
 /**
+ * The current documents a scope may read, as `d`; more conditions can follow.
+ * The numbers are those of `scopedUnitsSql`.
+ */
+export function scopedDocumentsSql(
+  scope: KnowledgeRetrievalScope,
+  parameters: { raw: number; documents: number },
+): string {
+  const {
+    vaultFilter,
+    lifecycleClause,
+    trustClause,
+    documentScopeClause,
+    modeClause,
+    rawAuthorizationClause,
+  } = knowledgeRetrievalScopeSql(scope);
+  return `
+        select d.id
+          from knowledge_documents d
+         where d.space_id=$1
+           ${vaultFilter("d.")}
+           and d.lifecycle ${lifecycleClause}
+           and ${trustClause("d.")}
+           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           ${documentScopeClause("d.", parameters.documents)}
+           ${modeClause("d.")}
+           ${rawAuthorizationClause("d.", parameters.raw)}`;
+}
+
+/**
  * Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units. The
  * question comes as terms, each one with the forms of a word the documents
  * have (contrato, contratos), which count as one word: `queryTerms`. Terms

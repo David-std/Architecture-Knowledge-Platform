@@ -34,6 +34,22 @@ export function wordsOf(text: string): TextWord[] {
 const ROOTS = new Map<string, readonly string[]>();
 const MOST_ROOTS_KEPT = 200_000;
 
+/** A word of three letters, or its plural. */
+const SHORT = /^(\p{L}{3}?)(?:(?<=[^s])s|(?<=[^aeiou])es)?$/u;
+
+/**
+ * The Spanish root of a folded word. The ending off, "mesa" would be left as
+ * "mes", which is another word: a root that short is told apart from it, and
+ * only the plural of a word of three letters is the same word.
+ */
+function spanishRoot(word: string): string {
+  const short = SHORT.exec(word)?.[1];
+  if (short) return short;
+  // Without its accent "-ción" is not seen as the ending it is.
+  const root = foldWord(spanishStem(word.replace(/([cs])ion$/u, "$1ión")));
+  return root.length > 3 ? root : `${root}·`;
+}
+
 /**
  * The roots of a folded word, each with its language, since a root of one
  * says nothing in the other. A word with a digit is only itself.
@@ -44,11 +60,7 @@ export function rootsOf(word: string): readonly string[] {
   const roots =
     word.length < 3 || !/^\p{L}+$/u.test(word)
       ? [word]
-      : [
-          `en:${foldWord(englishStem(word))}`,
-          // Without its accent "-ción" is not seen as the ending it is.
-          `es:${foldWord(spanishStem(word.replace(/([cs])ion$/u, "$1ión")))}`,
-        ];
+      : [`en:${foldWord(englishStem(word))}`, `es:${spanishRoot(word)}`];
   if (ROOTS.size >= MOST_ROOTS_KEPT) ROOTS.clear();
   ROOTS.set(word, roots);
   return roots;
@@ -58,20 +70,15 @@ const COMPARED = new Map<string, string>();
 
 /**
  * One root for a folded word whatever its language, for comparing sets of
- * words: the Spanish root of the English one. Short words, which are mostly
- * grammar, are only themselves.
+ * words: the Spanish root of the English one.
  */
 export function comparedAs(word: string): string {
   const known = COMPARED.get(word);
   if (known) return known;
   const root =
-    word.length < 4 || !/^\p{L}+$/u.test(word)
+    word.length < 3 || !/^\p{L}+$/u.test(word)
       ? word
-      : foldWord(
-          spanishStem(
-            foldWord(englishStem(word)).replace(/([cs])ion$/u, "$1ión"),
-          ),
-        );
+      : spanishRoot(SHORT.test(word) ? word : foldWord(englishStem(word)));
   if (COMPARED.size >= MOST_ROOTS_KEPT) COMPARED.clear();
   COMPARED.set(word, root);
   return root;

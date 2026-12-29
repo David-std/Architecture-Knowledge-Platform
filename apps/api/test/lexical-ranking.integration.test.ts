@@ -350,7 +350,10 @@ describe("production lexical ranking", () => {
             rawAuthorizationJson: null,
             minimumTrustRank: 0,
           },
-          { query: "what is the harvest total?", limit: 5 },
+          {
+            terms: ["harvest", "total"].map((form) => ({ forms: [form] })),
+            limit: 5,
+          },
         );
         expect(rows[0]?.unit_id).toBe(fixture.units.bodyTerms);
       } finally {

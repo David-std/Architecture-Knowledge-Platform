@@ -296,6 +296,11 @@ export function AskPanel({
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
+            {result.understood?.corrections.length ? (
+              <p className="muted">
+                {t`Se entendió: ${result.understood.query}`}
+              </p>
+            ) : null}
             <div className={sources.length ? "columns ask-columns" : undefined}>
               <div>
                 {result.status === "ANSWERED" && numbered ? (

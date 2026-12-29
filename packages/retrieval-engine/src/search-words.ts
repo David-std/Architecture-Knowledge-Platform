@@ -1,10 +1,15 @@
-import type { SearchRequest } from "@akp/contracts";
+import type {
+  SearchRequest,
+  SearchSuggestions,
+  UnderstoodQuery,
+} from "@akp/contracts";
 import {
   loadLexicon,
   SearchVocabulary,
   understandQuery,
   usualSpelling,
-  type UnderstoodQuery,
+  completeQuery,
+  type QueryReading,
 } from "@akp/retrieval";
 import {
   readLexicalRevisions,
@@ -12,6 +17,7 @@ import {
   readVaultWords,
   readWordsInScope,
   readWordUses,
+  searchTitles,
   type KnowledgeRetrievalScope,
   type Postgres,
 } from "@akp/postgres";
@@ -21,7 +27,7 @@ import { telemetry } from "./telemetry.js";
 
 interface KeptWords {
   revision: string;
-  words: string[];
+  words: Array<{ word: string; count: number }>;
   readAt: number;
 }
 
@@ -63,7 +69,7 @@ async function wordsOfVault(
 ): Promise<KeptWords> {
   const kept = inside(KEPT, db);
   const known = kept.get(vaultId);
-  if (known?.revision === revision)
+  if (known && known.revision === revision)
     return remember(kept, vaultId, known, MOST_VAULTS);
   const reading = inside(READING, db);
   let read = reading.get(vaultId);
@@ -163,7 +169,7 @@ export async function understandSearch(
   db: Postgres,
   authority: AuthorizedRetrievalScope,
   request: Pick<SearchRequest, "query" | "mode" | "minimumTrust">,
-): Promise<UnderstoodQuery> {
+): Promise<QueryReading> {
   const scope = wordScope(authority, request);
   const [vocabulary, isRealWord] = await Promise.all([
     vocabularyOf(db, authority.vaultIds),
@@ -176,4 +182,79 @@ export async function understandSearch(
     usesOf: (words, beside) => readWordUses(db, scope, words, beside),
     spellingsOf: (words) => spellingsOf(db, scope, words),
   });
+}
+
+/**
+ * Corrects the question of a request in its place, and says what it did. A
+ * failure to do it is no reason not to search: the words stay as typed.
+ */
+export async function correctSearch(
+  db: Postgres,
+  authority: AuthorizedRetrievalScope,
+  request: Pick<
+    SearchRequest,
+    "query" | "mode" | "minimumTrust" | "exactWords"
+  >,
+): Promise<UnderstoodQuery | null> {
+  if (request.exactWords) return null;
+  const asked = request.query;
+  let read: QueryReading;
+  try {
+    read = await understandSearch(db, authority, request);
+  } catch {
+    telemetry.counter("retrieval_words_not_read", 1, {});
+    return null;
+  }
+  if (!read.corrections.length && !read.suggestion) return null;
+  request.query = read.query;
+  if (read.corrections.length)
+    telemetry.counter("retrieval_words_corrected", read.corrections.length, {});
+  return {
+    asked,
+    query: read.query,
+    corrections: read.corrections,
+    suggestion: read.suggestion,
+  };
+}
+
+/** What to offer while somebody writes, only from what they may read. */
+export async function suggestSearches(
+  db: Postgres,
+  authority: AuthorizedRetrievalScope,
+  request: Pick<SearchRequest, "mode" | "minimumTrust"> & {
+    text: string;
+    limit: number;
+  },
+): Promise<SearchSuggestions> {
+  const scope = wordScope(authority, request);
+  const [vocabulary, isRealWord] = await Promise.all([
+    vocabularyOf(db, authority.vaultIds),
+    loadLexicon(),
+  ]);
+  const found = await completeQuery(request.text, request.limit, {
+    vocabulary,
+    isRealWord,
+    wordsInReach: (words) => readWordsInScope(db, scope, words),
+    usesOf: (words, beside) => readWordUses(db, scope, words, beside),
+    spellingsOf: (words) => spellingsOf(db, scope, words),
+  });
+  const titles = await searchTitles(db, scope, {
+    words: found.titleWords,
+    limit: 3,
+  });
+  const words = found.phrases.slice(0, request.limit - titles.length);
+  return {
+    suggestions: [
+      ...words.map(({ text, corrected }) => ({
+        kind: "WORDS" as const,
+        text,
+        corrected,
+      })),
+      ...titles.map(({ id, title }) => ({
+        kind: "DOCUMENT" as const,
+        text: title,
+        documentId: id,
+      })),
+    ],
+  };
 }

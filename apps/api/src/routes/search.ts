@@ -21,6 +21,7 @@ import {
   planAuthorizedKnowledgeQuery,
   plannerCapabilitiesForIndex,
   RetrievalChannel,
+  correctSearch,
   executeScopedKnowledgeRetrieval,
   RetrievalTruthState,
   telemetry,
@@ -228,6 +229,7 @@ export function registerSearchRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
+      const understood = await correctSearch(db, actorScope, parsed.data);
       // Separate the facet only now: the agent trust floor above raises
       // parsed.data.minimumTrust, and the request must carry the raised value.
       const {
@@ -670,6 +672,7 @@ export function registerSearchRoutes(
           federated: parsed.data.federated,
           ...(decidedKinds ? { decidedKinds } : {}),
         },
+        ...(understood ? { understood } : {}),
         intent: plan.intent,
         plan,
         degraded:
@@ -770,6 +773,7 @@ export function registerSearchRoutes(
       if (parsed.data.view !== "BRIEF") return response;
       return {
         ...(response.asOf ? { asOf: response.asOf } : {}),
+        ...(understood ? { understood } : {}),
         ...briefSearchResponse(
           response,
           [parsed.data.query, ...authorizedAssistedQueries],

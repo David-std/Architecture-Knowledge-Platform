@@ -1,5 +1,8 @@
 import type { Postgres } from "./index.js";
-import { scopedUnitsSql } from "./knowledge-retrieval-lexical.js";
+import {
+  scopedDocumentsSql,
+  scopedUnitsSql,
+} from "./knowledge-retrieval-lexical.js";
 import type { KnowledgeRetrievalScope } from "./knowledge-retrieval-scope.js";
 
 const VAULT_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
@@ -19,32 +22,42 @@ export async function readLexicalRevisions(
 }
 
 /**
- * Every word of the current passages of a vault, as the search index keeps
- * them. It is what the whole vault has, whoever asks: before one of these
- * words is shown, `readWordUses` has to find it in what the person may read.
+ * Every word of the current passages of a vault and of the names of its
+ * documents, as the search index keeps them. It is what the whole vault has,
+ * whoever asks: before one of these words is shown, `readWordUses` has to
+ * find it in what the person may read.
  */
 export async function readVaultWords(
   db: Postgres,
   vaultId: string,
-): Promise<string[]> {
+): Promise<Array<{ word: string; count: number }>> {
   if (!VAULT_ID.test(vaultId)) throw new Error("INVALID_VAULT_ID");
-  const { rows } = await db.pool.query<{ word: string }>(
-    `select word from ts_stat($q$
+  const { rows } = await db.pool.query<{ word: string; count: number }>(
+    `select word,ndoc count from ts_stat($q$
        select u.lexical_bm25_vector
          from knowledge_units u
          join vault_index_revisions i
            on i.vault_id=u.vault_id and i.lexical_revision=u.corpus_revision
         where u.vault_id='${vaultId}'::uuid
           and u.lifecycle in ('ACTIVE','DISPUTED')
+       union all
+       select d.lexical_title_vector || d.lexical_alias_vector
+              || d.lexical_external_id_vector || d.lexical_path_vector
+         from knowledge_documents d
+        where d.vault_id='${vaultId}'::uuid
+          and d.lifecycle in ('ACTIVE','DISPUTED')
      $q$) where length(word) <= 60`,
   );
-  return rows.map(({ word }) => word);
+  return rows;
 }
+
+const NAMED = `(d.lexical_title_vector || d.lexical_alias_vector
+  || d.lexical_external_id_vector || d.lexical_path_vector)`;
 
 /** Beyond this many passages, a word is simply a common one. */
 const MOST_COUNTED = 2_000;
 
-/** Which of these words are in some passage of the scope. */
+/** Which of these words are in some passage, or name, of the scope. */
 export async function readWordsInScope(
   db: Postgres,
   scope: KnowledgeRetrievalScope,
@@ -57,13 +70,19 @@ export async function readWordsInScope(
       where exists (
         ${scopedUnitsSql(scope, { raw: 3, documents: 4 })}
            and u.lexical_bm25_vector @@ to_tsquery('simple',quote_literal(w.word))
+      ) or exists (
+        ${scopedDocumentsSql(scope, { raw: 3, documents: 4 })}
+           and ${NAMED} @@ to_tsquery('simple',quote_literal(w.word))
       )`,
     [scope.spaceId, words, scope.rawAuthorizationJson, scope.documentScopeJson],
   );
   return new Set(rows.map(({ word }) => word));
 }
 
-/** In how many passages of the scope each word is, and beside others. */
+/**
+ * In how many passages and names of the scope each word is, and in how many
+ * passages beside others.
+ */
 export async function readWordUses(
   db: Postgres,
   scope: KnowledgeRetrievalScope,
@@ -76,7 +95,7 @@ export async function readWordUses(
     passages: number;
     beside: number;
   }>(
-    `select w.word,uses.passages,uses.beside
+    `select w.word,uses.passages+named.documents passages,uses.beside
        from unnest($2::text[]) w(word)
        cross join lateral (
          select count(*)::integer passages,
@@ -93,7 +112,15 @@ export async function readWordUses(
            ) found
            join knowledge_units k on k.id=found.unit_id
        ) uses
-      where uses.passages>0`,
+       cross join lateral (
+         select count(*)::integer documents
+           from (
+             ${scopedDocumentsSql(scope, { raw: 3, documents: 4 })}
+                and ${NAMED} @@ to_tsquery('simple',quote_literal(w.word))
+              limit ${String(MOST_COUNTED)}
+           ) found
+       ) named
+      where uses.passages+named.documents>0`,
     [
       scope.spaceId,
       words,
@@ -128,6 +155,14 @@ export async function readTextsWithWords(
               limit 5
            ) kept
            join knowledge_units k on k.id=kept.unit_id
+         union all
+         select k.title
+           from (
+             ${scopedDocumentsSql(scope, { raw: 3, documents: 4 })}
+                and d.lexical_title_vector @@ to_tsquery('simple',quote_literal(w.word))
+              limit 5
+           ) named
+           join knowledge_documents k on k.id=named.id
        ) found
       group by w.word`,
     [scope.spaceId, words, scope.rawAuthorizationJson, scope.documentScopeJson],
@@ -147,13 +182,9 @@ export async function searchTitles(
     title: string;
     path: string;
   }>(
-    `with scoped_units as (
-       ${scopedUnitsSql(scope, { raw: 3, documents: 4 })}
-     )
-     select d.id,d.title,d.path
+    `select d.id,d.title,d.path
        from knowledge_documents d
-      where d.space_id=$1
-        and d.id in (select document_id from scoped_units)
+      where d.id in (${scopedDocumentsSql(scope, { raw: 3, documents: 4 })})
         and not exists (
           select 1 from unnest($2::text[]) word
            where ' ' || regexp_replace(
