@@ -1,7 +1,7 @@
 /**
  * The second look at the pages of a document. Text recognition reads all of
- * them and says how well it did: the pages it doubts, could not read or found
- * drawn go one by one to a model that sees them, which says whether the text
+ * them and says how well it did: the pages it doubts, could not read, or where
+ * it sees more than it read, go one by one to a model that sees them, which says whether the text
  * is right, writes what it should be, or that the page itself has to be
  * looked at. What it writes goes beside what was recognised, never over it,
  * and a person approves it like the rest of the proposal.
@@ -11,6 +11,7 @@ import {
   isModelResidencyCompatible,
   modelRoleResidency,
   type DocumentArtifact,
+  type LookAtOriginal,
   type ModelResidency,
   type ModelRoleSetting,
 } from "@akp/contracts";
@@ -32,7 +33,7 @@ import {
 } from "./waiting-draft.js";
 
 /** The first ones, when there are more pages than are looked at. */
-const ORDER = ["UNREADABLE", "DOUBTFUL", "PICTURE"] as const;
+const ORDER = ["UNREADABLE", "DOUBTFUL", "PARTIAL", "PICTURE"] as const;
 type Found = (typeof ORDER)[number];
 const isFound = (status: unknown): status is Found =>
   ORDER.some((each) => each === status);
@@ -271,12 +272,11 @@ export function withPageRead(
   return `${content.slice(0, at).trimEnd()}\n\n${section}\n\n${content.slice(at)}`;
 }
 
-type PagesToLookAt = Partial<
-  Record<"NO_TEXT" | "READ_WITH_DOUBTS" | "PICTURE", number[]>
->;
+type PagesToLookAt = Partial<Record<LookAtOriginal, number[]>>;
 const REASON: Record<Found, keyof PagesToLookAt> = {
   UNREADABLE: "NO_TEXT",
   DOUBTFUL: "READ_WITH_DOUBTS",
+  PARTIAL: "MORE_THAN_TEXT",
   PICTURE: "PICTURE",
 };
 
@@ -296,7 +296,13 @@ export function withPagesToLookAt(
   const kept: PagesToLookAt = {};
   for (const { page, found, outcome, look } of pages) {
     const read = outcome === "RIGHT" || outcome === "CORRECTED";
-    const reason = look ? "PICTURE" : read ? null : REASON[found];
+    const reason = look
+      ? found === "PICTURE"
+        ? "PICTURE"
+        : "MORE_THAN_TEXT"
+      : read
+        ? null
+        : REASON[found];
     if (reason) (kept[reason] ??= []).push(page);
   }
   for (const list of Object.values(kept)) list.sort((one, two) => one - two);

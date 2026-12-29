@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from app.adapters import ocr_local, pdf_by_page
 from app.adapters.ocr_engines import OcrLine, RapidOcrEngine, rapidocr_available
@@ -16,6 +16,7 @@ from app.adapters.ocr_local import UNREADABLE_PAGE_TEXT, LocalOcrAdapter
 from app.adapters.page_reading import (
     BLANK,
     DOUBTFUL,
+    PARTIAL,
     PICTURE,
     READ,
     UNREADABLE,
@@ -58,8 +59,10 @@ def _page(*lines: str, size: int = 34) -> Image.Image:
     return image
 
 
-def _line(text: str, left: float, top: float, width: float = 300, score: float = 0.99) -> OcrLine:
-    return OcrLine(text, score, left, top, left + width, top + 20)
+def _line(
+    text: str, left: float, top: float, width: float = 300, score: float = 0.99, height: float = 20
+) -> OcrLine:
+    return OcrLine(text, score, left, top, left + width, top + height)
 
 
 def _pdf(path: Path, pages: list[Image.Image | str]) -> Path:
@@ -136,11 +139,13 @@ def _scripted(monkeypatch: pytest.MonkeyPatch, engine: Any) -> None:
         ([0.6, 0.55], UNREADABLE),
         # Read well what little was read, and most of the page was not.
         ([0.97, 0.3, 0.2, 0.1], UNREADABLE),
+        # The line that was left out was writing too.
+        ([0.99, 0.99, 0.99, 0.4], DOUBTFUL),
     ],
 )
 def test_a_page_is_worth_what_was_read_of_it(scores: list[float], expected: str) -> None:
     lines = [_line("a line of the page", 90, 40 * n, score=s) for n, s in enumerate(scores)]
-    status, _, kept = judge(lines, _page("something"))
+    status, _, kept = judge(lines, Image.new("RGB", (1240, 900), "white"))
     assert status == expected
     assert bool(kept) is (expected in {READ, DOUBTFUL})
 
@@ -151,6 +156,47 @@ def test_a_drawing_and_an_empty_page_are_not_a_text_badly_read() -> None:
     assert judge([], drawing)[0] == PICTURE
     assert judge([_line("x", 10, 10, score=0.4)], drawing)[0] == PICTURE
     assert judge([], Image.new("RGB", (800, 800), (240, 236, 225)))[0] == BLANK
+
+
+def _half(page: Image.Image, spoiled: Image.Image) -> Image.Image:
+    result = page.copy()
+    middle = page.height // 2
+    result.paste(spoiled.crop((0, middle, page.width, page.height)), (0, middle))
+    return result
+
+
+@pytest.mark.parametrize("paper", ["light", "dark"])
+def test_what_is_seen_and_was_not_read_is_said(paper: str) -> None:
+    said = [f"Sentence number {n} of a page that is read" for n in range(12)]
+    page = _page(*said)
+    lines = [_line(text, 90, 92 + 60 * n, width=760, score=0.995) for n, text in enumerate(said)]
+    upper = [line for line in lines if line.bottom < page.height / 2]
+    drawing = _page(*said[:4])
+    ImageDraw.Draw(drawing).ellipse((200, 420, 700, 800), outline="black", width=14)
+
+    def status(found: list[OcrLine], image: Image.Image) -> str:
+        shown = image if paper == "light" else ImageOps.invert(image)
+        return judge(found, shown)[0]
+
+    assert status(lines, page) == READ
+    # Half of it is out of focus, and the engine only says what it could read.
+    blurred = _half(page, page.filter(ImageFilter.GaussianBlur(9)))
+    assert status(upper, blurred) == PARTIAL
+    assert status(lines[:4], drawing) == PARTIAL
+    # A rule under a title and the shadow at the edge of a scan are neither.
+    marked = page.copy()
+    ImageDraw.Draw(marked).line((90, 850, 1100, 850), fill="black", width=3)
+    ImageDraw.Draw(marked).rectangle((0, 0, 30, 900), fill="black")
+    assert status(lines, marked) == READ
+
+
+def test_writing_lost_in_the_grain_is_not_an_empty_page() -> None:
+    written = _page(*[f"Sentence number {n} that nobody can read now" for n in range(12)])
+    grain = Image.effect_noise(written.size, 120)
+    empty = Image.new("L", written.size, 235)
+    assert judge([], ImageChops.add(empty, grain, 1, -128))[0] == BLANK
+    lost = written.convert("L").filter(ImageFilter.GaussianBlur(8))
+    assert judge([], ImageChops.add(lost, grain, 1, -128))[0] == PICTURE
 
 
 def test_columns_are_read_one_after_the_other() -> None:
@@ -265,13 +311,13 @@ def test_a_page_nobody_can_read_keeps_its_place_and_invents_nothing(
     assert artifact.pages[1].metadata["status"] == UNREADABLE
     assert "PAGES_UNREADABLE:2" in artifact.warnings
     assert artifact.quality_metrics["pages_unreadable"] == 1
-    assert artifact.reading_order == ["ocr-p1-l1", "ocr-p2-image", "ocr-p3-l1"]
+    assert [block.locator.page for block in artifact.blocks] == [1, 2, 3]
 
 
 def test_one_damaged_page_does_not_lose_the_book(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _scripted(monkeypatch, _Scripted([_line("this page is read", 90, 90)]))
+    _scripted(monkeypatch, _Scripted([_line("this page is read", 90, 90, height=160)]))
     render = ocr_local._render_page
 
     def damaged(path: Path, page: int, dpi: int, directory: Path) -> Image.Image:
@@ -297,12 +343,12 @@ def test_a_long_reading_goes_on_where_it_was(
                 raise RuntimeError("the machine was switched off")
             return super().read(image, language=language)
 
-    first = Stops([_line("this page is read", 90, 90)])
+    first = Stops([_line("this page is read", 90, 90, height=160)])
     _scripted(monkeypatch, first)
     with pytest.raises(RuntimeError):
         LocalOcrAdapter().extract(_request(scan))
 
-    second = _Scripted([_line("this page is read", 90, 90)])
+    second = _Scripted([_line("this page is read", 90, 90, height=160)])
     _scripted(monkeypatch, second)
     artifact = LocalOcrAdapter().extract(_request(scan))
     assert second.calls == 1

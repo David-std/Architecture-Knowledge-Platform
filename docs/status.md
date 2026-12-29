@@ -28,35 +28,38 @@ This page says what is on by default, what an operator can turn on, what is beta
 
 ### Search and answers
 
-| Capability                            | Availability                                                                    | Good to know                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Search by identifier, alias and words | Default                                                                         | Combined by rank, with a slight preference for concise documents (`hybrid.documentLengthPrior`) |
-| Search by meaning, across languages   | Optional (`AKP_VECTOR_ENABLED`)                                                 | Runs on the server's processor                                                                  |
-| Reading of the first passages         | Optional (`AKP_PASSAGE_READER_ENABLED`); on in `.env.example` and the team node | Orders better and takes back doubtful confirmations. Adds about two seconds on a laptop         |
-| Query router                          | Default                                                                         | Only adds channels; never takes away the exact and lexical ones                                 |
-| Translation of the question           | Optional (`AKP_QUERY_TRANSFORM_PROVIDER`), per base                             | An assistant gets the same by sending the question in both languages (`alsoAs`)                 |
-| Answers with exact citations          | On; written by each person's assistant, a local model or a paid service         | Every statement cites its passage and is checked before it is shown                             |
-| Search at a past date                 | Default, for requests that send `asOf`                                          | Only over published knowledge                                                                   |
-| Document relations                    | Default for impact, navigation, replacements and conflicts                      | They do not order ordinary searches                                                             |
-| Entity graph                          | **Beta**, per base (`hybrid.entityGraph`)                                       | Needs a model that extracts relations, and a person who approves them                           |
-| Overview answers                      | **Beta**, per base (`overview.enabled`)                                         | Not recommended yet: they decline to answer too often                                           |
-| Evidence Reader                       | Optional (`AKP_EVIDENCE_READER_*`), also per space                              | A local 7B model is too slow for people who wait                                                |
-| Reordering with BGE                   | Optional (`AKP_BGE_RERANK_ENABLED`)                                             | A small gain for much more time                                                                 |
-| Search by image of pages and figures  | Optional (`AKP_VISUAL_PROVIDER`, `AKP_VISUAL_ENABLED`)                          | Its benefit has not been measured ([decision](adr/0008-visual-page-retrieval-channel.md))       |
-| Code maps                             | Per project, once someone sends its map                                         | See the [guide](guides/code-context.md)                                                         |
-| Federation with other nodes           | Optional                                                                        | Bounded, and with each node's own rules                                                         |
+| Capability                            | Availability                                                                    | Good to know                                                                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Search by identifier, alias and words | Default                                                                         | Combined by rank, with a slight preference for concise documents (`hybrid.documentLengthPrior`)                                          |
+| Search by meaning, across languages   | Optional (`AKP_VECTOR_ENABLED`)                                                 | Runs on the server's processor                                                                                                           |
+| Reading of the first passages         | Optional (`AKP_PASSAGE_READER_ENABLED`); on in `.env.example` and the team node | Orders better and takes back doubtful confirmations. Adds about two seconds on a laptop                                                  |
+| Query router                          | Default                                                                         | Only adds channels; never takes away the exact and lexical ones                                                                          |
+| Translation of the question           | Optional (`AKP_QUERY_TRANSFORM_PROVIDER`), per base                             | An assistant gets the same by sending the question in both languages (`alsoAs`)                                                          |
+| Answers with exact citations          | On; written by each person's assistant, a local model or a paid service         | Every statement cites its passage and is checked before it is shown                                                                      |
+| Search at a past date                 | Default, for requests that send `asOf`                                          | Only over published knowledge                                                                                                            |
+| Document relations                    | Default for impact, navigation, replacements and conflicts                      | They do not order ordinary searches                                                                                                      |
+| Entity graph                          | **Beta**, per base (`hybrid.entityGraph`)                                       | Needs a model that extracts relations, and a person who approves them                                                                    |
+| Overview answers                      | **Beta**, per base (`overview.enabled`)                                         | Not recommended yet: they decline to answer too often                                                                                    |
+| Evidence Reader                       | Optional (`AKP_EVIDENCE_READER_*`), also per space                              | A local 7B model is too slow for people who wait                                                                                         |
+| Reordering with BGE                   | Optional (`AKP_BGE_RERANK_ENABLED`)                                             | A small gain for much more time                                                                                                          |
+| Words with slips or without accents   | Default; `exactWords` turns it off for a search                                 | Says what it corrected; identifiers, code and quoted phrases are never changed ([decision](adr/0011-words-roots-and-slips-in-search.md)) |
+| Suggestions while typing              | Default, in the console and `/v1/search/suggestions`                            | Only from what the person can read                                                                                                       |
+| Search by image of pages and figures  | On in the example, the container image and the team node (`AKP_VISUAL_ENABLED`) | Finds drawings, photographs and pages that could not be read ([decision](adr/0008-visual-page-retrieval-channel.md))                     |
+| Code maps                             | Per project, once someone sends its map                                         | See the [guide](guides/code-context.md)                                                                                                  |
+| Federation with other nodes           | Optional                                                                        | Bounded, and with each node's own rules                                                                                                  |
 
 ### Documents
 
-| Capability                                         | Availability                                             | Good to know                                             |
-| -------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
-| Text, Markdown, HTML, PDF, Word, PowerPoint, Excel | Default                                                  | What cannot be read whole goes to review with the reason |
-| OCR of scans and images (Tesseract)                | Default in the extractor image                           | Keeps the page of each passage                           |
-| Tables and complex layouts (Docling)               | Optional (`docling` or `docling-cpu`)                    | The only one that gives the cells of a table             |
-| Description of images                              | Optional (`AKP_VISION_ENDPOINT` or a model of the space) | Marked as generated; can be taken out in review          |
-| Transcription of audio and video                   | Optional (`AKP_TRANSCRIPTION_ENDPOINT`)                  | Its quality has not been measured                        |
-| Proposal of the kind of document                   | Optional (`DOCUMENT_CLASSIFIER` role)                    | A reviewer accepts or changes it                         |
-| Warning of planted instructions                    | Optional (`SOURCE_SCREENING` role)                       | Agents do not receive flagged documents by default       |
+| Capability                                              | Availability                                               | Good to know                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Text, Markdown, HTML, PDF, Word, PowerPoint, Excel      | Default                                                    | What cannot be read whole goes to review with the reason                                        |
+| OCR of scans and images (RapidOCR; Tesseract by choice) | Default                                                    | Page by page, and says how each one was read ([decision](adr/0010-reading-pages-one-by-one.md)) |
+| Second look at the pages not read well                  | Needs a model for the "Image reader" task, or an assistant | It corrects beside what was read, never over it                                                 |
+| Tables and complex layouts (Docling)                    | Optional (`docling` or `docling-cpu`)                      | The only one that gives the cells of a table                                                    |
+| Description of images                                   | Optional (`AKP_VISION_ENDPOINT` or a model of the space)   | Marked as generated; can be taken out in review                                                 |
+| Transcription of audio and video                        | Optional (`AKP_TRANSCRIPTION_ENDPOINT`)                    | Its quality has not been measured                                                               |
+| Proposal of the kind of document                        | Optional (`DOCUMENT_CLASSIFIER` role)                      | A reviewer accepts or changes it                                                                |
+| Warning of planted instructions                         | Optional (`SOURCE_SCREENING` role)                         | Agents do not receive flagged documents by default                                              |
 
 ### Team, identity and connections
 

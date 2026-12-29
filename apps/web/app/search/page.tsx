@@ -85,7 +85,7 @@ interface SearchHit {
   citations: string[];
   warnings?: string[];
   /** Its text may not say what the original shows, and why. */
-  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS";
+  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
   fusionContributions?: FusionContribution[];
 }
 
@@ -181,6 +181,7 @@ const LOOK_AT = () => ({
   PICTURE: t("Es una imagen"),
   NO_TEXT: t("No se pudo leer texto"),
   READ_WITH_DOUBTS: t("Parte del texto se leyó con dudas"),
+  MORE_THAN_TEXT: t("La página muestra algo que su texto no dice"),
 });
 
 const isReviewed = (trust: string) =>

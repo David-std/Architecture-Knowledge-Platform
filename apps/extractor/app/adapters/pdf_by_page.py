@@ -28,7 +28,7 @@ from .ocr_local import (
     reading_warnings,
     unreadable_page_item,
 )
-from .page_reading import NOT_IN_WORDS, READ
+from .page_reading import NOT_IN_WORDS, PARTIAL, READ
 from .pdf_pages import NO_TEXT_LAYER, SCAN_WITH_TEXT_LAYER, TO_BE_READ, page_plans
 
 
@@ -67,7 +67,7 @@ class PdfByPageAdapter(DocumentIntelligencePort):
             page: reading
             for page, reading in readings.items()
             if plans[page].reason == NO_TEXT_LAYER
-            or reading.status == READ
+            or reading.status in {READ, PARTIAL}
             or (
                 plans[page].reason != SCAN_WITH_TEXT_LAYER
                 and reading.status not in NOT_IN_WORDS

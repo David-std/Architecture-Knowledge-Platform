@@ -79,6 +79,7 @@ describe("a source with something to look at", () => {
       extractionWarnings: [
         "PAGES_UNREADABLE:37,120-122",
         "PAGES_READ_WITH_DOUBTS:4",
+        "PAGES_WITH_MORE_THAN_TEXT:7-9",
         "PAGES_WITHOUT_WORDS:1",
         "OCR_LOW_CONFIDENCE_WORDS_PRESENT",
       ],
@@ -86,6 +87,7 @@ describe("a source with something to look at", () => {
     expect(found.map(({ code, pages }) => [code, pages])).toEqual([
       ["SOURCE_PAGES_UNREADABLE", "37, 120-122"],
       ["SOURCE_PAGES_READ_WITH_DOUBTS", "4"],
+      ["SOURCE_PAGES_WITH_MORE_THAN_TEXT", "7-9"],
     ]);
     expect(found[0]!.message).toContain("Pages 37, 120-122 have writing");
     // Only page figures are ever passed on.

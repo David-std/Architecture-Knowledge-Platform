@@ -15,6 +15,10 @@ This file is generated from the [third-party license audit](docs/architecture/th
 
 libvips is loaded dynamically as a separate shared library and is not statically linked into AKP; you may replace it with a modified build of a compatible version. The source of the prebuilt package, including the versions of libvips and each bundled library it was built from, is at [lovell/sharp-libvips, tag v1.3.4](https://github.com/lovell/sharp-libvips/tree/v1.3.4); libvips itself is at [libvips/libvips](https://github.com/libvips/libvips). The full LGPL-3.0 text ships with the package (`node_modules/@img/sharp-libvips-linux-x64/`) and is available at <https://www.gnu.org/licenses/lgpl-3.0.txt>.
 
+### Spelling dictionary of Spanish
+
+`dictionary-es` 4.0.0 is the Spanish dictionary of LibreOffice, by Santiago Bosio and the RLA-ES project, licensed under GPL-3.0, LGPL-3.0 or MPL-1.1 at the choice of whoever uses it. AKP uses it under **MPL-1.1**, unmodified, as data files. Its source is at <https://github.com/sbosio/rla-es> and in the [package](https://www.npmjs.com/package/dictionary-es/v/4.0.0), whose `license` file stays in the image.
+
 ### Marks of other products
 
 The page that connects an assistant shows the marks of the products it names, from Simple Icons (CC0-1.0). The marks belong to their owners, who neither endorse AKP nor are affiliated with it.
@@ -50,7 +54,7 @@ In addition, for at least three years after you receive an extractor image, the 
 
 ### Python packages
 
-The default extractor install contains `certifi` 2026.7.22 under MPL-2.0; it is unmodified and its source is at <https://pypi.org/project/certifi/2026.7.22/>. Every other default Python package is MIT, BSD, ISC, Apache-2.0 or PSF-2.0. The opt-in `docling-cpu` and `visual` extras are installed by the operator, not shipped in the image; their licenses are in the audit.
+The default extractor install contains `certifi` 2026.7.22 under MPL-2.0; it is unmodified and its source is at <https://pypi.org/project/certifi/2026.7.22/>. Every other default Python package is MIT, BSD, ISC, Apache-2.0 or PSF-2.0. The wheel of `opencv-python-headless` 5.1.0.95 (Apache-2.0) contains the FFmpeg libraries under LGPL-2.1, loaded dynamically: you may replace them; their source is at <https://github.com/opencv/opencv-python>. The image also contains the `visual` extra (PyTorch for processors, Transformers, pypdfium2, all under permissive licenses) unless it was built with `AKP_EXTRACTOR_EXTRAS=`. The opt-in `docling-cpu` extra is installed by the operator, not shipped in the image; its licenses are in the audit.
 
 ## Run alongside AKP, pulled by the operator
 
@@ -72,7 +76,7 @@ AKP does not ship model weights. The operator's installation downloads them on f
 | [google/siglip2-base-patch16-224](https://huggingface.co/google/siglip2-base-patch16-224)                                             | `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2` | Apache-2.0                                                                                                                               | Visual page channel (`visual` extra)       |
 | [docling-project/docling-layout-heron](https://huggingface.co/docling-project/docling-layout-heron)                                   | `8f39ad3c0b4c58e9c2d2c84a38465abf757272d8` | Apache-2.0                                                                                                                               | Docling layout (`docling-cpu` extra)       |
 | [docling-project/docling-models](https://huggingface.co/docling-project/docling-models) (TableFormer)                                 | tag `v2.3.0` (chosen by Docling)           | CDLA-Permissive-2.0 and Apache-2.0                                                                                                       | Docling table structure                    |
-| [RapidAI/RapidOCR](https://www.modelscope.cn/models/RapidAI/RapidOCR) PP-OCR models                                                   | tag `v3.9.2` (chosen by `rapidocr` 3.9.2)  | Apache-2.0                                                                                                                               | Docling's automatic OCR                    |
+| [RapidAI/RapidOCR](https://www.modelscope.cn/models/RapidAI/RapidOCR) PP-OCRv6 models                                                 | inside the `rapidocr` 3.10.1 package       | Apache-2.0                                                                                                                               | Local OCR (shipped in the extractor image) |
 | Tesseract language data (`tesseract-ocr-spa`, `tesseract-ocr-eng`)                                                                    | Debian package version above               | Apache-2.0                                                                                                                               | Local OCR (shipped in the extractor image) |
 
 Models used only by evaluation scripts, and local LLMs the operator pulls into Ollama (including `gemma3:4b` under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms) and `llama3.2:3b` under the [Llama 3.2 Community License](https://www.llama.com/llama3_2/license/)), are listed with their licenses in the audit. AKP neither ships nor downloads them as part of the product.

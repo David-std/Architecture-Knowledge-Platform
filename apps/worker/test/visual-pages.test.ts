@@ -116,9 +116,10 @@ describe("visual page embeddings", () => {
           page(4, "UNREADABLE"),
           page(5, "BLANK"),
           page(6, "PICTURE"),
+          page(7, "PARTIAL"),
         ],
       }),
-    ).toEqual([3, 4, 6]);
+    ).toEqual([3, 4, 6, 7]);
   });
 
   it("skips media without pages", async () => {

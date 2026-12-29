@@ -4,6 +4,16 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+Added:
+
+- Search forgives slips: "poltica" finds "política". It says above the results what it corrected and offers to search exactly what was written; what is quoted, identifiers, code and figures are never changed. Search, Context and Answer return it in `understood`, and take `exactWords` to turn it off.
+- Suggestions under the search box while one writes, in the console and in `POST /v1/search/suggestions`: how the question may go on, with its slips corrected, and the documents with that name. They come only from what the person can read.
+- Scans and photographs are read by a better engine that runs on this computer, RapidOCR, and page by page ([ADR 0010](docs/adr/0010-reading-pages-one-by-one.md)): a scanned cover no longer sends a whole digital book through recognition, a damaged page does not lose the rest, and a long book goes on where it was left. Each page ends as read, doubtful, unreadable, a picture or blank, and the proposal names those that need a look. `AKP_OCR_ENGINE=tesseract` keeps the previous one.
+- A second look at those pages: the model of the "Image reader" task, or an assistant, compares each page with what was read and writes it again beside it when it was wrong. A person approves it with the rest. `AKP_PAGE_READINGS_MAX` (60) limits the pages of each document.
+- Search by image is on in the example settings, the container image and the team node ([ADR 0008](docs/adr/0008-visual-page-retrieval-channel.md)). It finds drawings, photographs and the pages that could not be read, also inside a scan, and several pages of the same document. **Upgrade:** the extractor image is larger and downloads the encoder, about 1.5 GB, the first time. `AKP_EXTRACTOR_EXTRAS=` with `AKP_VISUAL_ENABLED=false` leaves it out.
+
+**Upgrade:** migrations 142 and 143.
+
 Fixed:
 
 - Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
@@ -45,10 +55,11 @@ Fixed:
 - Answer no longer tells the model that it has the whole of a document when a section of it did not fit: it could answer that the document does not mention something that is there.
 - Facts: somebody limited to a folder gets the facts of that folder even when newer ones are elsewhere in the base; the list could come back empty.
 - Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
+- Search compares words by their root in Spanish and English, and not by their first letters: "contratos" finds "contrato" and no longer "contraste" ([ADR 0011](docs/adr/0011-words-roots-and-slips-in-search.md)).
 - Search ignores accents: "politica" finds "Política", and the other way round. **Upgrade:** the first start rewrites the search columns, which takes a while on a large base; nothing has to be added or read again.
 - On a server shared by several organizations, the administrator of one could name the variable with the token of another for Jira, Linear or GitHub. The operator now says who may use each one in `AKP_CONNECTOR_CREDENTIALS`. **Upgrade:** only a server with people in more than one organization and connectors that name server variables has to set it; those connections stop until it does. Tokens pasted in the console are not affected.
-- Files uploaded before this version are read again by themselves, once, when the worker has nothing else to do; an approved document gets a proposal only when its reading gives another text, and stays as it is until somebody approves it. One that a person edited, or that came from a folder of the computer, is left for **Volver a leer**. PDFs and images read as they did.
-- The check that confirms a passage sees a quantity in bold, between brackets, after a currency (`US$49`) or written against its unit (`30s`, `512MB`), and no longer takes for the same word two that only start alike, such as "message" and "month", or "imported" and "cost", which confirmed passages that said nothing of what was asked.
+- Files uploaded before this version are read again by themselves, once, when the worker has nothing else to do; an approved document gets a proposal only when its reading gives another text, and stays as it is until somebody approves it. One that a person edited, or that came from a folder of the computer, is left for **Volver a leer**. The same goes for the scans and images that an earlier version read; a PDF with its text reads as it did.
+- The check that confirms a passage sees a quantity in bold, between brackets, after a currency (`US$49`) or written against its unit (`30s`, `512MB`), and compares it by what it measures: a price does not answer how long, and a figure of the question has to be in the passage. Words are the same when their root is. The lists of concepts written by hand, which took "message" for a month and "imported" for a cost, are gone.
 - What a model quotes from a passage is found there although it leaves out the asterisks of the bold words; its answer was thrown away.
 - The doctor reports what is wrong now. `akp-operator doctor` reads backups made with Windows PowerShell, finds those kept under a date and those of a public node, and looks for the managed repository where AKP keeps it when no folder is set. A vector build that failed and later went well, a text already taken out of the index, finished agent work and the pending events of a disconnected tool no longer count as failures, and a setting that cannot be read is no longer quoted.
 - Long tables no longer stop AKP. A table of a thousand rows kept the worker or an import busy for about a minute, and one of ten thousand for hours, because it was read again for each of its rows; both now take seconds. A document with more different words than PostgreSQL can index as one, such as a table of fifty thousand codes, stopped the import of its whole base; it now goes in, and the text past that limit is found by its passages.

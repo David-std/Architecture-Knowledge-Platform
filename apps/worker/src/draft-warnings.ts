@@ -89,6 +89,12 @@ const PAGE_WARNINGS = [
     message:
       "Pages {pages} were read with low confidence; compare them with the original.",
   },
+  {
+    warning: "PAGES_WITH_MORE_THAN_TEXT",
+    code: "SOURCE_PAGES_WITH_MORE_THAN_TEXT",
+    message:
+      "Pages {pages} show something besides what was read: a drawing, a stain or writing that is too blurred.",
+  },
 ] as const;
 
 /** The pages a warning names, as "3-5, 9"; only figures get through. */

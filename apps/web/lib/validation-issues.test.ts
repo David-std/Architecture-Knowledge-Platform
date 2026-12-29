@@ -16,6 +16,7 @@ const CODES = [
   "SOURCE_READ_WITH_DOUBTS",
   "SOURCE_PAGES_UNREADABLE",
   "SOURCE_PAGES_READ_WITH_DOUBTS",
+  "SOURCE_PAGES_WITH_MORE_THAN_TEXT",
 ];
 
 describe("issueWarnings", () => {

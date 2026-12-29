@@ -10574,7 +10574,7 @@ components:
           description: Place among all the results, confirmed and exploratory together
         lookAtOriginal:
           type: string
-          enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS]
+          enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS, MORE_THAN_TEXT]
           description: Why its text may not say what the original shows; open the page itself
         screening:
           type: object

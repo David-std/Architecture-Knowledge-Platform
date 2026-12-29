@@ -41,7 +41,12 @@ interface VisualPageResponse {
 /** Pages embedded by one request: a long book goes in several. */
 const PAGES_AT_ONCE = 100;
 /** What the reader says of a page whose words are missing or doubtful. */
-const NOT_TO_RELY_ON = new Set(["DOUBTFUL", "UNREADABLE", "PICTURE"]);
+const NOT_TO_RELY_ON = new Set([
+  "PARTIAL",
+  "DOUBTFUL",
+  "UNREADABLE",
+  "PICTURE",
+]);
 
 /** The pages to be found by what they show, though nothing is drawn there. */
 export function pagesToSee(artifact: {

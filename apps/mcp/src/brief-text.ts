@@ -36,6 +36,7 @@ const LOOK_AT: Readonly<Record<string, string>> = {
   PICTURE: "it is a picture",
   NO_TEXT: "no text could be read in it",
   READ_WITH_DOUBTS: "part of its text was read with doubts",
+  MORE_THAN_TEXT: "the page shows something that its text does not say",
 };
 
 const QUIET_SCREENING = new Set(["CLEAR", "NOT_SCREENED"]);

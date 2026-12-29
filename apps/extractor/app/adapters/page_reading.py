@@ -1,10 +1,12 @@
 """What was read of a page image, and how far it can be relied on.
 
-A page is one of five things. The limits between them come from pages with a
+A page is one of six things. The limits between them come from pages with a
 known text, made worse step by step until nobody could read them (ADR 0010):
 
-- ``READ``: about nine words in ten or more are right.
-- ``DOUBTFUL``: around half of them are; the text stays, marked.
+- ``READ``: nine words in ten or more were read, and right.
+- ``PARTIAL``: what was read is as good, and it is not all there is: something
+  else is seen, be it a drawing, a stain or writing too blurred to be read.
+- ``DOUBTFUL``: fewer of them are right; the text stays, marked.
 - ``UNREADABLE``: there is writing and it cannot be read. What the engine
   guessed is not text of the document, so it is not kept as if it were.
 - ``PICTURE``: something is drawn and no writing was found in it.
@@ -16,12 +18,14 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 from ..models import PageBox
 from .ocr_engines import OcrEngine, OcrLine
+from .seen_not_read import share_not_read
 
 READ = "READ"
+PARTIAL = "PARTIAL"
 DOUBTFUL = "DOUBTFUL"
 UNREADABLE = "UNREADABLE"
 PICTURE = "PICTURE"
@@ -30,10 +34,14 @@ BLANK = "BLANK"
 NOT_IN_WORDS = frozenset({UNREADABLE, PICTURE})
 
 _KEPT_LINE = 0.5
-_READ_FROM = 0.93
-_DOUBTFUL_FROM = 0.75
+#: An engine that is less sure of what it reads well says so itself.
+_READ_FROM = 0.97
+#: Of the ink of a page, what may lie outside its lines: a rule, a mark.
+_MOST_NOT_READ = 0.25
+_DOUBTFUL_FROM = 0.8
 _KEPT_SHARE = 0.6
-_RANK = {READ: 3, DOUBTFUL: 2, UNREADABLE: 1, PICTURE: 1, BLANK: 0}
+_SHADE = 8
+_RANK = {READ: 4, PARTIAL: 3, DOUBTFUL: 2, UNREADABLE: 1, PICTURE: 1, BLANK: 0}
 
 
 @dataclass(frozen=True)
@@ -70,7 +78,9 @@ def place_on_page(line: OcrLine, reading: PageReading) -> PageBox | None:
 
 
 def has_ink(image: Image.Image) -> bool:
-    """Whether something is on the page besides the paper and its grain."""
+    """Whether something is on the page besides the paper and its grain. Grain
+    goes from one dot to the next and evens out when they are joined; what is
+    written or drawn stays as a shade."""
 
     small = image.convert("L")
     small.thumbnail((400, 400))
@@ -83,10 +93,20 @@ def has_ink(image: Image.Image) -> bool:
             paper = shade
             break
     far = sum(count for shade, count in enumerate(histogram) if abs(shade - paper) > 48)
-    return far > total * 0.002
+    if far > total * 0.002:
+        return True
+    joined = small.filter(ImageFilter.BoxBlur(3))
+    around = joined.filter(ImageFilter.BoxBlur(30))
+    shades = ImageChops.difference(joined, around).crop(
+        (20, 20, max(21, small.width - 20), max(21, small.height - 20))
+    )
+    marked = sum(shades.histogram()[_SHADE:])
+    return marked > shades.width * shades.height * 0.01
 
 
-def judge(lines: Iterable[OcrLine], image: Image.Image) -> tuple[str, float, list[OcrLine]]:
+def judge(
+    lines: Iterable[OcrLine], image: Image.Image, read_from: float = _READ_FROM
+) -> tuple[str, float, list[OcrLine]]:
     """The page's status, its confidence and the lines worth keeping."""
 
     found = list(lines)
@@ -101,7 +121,12 @@ def judge(lines: Iterable[OcrLine], image: Image.Image) -> tuple[str, float, lis
     if confidence < _DOUBTFUL_FROM or good < letters * _KEPT_SHARE:
         # A few loose letters found in a drawing are not a text badly read.
         return (UNREADABLE if letters > 12 else PICTURE), confidence, []
-    return (READ if confidence >= _READ_FROM else DOUBTFUL), confidence, kept
+    # The lines left out weigh here too: they were writing.
+    surest = sum(len(line.text) * line.confidence for line in found) / letters
+    if surest < read_from:
+        return DOUBTFUL, confidence, kept
+    whole = share_not_read(image, kept) < _MOST_NOT_READ
+    return (READ if whole else PARTIAL), confidence, kept
 
 
 def _runs_upwards(lines: list[OcrLine]) -> bool:
@@ -125,7 +150,9 @@ def read_page(
         lines = engine.read(image.rotate(turned, expand=True), language=language)
     if turned:
         image = image.rotate(turned, expand=True)
-    status, confidence, kept = judge(lines, image)
+    status, confidence, kept = judge(
+        lines, image, getattr(engine, "read_from", _READ_FROM)
+    )
     return PageReading(
         status=status,
         confidence=confidence,

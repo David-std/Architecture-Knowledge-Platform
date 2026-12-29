@@ -9,6 +9,15 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.":
     "Another proposal published changes to the same documents after this one was written. It was not published, and it is back with whoever proposed it.",
   "Páginas leídas con dudas": "Pages read with doubts",
+  "Páginas con algo más que su texto": "Pages with more than their text",
+  "Algunas páginas muestran algo que no está en lo leído: un dibujo, una mancha o letras demasiado borrosas.":
+    "Some pages show something that is not in what was read: a drawing, a stain or letters that are too blurred.",
+  "Quien pregunte por eso no lo encontrará en el texto.":
+    "Whoever asks about it will not find it in the text.",
+  "Míralas en el original. Si falta algo escrito, corrígelo o añade una copia más nítida.":
+    "Look at them in the original. If something written is missing, correct it or add a sharper copy.",
+  "La página muestra algo que su texto no dice":
+    "The page shows something its text does not say",
   "Páginas sin leer": "Pages not read",
   "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.":
     "Whoever proposed it has to redo it on the present version. You can also reject it.",

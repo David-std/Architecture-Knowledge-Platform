@@ -212,7 +212,8 @@ export async function retryIngestJob(
 
 /**
  * Files whose reading improved in version `before` of the extractor, which
- * reads them again once by itself. A PDF or an image reads as it did.
+ * reads them again once by itself, and the scans that the earlier reader of
+ * images read. A PDF with its text reads as it did.
  */
 export const OUTDATED_READINGS = {
   extractors: [
@@ -223,6 +224,7 @@ export const OUTDATED_READINGS = {
     "stdlib-xlsx",
   ],
   before: "0.3.3",
+  scans: { extractor: "tesseract-ocr", version: "local-cli" },
 } as const;
 
 /**
@@ -255,10 +257,12 @@ export async function requestOutdatedReadings(
        ), outdated as materialized (
          select s.id,s.vault_id,s.sha256
            from last_reading r join sources s on s.id=r.source_id
-          where r.extractor=any($1::text[]) and s.status='ACTIVE'
-            and case when r.extractor_version ~ '^[0-9]+([.][0-9]+)*$'
-                     then string_to_array(r.extractor_version,'.')::int[]
-                        < string_to_array($2,'.')::int[] end
+          where s.status='ACTIVE'
+            and (r.extractor=$4 and r.extractor_version=$5
+                 or r.extractor=any($1::text[])
+                and case when r.extractor_version ~ '^[0-9]+([.][0-9]+)*$'
+                         then string_to_array(r.extractor_version,'.')::int[]
+                            < string_to_array($2,'.')::int[] end)
        ), jobs as materialized (
          select j.id,j.stage_outputs->>'sourceId' source_id,
                 j.stage_outputs->>'reviewId' review_id
@@ -301,7 +305,13 @@ export async function requestOutdatedReadings(
                             in change->>'content')>0)
         order by l.created_at,l.id
         limit $3`,
-      [OUTDATED_READINGS.extractors, OUTDATED_READINGS.before, limit],
+      [
+        OUTDATED_READINGS.extractors,
+        OUTDATED_READINGS.before,
+        limit,
+        OUTDATED_READINGS.scans.extractor,
+        OUTDATED_READINGS.scans.version,
+      ],
     );
     for (const row of found.rows) {
       const id = randomUUID();

@@ -93,6 +93,16 @@ const ISSUES: Readonly<Record<string, Words>> = localized(() => ({
     why: t("Un nombre o una cifra mal leídos se citarían como ciertos."),
     next: t("Compáralas con el original, sobre todo nombres y cifras."),
   },
+  SOURCE_PAGES_WITH_MORE_THAN_TEXT: {
+    short: t("Páginas con algo más que su texto"),
+    what: t(
+      "Algunas páginas muestran algo que no está en lo leído: un dibujo, una mancha o letras demasiado borrosas.",
+    ),
+    why: t("Quien pregunte por eso no lo encontrará en el texto."),
+    next: t(
+      "Míralas en el original. Si falta algo escrito, corrígelo o añade una copia más nítida.",
+    ),
+  },
 }));
 
 const text = (value: unknown) =>

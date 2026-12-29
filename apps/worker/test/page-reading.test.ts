@@ -45,6 +45,7 @@ describe("the pages that are looked at again", () => {
         page(3, "PICTURE"),
         page(4, "UNREADABLE"),
         page(5, "BLANK"),
+        page(6, "PARTIAL"),
       ],
       blocks: [
         block(1, "Right."),
@@ -56,6 +57,7 @@ describe("the pages that are looked at again", () => {
     expect(pages).toEqual([
       { page: 4, found: "UNREADABLE", text: "" },
       { page: 2, found: "DOUBTFUL", text: "Sec0nd\n\np4ge." },
+      { page: 6, found: "PARTIAL", text: "" },
       { page: 3, found: "PICTURE", text: "" },
     ]);
   });

@@ -60,6 +60,7 @@ from .page_reading import (
     BLANK,
     DOUBTFUL,
     NOT_IN_WORDS,
+    PARTIAL,
     PICTURE,
     READ,
     UNREADABLE,
@@ -223,6 +224,7 @@ class TesseractEngine:
 
     name = TESSERACT
     version = "local-cli"
+    read_from = 0.93
 
     def __init__(self, *, psm: int = 6, layout_pass: bool = True) -> None:
         self.psm = psm
@@ -463,13 +465,14 @@ def reading_warnings(readings: dict[int, PageReading], pages: int) -> list[str]:
 
     found = {
         status: [page for page, reading in sorted(readings.items()) if reading.status == status]
-        for status in (UNREADABLE, DOUBTFUL, PICTURE)
+        for status in (UNREADABLE, DOUBTFUL, PARTIAL, PICTURE)
     }
     warnings = [
         f"{code}:{page_ranges(found[status])}"
         for status, code in (
             (UNREADABLE, "PAGES_UNREADABLE"),
             (DOUBTFUL, "PAGES_READ_WITH_DOUBTS"),
+            (PARTIAL, "PAGES_WITH_MORE_THAN_TEXT"),
             (PICTURE, "PAGES_WITHOUT_WORDS"),
         )
         if found[status]
@@ -489,7 +492,7 @@ def reading_metrics(readings: dict[int, PageReading]) -> dict[str, float | int |
             f"pages_{status.lower()}": sum(
                 each.status == status for each in readings.values()
             )
-            for status in (READ, DOUBTFUL, UNREADABLE, PICTURE, BLANK)
+            for status in (READ, PARTIAL, DOUBTFUL, UNREADABLE, PICTURE, BLANK)
         },
         "ocr_lines": sum(len(each.lines) for each in with_text),
         "ocr_words": sum(len(line.text.split()) for each in with_text for line in each.lines),

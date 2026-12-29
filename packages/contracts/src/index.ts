@@ -761,13 +761,15 @@ export function modelRoleFromStored(
 
 /**
  * Why the text of a document is not enough: it comes from a picture, nothing
- * could be read, or some of it was read with doubts. An agent opens the page
+ * could be read, some of it was read with doubts, or the page shows more than
+ * what was read. An agent opens the page
  * itself instead of relying on the text.
  */
 export const LookAtOriginal = z.enum([
   "PICTURE",
   "NO_TEXT",
   "READ_WITH_DOUBTS",
+  "MORE_THAN_TEXT",
 ]);
 export type LookAtOriginal = z.infer<typeof LookAtOriginal>;
 

@@ -738,9 +738,24 @@ The CPU profile conflicts with the plain `docling` extra to prevent mixing incom
 Docling and the visual channel download model weights on first use; AKP requests each one at a fixed revision so that a rebuild fetches the same files the license audit recorded:
 
 - Docling's layout model `docling-project/docling-layout-heron` is pinned by the extractor (`DOCLING_LAYOUT_REVISION` in `apps/extractor/app/adapters/optional.py`) for PDF and image conversion. If a Docling upgrade changes its default layout repository, conversion fails closed with `DOCLING_LAYOUT_MODEL_UNPINNED` until the new model is audited and pinned.
-- RapidOCR, Docling's automatic OCR engine, downloads PP-OCR files from URLs under the locked `rapidocr` release tag, each listed with a SHA-256 in that release. Upgrading `rapidocr` in `uv.lock` is what changes them.
+- RapidOCR, which reads scanned pages, brings its models inside the locked `rapidocr` package and downloads nothing. Docling uses the same package and may ask it for other files of that release, each with a SHA-256.
 - TableFormer comes from `docling-project/docling-models` at the tag the locked Docling release requests.
 - The visual encoder defaults to `google/siglip2-base-patch16-224` at commit `75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2`. `AKP_VISUAL_MODEL_REVISION` overrides it; another `AKP_VISUAL_MODEL` has no default commit, so set its revision explicitly.
+
+### Reading scanned pages
+
+Each page of a PDF is read on its own: by its text, or by recognition when it has none or its text is broken ([ADR 0010](../adr/0010-reading-pages-one-by-one.md)). The settings, of the extractor unless it says another:
+
+| Setting                   | Default                      | Effect                                                                                                                                                  |
+| ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AKP_OCR_ENGINE`          | `rapidocr`                   | `tesseract` reads with Tesseract instead. It is also used where RapidOCR is not installed.                                                              |
+| `AKP_OCR_WORKERS`         | one per processor, 4 at most | Pages read at the same time. Each one takes a processor and about 700 MB.                                                                               |
+| `AKP_OCR_NOTES_DIR`       | the temporary folder         | Where the pages already read are kept until the document ends, so that a long one goes on where it was. They are deleted at the end, or after two days. |
+| `AKP_PAGE_READINGS_MAX`   | 60                           | Of the worker: pages of a document, the worst first, that the model of the "Image reader" task reads again. 0 turns the second look off.                |
+| `AKP_VISUAL_MATCH_MARGIN` | 0.07                         | Of the API: how much more than a plain page of words an image has to look like the question. Higher shows fewer pictures.                               |
+| `AKP_EXTRACTOR_EXTRAS`    | `visual`                     | What the extractor image is built with. Empty leaves out the search by image; then also set `AKP_VISUAL_ENABLED=false`.                                 |
+
+The first start of the image downloads the visual encoder (about 1.5 GB) to the volume `akp_extractor_models`. Meanwhile documents are read and searched by their words, and `VISUAL_MODEL_LOADING` says that the images are not ready; the worker tries again on its own.
 
 A source that was read badly, or read before the reader improved, is read again with "Volver a leer" on its page, `akp source read-again <source>` or `POST /v1/sources/{id}/read-again`. The stored original is used, a changed text becomes a proposal over the same document, and an equal one ends as `NO_MATERIAL`.
 

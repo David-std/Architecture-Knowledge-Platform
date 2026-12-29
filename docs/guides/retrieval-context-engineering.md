@@ -11,6 +11,9 @@ principal + authorized scopes                                  (API)
 temporal / profile / revision constraints
             │
             ▼
+words read: slips corrected, every form of each word
+            │
+            ▼
 query router: shape and intent ── optional translated variants
             │
             ▼
@@ -20,7 +23,7 @@ candidate channels                                             (@akp/retrieval-e
   entity graph                                                 beta, off
   typed document graph                                         impact analysis only
   code (with a project) · raw source · context pack            default when applicable
-  visual page                                                  optional, off
+  visual page                                                  on in the example, needs the encoder
             │
             ▼
 support / truth / freshness validation
@@ -45,6 +48,7 @@ What is on by default and what each option is measured to do is listed in the [p
 ## When to use it
 
 - `POST /v1/search` — ranked passages and documents for a question, with their channel traces.
+- `POST /v1/search/suggestions` — how a question being written may go on, and the documents whose name it says, from what the caller may read.
 - `POST /v1/context` or the MCP `akp_context` façade — a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles, for an agent starting or resuming a task.
 - `POST /v1/answer` (MCP `akp_answer`, "Preguntar" in the console) — a written answer in which every statement cites an exact span of an approved revision.
 - Temporal, code and impact actions when the question has those semantics, rather than a broad conceptual query.
@@ -70,6 +74,17 @@ Each knowledge base has its own retrieval settings, edited on its settings page 
 | `agents`                     | no floor            | A minimum trust and flagged-source rule the server enforces on agent principals; an agent may ask for stricter content, never looser.             |
 | `reader`                     | ranking off         | Whether Evidence Reader verdicts reorder candidates, and how many passages the Reader reads per question.                                         |
 | `overview.enabled`           | off (beta)          | Overview answers from entity themes; needs the entity graph and a `COMMUNITY_SUMMARY` model.                                                      |
+
+### Words with slips, accents and other forms
+
+A question is searched as it is meant ([ADR 0011](../adr/0011-words-roots-and-slips-in-search.md)):
+
+- **Accents and capitals** make no difference.
+- **Forms of a word.** "contratos" finds "contrato" and "contratado", and not "contraste": the words of the base that share its root are looked for, in Spanish and English.
+- **Slips.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the nearest one of the documents: "poltica" searches "política". A real word is never changed; at most another is offered.
+- **What is left as it is.** A phrase between quotes, an identifier, code, and anything with a figure. With `exactWords: true` everything is.
+
+Search, Context and Answer return `understood`, with the question as it was asked and as it was searched, each word that was corrected, and other questions it could have been. The console says it above the results, with a link to search exactly what was written.
 
 ### Vector channel
 
@@ -180,7 +195,17 @@ OCR recovers text printed in an image, not what the image shows. With `AKP_VISIO
 
 A generated description can still get a figure wrong. An agent that can see images checks the original with `akp_view_source_page` (MCP), which returns one page of the original as a PNG of at most 2000 pixels through `GET /v1/sources/{id}/pages/{page}/image`, with the same `source:read` access as the original.
 
-The visual page channel ([ADR 0008](../adr/0008-visual-page-retrieval-channel.md)) finds a page by what it shows. With the extractor's `visual` extra, `AKP_VISUAL_PROVIDER=siglip`, and `AKP_VISUAL_ENABLED=true` on the worker and API, every PDF page and image source is embedded with a SigLIP-family encoder (`AKP_VISUAL_MODEL`, pinned by `AKP_VISUAL_MODEL_REVISION`). Search embeds the query with the same model's text tower and returns matching pages as hits on the extracted document, marked `VISUAL_PAGE_MATCH:<source>:<page>`. The channel is skipped for as-of requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails. It stays off until the evaluation required by the ADR shows a gain.
+The visual page channel ([ADR 0008](../adr/0008-visual-page-retrieval-channel.md)) finds a page by what it shows. With the extractor's `visual` extra, `AKP_VISUAL_PROVIDER=siglip` and `AKP_VISUAL_ENABLED=true` on the worker and API, as in the example settings, it embeds with a SigLIP-family encoder (`AKP_VISUAL_MODEL`, pinned by `AKP_VISUAL_MODEL_REVISION`) the image sources, the pages of a PDF that have something drawn, with each drawing cut out besides, and the pages that could not be read well. Search embeds the question with the same model's text tower. Up to three pages that look like it clearly more than a plain page of words does (`AKP_VISUAL_MATCH_MARGIN`, 0.07) take turns with the passages, as hits on the extracted document marked `VISUAL_PAGE_MATCH:<source>:<page>`. The channel is skipped for as-of requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails.
+
+### How well each page was read
+
+Every page read by recognition ends as read, doubtful, unreadable, a picture or blank ([ADR 0010](../adr/0010-reading-pages-one-by-one.md)). The model of the "Image reader" task (a service, a local model or an assistant, which takes it as a task with the page as an image) compares the doubtful, unreadable and drawn pages with what was read and writes them again when it was wrong, beside what was read. The proposal waits for those answers, and a person reviews both. The record of the document keeps the pages where the image still says more than the text:
+
+```yaml
+look_at_pages: { "READ_WITH_DOUBTS": [7], "PICTURE": [12, 13] }
+```
+
+A hit on one of those pages carries `lookAtOriginal`, and an agent that can see opens it with `akp_view_source_page`.
 
 ## How documents become retrievable
 
@@ -256,4 +281,5 @@ A conceptual question combines lexical evidence, semantic matches and, where the
 - The entity graph is beta: it helps questions that chain several documents modestly and is not measured on ordinary lookups, in Spanish or for answer correctness. Overview answers decline to answer too often to recommend.
 - The Evidence Reader on a local 7B model is too slow for interactive use; the latency and cost of a hosted service have not been measured.
 - The entity graph walk runs on demand inside one retrieval; it has no background job.
+- Slips are corrected in words of Spanish and English letters, from four letters on. A slip that makes another real word is searched as that word.
 - Source passage candidates are lexical and do not bridge languages on their own; they are not admitted evidence.

@@ -21,13 +21,17 @@ AKP retrieval must work across vaults and domains. A failing question is an eval
 
 ## Static gate and existing code
 
-`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, and `packages/retrieval/src/assertion-recall.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
+`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, `packages/retrieval/src/assertion-recall.ts`, `packages/retrieval/src/query-alpha.ts`, `packages/retrieval/src/words.ts`, `packages/retrieval/src/query-words.ts`, `packages/retrieval/src/quantities.ts` and `packages/retrieval/src/lexicon.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
 
 The current baseline also includes a document type (`decision-rule`) and a generic uppercase-acronym pattern. These describe repository structure and explicit entity identity, not a vault concept or an answer synonym. Neither permits a thematic catalog entry to become evidence for a yes/no relationship by itself.
 
-### Narrower word stems and quantity grammar
+### Words by their root, and figures by what they measure
 
-Nine baseline entries of the support verifier were replaced one for one, and none was added. Eight are existing concept stems that also matched unrelated words that start alike ("message" as a month, "another" as a year, "imported" as a cost); each replacement accepts a strict subset of its former words. The ninth is the format of a quantity, which now reads one in bold, in brackets, after a currency code or next to its unit, whatever it counts. `packages/retrieval/test/support-verifier.test.ts` covers accepted and rejected examples in English and Spanish. It is a regression test, not a measure of precision over a held-out set.
+The support verifier no longer has a table of concepts written by hand: 34 lists of stems and their names left the baseline with it. Such a list confuses words that start alike ("message" was a month, "imported" a cost), and each case that is narrowed leaves the next one waiting. Words are now compared by the root that the Snowball stemmer of their language gives (`packages/retrieval/src/words.ts`), and what a figure measures comes from the unit, currency and month names of CLDR through `Intl` (`packages/retrieval/src/quantities.ts`). ADR 0011 has the comparison.
+
+What is left by hand is grammar and not subject matter: how a quantity is asked for in English and Spanish ("how many", "cuánto cuesta"), the numbers written in words, and the auxiliaries of a question. Those modules, the reading of a question (`query-words.ts`) and the dictionaries (`lexicon.ts`) are watched by the static gate like the rest.
+
+The nine entries added to the verifier's baseline are not new words. They are the whole forms of relations it already knew by a stem ("defin" is now "definir").
 
 ### Structural table grammar
 
