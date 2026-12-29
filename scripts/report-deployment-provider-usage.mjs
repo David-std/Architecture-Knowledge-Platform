@@ -142,6 +142,12 @@ export function configuredProviders(env, extractor) {
     },
     {
       capability: "ocr",
+      provider: "rapidocr",
+      configured: adapterConfigured("rapidocr"),
+      detail: `extractor adapter ${adapter("rapidocr")}`,
+    },
+    {
+      capability: "ocr",
       provider: "tesseract-ocr",
       configured: adapterConfigured("tesseract-ocr"),
       detail: `extractor adapter ${adapter("tesseract-ocr")}`,

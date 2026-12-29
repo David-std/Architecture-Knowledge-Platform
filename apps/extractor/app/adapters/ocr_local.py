@@ -457,8 +457,9 @@ def unreadable_page_item(
     )
 
 
-def reading_warnings(readings: dict[int, PageReading]) -> list[str]:
-    """What whoever reviews has to know, with the pages it is about."""
+def reading_warnings(readings: dict[int, PageReading], pages: int) -> list[str]:
+    """What whoever reviews has to know, with the pages it is about, of a
+    source of so many pages."""
 
     found = {
         status: [page for page, reading in sorted(readings.items()) if reading.status == status]
@@ -473,7 +474,9 @@ def reading_warnings(readings: dict[int, PageReading]) -> list[str]:
         )
         if found[status]
     ]
-    if found[DOUBTFUL] or found[UNREADABLE]:
+    # The pages say which ones; this is about the source as a whole, and one
+    # difficult page of a long book is no reason to doubt the rest.
+    if (len(found[DOUBTFUL]) + len(found[UNREADABLE])) * 5 >= max(1, pages):
         warnings.append("OCR_LOW_CONFIDENCE_WORDS_PRESENT")
     return warnings
 
@@ -639,7 +642,7 @@ class LocalOcrAdapter(DocumentIntelligencePort):
         warnings = [
             *([] if paragraphs else ["OCR_NO_TEXT_DETECTED"]),
             *vision_warnings,
-            *reading_warnings(readings),
+            *reading_warnings(readings, len(readings)),
         ]
         source_locator = StructuralLocator(kind="source", source_hash=source_hash, path=source_ref)
         return DocumentArtifact(

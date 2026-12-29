@@ -1,11 +1,22 @@
 /** The texts of the console in English, by their Spanish. Checked by i18n.test.ts. */
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "Algunas páginas se leyeron con poca seguridad.":
+    "Some pages were read with little certainty.",
+  "Compáralas con el original, sobre todo nombres y cifras.":
+    "Compare them with the original, above all names and figures.",
+  "Hay páginas con un texto que no se pudo leer.":
+    "Some pages have writing that could not be read.",
   "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.":
     "Another proposal published changes to the same documents after this one was written. It was not published, and it is back with whoever proposed it.",
+  "Páginas leídas con dudas": "Pages read with doubts",
+  "Páginas sin leer": "Pages not read",
   "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.":
     "Whoever proposed it has to redo it on the present version. You can also reject it.",
   "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.":
     "Another proposal is being published right now, and they are published one at a time. Nothing changed.",
+  "Se guardan como imagen y no se inventa lo que dicen. Se encuentran por su aspecto, si la búsqueda por imagen está encendida.":
+    "They are kept as images and nothing is invented about what they say. They are found by how they look, if search by image is on.",
+  "Son estas: {0}.": "They are these: {0}.",
   "Vuelve a intentarlo dentro de un momento.": "Try again in a moment.",
   "El archivo del que salió esta propuesta tiene una versión más nueva. No se ha publicado.":
     "The file this proposal came from has a newer version. It was not published.",
@@ -65,6 +76,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   ", visto el": ", seen on",
   "; la lectura de documentos sale del historial de procesamiento.":
     "; document reading comes from the processing history.",
+  "lector propio, página por página": "own reader, page by page",
   "¿Anular la invitación de {0}? El enlace dejará de servir.":
     "Cancel {0}'s invitation? The link will stop working.",
   "¿Dejar de procesar este documento?": "Stop processing this document?",
@@ -4118,6 +4130,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tus asistentes conectados": "Your connected assistants",
   type: "type",
   Ubicación: "Location",
+  "Ábrelas en el original. Si importan, añade una copia más nítida de ellas.":
+    "Open them in the original. If they matter, add a sharper copy of them.",
   "Última actividad": "Last activity",
   "Última comprobación el": "Last check on",
   "Última copia:": "Last copy:",

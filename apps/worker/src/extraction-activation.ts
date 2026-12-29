@@ -3,11 +3,13 @@ import { recordProviderActivation } from "@akp/observability";
 /** Adapters the extractor registry can select; anything else is "extractor". */
 const KNOWN_EXTRACTOR_PROVIDERS = new Set([
   "deterministic-baseline",
+  "pdf-by-page",
+  "rapidocr",
   "tesseract-ocr",
   "docling",
   "openai-compatible-transcription",
 ]);
-const OCR_PROVIDERS = new Set(["tesseract-ocr"]);
+const OCR_PROVIDERS = new Set(["pdf-by-page", "rapidocr", "tesseract-ocr"]);
 
 export function boundedExtractorProvider(value: unknown): string {
   return typeof value === "string" && KNOWN_EXTRACTOR_PROVIDERS.has(value)

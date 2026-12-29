@@ -104,7 +104,7 @@ class PdfByPageAdapter(DocumentIntelligencePort):
             **({"vision_model": vision_model} if vision_model else {}),
             **request.configuration,
         }
-        artifact.warnings.extend([*vision_warnings, *reading_warnings(readings)])
+        artifact.warnings.extend([*vision_warnings, *reading_warnings(readings, len(plans))])
         artifact.quality_metrics.update(
             {**reading_metrics(readings), "generated_descriptions": len(described)}
         )

@@ -14,6 +14,8 @@ const CODES = [
   "ACTIVE_MARKUP_MADE_INERT",
   "SOURCE_WITHOUT_TEXT",
   "SOURCE_READ_WITH_DOUBTS",
+  "SOURCE_PAGES_UNREADABLE",
+  "SOURCE_PAGES_READ_WITH_DOUBTS",
 ];
 
 describe("issueWarnings", () => {
@@ -26,6 +28,14 @@ describe("issueWarnings", () => {
       expect(warning.why).toBeTruthy();
       expect(warning.next).toBeTruthy();
     }
+  });
+
+  it("names the pages a warning is about", () => {
+    expect(
+      issueWarnings({
+        issues: [{ code: "SOURCE_PAGES_UNREADABLE", pages: "37, 120-122" }],
+      })[0]?.what,
+    ).toContain("37, 120-122");
   });
 
   it("keeps the exact piece of text and its place", () => {

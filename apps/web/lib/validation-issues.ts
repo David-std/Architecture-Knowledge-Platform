@@ -77,6 +77,22 @@ const ISSUES: Readonly<Record<string, Words>> = localized(() => ({
     why: t("Un nombre o una cifra mal leídos se citarían como ciertos."),
     next: t("Compara el texto con el original, sobre todo nombres y cifras."),
   },
+  SOURCE_PAGES_UNREADABLE: {
+    short: t("Páginas sin leer"),
+    what: t("Hay páginas con un texto que no se pudo leer."),
+    why: t(
+      "Se guardan como imagen y no se inventa lo que dicen. Se encuentran por su aspecto, si la búsqueda por imagen está encendida.",
+    ),
+    next: t(
+      "Ábrelas en el original. Si importan, añade una copia más nítida de ellas.",
+    ),
+  },
+  SOURCE_PAGES_READ_WITH_DOUBTS: {
+    short: t("Páginas leídas con dudas"),
+    what: t("Algunas páginas se leyeron con poca seguridad."),
+    why: t("Un nombre o una cifra mal leídos se citarían como ciertos."),
+    next: t("Compáralas con el original, sobre todo nombres y cifras."),
+  },
 }));
 
 const text = (value: unknown) =>
@@ -86,6 +102,7 @@ const text = (value: unknown) =>
 function issueWarning(issue: Record<string, unknown>): ReviewWarning {
   const code = text(issue.code);
   const message = text(issue.message);
+  const pages = text(issue.pages);
   const words =
     code && Object.hasOwn(ISSUES, code)
       ? ISSUES[code]!
@@ -97,6 +114,7 @@ function issueWarning(issue: Record<string, unknown>): ReviewWarning {
         };
   return {
     ...words,
+    what: pages ? `${words.what} ${t`Son estas: ${pages}.`}` : words.what,
     excerpt: text(issue.excerpt),
     severity: issue.severity === "ERROR" ? "ERROR" : "WARNING",
     path: text(issue.path),
