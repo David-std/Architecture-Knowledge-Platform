@@ -40,6 +40,7 @@ from ..ports import (
     UnsupportedMediaType,
 )
 from .base import infer_media_type, sha256_path
+from .epub import EPUB_MEDIA_TYPE, epub_chapters
 from .html_blocks import html_blocks
 from .office import (
     docx_blocks,
@@ -607,6 +608,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         ".docx",
         ".pptx",
         ".xlsx",
+        ".epub",
         ".png",
         ".jpg",
         ".jpeg",
@@ -628,6 +630,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 "docx",
                 "pptx",
                 "xlsx",
+                "epub",
                 "image-metadata",
             ],
             complexities=["simple", "digital", "complex", "scanned", "formula", "table-heavy"],
@@ -652,6 +655,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 ".docx",
                 ".pptx",
                 ".xlsx",
+                ".epub",
                 ".png",
                 ".jpg",
                 ".jpeg",
@@ -677,6 +681,13 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             )
         if suffix == ".pdf" or media == "application/pdf":
             return self._extract_pdf(request)
+        if suffix == ".epub" or media == EPUB_MEDIA_TYPE:
+            return artifact_from_text(
+                request,
+                "\n\n".join(block for page in epub_chapters(path) for block in page),
+                extractor="deterministic-epub",
+                media_type=EPUB_MEDIA_TYPE,
+            )
         if suffix == ".docx":
             return self._extract_docx(request)
         if suffix == ".pptx":

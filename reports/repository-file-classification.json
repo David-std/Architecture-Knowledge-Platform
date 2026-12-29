@@ -232,6 +232,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/drawn-page.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/evidence-reader-runtime.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -283,6 +288,11 @@
     },
     {
       "path": "apps/api/src/model-roles.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/model-trial.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -488,6 +498,11 @@
     },
     {
       "path": "apps/api/src/routes/scoped-retrieval-options.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/routes/search-suggestions.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -822,6 +837,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/fixtures/half-blurred-page.pdf",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/focused-excerpt.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -873,6 +893,11 @@
     },
     {
       "path": "apps/api/test/local-models.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/model-connections.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1068,6 +1093,11 @@
     },
     {
       "path": "apps/api/test/search-brief.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/search-words.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1482,6 +1512,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/ocr_engines.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/ocr_local.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1497,7 +1532,32 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/page_reading.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/pdf_by_page.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/pdf_pages.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/pdf_text_geometry.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/reading_order.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/seen_not_read.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1512,7 +1572,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/word_spaces.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/document_intelligence.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/drawn_regions.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1627,6 +1697,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/extractor/tests/test_page_reading.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/extractor/tests/test_routing_policies.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1708,6 +1783,11 @@
     },
     {
       "path": "apps/mcp/src/people.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/mcp/src/platform-status.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -2047,6 +2127,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/api/search-suggestions/route.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/api/sign-up/route.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2327,6 +2412,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/search-box.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/searching.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -2343,6 +2433,11 @@
     },
     {
       "path": "apps/web/app/components/ui.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/components/understood.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3337,6 +3432,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/search-words.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/settings.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3577,6 +3677,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/late-models.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/lifecycle.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3592,7 +3697,17 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/model-retries.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/operational-error.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/worker/src/page-reading.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -3818,6 +3933,11 @@
     },
     {
       "path": "apps/worker/test/operational-error.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/page-reading.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4672,6 +4792,21 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/142_visual_page_regions.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/143_model_task_page.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/144_model_role_uses.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -4733,6 +4868,16 @@
     },
     {
       "path": "docs/adr/0009-own-code-map.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0010-reading-pages-one-by-one.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/adr/0011-words-roots-and-slips-in-search.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },
@@ -6892,6 +7037,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/model-role-state.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/model-roles.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6958,6 +7108,11 @@
     },
     {
       "path": "packages/postgres/src/schema-migrations.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/postgres/src/search-vocabulary.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -7387,6 +7542,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval-engine/src/search-words.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval-engine/src/stage-diagnostics.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7707,6 +7867,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/lexicon.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/local-bge-reranker.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7782,6 +7947,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/quantities.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/query-alpha.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7798,6 +7968,11 @@
     },
     {
       "path": "packages/retrieval/src/query-translation.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/query-words.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -7883,6 +8058,11 @@
     },
     {
       "path": "packages/retrieval/src/table-row-projection.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/words.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -8092,6 +8272,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/quantities.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/query-alpha.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -8108,6 +8293,11 @@
     },
     {
       "path": "packages/retrieval/test/query-translation.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/query-words.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

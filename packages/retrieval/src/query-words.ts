@@ -164,24 +164,6 @@ const MUCH_MORE_USED = 20;
 /** Of a question this long only the beginning is read for its words. */
 const MOST_WORDS = 64;
 
-/**
- * What a question is built with and says nothing of what it asks for, folded.
- * Documents that lack one of them lack nothing, so no other word is offered.
- */
-const BUILDS_A_QUESTION = new Set(
-  (
-    "about also been between both could does each from have into many more most " +
-    "much only other over should some such than that their them then there these " +
-    "they this those under very were what when where which while whom whose will " +
-    "with would your " +
-    "algun alguna algunas algunos ambos aunque cada como cual cuales cuando " +
-    "cuanta cuantas cuanto cuantos cuya cuyas cuyo cuyos debe deben desde donde " +
-    "durante entre esas esos esta estan estas este esto estos hace hacen hasta " +
-    "hacia mientras otra otras otro otros para pero porque puede pueden quien " +
-    "quienes segun sino sobre solo tambien tanto tiene tienen toda todas todo todos"
-  ).split(" "),
-);
-
 export interface QueryWord {
   /** As it was typed, and where. */
   written: string;
@@ -248,6 +230,8 @@ export interface QueryUnderstanding {
   vocabulary: SearchVocabulary;
   /** Which of these words what the person may read has. */
   wordsInReach: (words: readonly string[]) => Promise<ReadonlySet<string>>;
+  /** Which of these words only build a sentence, as "which" or "cuando". */
+  emptyWords: (words: readonly string[]) => Promise<ReadonlySet<string>>;
   /** Whether a dictionary has the word, folded. */
   isRealWord: (word: string) => boolean;
   /**
@@ -341,11 +325,14 @@ export async function understandQuery(
   const inReach = await reading.wordsInReach([
     ...new Set([...formsOf.values()].flat()),
   ]);
-  const missing = open.filter(
-    ({ word }) =>
-      !BUILDS_A_QUESTION.has(word) &&
-      !formsOf.get(word)!.some((form) => inReach.has(form)),
+  const notThere = open.filter(
+    ({ word }) => !formsOf.get(word)!.some((form) => inReach.has(form)),
   );
+  // Documents that lack a "which" lack nothing: no other word is offered.
+  const empty = notThere.length
+    ? await reading.emptyWords(notThere.map(({ word }) => word))
+    : new Set<string>();
+  const missing = notThere.filter(({ word }) => !empty.has(word));
   // A slip that some document has too, as those read from a scan do: it is
   // found as it is, and the word it is taken for is offered.
   const doubtful = open.filter(

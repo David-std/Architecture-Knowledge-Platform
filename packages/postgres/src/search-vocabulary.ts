@@ -79,6 +79,22 @@ export async function readWordsInScope(
   return new Set(rows.map(({ word }) => word));
 }
 
+/** The words that search leaves out in Spanish or English, as "which". */
+export async function readEmptyWords(
+  db: Postgres,
+  words: readonly string[],
+): Promise<Set<string>> {
+  if (!words.length) return new Set();
+  const { rows } = await db.pool.query<{ word: string }>(
+    `select w.word from unnest($1::text[]) w(word)
+      where ts_lexize('english_stem',w.word)='{}'
+         or ts_lexize('spanish_stem',w.word)='{}'
+         or ts_lexize('spanish_stem',(ts_lexize('spanish_stem',w.word))[1])='{}'`,
+    [words],
+  );
+  return new Set(rows.map(({ word }) => word));
+}
+
 /**
  * In how many passages and names of the scope each word is, and in how many
  * passages beside others.

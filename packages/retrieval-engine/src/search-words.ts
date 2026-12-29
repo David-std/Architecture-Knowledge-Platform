@@ -15,6 +15,7 @@ import {
   readLexicalRevisions,
   readTextsWithWords,
   readVaultWords,
+  readEmptyWords,
   readWordsInScope,
   readWordUses,
   searchTitles,
@@ -179,6 +180,7 @@ export async function understandSearch(
     vocabulary,
     isRealWord,
     wordsInReach: (words) => readWordsInScope(db, scope, words),
+    emptyWords: (words) => readEmptyWords(db, words),
     usesOf: (words, beside) => readWordUses(db, scope, words, beside),
     spellingsOf: (words) => spellingsOf(db, scope, words),
   });
@@ -235,6 +237,7 @@ export async function suggestSearches(
     vocabulary,
     isRealWord,
     wordsInReach: (words) => readWordsInScope(db, scope, words),
+    emptyWords: (words) => readEmptyWords(db, words),
     usesOf: (words, beside) => readWordUses(db, scope, words, beside),
     spellingsOf: (words) => spellingsOf(db, scope, words),
   });

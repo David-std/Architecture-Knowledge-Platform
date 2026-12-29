@@ -12,6 +12,7 @@ Added:
 - A second look at those pages: the model of the "Image reader" task, or an assistant, compares each page with what was read and writes it again beside it when it was wrong. A person approves it with the rest. `AKP_PAGE_READINGS_MAX` (60) limits the pages of each document.
 - Search by image is on in the example settings, the container image and the team node ([ADR 0008](docs/adr/0008-visual-page-retrieval-channel.md)). It finds drawings, photographs and the pages that could not be read, also inside a scan, and several pages of the same document. **Upgrade:** the extractor image is larger and downloads the encoder, about 1.5 GB, the first time. `AKP_EXTRACTOR_EXTRAS=` with `AKP_VISUAL_ENABLED=false` leaves it out.
 
+- EPUB books are read, chapter by chapter and in their order. One with a lock (DRM) says so instead of being added empty.
 - "Administración → Modelos" says of each task whether its model works, what went wrong the last time, how much waits for the assistants and since when, and how many approved documents never went through it; "Pasárselos ahora" gives it those. "Comprobar" asks the model one small question, with a picture where it has to see, instead of looking only at the key.
 - The Evidence Reader is chosen like any other model, without settings of the server: the model a space chooses reads the first passages of each search and confirms only those that answer.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.

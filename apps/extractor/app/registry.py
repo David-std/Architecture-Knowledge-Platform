@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from .adapters.base import infer_media_type
 from .adapters.deterministic import DeterministicTextAdapter
+from .adapters.epub import EPUB_MEDIA_TYPE
 from .adapters.ocr_engines import RAPIDOCR, chosen_engine_name
 from .adapters.ocr_local import LocalOcrAdapter, TesseractOcrAdapter
 from .adapters.optional import DoclingAdapter
@@ -109,6 +110,7 @@ def infer_complexity(request: DocumentExtractionRequest) -> str:
         ".docx",
         ".pptx",
         ".xlsx",
+        ".epub",
     }:
         return "simple"
     return "unknown"
@@ -508,6 +510,7 @@ def build_default_registry() -> ExtractorRegistry:
             "image/jpeg",
             "image/webp",
             "image/gif",
+            EPUB_MEDIA_TYPE,
             "application/json",
             "application/xml",
             "application/javascript",

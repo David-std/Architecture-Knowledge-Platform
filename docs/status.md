@@ -50,16 +50,16 @@ This page says what is on by default, what an operator can turn on, what is beta
 
 ### Documents
 
-| Capability                                              | Availability                                               | Good to know                                                                                    |
-| ------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Text, Markdown, HTML, PDF, Word, PowerPoint, Excel      | Default                                                    | What cannot be read whole goes to review with the reason                                        |
-| OCR of scans and images (RapidOCR; Tesseract by choice) | Default                                                    | Page by page, and says how each one was read ([decision](adr/0010-reading-pages-one-by-one.md)) |
-| Second look at the pages not read well                  | Needs a model for the "Image reader" task, or an assistant | It corrects beside what was read, never over it                                                 |
-| Tables and complex layouts (Docling)                    | Optional (`docling` or `docling-cpu`)                      | The only one that gives the cells of a table                                                    |
-| Description of images                                   | Optional (`AKP_VISION_ENDPOINT` or a model of the space)   | Marked as generated; can be taken out in review                                                 |
-| Transcription of audio and video                        | Optional (`AKP_TRANSCRIPTION_ENDPOINT`)                    | Its quality has not been measured                                                               |
-| Proposal of the kind of document                        | Optional (`DOCUMENT_CLASSIFIER` role)                      | A reviewer accepts or changes it                                                                |
-| Warning of planted instructions                         | Optional (`SOURCE_SCREENING` role)                         | Agents do not receive flagged documents by default                                              |
+| Capability                                               | Availability                                               | Good to know                                                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Text, Markdown, HTML, PDF, Word, PowerPoint, Excel, EPUB | Default                                                    | What cannot be read whole goes to review with the reason                                        |
+| OCR of scans and images (RapidOCR; Tesseract by choice)  | Default                                                    | Page by page, and says how each one was read ([decision](adr/0010-reading-pages-one-by-one.md)) |
+| Second look at the pages not read well                   | Needs a model for the "Image reader" task, or an assistant | It corrects beside what was read, never over it                                                 |
+| Tables and complex layouts (Docling)                     | Optional (`docling` or `docling-cpu`)                      | The only one that gives the cells of a table                                                    |
+| Description of images                                    | Optional (`AKP_VISION_ENDPOINT` or a model of the space)   | Marked as generated; can be taken out in review                                                 |
+| Transcription of audio and video                         | Optional (`AKP_TRANSCRIPTION_ENDPOINT`)                    | Its quality has not been measured                                                               |
+| Proposal of the kind of document                         | Optional (`DOCUMENT_CLASSIFIER` role)                      | A reviewer accepts or changes it                                                                |
+| Warning of planted instructions                          | Optional (`SOURCE_SCREENING` role)                         | Agents do not receive flagged documents by default                                              |
 
 ### Team, identity and connections
 

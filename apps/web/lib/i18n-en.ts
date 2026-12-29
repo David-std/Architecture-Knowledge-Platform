@@ -4,6 +4,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "For now only those who ask from their assistant get it. For searches made here too, choose a model in “Question translator”.",
   "Esta base solo busca por palabras: no hay peso del significado que repartir.":
     "This base searches by words only: there is no weight of meaning to share out.",
+  "Libro EPUB": "EPUB book",
   "Páginas corregidas por un modelo": "Pages corrected by a model",
   "Un modelo miró las páginas {0} y escribió lo que dicen, a continuación de lo que se había leído.":
     "A model looked at pages {0} and wrote what they say, after what had been read.",
@@ -3080,10 +3081,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Pasos: "Steps",
   "Pasos para publicar": "Steps to publish",
   Pausar: "Pause",
-  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML":
-    "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, text, CSV and HTML",
-  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML":
-    "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), Markdown, text, CSV and HTML",
+  "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML":
+    "PDF, Word, PowerPoint, Excel, EPUB, images (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, text, CSV and HTML",
+  "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML":
+    "PDF, Word, PowerPoint, Excel, EPUB, images (PNG, JPEG, WebP, TIFF), Markdown, text, CSV and HTML",
   "Pedida hace": "Time since request",
   "Pedida por una persona": "Requested by a person",
   "Pedido. Si la política lo exige, espera aprobación aquí abajo.":

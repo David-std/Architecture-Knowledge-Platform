@@ -331,7 +331,7 @@ by the same Writer contract as the local one; refusals and truncations return
 
 **Añadir fuentes** (`/ingest`, or the button on a knowledge base) uploads
 files straight from the browser. Accepted types: PDF, Word, PowerPoint,
-Excel, PNG, JPEG, WebP, TIFF, MP3, WAV, Markdown, plain text, CSV and HTML.
+Excel, EPUB, PNG, JPEG, WebP, TIFF, MP3, WAV, Markdown, plain text, CSV and HTML.
 The API refuses a file whose content does not match its extension.
 `POST /v1/ingest/upload` stores the bytes in the raw object store under their
 SHA-256 and queues the same ingest job as a captured local file, so

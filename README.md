@@ -26,16 +26,16 @@ It runs on your own computer or on one server for the team. No outside model is 
 
 ## What you can do
 
-|                             |                                                                                                                                                             |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Bring what you have**     | PDF, Word, PowerPoint, Excel, HTML, Markdown, images and scans, one by one or by folder. The original is kept untouched and shown beside what was read.     |
-| **Find and ask**            | Search in one language over documents in another. Answers cite the passage they come from, and say so when there is not enough to answer.                   |
-| **Decide what is true**     | Every change is a proposal with its evidence and its differences. Whoever your policy names approves it; Git keeps the history and the way back.            |
-| **Work with agents**        | Sessions, claims so that two agents do not do the same work, handoffs, and architecture decisions with their alternatives and objections.                   |
-| **Understand the code**     | A map of each repository: its modules, who uses what, what a change reaches and which tests cover it. It is made on your computer and the code is not sent. |
-| **See how it all connects** | Relations between documents, concepts and code, drawn and as a list.                                                                                        |
-| **Keep your tools**         | Issues and pull requests from Jira, Linear and GitHub. They stay the authority; writing to them is off until you allow it.                                  |
-| **Stay in control**         | Organizations, spaces and bases with roles, team policies for people and agents, invitations, audit and quality checks.                                     |
+|                             |                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bring what you have**     | PDF, Word, PowerPoint, Excel, EPUB, HTML, Markdown, images and scans, one by one or by folder. The original is kept untouched and shown beside what was read. |
+| **Find and ask**            | Search in one language over documents in another. Answers cite the passage they come from, and say so when there is not enough to answer.                     |
+| **Decide what is true**     | Every change is a proposal with its evidence and its differences. Whoever your policy names approves it; Git keeps the history and the way back.              |
+| **Work with agents**        | Sessions, claims so that two agents do not do the same work, handoffs, and architecture decisions with their alternatives and objections.                     |
+| **Understand the code**     | A map of each repository: its modules, who uses what, what a change reaches and which tests cover it. It is made on your computer and the code is not sent.   |
+| **See how it all connects** | Relations between documents, concepts and code, drawn and as a list.                                                                                          |
+| **Keep your tools**         | Issues and pull requests from Jira, Linear and GitHub. They stay the authority; writing to them is off until you allow it.                                    |
+| **Stay in control**         | Organizations, spaces and bases with roles, team policies for people and agents, invitations, audit and quality checks.                                       |
 
 Everything is in the web console (Spanish and English), on the command line and in MCP, with the same rules.
 

@@ -30,6 +30,8 @@ function readingOf(
       [...counts].map(([word, count]) => ({ word, count })),
     ),
     isRealWord: (word) => known.has(word),
+    emptyWords: async (words) =>
+      new Set(words.filter((word) => ["what", "cuando"].includes(word))),
     wordsInReach: async (words) =>
       new Set(words.filter((word) => having(word).length)),
     usesOf: async (words, beside) =>

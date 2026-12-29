@@ -7,10 +7,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { ModelRole, ModelRoleSetting } from "@akp/contracts";
 import { ChatJsonModel } from "@akp/retrieval";
 
-/** The figure 4827 in black on white, 260 by 90. */
+/** The figure 4827 in black on white, 261 by 90. */
 const PICTURE = {
   mediaType: "image/png" as const,
-  data: "iVBORw0KGgoAAAANSUhEUgAAAQQAAABaAQAAAAB2gBWUAAABvUlEQVR42u2WO27cMBRFDzXCRIWBqExhwNqJuZTsZLg0ZicMkMKlArigDY1uClESJdGeACkzrPQ5fHzvvo9kxOfrd8WtdSfuxP9I/DTA1dgdIklS4CLBk+T4IgE8TW/6zMYb/OLN8V48JQARRiLIlQgP9KDlpuhpANx8cSBc2uqZjB0I/Z0e7hSBUyQWiBGAuibweE5vug0xANBUwHfDgDQUVW8NnBxJDrshYj1T88XeRt/M982y2d3IftzZCO0tPXwHuF5LiPSmFEscP7bhLGCHAQv4erM1y1x3bZYAsvxWa+JaMACuyYWZiNEkKVav/M6PCuAMD4BoE58Rw5zgCIx0maKJmNLyCu+bjOSnNKyV/IJdjlqIPq/kQKEbprT4U8SDN4sz2SkdgHs4E8BVBT/8WmMoaWW3NrJ2H/m2C0jS1Kgjz3JfFXmWFNNM2Pb+tF6wmxI7VmEK1nxMeLNr3QOxD/ZApGBDVSQCLgX7mY1h0tfXBcLQizbyw9RHGxcNXOA1m4JN8ZTr+tiVZ1A2VtYCygm7plDlWDYF3JWIds3GWLbRlKdJ9uwMj4tudv/1SJ8QHVdv7n9sd+KfiD/tTsBp/fvYgAAAAABJRU5ErkJggg==",
+  data: "iVBORw0KGgoAAAANSUhEUgAAAQUAAABaAQAAAACZQn6qAAACNElEQVR4Ae1WS27cMAylm0E6iwD1MosA9U3io/Qmw6O5N1GALLL0IgtP4Vh9/MiiJsFcIEPAFD/PFElRhrtM1+n847of3huibdGtH9+jHy8d6vzoxrZaykqJThl363fOTD9FUllcS5iPM9ErnZn+tTEckWBdiDZhCBPJERNsM5zqEqVS2CXByuJJwnZyBMMw+SPBAhni2ici7MJ3SJPAZKlkiE0NhwNSeLp35+CrIVbVjqL86WhFG80i5rAL9ej6HROLnWhUXhDLwVUqwmWM+VgQEPxldlPcpaBkrfUYIvXR28qGmAZYec4kq9KMrI3iLou1pbgaBI9Qx3XVLCetZ3/VBQZi+DiSrErJV++HHVxPpJuzll4aYz3d1APHHlpHwcKYTTmO7AHGTAhGpIFEUJ+1GJVInzYtmcWppAg7lnfSMa8nEhAWcrZJfpOSfSvBaAz4QAkPywIWSBF2LBMGcMJAS2GWjOIUYcfBD/cSh82kXmGqTqb28nb2IRrNVnq0qxL/Eb5YkNxvFvxGz5l/5QULbrx/E9q7LzAiLTaMmOVhPuOJWAQ9KbVcJO7Fxqv7CXFZ7KddvNhU36yS9duK1QScRYSYVuuvzapiKqIj3IZ+ob/dPoAVccJVPxG9h6/gPmJNppj1QlyEci6qi3VQCawvQowxwigPKH7XaqbtAA+KFBYQfT2NeIEDAnkG7asYuFFPbrcr7opMkFPax6ZYsC5dTHuPHITbH1tohohfnUQL+V6I/9dFwJHW7DyvAAAAAElFTkSuQmCC",
 };
 const NUMBER = "4827";
 const SYSTEM = "Answer only with the JSON object that is asked for.";
