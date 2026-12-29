@@ -16,6 +16,8 @@ from typing import Any, Protocol
 
 from PIL import Image
 
+from .word_spaces import ReadLine, with_spaces
+
 RAPIDOCR = "rapidocr"
 TESSERACT = "tesseract"
 # A page is not enlarged, and a larger one is reduced to this side. Boxes come
@@ -104,27 +106,48 @@ class RapidOcrEngine:
         import numpy
 
         # The three steps are named each time: the reader remembers the last ones.
+        pixels = numpy.asarray(image.convert("RGB"))
         result = self._reader()(
-            numpy.asarray(image.convert("RGB")), use_det=True, use_cls=True, use_rec=True
+            pixels,
+            use_det=True,
+            use_cls=True,
+            use_rec=True,
+            return_word_box=True,
+            return_single_char_box=True,
         )
         if getattr(result, "boxes", None) is None or not result.txts:
             return []
-        lines: list[OcrLine] = []
-        for box, text, score in zip(result.boxes, result.txts, result.scores, strict=True):
-            clean = " ".join(str(text).split())
-            if not clean:
-                continue
+        found: list[ReadLine] = []
+        for box, text, letters in zip(
+            result.boxes, result.txts, result.word_results, strict=True
+        ):
             across = [float(point[0]) for point in box]
             down = [float(point[1]) for point in box]
             run = across[1] - across[0]
-            slope = (down[1] - down[0]) / run if run > abs(down[1] - down[0]) else 0.0
-            lines.append(
-                OcrLine(
-                    clean, float(score), min(across), min(down), max(across), max(down), slope
+            found.append(
+                ReadLine(
+                    text=str(text),
+                    left=min(across),
+                    top=min(down),
+                    right=max(across),
+                    bottom=max(down),
+                    slope=(down[1] - down[0]) / run if run > abs(down[1] - down[0]) else 0.0,
+                    middles=tuple(
+                        (float(place[0][0]) + float(place[1][0])) / 2
+                        for letter, _, place in letters
+                        if str(letter).strip()
+                    ),
                 )
             )
-        return lines
-
+        return [
+            OcrLine(
+                clean, float(score), line.left, line.top, line.right, line.bottom, line.slope
+            )
+            for line, text, score in zip(
+                found, with_spaces(pixels.mean(axis=2), found), result.scores, strict=True
+            )
+            if (clean := " ".join(text.split()))
+        ]
 
     def upside_down(self, image: Image.Image, lines: list[OcrLine]) -> bool:
         """Lines are turned one by one before they are read, so an upside-down

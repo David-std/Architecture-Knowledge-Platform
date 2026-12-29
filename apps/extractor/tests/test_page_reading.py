@@ -336,6 +336,48 @@ def test_the_engine_reads_accents_figures_and_turned_pages() -> None:
         assert text.index("precio") < text.index("queue")
 
 
+def test_a_missing_space_is_found_in_the_image_and_a_figure_is_not_cut() -> None:
+    numpy = pytest.importorskip("numpy")
+    from app.adapters.word_spaces import ReadLine, with_spaces
+
+    drawn = [
+        "con el plan de la casa y el mar",
+        "por la puerta sale quien llega tarde",
+        "en su mesa queda el libro de notas",
+        "para que nadie lo pierda se guarda",
+        "el precio de hoy es 1,249.90 de lo que se ve",
+    ]
+    joined = [
+        "conel plan de la casa y el mar",
+        "porla puerta sale quien llega tarde",
+        "ensu mesa queda el libro de notas",
+        "paraque nadie lo pierda se guarda",
+        "el precio de hoy es 1,249.90 de lo que se ve",
+    ]
+    image = Image.new("L", (1100, 400), 255)
+    draw, font = ImageDraw.Draw(image), _font(30)
+
+    def lines(texts: list[str]) -> list[ReadLine]:
+        found = []
+        for row, (text, real) in enumerate(zip(texts, drawn, strict=True)):
+            middles = [
+                20 + draw.textlength(real[:index], font=font) + draw.textlength(letter, font=font) / 2
+                for index, letter in enumerate(real)
+                if letter != " "
+            ]
+            top = 20 + 70 * row
+            width = draw.textlength(real, font=font)
+            draw.text((20, top), real, fill=0, font=font)
+            found.append(ReadLine(text, 20, top, 20 + width, top + 38, 0.0, tuple(middles)))
+        return found
+
+    read = lines(joined)
+    assert with_spaces(numpy.asarray(image), read) == drawn
+    # A page read well is left as it was: one odd gap alone proves nothing.
+    almost = [joined[0], *drawn[1:]]
+    assert with_spaces(numpy.asarray(image), lines(almost)) == almost
+
+
 @needs_engine
 def test_the_engine_does_not_claim_what_it_cannot_read() -> None:
     page = _page(*["El agregado guarda sus reglas y publica un evento"] * 10, size=24)
