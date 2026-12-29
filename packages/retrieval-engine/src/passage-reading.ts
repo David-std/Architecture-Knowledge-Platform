@@ -44,6 +44,11 @@ export async function readPassages(
     alsoAs?: readonly string[] | undefined;
     order: readonly SearchHit[];
     confirmed: ReadonlySet<SearchHit>;
+    /**
+     * Whether a model already read and confirmed them, quoting the answer:
+     * this reader, a smaller one, then only orders.
+     */
+    alreadyRead?: boolean;
   },
 ): Promise<PassageReading> {
   const { question, order, confirmed } = input;
@@ -102,6 +107,7 @@ export async function readPassages(
     confirmed: new Set(
       [...confirmed].filter(
         (hit) =>
+          input.alreadyRead ||
           askedForByName(hit, question) ||
           (marginOf.get(hit) ?? -Infinity) >= CONFIRMING_MARGIN,
       ),

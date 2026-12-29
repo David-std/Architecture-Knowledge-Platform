@@ -12,10 +12,19 @@ Added:
 - A second look at those pages: the model of the "Image reader" task, or an assistant, compares each page with what was read and writes it again beside it when it was wrong. A person approves it with the rest. `AKP_PAGE_READINGS_MAX` (60) limits the pages of each document.
 - Search by image is on in the example settings, the container image and the team node ([ADR 0008](docs/adr/0008-visual-page-retrieval-channel.md)). It finds drawings, photographs and the pages that could not be read, also inside a scan, and several pages of the same document. **Upgrade:** the extractor image is larger and downloads the encoder, about 1.5 GB, the first time. `AKP_EXTRACTOR_EXTRAS=` with `AKP_VISUAL_ENABLED=false` leaves it out.
 
-**Upgrade:** migrations 142 and 143.
+- "Administración → Modelos" says of each task whether its model works, what went wrong the last time, how much waits for the assistants and since when, and how many approved documents never went through it; "Pasárselos ahora" gives it those. "Comprobar" asks the model one small question, with a picture where it has to see, instead of looking only at the key.
+- The Evidence Reader is chosen like any other model, without settings of the server: the model a space chooses reads the first passages of each search and confirms only those that answer.
+- `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
+
+**Upgrade:** migrations 142, 143 and 144. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 
+- A model chosen, or changed, while a proposal waited for its review did nothing for it. It now reads the pages, pictures and relations of the proposals that wait, and "Volver a leer" gives an approved document to a model chosen later.
+- A model that could not be reached once left its page or picture without reading for good. It is asked again after 2 minutes, 10, an hour and six, and the review says when it did not manage and which pages it corrected.
+- A long page rewritten by a hosted model or by Ollama could be cut short.
+- A model that its service or its Ollama does not have is refused when it is chosen (422 `MODEL_NOT_IN_SERVICE`, `MODEL_NOT_INSTALLED`, `MODEL_DIGEST_MISMATCH`), and the settings of a base say which of them change nothing for now.
+- A long document that has the words of a question spread over sections about something else no longer goes before the passage that answers it.
 - Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
 - A rollback that later changes make impossible, or a publication cut short, no longer blocks the publications that follow nor leaves its files inside the next one, which could be of another base.
 - A proposal can be written while another one is being published.

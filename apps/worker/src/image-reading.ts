@@ -14,6 +14,7 @@ import {
   type JsonModel,
   type ModelImage,
 } from "./model-json.js";
+import { nextTry } from "./model-retries.js";
 import { sourceDraft } from "./version-supersession.js";
 import {
   reviseWaitingDraft,
@@ -66,6 +67,9 @@ export interface ImageReadingMetadata {
     "WAITING" | "PROPOSED" | "NONE" | "FAILED" | "WITHHELD" | "NOT_CONFIGURED";
   model?: string;
   taskId?: string;
+  /** Calls that went wrong, and when the next one is worth making. */
+  tries?: number;
+  nextAt?: string;
 }
 
 /** Who looks at the pictures of a space, when somebody does. */
@@ -218,12 +222,18 @@ export async function completeWaitingImages(
         and r.impact_manifest#>>'{compilation,imageReading,status}'='WAITING'
         and (r.impact_manifest#>>'{compilation,imageReading,taskId}' is null
              or t.answer is not null)
+        and coalesce((r.impact_manifest#>>'{compilation,imageReading,nextAt}')::timestamptz,
+                     now())<=now()
       order by r.created_at limit $1`,
     [options.batchSize ?? 5],
   );
   const summary = { completed: 0, empty: 0 };
   for (const image of waiting.rows) {
+    const manifest = image.impact_manifest;
+    const reading = manifest.compilation
+      .imageReading as unknown as ImageReadingMetadata;
     let status: ImageReadingMetadata["status"] = "NONE";
+    let again: ReturnType<typeof nextTry> = null;
     let answer: PictureAnswer = {};
     if (image.task) answer = image.answer ?? {};
     else
@@ -245,10 +255,11 @@ export async function completeWaitingImages(
             IMAGE_SCHEMA,
             picture,
           )) as PictureAnswer;
+        else status = "FAILED";
       } catch {
-        status = "FAILED";
+        again = nextTry(reading.tries);
+        status = again ? "WAITING" : "FAILED";
       }
-    const manifest = image.impact_manifest;
     const plan = CompilationPlan.safeParse(manifest);
     const draft = plan.success
       ? sourceDraft(plan.data, image.source_id)
@@ -268,7 +279,8 @@ export async function completeWaitingImages(
         compilation: {
           ...manifest.compilation,
           imageReading: {
-            ...(manifest.compilation.imageReading as object),
+            ...reading,
+            ...again,
             status,
           },
         },

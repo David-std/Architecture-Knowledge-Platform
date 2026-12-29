@@ -19,6 +19,7 @@ import { inertMarkdown } from "@akp/validation";
 import type { ObjectStore } from "@akp/object-store";
 import { askAssistant, type Postgres } from "@akp/postgres";
 import { imageReader } from "./image-reading.js";
+import { isTime, nextTry } from "./model-retries.js";
 import {
   createJsonModel,
   type JsonModel,
@@ -136,6 +137,9 @@ interface PageReading {
   text?: string;
   outcome?: "RIGHT" | "CORRECTED" | "FAILED";
   look?: boolean;
+  /** Calls that went wrong, and when the next one is worth making. */
+  tries?: number;
+  nextAt?: string;
 }
 
 export interface PageReadingMetadata {
@@ -411,6 +415,12 @@ export async function completeWaitingPages(
        ) read
       where r.status='PENDING'
         and r.impact_manifest#>>'{compilation,pageReading,status}'='WAITING'
+        and exists (
+          select 1 from jsonb_array_elements(
+                   r.impact_manifest#>'{compilation,pageReading,pages}') entry
+           where not entry ? 'outcome'
+             and (entry->>'nextAt' is null
+                  or (entry->>'nextAt')::timestamptz<=now()))
         and (read.asked=0 or read.answered=read.asked
              or read.answered>=$2
              or read.since<now()-make_interval(mins => $3))
@@ -425,7 +435,7 @@ export async function completeWaitingPages(
     const answers = new Map<number, PageAnswer | null>();
     const byModel: PageReading[] = [];
     for (const each of reading.pages)
-      if (each.outcome) continue;
+      if (each.outcome || !isTime(each.nextAt)) continue;
       else if (!each.taskId) byModel.push(each);
       else if (review.answers[each.taskId])
         answers.set(each.page, review.answers[each.taskId]!);
@@ -456,17 +466,22 @@ export async function completeWaitingPages(
               : null,
           );
         } catch {
+          // The rest would meet the same service: they wait with this one.
           answers.set(page, null);
+          break;
         }
     }
     const pages = reading.pages.map((each): PageReading => {
       if (!answers.has(each.page)) return each;
       const { text: _compared, ...rest } = each;
       const answer = answers.get(each.page);
-      if (typeof answer?.textIsRight !== "boolean")
-        return { ...rest, outcome: "FAILED" };
+      if (typeof answer?.textIsRight !== "boolean") {
+        const again = each.taskId ? null : nextTry(each.tries);
+        return again ? { ...each, ...again } : { ...rest, outcome: "FAILED" };
+      }
+      const { tries: _tries, nextAt: _nextAt, ...said } = rest;
       return {
-        ...rest,
+        ...said,
         // Nothing to put in its place is no correction.
         outcome: answer.textIsRight
           ? "RIGHT"

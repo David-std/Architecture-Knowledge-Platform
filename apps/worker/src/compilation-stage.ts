@@ -157,6 +157,8 @@ export interface CompilationStageMetadata {
   contradictionCount?: number;
   compilerResult?: KnowledgeCompilerResult;
   reason?: string;
+  /** When each task's model was last taken into account; see late-models. */
+  choiceSeen?: Record<string, string>;
 }
 
 export interface CompilationStageOutput {

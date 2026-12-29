@@ -28,6 +28,7 @@ import {
   Postgres,
   documentModelBoundaries,
   spaceModelResidency,
+  watchedModelCall,
   withStoredCredentials,
   claimContextFabricNode,
   resolveContextFabricIdentity,
@@ -180,6 +181,12 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           }),
         })
       : undefined);
+  const ownReader =
+    !!evidenceAdmissionPipeline &&
+    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
+    !!readerShortlist;
+  const spaceReaders =
+    !dependencies.evidenceAdmissionPipeline && !dependencies.evidenceVerifier;
   // An Evidence Reader with admission authority reads the passages itself.
   const admissionMode =
     dependencies.evidenceVerifierMode ?? runtimeConfig.evidenceVerifierMode;
@@ -485,22 +492,29 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     readerRankingMode: runtimeConfig.readerRankingMode,
-    // A space's Reader model and a knowledge base's read budget apply to the
-    // Reader this deployment builds; an injected pipeline is used as given.
-    ...(evidenceAdmissionPipeline &&
-    !dependencies.evidenceAdmissionPipeline &&
-    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
-    readerShortlist &&
-    runtimeConfig.evidenceReader
+    // A space's Reader model works also where the deployment has none; where it
+    // has one, the space's model and the read budget of a base replace its own.
+    // An injected pipeline or verifier is used as given.
+    ...(spaceReaders
       ? {
           resolveRequestReader: createRequestReaderResolver({
-            config: runtimeConfig.evidenceReader,
+            config: ownReader
+              ? runtimeConfig.evidenceReader!
+              : runtimeConfig.evidenceReaderDefaults,
             shortlist: readerShortlist,
             admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
-            deploymentPipeline: evidenceAdmissionPipeline,
+            deploymentPipeline: ownReader
+              ? evidenceAdmissionPipeline
+              : undefined,
             allowedEndpoints: runtimeConfig.readerAllowedEndpoints,
             credentials: (spaceId, names) =>
               withStoredCredentials(db, spaceId, names),
+            watched: (spaceId, model) => (call) =>
+              watchedModelCall(
+                db,
+                { spaceId, role: "EVIDENCE_READER", model },
+                call,
+              ),
             loadReaderRole: async (spaceId) => {
               const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
               if (!role) return undefined;
@@ -514,6 +528,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   };
+  const spaceReader = spaceReaders
+    ? {
+        rankingMode: runtimeConfig.readerRankingMode,
+        readPassages: runtimeConfig.evidenceReaderDefaults.shortlistSize,
+        confirmQuote:
+          runtimeConfig.evidenceReaderDefaults.confirmQuoteSufficiency,
+        admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+      }
+    : null;
   const deploymentSettings: DeploymentRetrievalSettings = {
     vectorSearch: process.env.AKP_VECTOR_ENABLED === "true",
     embedding: deploymentEmbedding(),
@@ -559,7 +582,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   };
   registerSearchSuggestionRoutes(app, db);
   registerSearchRoutes(app, db, retrievalRouteDependencies, {
-    settings: deploymentSettings,
+    settings: { ...deploymentSettings, spaceReader },
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerContextRoutes(app, db, retrievalRouteDependencies);
@@ -640,6 +663,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       evidenceAdmissionPipeline && runtimeConfig.evidenceReader
         ? { model: runtimeConfig.evidenceReader.model }
         : null,
+    spaceReaders,
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerIngestRoutes(app, db, rawObjectStore);
@@ -657,6 +681,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       : null,
     deploymentHybrid: effectiveHybridFusion(undefined),
     deployment: deploymentSettings,
+    spaceReader,
   });
   registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);

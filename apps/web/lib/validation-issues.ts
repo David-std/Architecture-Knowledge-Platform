@@ -94,7 +94,7 @@ const ISSUES: Readonly<Record<string, Words>> = localized(() => ({
     next: t("Compáralas con el original, sobre todo nombres y cifras."),
   },
   SOURCE_PAGES_WITH_MORE_THAN_TEXT: {
-    short: t("Páginas con algo más que su texto"),
+    short: t("Páginas con algo más"),
     what: t(
       "Algunas páginas muestran algo que no está en lo leído: un dibujo, una mancha o letras demasiado borrosas.",
     ),
@@ -160,6 +160,22 @@ function reasonWords(reason: string): Words | null {
       why: t("Puede afirmar algo que la imagen no muestra."),
       next: t("Compara la descripción con el original."),
     };
+  const rewritten =
+    /^A model that saw the pages wrote again what pages ([\d, ]+) say/u.exec(
+      reason,
+    );
+  if (rewritten)
+    return {
+      short: t("Páginas corregidas por un modelo"),
+      what: t`Un modelo miró las páginas ${rewritten[1]!
+        .split(", ")
+        .sort((one, two) => Number(one) - Number(two))
+        .join(
+          ", ",
+        )} y escribió lo que dicen, a continuación de lo que se había leído.`,
+      why: t("Puede haber entendido mal un nombre o una cifra."),
+      next: t("Compáralas con el original, sobre todo nombres y cifras."),
+    };
   const edition = EDITION.exec(reason);
   if (edition)
     return edition[1] === "Newer"
@@ -207,52 +223,163 @@ export const shortWarnings = (warnings: readonly ReviewWarning[]): string[] => [
   ...new Set(warnings.map(({ short }) => short)),
 ];
 
-/** What is missing from the proposal of a picture that nobody has described. */
-export function pictureWarnings(compilation: unknown): ReviewWarning[] {
-  const reading = asRecord(asRecord(compilation).imageReading);
-  const [what, next] =
-    reading.status === "NOT_CONFIGURED"
-      ? [
-          t(
-            "Nadie ha descrito esta imagen: solo se guardaron las palabras sueltas que se reconocieron en ella.",
-          ),
-          t(
-            "Elige quién describe las imágenes en Administración → Modelos y pulsa «Volver a leer» en la fuente.",
-          ),
-        ]
-      : reading.status === "WAITING"
-        ? [
-            t("La descripción de esta imagen todavía no ha llegado."),
-            t(
-              "Espera a que llegue: si la apruebas ahora, se publica sin ella.",
-            ),
-          ]
-        : reading.status === "WITHHELD"
-          ? [
-              t(
-                "Esta imagen no se envió a describir: quien la subió puso límites que ese modelo no cumple.",
-              ),
-              t("Lee el original antes de decidir."),
-            ]
-          : reading.status === "FAILED"
-            ? [
-                t("El modelo no pudo describir esta imagen."),
-                t("Lee el original antes de decidir."),
-              ]
-            : [null, null];
-  return what
-    ? [
-        {
-          short: t("Imagen sin describir"),
-          what,
-          why: null,
-          next,
-          excerpt: null,
-          severity: "WARNING",
-          path: null,
-          code: null,
-          message: null,
-        },
-      ]
-    : [];
+const pageList = (pages: number[]): string => {
+  const shown = pages.slice(0, 12).join(", ");
+  return pages.length > 12 ? `${shown}…` : shown;
+};
+
+/**
+ * What the models of the space had to add to a proposal and did not: nobody
+ * was chosen, it is still coming, it may not be sent there, or it failed.
+ */
+export function modelWorkWarnings(compilation: unknown): ReviewWarning[] {
+  const done = asRecord(compilation);
+  const warning = (
+    short: string,
+    what: string,
+    next: string,
+    pages: string | null = null,
+  ): ReviewWarning => ({
+    short,
+    what,
+    why: null,
+    next,
+    excerpt: pages ? t`Páginas: ${pages}` : null,
+    severity: "WARNING",
+    path: null,
+    code: null,
+    message: null,
+  });
+  const choose = t(
+    "Elígelo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.",
+  );
+  const comes = t(
+    "Espera a que llegue: si la apruebas ahora, se publica sin eso.",
+  );
+  const compare = t("Compáralo con el original antes de decidir.");
+  const found: ReviewWarning[] = [];
+
+  const picture = asRecord(done.imageReading).status;
+  const undescribed = t("Imagen sin describir");
+  if (picture === "NOT_CONFIGURED")
+    found.push(
+      warning(
+        undescribed,
+        t(
+          "Nadie ha descrito esta imagen: solo se guardaron las palabras sueltas que se reconocieron en ella.",
+        ),
+        choose,
+      ),
+    );
+  else if (picture === "WAITING")
+    found.push(
+      warning(
+        undescribed,
+        t("La descripción de esta imagen todavía no ha llegado."),
+        comes,
+      ),
+    );
+  else if (picture === "WITHHELD")
+    found.push(
+      warning(
+        undescribed,
+        t(
+          "Esta imagen no se envió a describir: quien la subió puso límites que ese modelo no cumple.",
+        ),
+        compare,
+      ),
+    );
+  else if (picture === "FAILED")
+    found.push(
+      warning(
+        undescribed,
+        t("El modelo no pudo describir esta imagen."),
+        compare,
+      ),
+    );
+
+  const reading = asRecord(done.pageReading);
+  const pages = asRecords(reading.pages);
+  const numbers = (list: Record<string, unknown>[]) =>
+    pageList(
+      list
+        .map(({ page }) => Number(page))
+        .filter(Number.isSafeInteger)
+        .sort((one, two) => one - two),
+    );
+  const unchecked = t("Páginas sin comprobar");
+  if (reading.status === "NOT_CONFIGURED")
+    found.push(
+      warning(
+        unchecked,
+        t(
+          "El lector dudó de algunas páginas, y no hay un modelo elegido para mirarlas.",
+        ),
+        choose,
+        numbers(pages),
+      ),
+    );
+  else if (reading.status === "WITHHELD")
+    found.push(
+      warning(
+        unchecked,
+        t(
+          "Las páginas dudosas no se enviaron al modelo: quien subió el documento puso límites que ese modelo no cumple.",
+        ),
+        compare,
+        numbers(pages),
+      ),
+    );
+  else if (reading.status === "WAITING")
+    found.push(
+      warning(
+        t("Páginas en revisión"),
+        reading.model === "assistant"
+          ? t(
+              "Las páginas dudosas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.",
+            )
+          : t("El modelo todavía está mirando las páginas dudosas."),
+        comes,
+        numbers(pages.filter(({ outcome }) => !outcome)),
+      ),
+    );
+  const failed = pages.filter(({ outcome }) => outcome === "FAILED");
+  if (failed.length)
+    found.push(
+      warning(
+        unchecked,
+        t("El modelo no pudo con algunas páginas dudosas."),
+        compare,
+        numbers(failed),
+      ),
+    );
+  if (Number(reading.left) > 0 && reading.status !== "NOT_CONFIGURED")
+    found.push(
+      warning(
+        unchecked,
+        t`Hay ${Number(reading.left)} páginas dudosas más de las que se revisan en un documento.`,
+        compare,
+      ),
+    );
+
+  const relations = asRecord(done.relationExtraction).status;
+  if (relations === "FAILED" || relations === "UNAVAILABLE")
+    found.push(
+      warning(
+        t("Sin relaciones"),
+        t("El modelo que busca las relaciones del documento no respondió."),
+        t(
+          "Míralo en Administración → Modelos. Puedes aprobarla igual y pedirlas después allí.",
+        ),
+      ),
+    );
+  else if (relations === "WAITING")
+    found.push(
+      warning(
+        t("Relaciones en camino"),
+        t("Un asistente tiene pendiente buscar las relaciones del documento."),
+        comes,
+      ),
+    );
+  return found;
 }

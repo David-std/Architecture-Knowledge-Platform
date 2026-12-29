@@ -52,24 +52,37 @@ const form = (
   settings: RetrievalSettings,
   hostedAllowed = false,
   entityGraph: EntityGraphState | null = null,
+  { translates = true, words = false } = {},
 ) =>
   renderToStaticMarkup(
     h(RagSettingsForm, {
       vaultId: "11111111-1111-1111-1111-111111111111",
       settings,
       capabilities,
-      indexedEmbedding: {
-        provider: "local",
-        model: "multilingual-e5-small",
-        dimensions: 384,
-      },
+      indexedEmbedding: words
+        ? null
+        : {
+            provider: "local",
+            model: "multilingual-e5-small",
+            dimensions: 384,
+          },
       entityGraph,
       hostedAllowed,
       installed: [],
+      translates,
     }),
   );
 
 describe("RagSettingsForm", () => {
+  it("says which settings change nothing for now", () => {
+    const missing = form({}, false, null, { translates: false, words: true });
+    expect(missing).toContain("Ahora solo lo hace quien pregunta desde");
+    expect(missing).toContain("no hay peso del significado que repartir");
+    const everything = form({});
+    expect(everything).not.toContain("Ahora solo lo hace quien pregunta");
+    expect(everything).not.toContain("no hay peso del significado");
+  });
+
   it("labels every control and ties it to its help", () => {
     const html = form({
       embedding: {

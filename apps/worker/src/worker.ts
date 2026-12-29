@@ -118,6 +118,10 @@ import {
   pagesToRead,
   planWithPagesToLookAt,
 } from "./page-reading.js";
+import {
+  closeProposalsWithNothingNew,
+  takeUpLateModels,
+} from "./late-models.js";
 import { completeWaitingRelations } from "./relation-completion.js";
 import { runSourceClassificationPass } from "./source-classification.js";
 import { runThemeDetectionPass, runThemeReportPass } from "./theme-reports.js";
@@ -239,6 +243,7 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     authorEmail,
   };
   // One after the other: all may complete the same proposal.
+  await takeUpLateModels(db, drafts);
   await completeWaitingImages(db, objects, drafts);
   await completeWaitingPages(db, objects, {
     ...drafts,
@@ -247,6 +252,7 @@ async function runSourceAnalysisIfDue(): Promise<void> {
       process.env.AKP_EXTRACTOR_TOKEN ?? "local-extractor-development-token",
   });
   await completeWaitingRelations(db, drafts);
+  await closeProposalsWithNothingNew(db);
   // A full batch suggests more pending work: continue on the next idle tick.
   if (
     screening.screened >= 5 ||
@@ -1130,16 +1136,27 @@ async function processJob(
         }),
       ),
     );
-    const compilation = { ...compilationStage.metadata, madeInert };
-    if (
+    const sameAsDocument = Boolean(
       readAgain &&
       known &&
-      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? "") &&
-      // The same text can still bring the relations nobody had looked for.
+      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? ""),
+    );
+    const compilation = {
+      ...compilationStage.metadata,
+      madeInert,
+      ...(sameAsDocument ? { sameAsDocument } : {}),
+    };
+    if (
+      sameAsDocument &&
+      known &&
+      // The same text can still bring the relations nobody had looked for,
+      // or what a model will say of its pictures and pages.
       (known.has_relations ||
         !["PROPOSED", "WAITING"].includes(
           compilation.relationExtraction?.status ?? "",
-        ))
+        )) &&
+      compilation.imageReading?.status !== "WAITING" &&
+      compilation.pageReading?.status !== "WAITING"
     ) {
       await updateState(
         id,

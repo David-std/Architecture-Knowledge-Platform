@@ -590,6 +590,7 @@ export function registerSearchRoutes(
         alsoAs: parsed.data.alsoAs,
         order: found,
         confirmed: new Set(confirmedHits),
+        alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
       });
       const readMs = performance.now() - readStart;
       retrievalWarnings.push(...reading.warnings);

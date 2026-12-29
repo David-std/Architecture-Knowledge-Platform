@@ -105,6 +105,14 @@ describe("the words of a question", () => {
     expect(read.suggestion?.query).toBe("monto nuevo");
   });
 
+  it("offers nothing for a word that only builds the question", async () => {
+    const read = await understandQuery("What is the plan?", {
+      ...readingOf(["That is the plan of the month."]),
+      isRealWord: () => true,
+    });
+    expect(read).toMatchObject({ corrections: [], suggestion: null });
+  });
+
   it("offers the usual word for a slip that a scan left in a document", async () => {
     const many = Array.from({ length: 30 }, () => "La política de cobro");
     const read = await understandQuery(

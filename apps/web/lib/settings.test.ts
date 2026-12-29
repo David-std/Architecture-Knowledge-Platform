@@ -3,6 +3,7 @@ import {
   localModelValue,
   errorCode,
   isSuccessCode,
+  modelWork,
   modelRoleFromForm,
   resultMessage,
 } from "./settings";
@@ -96,9 +97,61 @@ describe("result wording", () => {
   });
 
   it("separates success from failure and explains unknown codes", () => {
-    expect(isSuccessCode("MODEL_DIGEST_MATCHES")).toBe(true);
+    expect(isSuccessCode("MODEL_ANSWERS")).toBe(true);
     expect(isSuccessCode("CREDENTIAL_MISSING")).toBe(false);
     expect(resultMessage("SOMETHING_NEW")).toContain("SOMETHING_NEW");
     expect(resultMessage(undefined)).toBeNull();
+  });
+});
+
+describe("whether the model of a task does its work", () => {
+  const state = {
+    lastOkAt: null,
+    lastFailedAt: null,
+    lastError: null,
+    waiting: 0,
+    waitingSince: null,
+    lastAnsweredAt: null,
+    without: 0,
+  };
+  const service = {
+    providerKind: "ANTHROPIC" as const,
+    model: "m",
+    credentialEnv: "STORED_X",
+  };
+  const ago = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString();
+
+  it("is said from its last call", () => {
+    expect(modelWork(null, state)).toBeNull();
+    expect(modelWork(service, state)?.tone).toBe("quiet");
+    expect(modelWork(service, { ...state, lastOkAt: ago(5) })).toEqual({
+      tone: "ok",
+      text: "Trabajó bien hace 5 min.",
+    });
+    expect(
+      modelWork(service, {
+        ...state,
+        lastOkAt: ago(5),
+        lastFailedAt: ago(2),
+        lastError: "MODEL_PROVIDER_402",
+      }),
+    ).toEqual({
+      tone: "attention",
+      text: "Falló hace 2 min: falta saldo en el servicio.",
+    });
+  });
+
+  it("is what waits, when assistants do it", () => {
+    const assistant = {
+      providerKind: "ASSISTANT" as const,
+      model: "assistant" as const,
+    };
+    const waits = modelWork(assistant, { ...state, waiting: 7 });
+    expect(waits?.tone).toBe("attention");
+    expect(waits?.text).toContain("Hay 7 trabajos esperando.");
+    expect(
+      modelWork(assistant, { ...state, lastAnsweredAt: ago(60) })?.text,
+    ).toBe("Nada pendiente. El último lo hizo un asistente hace 1 h.");
   });
 });

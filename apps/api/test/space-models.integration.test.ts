@@ -163,12 +163,12 @@ describe("the models of a space, chosen in the console", () => {
     expect(variable.body.code).toBe("ENDPOINT_NOT_ALLOWED");
   });
 
-  it("offers only the tasks that this server does", async () => {
+  it("offers every task, the Evidence Reader too", async () => {
     const { roles } = (await call("GET", `/v1/spaces/${spaceId}/model-roles`))
       .body;
     const names = roles.map(({ role }: { role: string }) => role);
     expect(names).toContain("QUERY_TRANSLATOR");
-    expect(names).not.toContain("EVIDENCE_READER");
+    expect(names).toContain("EVIDENCE_READER");
   });
 
   it("lets the assistant take every task that can wait", async () => {

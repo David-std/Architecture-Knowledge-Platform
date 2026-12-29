@@ -985,6 +985,7 @@ export function registerContextRoutes(
         retrievalWarnings.push(...readerRanked.warnings);
         const reading = await readPassages(requestDependencies.passageReader, {
           question: scopedRequest.query,
+          alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
           order: readerRanked.hits,
           confirmed: new Set(
             readerRanked.hits.filter((hit) =>

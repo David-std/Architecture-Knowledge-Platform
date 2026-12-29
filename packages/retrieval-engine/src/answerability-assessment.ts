@@ -162,8 +162,8 @@ export interface RetrievalRuntimeDependencies {
   readerRankingMode?: ReaderRankingMode;
   /**
    * Resolves the Reader one request runs with: the space's EVIDENCE_READER
-   * model and the knowledge base's read-passage budget. Absent when the
-   * deployment runs no Reader or one was injected.
+   * model, also where the deployment has no Reader of its own, and the
+   * knowledge base's read-passage budget. Absent when one was injected.
    */
   resolveRequestReader?: (input: {
     spaceId: string;
@@ -177,7 +177,7 @@ export interface RetrievalRuntimeDependencies {
 export type RequestReaderOverrides = Partial<
   Pick<
     RetrievalRuntimeDependencies,
-    "evidenceVerifier" | "evidenceAdmissionPipeline"
+    "evidenceVerifier" | "evidenceAdmissionPipeline" | "evidenceVerifierMode"
   >
 >;
 

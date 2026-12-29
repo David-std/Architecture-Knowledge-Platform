@@ -2990,7 +2990,7 @@ paths:
       x-akp-command: model verify
       x-akp-command-summary: "Try the model of a task"
       x-akp-permission: admin
-      summary: Check a choice can run here without sending knowledge
+      summary: Ask a choice one small question, without sending knowledge
       requestBody:
         required: true
         content:
@@ -3014,16 +3014,61 @@ paths:
                     type: string
                     enum:
                       [
-                        CREDENTIAL_PRESENT,
+                        ASSISTANT_WHEN_CONNECTED,
                         CREDENTIAL_MISSING,
-                        MODEL_DIGEST_MATCHES,
+                        ENDPOINT_NOT_ALLOWED,
+                        MODEL_ANSWERS,
+                        MODEL_ANSWER_NOT_JSON,
+                        MODEL_CANNOT_SEE_PICTURES,
+                        MODEL_DID_NOT_ANSWER,
                         MODEL_DIGEST_MISMATCH,
+                        MODEL_KEY_REFUSED,
+                        MODEL_NOT_IN_SERVICE,
                         MODEL_NOT_INSTALLED,
+                        MODEL_SEES_PICTURES,
                         PROVIDER_UNREACHABLE,
                       ]
         "400": { description: Invalid or unsafe setting }
         "403": { description: No admin permission }
         "404": { description: Space or role not found }
+  /v1/spaces/{spaceId}/model-roles/{role}/read-again:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { type: string, enum: [IMAGE_READER, RELATION_EXTRACTOR] },
+        }
+    post:
+      tags: [Governance]
+      operationId: readAgainForModelRole
+      x-akp-command: model read-again
+      x-akp-command-summary: "Give a new model the documents read without it"
+      x-akp-permission: admin
+      x-akp-governance-action: source:submit
+      summary: Read again the approved documents that went on without the work of a task
+      description: >-
+        At most 200 for each request. What the model adds becomes a proposal
+        over each document; proposals that still wait get its work by
+        themselves.
+      responses:
+        "202":
+          description: How many documents will be read again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asked]
+                properties: { asked: { type: integer, minimum: 0 } }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
+        "409": { description: Nobody was chosen for that task }
   /v1/vaults/{vaultId}:
     parameters:
       - {
@@ -9784,8 +9829,28 @@ components:
           items:
             type: object
             required:
-              [role, setting, source, credentialPresent, residencyAllowed]
+              [
+                role,
+                setting,
+                source,
+                credentialPresent,
+                residencyAllowed,
+                state,
+              ]
             properties:
+              state:
+                type: [object, "null"]
+                description: >-
+                  Whether the model in use answers, the work that waits for
+                  assistants and the documents that went on without the task
+                properties:
+                  lastOkAt: { type: [string, "null"], format: date-time }
+                  lastFailedAt: { type: [string, "null"], format: date-time }
+                  lastError: { type: [string, "null"] }
+                  waiting: { type: integer, minimum: 0 }
+                  waitingSince: { type: [string, "null"], format: date-time }
+                  lastAnsweredAt: { type: [string, "null"], format: date-time }
+                  without: { type: integer, minimum: 0 }
               role: { $ref: "#/components/schemas/ModelRole" }
               setting:
                 oneOf:

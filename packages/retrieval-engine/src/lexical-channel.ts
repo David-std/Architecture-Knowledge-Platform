@@ -62,6 +62,10 @@ export async function collectExactRows(context: ChannelContext) {
   return exact;
 }
 
+/** Every word is somewhere in the document, and not in one place of it. */
+const isSpreadOverTheDocument = (row: LexicalSearchRow): boolean =>
+  row.match_reason?.endsWith("lexical:body-terms") === true;
+
 /**
  * The lexical channel: every-term matches, assertion recall, BM25 units and
  * the opt-in bounded unit recall, for the original query and its variants.
@@ -206,9 +210,15 @@ export async function collectLexicalRows(
       }
     }
   }
-  const strictLexicalRows = mergeLexicalRows(lexicalRows).slice(
+  const wholeQuestionRows = mergeLexicalRows(lexicalRows).slice(
     0,
     internalCandidateLimit,
+  );
+  // A document can have every word of the question spread over sections that
+  // have nothing to do with it: it follows the passages that speak of it.
+  const spreadRows = wholeQuestionRows.filter(isSpreadOverTheDocument);
+  const strictLexicalRows = wholeQuestionRows.filter(
+    (row) => !isSpreadOverTheDocument(row),
   );
   const strictLexicalKeys = new Set(strictLexicalRows.map(lexicalRowKey));
   const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
@@ -239,6 +249,7 @@ export async function collectLexicalRows(
       ...directAssertionRecallRows,
       ...bm25LexicalRows,
       ...additionalUnitRows,
+      ...spreadRows.filter((row) => !precedingKeys.has(lexicalRowKey(row))),
     ],
   };
   recordRetrievalCandidates("lexical", lexical.rows.length);

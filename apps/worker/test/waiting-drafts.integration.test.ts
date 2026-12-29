@@ -18,6 +18,10 @@ import {
   type PageReadingMetadata,
   type PageToRead,
 } from "../src/page-reading.js";
+import {
+  closeProposalsWithNothingNew,
+  takeUpLateModels,
+} from "../src/late-models.js";
 import { completeWaitingRelations } from "../src/relation-completion.js";
 import { proposeEntityRelations } from "../src/relation-extraction.js";
 
@@ -296,7 +300,7 @@ describe.skipIf(!databaseUrl)("what an ingested picture shows", () => {
 
 describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
   const book = randomUUID();
-  const content = `---\nid: SRC-BOOK\ntitle: Book\nsource_id: ${book}\nlook_at_pages: {"READ_WITH_DOUBTS":[2],"NO_TEXT":[3]}\n---\n\n# Book\n\n## Machine extract\n\n<!-- akp-locator: page=1 -->\nRight.\n\n<!-- akp-locator: page=2 -->\nTota1 l20 eur.\n\n<!-- akp-locator: page=3 -->\nWriting that could not be read.\n\n## Extraction uncertainty\n\nDraft.\n`;
+  const content = `---\nid: SRC-BOOK\ntitle: Book\nsource_id: ${book}\nlook_at_pages: {"NO_TEXT":[3],"READ_WITH_DOUBTS":[2]}\n---\n\n# Book\n\n## Machine extract\n\n<!-- akp-locator: page=1 -->\nRight.\n\n<!-- akp-locator: page=2 -->\nTota1 l20 eur.\n\n<!-- akp-locator: page=3 -->\nWriting that could not be read.\n\n## Extraction uncertainty\n\nDraft.\n`;
   const asked: PageToRead[] = [
     { page: 3, found: "UNREADABLE", text: "" },
     { page: 2, found: "DOUBTFUL", text: "Tota1 l20 eur." },
@@ -446,7 +450,7 @@ describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
     ].map((part) => change.content.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((one, two) => one - two)).toEqual(order);
-    expect(change.content).toContain('look_at_pages: {"PICTURE":[3]}');
+    expect(change.content).toContain('look_at_pages: {"MORE_THAN_TEXT":[3]}');
     expect(change.reasons.at(-1)).toContain("pages 3, 2");
     expect(await pass()).toEqual({ completed: 0, empty: 0 });
   });
@@ -459,13 +463,34 @@ describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
       identity: { providerKind: "ANTHROPIC", model: "some-model" },
       complete: async (_system, user, _schema, image) => {
         seen.push(image!.data);
-        if (image!.data === "page 3") throw new Error("NO_ANSWER");
+        if (image!.data === "page 3") throw new Error("MODEL_PROVIDER_503");
         expect(user).toContain("Tota1 l20 eur.");
         return { textIsRight: true, text: "", lookAtPage: false };
       },
     };
+    // A service that is down for a while is asked again later, and the other
+    // pages do not wait for it.
+    expect(await pass(() => model)).toEqual({ completed: 0, empty: 1 });
     expect(await pass(() => model)).toEqual({ completed: 1, empty: 0 });
     expect(seen).toEqual(["page 3", "page 2"]);
+    expect((await draftOf(id)).reading).toMatchObject({
+      status: "WAITING",
+      pages: [
+        { page: 3, tries: 1 },
+        { page: 2, outcome: "RIGHT" },
+      ],
+    });
+    expect(await pass(() => model)).toEqual({ completed: 0, empty: 0 });
+    for (let tries = 1; tries <= 4; tries += 1) {
+      await db.pool.query(
+        `update reviews set impact_manifest=jsonb_set(impact_manifest,
+           '{compilation,pageReading,pages,0,nextAt}',
+           to_jsonb('2020-01-01T00:00:00Z'::text)) where id=$1`,
+        [id],
+      );
+      await pass(() => model);
+    }
+    expect(seen.length).toBe(6);
     const { change, reading } = await draftOf(id);
     expect(reading).toMatchObject({
       status: "NONE",
@@ -477,7 +502,7 @@ describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
     // The one nobody could read still has to be looked at.
     expect(change.content).toBe(
       content.replace(
-        '{"READ_WITH_DOUBTS":[2],"NO_TEXT":[3]}',
+        '{"NO_TEXT":[3],"READ_WITH_DOUBTS":[2]}',
         '{"NO_TEXT":[3]}',
       ),
     );
@@ -495,6 +520,163 @@ describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
         { page: 2, found: "DOUBTFUL" },
       ],
     });
+  });
+});
+
+describe.skipIf(!databaseUrl)("a model chosen after the proposal", () => {
+  const scan = randomUUID();
+  const hash = `${"e".repeat(32)}${scan.replaceAll("-", "")}`;
+  const options = () => ({
+    repositoryPath: repository,
+    repositoryKey: repositoryPublicationKey(repository),
+    authorName: "t",
+    authorEmail: "t@example.test",
+  });
+  const compilationOf = async (id: string) =>
+    (await read(id)).impact_manifest.compilation;
+  const locator = { kind: "source" as const, source_hash: hash, path: "x" };
+
+  async function review(compilation: object): Promise<string> {
+    const id = randomUUID();
+    const jobId = randomUUID();
+    const artifactId = randomUUID();
+    await db.pool.query(
+      `insert into sources(id,space_id,vault_id,source_uri,media_type,sha256,
+         object_key,title,byte_size)
+       values($1,$2,$3,'x','application/pdf',$4,'k','Scan.pdf',3)
+       on conflict do nothing`,
+      [scan, spaceId, vaultId, hash],
+    );
+    const page = (number: number, status: string) => ({
+      page: number,
+      locator: { ...locator, kind: "page", page: number },
+      metadata: { status },
+    });
+    await db.pool.query(
+      `insert into source_artifacts(id,source_id,kind,object_key,source_hash,
+         extractor,extractor_version,quality,artifact_schema_version,
+         configuration_hash,structured_content_hash,document_artifact,
+         source_markdown,source_markdown_hash,source_markdown_renderer_version)
+       values($1,$2,'document-artifact','k',$3,'rapidocr',$6,'HIGH','1.0',
+              $3,$3,$4,$5,
+              encode(sha256(convert_to($5,'UTF8')),'hex'),'1.0')`,
+      [
+        artifactId,
+        scan,
+        hash,
+        JSON.stringify({
+          source_id: scan,
+          source_hash: hash,
+          media_type: "application/pdf",
+          extractor: "rapidocr",
+          extractor_version: artifactId,
+          configuration: {},
+          pages: [page(1, "READ"), page(2, "DOUBTFUL")],
+          blocks: [
+            {
+              id: "b",
+              kind: "paragraph",
+              text: "Tota1 l20 eur.",
+              locator: { ...locator, kind: "paragraph", page: 2 },
+            },
+          ],
+        }),
+        text,
+        artifactId,
+      ],
+    );
+    await db.pool.query(
+      `insert into ingest_jobs(id,space_id,vault_id,state,source_uri,payload,stage_outputs)
+       values($1,$2,$3,'REVIEW_REQUIRED','x','{}'::jsonb,$4::jsonb)`,
+      [
+        jobId,
+        spaceId,
+        vaultId,
+        JSON.stringify({
+          sourceId: scan,
+          extracted: { source_artifact_id: artifactId },
+        }),
+      ],
+    );
+    await db.pool.query(
+      `insert into reviews(id,space_id,vault_id,branch_name,base_commit,
+         head_commit,status,impact_manifest,validation_report,created_at)
+       values($1,$2,$3,'b','c','d','PENDING',$4::jsonb,'{}'::jsonb,
+              now()-interval '1 hour')`,
+      [
+        id,
+        spaceId,
+        vaultId,
+        JSON.stringify({ ...plan, sourceId: scan, jobId, compilation }),
+      ],
+    );
+    return id;
+  }
+
+  it("does its work on it, once, without adding the file again", async () => {
+    await db.pool.query("delete from space_model_roles where space_id=$1", [
+      spaceId,
+    ]);
+    const id = await review({
+      pageReading: {
+        status: "NOT_CONFIGURED",
+        pages: [{ page: 2, found: "DOUBTFUL" }],
+      },
+    });
+    expect(await takeUpLateModels(db, options())).toEqual({ taken: 0 });
+    await db.pool.query(
+      `insert into space_model_roles(space_id,role,provider_kind,model)
+       values($1,'IMAGE_READER','ASSISTANT','assistant'),
+             ($1,'RELATION_EXTRACTOR','ASSISTANT','assistant')`,
+      [spaceId],
+    );
+    expect(await takeUpLateModels(db, options())).toEqual({ taken: 1 });
+    const { pageReading, relationExtraction } = await compilationOf(id);
+    expect(pageReading).toMatchObject({
+      status: "WAITING",
+      pages: [{ page: 2, found: "DOUBTFUL" }],
+    });
+    expect(relationExtraction.status).toBe("WAITING");
+    const tasks = await db.pool.query(
+      "select material from model_tasks where id=any($1::uuid[]) order by role",
+      [[pageReading.pages[0].taskId, relationExtraction.taskId]],
+    );
+    expect(tasks.rows[0].material).toContain("Tota1 l20 eur.");
+    expect(tasks.rows[1].material).toContain(text);
+    expect(await takeUpLateModels(db, options())).toEqual({ taken: 0 });
+    // A model that could not be used is tried again when the choice changes.
+    await db.pool.query(
+      `update reviews set impact_manifest=jsonb_set(impact_manifest,
+         '{compilation,relationExtraction,status}','"FAILED"') where id=$1`,
+      [id],
+    );
+    expect(await takeUpLateModels(db, options())).toEqual({ taken: 0 });
+    await db.pool.query(
+      "update space_model_roles set updated_at=now()+interval '1 second' where space_id=$1",
+      [spaceId],
+    );
+    expect(await takeUpLateModels(db, options())).toEqual({ taken: 1 });
+  });
+
+  afterAll(() =>
+    db.pool.query(
+      "delete from space_model_roles where space_id=$1 and role='IMAGE_READER'",
+      [spaceId],
+    ),
+  );
+
+  it("leaves nothing to review when it had nothing to add", async () => {
+    const waits = await review({
+      sameAsDocument: true,
+      pageReading: { status: "WAITING", pages: [] },
+    });
+    const same = await review({
+      sameAsDocument: true,
+      pageReading: { status: "NONE", pages: [] },
+    });
+    expect(await closeProposalsWithNothingNew(db)).toEqual({ closed: 1 });
+    expect((await read(same)).status).toBe("REJECTED");
+    expect((await read(waits)).status).toBe("PENDING");
   });
 });
 

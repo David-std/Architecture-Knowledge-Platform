@@ -85,7 +85,8 @@ interface SearchHit {
   citations: string[];
   warnings?: string[];
   /** Its text may not say what the original shows, and why. */
-  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
+  lookAtOriginal?:
+    "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
   fusionContributions?: FusionContribution[];
 }
 

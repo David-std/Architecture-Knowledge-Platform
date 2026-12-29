@@ -24,6 +24,11 @@ export interface EvidenceReaderRuntimeConfig {
   structuredResponseSchema: boolean;
 }
 
+export type EvidenceReaderDefaults = Omit<
+  EvidenceReaderRuntimeConfig,
+  "baseUrl" | "model" | "apiKey"
+>;
+
 export type EvidenceVerifierMode = "SHADOW" | "ENFORCE" | "LAYERED";
 
 export interface ApiRuntimeConfig {
@@ -40,6 +45,8 @@ export interface ApiRuntimeConfig {
   evidenceAdmissionMinDistinctDocuments: number;
   evidenceAdmissionAbstainOnConflict: boolean;
   evidenceReader: EvidenceReaderRuntimeConfig | null;
+  /** How a Reader reads, for the spaces that choose one where none is set. */
+  evidenceReaderDefaults: EvidenceReaderDefaults;
   /**
    * Deployment default of Reader-informed ranking (AKP_EVIDENCE_READER_RANKING_MODE,
    * OFF until measured); a knowledge base's `reader.rankingMode` overrides it.
@@ -233,6 +240,91 @@ function rejectRenamedSettings(env: NodeJS.ProcessEnv): void {
   }
 }
 
+function readerDefaults(env: NodeJS.ProcessEnv): EvidenceReaderDefaults {
+  const rawEffort = env.AKP_EVIDENCE_READER_REASONING_EFFORT?.trim() ?? "";
+  if (
+    rawEffort &&
+    !["none", "minimal", "low", "medium", "high"].includes(rawEffort)
+  ) {
+    throw new Error(
+      "AKP_EVIDENCE_READER_REASONING_EFFORT must be none, minimal, low, medium or high.",
+    );
+  }
+  const shortlistStrategy =
+    env.AKP_EVIDENCE_READER_SHORTLIST_STRATEGY ?? "score";
+  if (
+    shortlistStrategy !== "score" &&
+    shortlistStrategy !== "document-diverse"
+  ) {
+    throw new Error(
+      "AKP_EVIDENCE_READER_SHORTLIST_STRATEGY must be score or document-diverse",
+    );
+  }
+  const shortlistSize = integerSetting(
+    env,
+    "AKP_EVIDENCE_READER_SHORTLIST",
+    4,
+    1,
+    16,
+  );
+  const defaults: EvidenceReaderDefaults = {
+    shortlistStrategy,
+    confirmQuoteSufficiency: booleanSetting(
+      env,
+      "AKP_EVIDENCE_READER_CONFIRM_QUOTE",
+      true,
+    ),
+    retryUnboundValueOnce: booleanSetting(
+      env,
+      "AKP_EVIDENCE_READER_RETRY_UNBOUND_VALUE_ONCE",
+      false,
+    ),
+    shortlistSize,
+    adaptiveMaxCandidates: integerSetting(
+      env,
+      "AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES",
+      shortlistSize,
+      shortlistSize,
+      64,
+    ),
+    timeoutMs: integerSetting(
+      env,
+      "AKP_EVIDENCE_READER_TIMEOUT_MS",
+      30_000,
+      1_000,
+      300_000,
+    ),
+    maxOutputTokens: integerSetting(
+      env,
+      "AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS",
+      256,
+      16,
+      16_384,
+    ),
+    reasoningEffort: rawEffort
+      ? (rawEffort as EvidenceReaderRuntimeConfig["reasoningEffort"])
+      : null,
+    // Some OpenAI-compatible hosts reject `response_format`; replies are
+    // parsed and source-bound either way.
+    jsonResponseFormat: booleanSetting(
+      env,
+      "AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT",
+      true,
+    ),
+    structuredResponseSchema: booleanSetting(
+      env,
+      "AKP_EVIDENCE_READER_STRUCTURED_OUTPUTS",
+      false,
+    ),
+  };
+  if (defaults.structuredResponseSchema && !defaults.jsonResponseFormat) {
+    throw new Error(
+      "AKP_EVIDENCE_READER_STRUCTURED_OUTPUTS requires AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT=true",
+    );
+  }
+  return defaults;
+}
+
 export function loadApiRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): ApiRuntimeConfig {
@@ -273,6 +365,7 @@ export function loadApiRuntimeConfig(
     );
   }
 
+  const evidenceReaderDefaults = readerDefaults(env);
   let evidenceReader: EvidenceReaderRuntimeConfig | null = null;
   if (evidenceVerifierProvider === "cross-encoder-reader") {
     const baseUrl = env.AKP_EVIDENCE_READER_BASE_URL?.trim();
@@ -282,93 +375,12 @@ export function loadApiRuntimeConfig(
         "AKP_EVIDENCE_READER_BASE_URL and AKP_EVIDENCE_READER_MODEL are required when the cross-encoder reader verifier is enabled.",
       );
     }
-    const rawEffort = env.AKP_EVIDENCE_READER_REASONING_EFFORT?.trim() ?? "";
-    if (
-      rawEffort &&
-      !["none", "minimal", "low", "medium", "high"].includes(rawEffort)
-    ) {
-      throw new Error(
-        "AKP_EVIDENCE_READER_REASONING_EFFORT must be none, minimal, low, medium or high.",
-      );
-    }
-    const shortlistStrategy =
-      env.AKP_EVIDENCE_READER_SHORTLIST_STRATEGY ?? "score";
-    if (
-      shortlistStrategy !== "score" &&
-      shortlistStrategy !== "document-diverse"
-    ) {
-      throw new Error(
-        "AKP_EVIDENCE_READER_SHORTLIST_STRATEGY must be score or document-diverse",
-      );
-    }
-    const shortlistSize = integerSetting(
-      env,
-      "AKP_EVIDENCE_READER_SHORTLIST",
-      4,
-      1,
-      16,
-    );
     evidenceReader = {
+      ...evidenceReaderDefaults,
       baseUrl,
       model,
-      shortlistStrategy,
-      confirmQuoteSufficiency: booleanSetting(
-        env,
-        "AKP_EVIDENCE_READER_CONFIRM_QUOTE",
-        true,
-      ),
-      retryUnboundValueOnce: booleanSetting(
-        env,
-        "AKP_EVIDENCE_READER_RETRY_UNBOUND_VALUE_ONCE",
-        false,
-      ),
       apiKey: env.AKP_EVIDENCE_READER_API_KEY?.trim() || null,
-      shortlistSize,
-      adaptiveMaxCandidates: integerSetting(
-        env,
-        "AKP_EVIDENCE_READER_ADAPTIVE_MAX_CANDIDATES",
-        shortlistSize,
-        shortlistSize,
-        64,
-      ),
-      timeoutMs: integerSetting(
-        env,
-        "AKP_EVIDENCE_READER_TIMEOUT_MS",
-        30_000,
-        1_000,
-        300_000,
-      ),
-      maxOutputTokens: integerSetting(
-        env,
-        "AKP_EVIDENCE_READER_MAX_OUTPUT_TOKENS",
-        256,
-        16,
-        16_384,
-      ),
-      reasoningEffort: rawEffort
-        ? (rawEffort as EvidenceReaderRuntimeConfig["reasoningEffort"])
-        : null,
-      // Some OpenAI-compatible hosts reject `response_format`; replies are
-      // parsed and source-bound either way.
-      jsonResponseFormat: booleanSetting(
-        env,
-        "AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT",
-        true,
-      ),
-      structuredResponseSchema: booleanSetting(
-        env,
-        "AKP_EVIDENCE_READER_STRUCTURED_OUTPUTS",
-        false,
-      ),
     };
-    if (
-      evidenceReader.structuredResponseSchema &&
-      !evidenceReader.jsonResponseFormat
-    ) {
-      throw new Error(
-        "AKP_EVIDENCE_READER_STRUCTURED_OUTPUTS requires AKP_EVIDENCE_READER_JSON_RESPONSE_FORMAT=true",
-      );
-    }
   }
 
   const rawRankingMode = env.AKP_EVIDENCE_READER_RANKING_MODE?.trim() || "OFF";
@@ -447,6 +459,7 @@ export function loadApiRuntimeConfig(
       false,
     ),
     evidenceReader,
+    evidenceReaderDefaults,
     queryTransformProvider: transformProvider,
     bgeRerankEnabled: booleanSetting(env, "AKP_BGE_RERANK_ENABLED", false),
     passageReaderEnabled: booleanSetting(
