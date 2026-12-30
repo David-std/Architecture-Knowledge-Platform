@@ -746,16 +746,17 @@ Docling and the visual channel download model weights on first use; AKP requests
 
 Each page of a PDF is read on its own: by its text, or by recognition when it has none or its text is broken ([ADR 0010](../adr/0010-reading-pages-one-by-one.md)). The settings, of the extractor unless it says another:
 
-| Setting                   | Default                      | Effect                                                                                                                                                  |
-| ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AKP_OCR_ENGINE`          | `rapidocr`                   | `tesseract` reads with Tesseract instead. It is also used where RapidOCR is not installed.                                                              |
-| `AKP_OCR_WORKERS`         | one per processor, 4 at most | Pages read at the same time. Each one takes a processor and about 700 MB.                                                                               |
-| `AKP_OCR_NOTES_DIR`       | the temporary folder         | Where the pages already read are kept until the document ends, so that a long one goes on where it was. They are deleted at the end, or after two days. |
-| `AKP_PAGE_READINGS_MAX`   | 60                           | Of the worker: pages of a document, the worst first, that the model of the "Image reader" task reads again. 0 turns the second look off.                |
-| `AKP_VISUAL_MATCH_MARGIN` | 0.07                         | Of the API: how much more than a plain page of words an image has to look like the question. Higher shows fewer pictures.                               |
-| `AKP_EXTRACTOR_EXTRAS`    | `visual`                     | What the extractor image is built with. Empty leaves out the search by image; then also set `AKP_VISUAL_ENABLED=false`.                                 |
+| Setting                   | Default                           | Effect                                                                                                                                                  |
+| ------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AKP_OCR_ENGINE`          | `rapidocr`                        | `tesseract` reads with Tesseract instead. It is also used where RapidOCR is not installed.                                                              |
+| `AKP_OCR_WORKERS`         | one per processor, 4 at most      | Pages read at the same time. Each one takes a processor and about 700 MB.                                                                               |
+| `AKP_MODEL_THREADS`       | half of the processors, 4 at most | Of the extractor, the API and the worker: processors that each local model (images, vectors, reader of passages, reordering) takes at a time.           |
+| `AKP_OCR_NOTES_DIR`       | the temporary folder              | Where the pages already read are kept until the document ends, so that a long one goes on where it was. They are deleted at the end, or after two days. |
+| `AKP_PAGE_READINGS_MAX`   | 60                                | Of the worker: pages of a document, the worst first, that the model of the "Image reader" task reads again. 0 turns the second look off.                |
+| `AKP_VISUAL_MATCH_MARGIN` | 0.07                              | Of the API: how much more than a plain page of words an image has to look like the question. Higher shows fewer pictures.                               |
+| `AKP_EXTRACTOR_EXTRAS`    | `visual`                          | What the extractor image is built with. Empty leaves out the search by image; then also set `AKP_VISUAL_ENABLED=false`.                                 |
 
-The first start of the image downloads the visual encoder (about 1.5 GB) to the volume `akp_extractor_models`. Meanwhile documents are read and searched by their words, and `VISUAL_MODEL_LOADING` says that the images are not ready; the worker tries again on its own.
+The first start of the image downloads the visual encoder (about 1.5 GB) to the volume `akp_extractor_models`. Meanwhile documents are read and searched by their words, and `VISUAL_MODEL_LOADING` says that the images are not ready. The worker tries again those of a document that failed, after 2 minutes, 10, an hour and six.
 
 A source that was read badly, or read before the reader improved, is read again with "Volver a leer" on its page, `akp source read-again <source>` or `POST /v1/sources/{id}/read-again`. The stored original is used, a changed text becomes a proposal over the same document, and an equal one ends as `NO_MATERIAL`.
 

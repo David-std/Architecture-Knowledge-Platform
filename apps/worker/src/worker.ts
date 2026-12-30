@@ -2,6 +2,7 @@ import { loadRepositoryEnvironment } from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
+  retryVisualPages,
   pagesToSee,
   visualEmbeddingEnabled,
 } from "./visual-pages.js";
@@ -253,6 +254,12 @@ async function runSourceAnalysisIfDue(): Promise<void> {
   });
   await completeWaitingRelations(db, drafts);
   await closeProposalsWithNothingNew(db);
+  if (visualEmbeddingEnabled())
+    await retryVisualPages(db, objects, {
+      extractorUrl: process.env.AKP_VISUAL_URL ?? extractorUrl,
+      extractorToken:
+        process.env.AKP_EXTRACTOR_TOKEN ?? "local-extractor-development-token",
+    });
   // A full batch suggests more pending work: continue on the next idle tick.
   if (
     screening.screened >= 5 ||

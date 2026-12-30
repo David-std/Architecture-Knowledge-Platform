@@ -4042,6 +4042,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/worker/test/visual-pages-retry.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/worker/test/visual-pages.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -4813,6 +4818,11 @@
     },
     {
       "path": "db/migrations/144_model_role_uses.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/145_visual_pages_tried_again.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -7912,6 +7922,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/model-threads.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/ngraph-community.d.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8248,6 +8263,11 @@
     },
     {
       "path": "packages/retrieval/test/markdown-visible-source.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/model-threads.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

@@ -17,13 +17,15 @@ Added:
 - The Evidence Reader is chosen like any other model, without settings of the server: the model a space chooses reads the first passages of each search and confirms only those that answer.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
-**Upgrade:** migrations 142, 143 and 144. A space that had chosen an Evidence Reader on a server without one starts using it.
+**Upgrade:** migrations 142 to 145. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 
 - A model chosen, or changed, while a proposal waited for its review did nothing for it. It now reads the pages, pictures and relations of the proposals that wait, and "Volver a leer" gives an approved document to a model chosen later.
 - A model that could not be reached once left its page or picture without reading for good. It is asked again after 2 minutes, 10, an hour and six, and the review says when it did not manage and which pages it corrected.
 - A long page rewritten by a hosted model or by Ollama could be cut short.
+- The models that run on this computer (images, vectors, the reader of passages) took every processor, and the computer could hardly be used while a book was read. Each takes half of them now, four at most; `AKP_MODEL_THREADS` sets another number.
+- The images of a document whose reader was busy, starting or stopped are prepared later, with the same waits. They were tried once, and the document could not be found by what it shows.
 - A model that its service or its Ollama does not have is refused when it is chosen (422 `MODEL_NOT_IN_SERVICE`, `MODEL_NOT_INSTALLED`, `MODEL_DIGEST_MISMATCH`), and the settings of a base say which of them change nothing for now.
 - A long document that has the words of a question spread over sections about something else no longer goes before the passage that answers it.
 - Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.

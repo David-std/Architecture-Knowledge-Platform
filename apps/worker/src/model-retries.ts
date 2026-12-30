@@ -1,5 +1,5 @@
 /** How long to wait after each call to a model that went wrong, in minutes. */
-const WAITS = [2, 10, 60, 360];
+export const WAITS = [2, 10, 60, 360] as const;
 
 /**
  * When to call again after so many failures, or null to give it up. A model
