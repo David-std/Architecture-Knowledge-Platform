@@ -377,6 +377,12 @@ integration("real multilingual semantic retrieval", () => {
         });
         const query =
           "¿Cómo puede un estudiante cancelar su matrícula universitaria antes de la fecha límite?";
+        // As it reaches the check: the question is also said in the language of
+        // the documents, by the translator or by the assistant that asks. The
+        // rules compare words, and no longer keep a list of translations.
+        const alsoAs = [
+          "How can a student cancel their university enrollment before the deadline?",
+        ];
         let targetComparisonPool:
           Parameters<typeof assessRetrievalAnswerability>[0] | undefined;
         const targetRetrievalStarted = performance.now();
@@ -467,7 +473,7 @@ integration("real multilingual semantic retrieval", () => {
           limitedAnswerabilityPool,
           query,
           {},
-          { comparisonHits: limitedAnswerabilityPool },
+          { comparisonHits: limitedAnswerabilityPool, alsoAs },
         );
         const limitedVerificationLatencyMs =
           performance.now() - limitedVerificationStarted;
@@ -568,7 +574,7 @@ integration("real multilingual semantic retrieval", () => {
           targetAnswerabilityPool,
           query,
           {},
-          { comparisonHits: targetAnswerabilityPool },
+          { comparisonHits: targetAnswerabilityPool, alsoAs },
         );
         const targetVerificationLatencyMs =
           performance.now() - targetAssessmentStarted;

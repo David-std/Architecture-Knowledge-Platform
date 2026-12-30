@@ -28,6 +28,7 @@ Added:
 Fixed:
 
 - A question in another language than the documents hardly found them: the few words that matched by chance weighed as much as the meaning. Words now weigh by the share of the question that a passage has, and those that only build a sentence ("por", "que") are left out of it. And it is also asked in theirs, translated between Spanish and English by a small model that runs here. The right passage of English books was among the first five 11 times of 100 when asked in Spanish, and now 67; on public texts, 96 of 100 in both directions, against 99 in the language of the documents. **Upgrade:** `AKP_QUERY_TRANSFORM_PROVIDER=local-translation`, set in `.env.example` and in the team node, downloads about 110 MB for each way; `disabled` goes without it.
+- Docling is 2.137.0: the one before finds no engine for scans beside RapidOCR 3.10 and gave them back empty.
 - A document that another one replaced could come first and confirmed. It is still found, marked, and never confirmed as what holds.
 - An assistant that searches gets the five best passages whole, and not cut to 480 characters: read whole, a large model finds the answer in many more of them. Those AKP could not confirm come too, and say so.
 - The part of a passage shown to an assistant is chosen by the root of its words and without accents, as search does.
