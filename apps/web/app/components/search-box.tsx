@@ -38,6 +38,14 @@ export function SearchBox({
   const [offered, setOffered] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Another search can start outside of the box, from a link of the results.
+  const [searched, setSearched] = useState(initial);
+  if (searched !== initial) {
+    setSearched(initial);
+    setText(initial);
+    setWritten(initial);
+    setOffered([]);
+  }
 
   useEffect(() => {
     const cancel = new AbortController();
