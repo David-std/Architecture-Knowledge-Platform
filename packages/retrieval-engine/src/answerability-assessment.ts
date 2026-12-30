@@ -280,11 +280,52 @@ export function evidenceVerifierActivation(verifierId: string): {
 }
 
 /**
+ * What another document replaced is found, so that a question about that
+ * edition can be answered, and never confirmed as what holds: whichever way
+ * confirms passes through here.
+ */
+function onlyInForce(
+  assessment: RetrievalAnswerabilityAssessment,
+  pool: readonly SearchHit[],
+): RetrievalAnswerabilityAssessment {
+  const replaced = new Set(
+    pool
+      .filter(({ lifecycle }) => lifecycle === "SUPERSEDED")
+      .map(retrievalAnswerabilityCandidateKey),
+  );
+  const supportedCandidateKeys = assessment.supportedCandidateKeys.filter(
+    (key) => !replaced.has(key),
+  );
+  return supportedCandidateKeys.length ===
+    assessment.supportedCandidateKeys.length
+    ? assessment
+    : {
+        ...assessment,
+        supportedCandidateKeys,
+        ...(supportedCandidateKeys.length
+          ? {}
+          : { supported: false, reason: "SUPPORT_NOT_DEMONSTRATED" as const }),
+      };
+}
+
+export async function assessCandidateAnswerability(
+  dependencies: RetrievalRuntimeDependencies,
+  pool: readonly SearchHit[],
+  query: string,
+  context: RetrievalAnswerabilityContext,
+): Promise<RetrievalAnswerabilityAssessment> {
+  return onlyInForce(
+    await assessWithTelemetry(dependencies, pool, query, context),
+    pool,
+  );
+}
+
+/**
  * Applies the configured admission authority and counts the optional
  * verifier's activation: SELECTED per assessed pool, FAILED when any
  * candidate's verification errored.
  */
-export async function assessCandidateAnswerability(
+async function assessWithTelemetry(
   dependencies: RetrievalRuntimeDependencies,
   pool: readonly SearchHit[],
   query: string,
