@@ -166,15 +166,19 @@ export function pagesToRead(
   ];
 }
 
+/** What has pages to look at one by one. */
+const READABLE = "application/pdf";
+
 /** The pages of a source where something drawn was found (`visual-pages`). */
 export async function pagesDrawn(
   db: Postgres,
-  sourceId: string,
+  source: { sourceId: string; mediaType: string },
 ): Promise<number[]> {
+  if (source.mediaType !== READABLE) return [];
   const drawn = await db.pool.query<{ page: number }>(
     `select distinct page from visual_page_embeddings
       where source_id=$1 and region_index>0 order by page`,
-    [sourceId],
+    [source.sourceId],
   );
   return drawn.rows.map(({ page }) => page);
 }
@@ -220,7 +224,7 @@ export async function requestPageReadings(
     !input.vaultId ||
     !most ||
     !input.pages.length ||
-    input.mediaType !== "application/pdf"
+    input.mediaType !== READABLE
   )
     return undefined;
   const chosen = input.pages.slice(0, most);

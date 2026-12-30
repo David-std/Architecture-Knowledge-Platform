@@ -554,7 +554,7 @@ export async function buildCompilationStage(
   const pageReading = await requestPageReadings(db, {
     ...relationInput,
     mediaType: input.mediaType,
-    pages: pagesToRead(input.artifact, await pagesDrawn(db, input.sourceId)),
+    pages: pagesToRead(input.artifact, await pagesDrawn(db, input)),
   });
   const fallback = (
     reason: string,
