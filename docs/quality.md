@@ -28,6 +28,15 @@ The 95% interval of the 96% goes from 91% to 98%. AKP is cautious when it confir
 | With three or four key words       | 62% / 84% | **66% / 86%** |
 | With key words, one of them a slip | 52% / 71% | **65% / 84%** |
 
+That is the search by words alone. With the example settings, which also search by meaning and read the first passages, on 399 of those questions:
+
+| How it is asked              | Words alone | With meaning  | And reading the first ten |
+| ---------------------------- | ----------- | ------------- | ------------------------- |
+| As written                   | 90% / 98%   | 93% / 99%     | **93% / 99%**             |
+| With three or four key words | 65% / 86%   | **70%** / 91% | 70% / **93%**             |
+
+A few loose words often fit several paragraphs, so the one they were taken from is not always the first. The place found and what was read are added as scores: as two votes, the reader sank good results for key words (61% first instead of 73% on the questions used to tune, 63% instead of 70% on these).
+
 Four of the 400 questions without slips had a word corrected; the search says which, and one click searches what was written.
 
 ### Reading scans and photographs

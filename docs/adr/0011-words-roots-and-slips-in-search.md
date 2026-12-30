@@ -41,6 +41,8 @@ Without slips the good engines are within three points of one another. With slip
 7. **Nothing is given away.** The list of words belongs to the whole base, but each word is checked against what the person may read before it is corrected to, offered or shown.
 8. **A figure answers by what it measures.** Units, currencies and months, in both languages, come from CLDR through `Intl`. A price does not answer how long, and a figure of the question has to be in the passage.
 9. **The list of concepts is gone.** Two words are the same when their root is. That a passage in the other language says the same is now for `alsoAs`, for the search by meaning and for the reader of passages, which measure it, and not for a table.
+10. **What is read is a score, not a vote.** The reader of passages gave each a place, and that place counted as much as the one it was found at. For a few loose words no passage answers, the reader's places are chance, and they sank the good ones. Its margin is now added to the logarithm of the place found.
+11. **Words and meaning keep joining by their places** (reciprocal rank fusion, constant 60). A smaller constant, other weights and joining by scores were measured on 1,599 questions: the best gained about one point, and joining by scores lost up to six for key words.
 
 ## Consequences
 

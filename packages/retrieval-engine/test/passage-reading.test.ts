@@ -35,7 +35,16 @@ describe("readPassages", () => {
       order,
       confirmed: new Set(),
     });
-    expect(names(result.order)).toEqual(["a", "b", "f", "c", "d", "e"]);
+    expect(names(result.order)).toEqual(["a", "f", "b", "c", "d", "e"]);
+  });
+
+  it("keeps the order found when no passage answers better than another", async () => {
+    const order = ["a", "b", "c", "d"].map((name) => hit(name));
+    const result = await readPassages(
+      reader({ a: -12, b: -11, c: -10, d: -9 }),
+      { question: "loose words", order, confirmed: new Set() },
+    );
+    expect(names(result.order)).toEqual(["a", "b", "c", "d"]);
   });
 
   it("holds back a confirmation where no answer is read, and never adds one", async () => {
