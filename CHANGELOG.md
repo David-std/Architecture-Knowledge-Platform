@@ -29,6 +29,7 @@ Fixed:
 - A question such as "¿En qué país...?" or "a gift from which company?" was read as one of yes or no, one in six in Spanish, and its answers were hardly ever confirmed. "2000 guests" is no longer taken for a year, nor is "1991," ignored as one.
 - A document that is approved no longer computes again the vectors its source already had, which was half of that work, and passages of a size are computed together.
 - The reader of the first passages no longer sinks good results when one searches with a few loose words: it counted as much as the search even where no passage answers.
+- The extractor gives back the memory that reading a document leaves behind; it kept gigabytes that nobody used until it was restarted.
 - The images of a document whose reader was busy, starting or stopped are prepared later, with the same waits. They were tried once, and the document could not be found by what it shows.
 - A model that its service or its Ollama does not have is refused when it is chosen (422 `MODEL_NOT_IN_SERVICE`, `MODEL_NOT_INSTALLED`, `MODEL_DIGEST_MISMATCH`), and the settings of a base say which of them change nothing for now.
 - A long document that has the words of a question spread over sections about something else no longer goes before the passage that answers it.

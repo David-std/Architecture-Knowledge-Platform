@@ -9,10 +9,20 @@ from threading import Thread
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Response,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
 
 from .adapters.base import flatten_document_artifact
+from .memory import release_memory
 from .models import ExtractRequest, ExtractResponse
 from .ports import (
     CapabilityNotConfigured,
@@ -319,6 +329,7 @@ def extract(
 
 @app.post("/v1/extract-upload", response_model=ExtractResponse)
 async def extract_upload(
+    after: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     source_uri: Annotated[str, Form(...)],
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
@@ -372,6 +383,7 @@ async def extract_upload(
                 status_code=409,
                 detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"},
             )
+        after.add_task(release_memory)
         # Reading a file can take minutes; on the event loop nothing else, not
         # even /health, would be answered meanwhile.
         return await run_in_threadpool(
@@ -491,6 +503,7 @@ async def page_image(
 
 @app.post("/v1/visual/embed-upload")
 async def visual_embed_upload(
+    after: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
     media_type: Annotated[str, Form()],
@@ -533,6 +546,7 @@ async def visual_embed_upload(
                 handle.write(chunk)
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
+        after.add_task(release_memory)
         pages = await run_in_threadpool(
             embed_source,
             temporary_path,
