@@ -31,10 +31,10 @@ describe("readablePart", () => {
 
   it("looks for them with and without accents", () => {
     const filler = "Nada de interés por aquí. ".repeat(40);
-    for (const place of ["devolución", "devolucio\u0301n"])
+    for (const place of ["póliza", "po\u0301liza"])
       expect(
         readablePart("Reglas", `${filler}La ${place} tarda 14 días.`, [
-          "devolucion",
+          "poliza",
         ]),
       ).toContain("tarda 14 días.");
   });
