@@ -155,8 +155,8 @@ Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS`
 
 `AKP_PASSAGE_READER_ENABLED=true` makes Search and Context read the ten best placed passages with the question, using a small multilingual question-answering model that runs in the API process (about 270 MB, downloaded once to the model cache). For each passage the model says how much its best answer beats "it is not here". That has two uses:
 
-- **Order.** A passage's place combines, in equal parts, where it was found and where it was read. What was asked for by its identifier, title or path keeps its place.
-- **Confirmation.** The support rules still decide what is confirmed; the reading only takes a confirmation back when no answer is read in the passage, or when nobody read it. It never confirms anything.
+- **Order.** A passage's place combines where it was found and by how much it answers: about 20 points of margin are worth the first place against the third. Where nothing answers, as for a few loose words, the order found stands. What was asked for by its identifier, title or path keeps its place.
+- **Confirmation.** The reading takes back a confirmation of the support rules when no answer is read in the passage, or when nobody read it. With `AKP_PASSAGE_READER_CONFIRMS=true`, set in `.env.example` and in the team node, it also confirms the passage where it reads the answer. It never does against a figure, a date, an identifier or a table header that the question states, nor for a yes or no, which it cannot read. With `false`, only the rules confirm; nothing else changes, and it can be switched at any time.
 
 Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([results](../quality.md)).
 

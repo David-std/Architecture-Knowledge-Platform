@@ -2443,8 +2443,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Reading {0} and writing the answer… {1} s",
   "Leyendo el documento": "Reading the document",
   "Leyendo por primera vez": "Reading for the first time",
-  "Leyó {0} con la pregunta delante: movió {1} de sitio y retiró {2} confirmaciones.":
-    "It read {0} with the question in hand: moved {1} and took back {2} confirmations.",
+  "Leyó {0} con la pregunta delante: movió {1} de sitio, retiró {2} confirmaciones y confirmó {3} más.":
+    "It read {0} with the question at hand: it moved {1}, took back {2} confirmations and confirmed {3} more.",
   "Leyó hasta {0} pasajes y confirmó los que contienen la respuesta. Los que no leyó quedan sin confirmar.":
     "It read up to {0} passages and confirmed those that contain the answer. Those it did not read stay unconfirmed.",
   Liberado: "Released",
@@ -4298,8 +4298,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "A local model compares each candidate with the question. It only changes the order: it does not find new passages.",
   "Un modelo miró la imagen y escribió su descripción.":
     "A model looked at the picture and wrote its description.",
-  "Un modelo pequeño los lee con la pregunta, los ordena y duda de los que no responden.":
-    "A small model reads them with the question, orders them and doubts those that do not answer.",
+  "Un modelo pequeño los lee con la pregunta, los ordena, confirma los que responden y duda de los que no.":
+    "A small model reads them with the question, orders them, confirms the ones that answer and doubts the ones that do not.",
   "Un momento…": "One moment…",
   "Un nombre o una cifra mal leídos se citarían como ciertos.":
     "A misread name or figure would be cited as true.",

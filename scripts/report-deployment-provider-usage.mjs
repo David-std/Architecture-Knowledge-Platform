@@ -185,7 +185,7 @@ export function configuredProviders(env, extractor) {
       capability: "passage-reading",
       provider: "local-multilingual-qa",
       configured: yes(enabled(env, "AKP_PASSAGE_READER_ENABLED")),
-      detail: `AKP_PASSAGE_READER_ENABLED ${enabled(env, "AKP_PASSAGE_READER_ENABLED")}`,
+      detail: `AKP_PASSAGE_READER_ENABLED ${enabled(env, "AKP_PASSAGE_READER_ENABLED")}, AKP_PASSAGE_READER_CONFIRMS ${enabled(env, "AKP_PASSAGE_READER_CONFIRMS")}`,
     },
     {
       capability: "reader",

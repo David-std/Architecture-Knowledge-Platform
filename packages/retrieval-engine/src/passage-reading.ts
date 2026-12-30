@@ -18,9 +18,10 @@ export const PASSAGES_READ = 10;
 const CONFIRMING_MARGIN = -8;
 /**
  * A margin from this on confirms a passage that the rules did not, where they
- * find nothing against it. TODO-FIGURES
+ * find nothing exact against it. Chosen on half of 1,200 public questions and
+ * confirmed on the other half (docs/quality.md).
  */
-const ANSWERING_MARGIN = 6;
+const ANSWERING_MARGIN = 8;
 /**
  * How much what was read weighs against the place where it was found: with
  * this, some 20 points of margin are worth the first place against the third.

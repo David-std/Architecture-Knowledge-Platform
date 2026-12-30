@@ -714,6 +714,8 @@ export function registerSearchRoutes(
           candidates: found.length,
           confirmedByRules: confirmedHits.length,
           confirmed: reading.confirmed.size,
+          heldBack: confirmedHits.filter((hit) => !reading.confirmed.has(hit))
+            .length,
           read: reading.read,
           moved: reading.order.filter((hit, index) => hit !== found[index])
             .length,

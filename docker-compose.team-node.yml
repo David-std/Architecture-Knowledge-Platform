@@ -77,6 +77,7 @@ services:
       AKP_ENTITY_GRAPH_ENABLED: "true"
       # Reads the first ten passages of a search, to order and to check them.
       AKP_PASSAGE_READER_ENABLED: "true"
+      AKP_PASSAGE_READER_CONFIRMS: ${AKP_PASSAGE_READER_CONFIRMS:-true}
       # Also finds the pages that look like what is asked.
       AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5

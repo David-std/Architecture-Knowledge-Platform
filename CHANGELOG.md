@@ -15,6 +15,7 @@ Added:
 - EPUB books are read, chapter by chapter and in their order. One with a lock (DRM) says so instead of being added empty.
 - "Administración → Modelos" says of each task whether its model works, what went wrong the last time, how much waits for the assistants and since when, and how many approved documents never went through it; "Pasárselos ahora" gives it those. "Comprobar" asks the model one small question, with a picture where it has to see, instead of looking only at the key.
 - The Evidence Reader is chosen like any other model, without settings of the server: the model a space chooses reads the first passages of each search and confirms only those that answer.
+- The reader of the first passages also confirms the one where it reads the answer, never against a figure, a date or an identifier of the question. `AKP_PASSAGE_READER_CONFIRMS=true`, set in `.env.example` and in the team node; without it only the rules confirm, as before.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
 **Upgrade:** migrations 142 to 145. A space that had chosen an Evidence Reader on a server without one starts using it.
@@ -25,6 +26,8 @@ Fixed:
 - A model that could not be reached once left its page or picture without reading for good. It is asked again after 2 minutes, 10, an hour and six, and the review says when it did not manage and which pages it corrected.
 - A long page rewritten by a hosted model or by Ollama could be cut short.
 - The models that run on this computer (images, vectors, the reader of passages) took every processor, and the computer could hardly be used while a book was read. Each takes half of them now, four at most; `AKP_MODEL_THREADS` sets another number.
+- A question such as "¿En qué país...?" or "a gift from which company?" was read as one of yes or no, one in six in Spanish, and its answers were hardly ever confirmed. "2000 guests" is no longer taken for a year, nor is "1991," ignored as one.
+- A document that is approved no longer computes again the vectors its source already had, which was half of that work, and passages of a size are computed together.
 - The reader of the first passages no longer sinks good results when one searches with a few loose words: it counted as much as the search even where no passage answers.
 - The images of a document whose reader was busy, starting or stopped are prepared later, with the same waits. They were tried once, and the document could not be found by what it shows.
 - A model that its service or its Ollama does not have is refused when it is chosen (422 `MODEL_NOT_IN_SERVICE`, `MODEL_NOT_INSTALLED`, `MODEL_DIGEST_MISMATCH`), and the settings of a base say which of them change nothing for now.
