@@ -1,6 +1,8 @@
 import type { SearchHit } from "@akp/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { retrievalAnswerabilityCandidateKey } from "@akp/retrieval";
 import {
+  confirmableByReading,
   PASSAGE_READER_UNAVAILABLE_WARNING,
   PASSAGES_READ,
   readPassages,
@@ -26,6 +28,20 @@ const reader = (margins: Record<string, number>) => ({
 });
 const names = (hits: Iterable<SearchHit>) =>
   [...hits].map(({ unitId }) => unitId);
+
+describe("confirmableByReading", () => {
+  it("leaves out what another document replaced", () => {
+    const now = hit("now", { lifecycle: "ACTIVE" });
+    const before = hit("before", { lifecycle: "SUPERSEDED" });
+    const signals = [now, before].map((one) => ({
+      candidateKey: retrievalAnswerabilityCandidateKey(one),
+      passageSupport: { exactFactsMatched: true },
+    })) as unknown as Parameters<typeof confirmableByReading>[1];
+    expect(names(confirmableByReading([before, now], signals))).toEqual([
+      "now",
+    ]);
+  });
+});
 
 describe("readPassages", () => {
   it("moves up the passage where the answer is read", async () => {

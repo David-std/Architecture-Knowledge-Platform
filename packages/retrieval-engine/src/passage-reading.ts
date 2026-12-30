@@ -52,7 +52,10 @@ export interface PassageReading {
   read: number;
 }
 
-/** The hits with nothing in them against a figure, a date or a name asked for. */
+/**
+ * The hits with nothing in them against a figure, a date or a name asked for.
+ * One that another document replaced answers what held before, not what does.
+ */
 export function confirmableByReading(
   hits: readonly SearchHit[],
   signals: readonly CandidateAnswerabilitySignal[],
@@ -63,7 +66,11 @@ export function confirmableByReading(
       .map((signal) => signal.candidateKey),
   );
   return new Set(
-    hits.filter((hit) => holds.has(retrievalAnswerabilityCandidateKey(hit))),
+    hits.filter(
+      (hit) =>
+        hit.lifecycle === "ACTIVE" &&
+        holds.has(retrievalAnswerabilityCandidateKey(hit)),
+    ),
   );
 }
 
