@@ -46,6 +46,8 @@ Without slips the good engines are within three points of one another. With slip
 
 12. **Having every word is a vote of its own, for who types words.** Those passages are also a list by themselves, with the weight of the words. Joining by places forgets that a match was complete, so half of the words and a near meaning were worth more. Weights of 0.5, 1 and 1.5 for that list, and putting those passages first always, were compared: from 1 on they give the same. A question does not get that vote: in whole books its words are together in many passages that do not answer it, and it lost ten points in the first place. The weight of the words needs no new setting.
 
+13. **The reader of passages is mDeBERTa v3, whole.** With the same right passages it confirmed about half as many wrong ones as the distilled XLM-R; its eight-bit version lost that. It costs 1.1 GB on disk, some 2 GB of memory and about a second for ten passages on a laptop processor. Its thresholds are its own: a change of model chooses them again.
+
 ## Consequences
 
 - A search by words takes 235 ms on those paragraphs, against 412 ms before. In a base of 18,400 passages in 18 documents, like a shelf of books, the words of a search take 0.3 s; they took 2.7 s until the ranking stopped unpacking what the question does not ask.

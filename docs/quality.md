@@ -88,12 +88,27 @@ The pages that are not given as well read go to a second look, by a model if the
 
 Whole searches over the same 3,680 paragraphs, half of the questions kept apart (150 of each kind, 129 traps). Those without an answer are real questions whose article was taken out of the results; the traps are written to deceive, in English, and their paragraph uses the same words. A question that is not confirmed still shows its passages, with a warning:
 
-| What is confirmed                              | Rules alone | With a reader that only takes back | **With a reader that also confirms** |
-| ---------------------------------------------- | ----------- | ---------------------------------- | ------------------------------------ |
-| The passage that answers                       | 66%         | 62%                                | **72%**                              |
-| Something, when there is no answer             | 31%         | 13%                                | **15%**                              |
-| Something, in a trap                           | 66%         | 32%                                | **26%**                              |
-| The paragraph three or four loose words are of | 77%         | 31%                                | 31%                                  |
+| What is confirmed                              | Rules alone | With the former reader (XLM-R, 8 bits) | **With mDeBERTa v3** |
+| ---------------------------------------------- | ----------- | -------------------------------------- | -------------------- |
+| The passage that answers                       | 66%         | 72%                                    | **84%**              |
+| Something, when there is no answer             | 31%         | 15%                                    | **11%**              |
+| Something, in a trap                           | 66%         | 26%                                    | **14%**              |
+| The paragraph three or four loose words are of | 77%         | 31%                                    | **68%**              |
+
+In Spanish it confirms the passage that answers as often as in English (86% and 83%). Reading also orders: that passage goes from first in 91 of 100 questions to 94.
+
+**Which reader.** The same 180 questions kept apart, 60 of each kind, and for each the same five passages. The last row is a large hosted model given the instructions of the Evidence Reader, without knowing which passage was the right one or that some questions had none:
+
+| Reader                                       | The passage that answers | Others, per question | Something, when there is no answer | Something, in a trap |
+| -------------------------------------------- | ------------------------ | -------------------- | ---------------------------------- | -------------------- |
+| Rules alone                                  | 67%                      | 0.67                 | 22%                                | 73%                  |
+| XLM-R distilled, 8 bits (1 GB)               | 82%                      | 0.37                 | 15%                                | 23%                  |
+| **mDeBERTa v3, whole (2 GB)**                | **87%**                  | **0.27**             | **7%**                             | **12%**              |
+| A 7B model on a graphics card, four passages | 48%                      | 0.13                 | 3%                                 | 7%                   |
+| A large model                                | 85%                      | 0.05                 | 0%                                 | 8%                   |
+| A large model, with 800 characters           | 90%                      | 0.07                 | 0%                                 | 10%                  |
+
+Four of the five traps the large model fell for in the shorter passages are answered by their passage after all, and most of what it left out had been cut from the stretch it was given. A longer stretch did not help mDeBERTa (88% before and after, a few more traps), so it still reads 450 characters.
 
 The rules that confirm a passage, on questions of two public sets with their answer or with a trap (lower is better in the second figure):
 
