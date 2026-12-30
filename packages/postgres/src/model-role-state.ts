@@ -104,22 +104,42 @@ const WENT_WITHOUT: Readonly<Record<string, string>> = {
 
 /**
  * What the last reading of each source of a space left, with what was added
- * to its proposal afterwards. Those that wait for a review are apart: their
- * proposal is completed in place.
+ * to its proposal afterwards, for the documents that are approved. Those that
+ * wait for a review are apart: their proposal is completed in place.
+ *
+ * The outputs of a reading hold the whole text of its document, so they are
+ * opened once for each reading and not for each source it could be of.
  */
 const LAST_READINGS = `
-  select distinct on (s.id) s.id source_id,s.vault_id,
-         coalesce(r.impact_manifest->'compilation',
-                  j.stage_outputs->'compilation') done,
-         coalesce(r.status in ('PENDING','PUBLISHING'),false) under_review
-    from sources s
-    join ingest_jobs j on j.vault_id=s.vault_id
-     and j.stage_outputs->>'sourceId'=s.id::text
-     and j.stage_outputs ? 'compilation'
-    left join reviews r on r.id::text=j.stage_outputs->>'reviewId'
-   where s.space_id=$1 and s.status='ACTIVE' and j.state in
-         ('REVIEW_REQUIRED','COMPLETED','NO_MATERIAL')
-   order by s.id,j.created_at desc`;
+  with readings as materialized (
+    select j.vault_id,j.created_at,o."sourceId" source_id,
+           o."reviewId" review_id,o.compilation
+      from ingest_jobs j
+      cross join lateral jsonb_to_record(j.stage_outputs)
+        o("sourceId" text,"reviewId" text,compilation jsonb)
+     where j.vault_id in (select id from vaults where space_id=$1)
+       and j.state in ('REVIEW_REQUIRED','COMPLETED','NO_MATERIAL')
+       and o.compilation is not null
+  ), approved as materialized (
+    select distinct vault_id,frontmatter->>'source_id' source_id
+      from knowledge_documents
+     where space_id=$1 and lifecycle in ('ACTIVE','DISPUTED')
+       and frontmatter ? 'source_id'
+  ), last_readings as (
+    select distinct on (s.id) s.id source_id,s.vault_id,
+           coalesce(r.impact_manifest->'compilation',e.compilation) done,
+           coalesce(r.status in ('PENDING','PUBLISHING'),false) under_review
+      from readings e
+      join sources s on s.id::text=e.source_id and s.vault_id=e.vault_id
+      left join reviews r on r.id::text=e.review_id
+     where s.space_id=$1 and s.status='ACTIVE'
+     order by s.id,e.created_at desc
+  ), j as (
+    select l.* from last_readings l
+      join approved a on a.vault_id=l.vault_id
+       and a.source_id=l.source_id::text
+     where not l.under_review
+  )`;
 
 export async function sourcesWithoutModelWork(
   db: Postgres,
@@ -128,18 +148,39 @@ export async function sourcesWithoutModelWork(
   const without = WENT_WITHOUT[input.role];
   if (!without) return [];
   const found = await db.pool.query<{ source_id: string; vault_id: string }>(
-    `select j.source_id,j.vault_id from (${LAST_READINGS}) j
-      where not j.under_review and ${without}
-        and exists (
-          select 1 from knowledge_documents d
-           where d.vault_id=j.vault_id and d.lifecycle in ('ACTIVE','DISPUTED')
-             and d.frontmatter->>'source_id'=j.source_id::text)
+    `${LAST_READINGS}
+     select j.source_id,j.vault_id from j where ${without}
       order by j.source_id limit $2`,
     [input.spaceId, input.limit],
   );
   return found.rows.map((row) => ({
     sourceId: row.source_id,
     vaultId: row.vault_id,
+  }));
+}
+
+/** Up to how many are counted: beyond it, there are simply many. */
+const MOST_COUNTED = 1000;
+
+/** How many documents went on without each task. */
+async function countWithoutModelWork(
+  db: Postgres,
+  spaceId: string,
+): Promise<Array<{ role: string; without: number }>> {
+  const roles = Object.entries(WENT_WITHOUT);
+  const found = await db.pool.query<Record<string, number>>(
+    `${LAST_READINGS}
+     select ${roles
+       .map(
+         ([role, without]) =>
+           `(count(*) filter (where ${without}))::int "${role}"`,
+       )
+       .join(",")} from j`,
+    [spaceId],
+  );
+  return roles.map(([role]) => ({
+    role,
+    without: Math.min(found.rows[0]?.[role] ?? 0, MOST_COUNTED),
   }));
 }
 
@@ -158,7 +199,8 @@ export async function readModelRoleStates(
       lastAnsweredAt: null,
       without: 0,
     });
-  const [uses, tasks] = await Promise.all([
+  const [counts, uses, tasks] = await Promise.all([
+    countWithoutModelWork(db, spaceId),
     db.pool.query<{
       role: string;
       last_ok_at: Date | null;
@@ -203,9 +245,6 @@ export async function readModelRoleStates(
       waitingSince: row.since,
       lastAnsweredAt: row.answered,
     });
-  for (const role of Object.keys(WENT_WITHOUT))
-    of(role).without = (
-      await sourcesWithoutModelWork(db, { spaceId, role, limit: 1000 })
-    ).length;
+  for (const { role, without } of counts) of(role).without = without;
   return states;
 }
