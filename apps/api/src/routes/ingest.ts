@@ -243,13 +243,10 @@ async function refuseIngestTarget(
   return null;
 }
 
-/**
- * Queues one ingest job with its outbox events and audit record. Local paths
- * and uploaded objects share this single path into the pipeline.
- */
 /** The documents one request gives to a model; another one goes on. */
 const READ_AGAIN_AT_ONCE = 200;
 
+/** Asks for another reading of a source, as it was asked for last. */
 async function enqueueReadAgain(
   db: Postgres,
   request: FastifyRequest,
@@ -271,6 +268,10 @@ async function enqueueReadAgain(
   );
 }
 
+/**
+ * Queues one ingest job with its outbox events and audit record. Local paths
+ * and uploaded objects share this single path into the pipeline.
+ */
 async function enqueueIngestJob(
   db: Postgres,
   request: FastifyRequest,

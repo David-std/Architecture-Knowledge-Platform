@@ -81,8 +81,8 @@ export function mergeLexicalRows(
   }
   const byScore = (left: LexicalSearchRow, right: LexicalSearchRow) =>
     Number(right.score) - Number(left.score) ||
-    String(left.id).localeCompare(String(right.id)) ||
-    String(left.unit_id ?? "").localeCompare(String(right.unit_id ?? ""));
+    // Equal passages of a document stay in the order they came in.
+    String(left.id).localeCompare(String(right.id));
   const best = new Map<
     string,
     { row: LexicalSearchRow; rank: number; query: number }

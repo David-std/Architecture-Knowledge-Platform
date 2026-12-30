@@ -623,7 +623,7 @@ paths:
       tags: [Retrieval]
       operationId: suggestSearches
       x-akp-agent-action: knowledge:read
-      x-akp-command: search suggest
+      x-akp-command: suggest
       x-akp-command-summary: "How a search that is being written may go on, with its slips corrected"
       x-akp-permission: knowledge:read
       description: >-

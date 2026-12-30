@@ -1502,6 +1502,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/epub.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/html_blocks.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1658,6 +1663,11 @@
     },
     {
       "path": "apps/extractor/tests/test_document_intelligence.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_epub.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

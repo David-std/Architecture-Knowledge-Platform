@@ -283,7 +283,9 @@ export async function searchBm25KnowledgeUnits(
       select s.document_id id,s.unit_id,s.unit_type,s.document_revision,
              s.score,'lexical:bm25-unit-terms' match_reason
         from scored s
-       order by s.score desc,s.document_id,s.unit_id
+        join knowledge_units u on u.id=s.unit_id
+       -- Of equal passages of a document, the one that comes first in it.
+       order by s.score desc,s.document_id,u.structural_order,s.unit_id
        limit $3
       `,
     [
