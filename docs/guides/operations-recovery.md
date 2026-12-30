@@ -37,7 +37,7 @@ For workstation setup commands, also see the [Local Operations Runbook](../runbo
 
 Core health dependencies are PostgreSQL, raw object storage and the extractor. Optional OpenTelemetry uses standard OTLP environment variables; `AKP_OTEL_HEALTH_URL` can provide a reliable collector health probe for doctor.
 
-`AKP_BACKUP_DIR` selects the backup location doctor inspects. `AKP_BACKUP_MAX_AGE_HOURS` controls its recency warning threshold.
+`AKP_BACKUP_DIR` selects the backup location doctor inspects: one backup, or the folder where they are kept, of which it takes the newest. Without it, doctor looks in `backups` and `backups/node`. `AKP_BACKUP_MAX_AGE_HOURS` controls its recency warning threshold.
 
 `AKP_MANAGED_REPO` identifies managed Git. Backup v4 records migration inventory, per-artifact SHA-256, durable-state coverage, rebuildable-state policy and non-secret configuration metadata. When managed Git is present, backup acquires the same repository publication lease used by review publication/rollback, refuses ambiguous publication-recovery states, and verifies that both the lease owner and Git HEAD remained stable through bundle creation. Publication locks are ephemeral coordination state and are deliberately excluded from the PostgreSQL dump.
 

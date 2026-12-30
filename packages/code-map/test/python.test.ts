@@ -236,4 +236,70 @@ def go(whole: Whole, other: object) -> str:
     expect(libraries.get("pkg/core.py")).toEqual(["pillow", "python"]);
     expect(docs.get("pkg/core.py")).toBe("The engine.");
   });
+
+  it("does not take a text for the sign it spells", async () => {
+    const { symbols, gaps } = await read({
+      "app/writer.py": `
+def pieces():
+    yield "("
+    yield ")"
+def after_pieces(): ...
+
+def signs():
+    found = "a", ":"
+    return found, "in"
+def after_signs(): ...
+`,
+    });
+    expect(gaps).toEqual([]);
+    expect(symbols.get("app/writer.py#pieces")?.end).toBe(4);
+    expect(symbols.get("app/writer.py#signs")?.end).toBe(9);
+  });
+
+  it("reads the expression after a backslash in a template", async () => {
+    const { edges } = await read({
+      "app/pattern.py": String.raw`
+def width(): ...
+def rule():
+    return rf"(@\{{[0-9]+\}})(\{width()})"
+def after():
+    return width()
+`,
+    });
+    expect(edges).toContain("app/pattern.py#rule calls app/pattern.py#width");
+    expect(edges).toContain("app/pattern.py#after calls app/pattern.py#width");
+  });
+
+  it("reads the same with the line ends of Windows", async () => {
+    const text = `"""What it is.
+
+And the rest.
+"""
+def used(): ...
+def first():
+    print("one \\
+two")
+def second():
+    used()
+`;
+    const unix = await read({ "app/a.py": text });
+    const windows = await read({ "app/a.py": text.replaceAll("\n", "\r\n") });
+    expect(unix.symbols.has("app/a.py#second")).toBe(true);
+    expect([...windows.symbols.keys()]).toEqual([...unix.symbols.keys()]);
+    expect(windows.edges).toEqual(unix.edges);
+  });
+
+  it("walks a value whose __next__ is the builtin", async () => {
+    const { symbols } = await read({
+      "app/walk.py": `
+class Walk:
+    def __iter__(self): return self
+    __next__ = next
+
+def every():
+    return [one for one in Walk()]
+`,
+    });
+    expect(symbols.has("app/walk.py#every")).toBe(true);
+  });
 });

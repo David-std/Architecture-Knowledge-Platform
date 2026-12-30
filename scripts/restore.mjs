@@ -7,11 +7,11 @@
  * The services of docker-compose.yml have to be running, and AKP stopped.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloneManagedRepository, sha256File } from "./restore-files.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stop = (message) => {
@@ -37,11 +37,7 @@ const manifest = JSON.parse(
 );
 for (const { name, sha256 } of manifest.files) {
   const file = path.join(from, name);
-  if (
-    !existsSync(file) ||
-    createHash("sha256").update(readFileSync(file)).digest("hex") !==
-      sha256.toLowerCase()
-  )
+  if (!existsSync(file) || (await sha256File(file)) !== sha256.toLowerCase())
     stop(`${name} is missing or is not what was saved. Nothing was changed.`);
 }
 
@@ -147,10 +143,19 @@ if (existsSync(bundle)) {
     console.log(`The approved knowledge there was is now in ${aside}`);
   }
   await mkdir(path.dirname(repository), { recursive: true });
-  run("git", ["clone", "-q", bundle, repository]);
-  run("git", ["-C", repository, "remote", "remove", "origin"]);
+  cloneManagedRepository(bundle, repository);
   console.log(`Approved knowledge restored in ${repository}`);
 } else console.log("The backup has no approved knowledge.");
+
+// A backup of an earlier version has the tables of that version.
+console.log(
+  run(process.execPath, [
+    path.join(root, "node_modules/tsx/dist/cli.mjs"),
+    path.join(root, "apps/cli/src/operator/main.ts"),
+    "db",
+    "migrate",
+  ]) || "The database is of this version.",
+);
 
 console.log(
   "\nRestored. Run `pnpm start`. If a base does not say “Al día”, rebuild its index in its settings.",

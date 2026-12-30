@@ -248,6 +248,7 @@ describe("workspace coordination integration", () => {
       },
       payload: {
         status: "OPEN",
+        outcome: "First pass done.\nThe second waits for a review.",
         followUps: ["continue bounded coordination"],
         touchedResources: ["packages/compiler/**"],
       },

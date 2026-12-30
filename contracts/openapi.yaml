@@ -4510,6 +4510,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422":
           description: Draft validation failed
           content:
@@ -5643,7 +5644,7 @@ paths:
                 credentialRef:
                   type: string
                   pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                  description: Non-secret environment-variable name resolved by the API process.
+                  description: Non-secret environment-variable name resolved by the API process. Contains PEER or FEDERATION and ends in _TOKEN.
       responses:
         "201":
           description: Peer discovery metadata recorded without network contact.
@@ -7600,7 +7601,7 @@ paths:
       responses:
         "200":
           {
-            description: "Duplicate provider delivery already recorded.",
+            description: "Duplicate provider delivery already recorded, or one of something other than an issue, which is ignored.",
             content:
               {
                 application/json:

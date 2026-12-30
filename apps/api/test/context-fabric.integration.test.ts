@@ -699,6 +699,29 @@ describe("team context fabric integration", () => {
       },
     });
     expect(remoteRegistration.statusCode).toBe(201);
+    // The address is the administrator's choice, so no other secret of the
+    // server may be named as the token to send there.
+    for (const credentialRef of ["DATABASE_URL", "AKP_CREDENTIALS_KEY"]) {
+      const refused = await app.inject({
+        method: "POST",
+        url: "/v1/context-fabric/peers",
+        headers: { ...adminHeaders, "idempotency-key": randomUUID() },
+        payload: {
+          spaceId,
+          peerKey: `integration-refused-${vaultId.slice(0, 8)}`,
+          displayName: "Another secret of the server",
+          endpoint: "https://peer.example.test",
+          discoveryMode: "REMOTE_QUERY",
+          trustState: "APPROVED",
+          capabilities: liveCapabilities,
+          credentialRef,
+        },
+      });
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toEqual({
+        code: "FEDERATION_PEER_CREDENTIAL_NAME_INVALID",
+      });
+    }
     expect(remoteRegistration.json()).toMatchObject({
       boundary: "DISCOVERY_METADATA_ONLY",
       networkContactPerformed: false,
@@ -1187,6 +1210,18 @@ describe("team context fabric integration", () => {
 
         if (hostname === "peer-timeout.example.test") {
           const signal = init?.signal;
+          // The second time it answers its headers and never ends the body.
+          if (hostCalls.get(hostname) === 2)
+            return new Response(
+              new ReadableStream({
+                start(controller) {
+                  signal?.addEventListener("abort", () =>
+                    controller.error(signal.reason),
+                  );
+                },
+              }),
+              { status: 200 },
+            );
           await new Promise<never>((_resolve, reject) => {
             const abort = () => {
               const error = new Error("aborted");

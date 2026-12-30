@@ -42,6 +42,7 @@ describeDb("GitHub provider-pull lifecycle through the shared sync", () => {
   // Simulated GitHub: the repository's issues and pull requests.
   const issues = new Map<number, SimulatedIssue>();
   let rateLimited = false;
+  let visibility = "private";
   const minutesAgo = (minutes: number) =>
     new Date(Date.now() - minutes * 60_000)
       .toISOString()
@@ -57,7 +58,7 @@ describeDb("GitHub provider-pull lifecycle through the shared sync", () => {
       });
     }
     if (url.pathname === "/repos/acme/sandbox") {
-      return json({ id: 501, private: true, visibility: "private" });
+      return json({ id: 501, private: visibility !== "public", visibility });
     }
     const payload = (entry: SimulatedIssue) => ({
       id: 9000 + entry.number,
@@ -382,5 +383,25 @@ describeDb("GitHub provider-pull lifecycle through the shared sync", () => {
       checkpointAdvanced: true,
       health: "AVAILABLE",
     });
+  });
+
+  it("goes on when an object read twice changed without a newer version", async () => {
+    // The repository becomes public: its issues change, `updated_at` does not,
+    // and every sync reads the last minutes again.
+    issues.set(4, {
+      number: 4,
+      title: "Fourth issue",
+      state: "open",
+      updatedAt: minutesAgo(1),
+    });
+    expect(await sync()).toMatchObject({ health: "AVAILABLE" });
+    visibility = "public";
+    expect(await sync()).toMatchObject({
+      checkpointAdvanced: true,
+      health: "AVAILABLE",
+      errorCode: null,
+    });
+    // Read a third time, it is the same observation.
+    expect(await sync()).toMatchObject({ appended: 0, health: "AVAILABLE" });
   });
 });

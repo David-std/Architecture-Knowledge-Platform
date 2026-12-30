@@ -601,6 +601,15 @@ function screenableBody(body: unknown): unknown {
   return head.includes(0) ? null : head.toString("utf8");
 }
 
+/**
+ * The path of a request for the rules on routes: the one of the route that
+ * answers it. The router also accepts a path written another way, with
+ * letters encoded or a whole address, and the text would get past a rule.
+ */
+export function routePath(request: FastifyRequest): string {
+  return request.routeOptions?.url ?? request.url.split("?")[0] ?? "";
+}
+
 export function agentProcessRouteAction(
   method: string,
   requestPath: string,
@@ -911,11 +920,11 @@ export function registerAuthentication(
   db: Postgres,
 ): void {
   app.addHook("preHandler", async (request, reply) => {
-    if (!request.url.startsWith("/v1/")) return;
+    const requestPath = routePath(request);
+    if (!requestPath.startsWith("/v1/")) return;
     // Interactive sign-in routes run before a person has a credential; they
     // authenticate the person themselves and ignore any bearer token.
-    if (isPublicSignInRoute(request.method, request.url.split("?")[0] ?? ""))
-      return;
+    if (isPublicSignInRoute(request.method, requestPath)) return;
     const authorization = request.headers.authorization;
     const bearer = authorization?.startsWith("Bearer ")
       ? authorization.slice(7).trim()
@@ -1119,7 +1128,6 @@ export function registerAuthentication(
         await reply.code(401).send({ code: "PRINCIPAL_SCOPE_INVALID" });
         return;
       }
-      const requestPath = request.url.split("?")[0] ?? request.url;
       const requiredAction = agentProcessRouteAction(
         request.method,
         requestPath,
@@ -1159,10 +1167,7 @@ export function registerAuthentication(
     // applies. A person runs these in a Web session, an agent with its own
     // principal (limited above by its route allowlist). Owner decision
     // 2026-12-20: a team may allow person tokens (PERSON_TOKEN_GOVERNANCE).
-    const governanceAction = governanceRouteAction(
-      request.method,
-      request.url.split("?")[0] ?? request.url,
-    );
+    const governanceAction = governanceRouteAction(request.method, requestPath);
     if (
       governanceAction &&
       !mayRunGovernanceActions({

@@ -145,8 +145,8 @@ export async function searchBm25KnowledgeUnits(
                case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
                     then left(lexeme,5) else lexeme end term,
                length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
-          from unnest(to_tsvector(
-                 'simple', regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
+          from unnest(akp_search_vector(
+                 regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
       ), query_terms as (
         select term,prefix,
                to_tsquery('simple', quote_literal(term) ||
@@ -285,12 +285,12 @@ export async function searchLexicalKnowledgeDocuments(
     `
           with query as (
             select case when $6::text is null
-                        then plainto_tsquery('simple', $2)
-                        else to_tsquery('simple', $6)
+                        then plainto_tsquery('simple', akp_search_text($2))
+                        else to_tsquery('simple', akp_search_text($6))
                    end terms,
                    plainto_tsquery(
                      'simple',
-                     akp_lexical_symbol_text($2)
+                     akp_search_text(akp_lexical_symbol_text($2))
                    ) symbol_terms
           ), eligible_documents as (
             select d.id,d.current_revision,d.lexical_external_id_vector,

@@ -49,6 +49,9 @@ describe("ticket write-back operator API", () => {
       throw new Error("DATABASE_URL is required for integration tests.");
     }
     process.env.NODE_ENV = "test";
+    // The organizations of the other tests share this database.
+    process.env.AKP_CONNECTOR_CREDENTIALS =
+      "AKP_TWB_JIRA_READ=*,AKP_TWB_JIRA_WRITE=*,AKP_TWB_GITHUB_READ=*,AKP_TWB_GITHUB_WRITE=*";
     db = new Postgres(process.env.DATABASE_URL);
     await db.pool.query(
       `insert into vaults(

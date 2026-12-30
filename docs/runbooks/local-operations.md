@@ -153,6 +153,7 @@ $env:AKP_VAULT_PATH = 'D:\Knowledge\my-vault'
 
 pnpm akp-operator vault import `
   --vault-path $env:AKP_VAULT_PATH `
+  --space-id <space-uuid> `
   --read-only `
   --report-dir reports\migration
 
@@ -195,7 +196,9 @@ request is cancelled and its Git processes are killed) and is retried until
 `max_attempts`. Every Git process AKP starts is killed after
 `AKP_GIT_COMMAND_TIMEOUT_MS` (default 120000). A job that meets repository
 maintenance (`REPOSITORY_MAINTENANCE_IN_PROGRESS`) or a busy or damaged managed
-repository is released for a later attempt without spending one.
+repository is released for a later attempt without spending one. A job whose
+worker stopped in the middle of it, as when a file uses all its memory, spends
+one, and ends as `WORKER_STOPPED` when none is left.
 
 ## Search and build bounded context
 

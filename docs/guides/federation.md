@@ -29,7 +29,7 @@ Do not use federation as a database replication mechanism or as a way to bypass 
 
 Run participating nodes in `FEDERATED_ORG` with stable node identities. Register peers with endpoint, discovery mode, trust state, Context API version, bounded capability metadata and an optional `credentialRef`. A peer registration is scoped to its persisted `spaceId`; that space and the single `discoveryMode` are the allowed scope/mode contract for outbound use.
 
-`credentialRef` is the name of an environment variable resolved by the API process. The token itself is not stored in PostgreSQL and is not returned by peer APIs.
+`credentialRef` is the name of an environment variable resolved by the API process. The name must contain `PEER` or `FEDERATION` and end in `_TOKEN`, such as `AKP_PARIS_PEER_TOKEN`: whoever administers a space also chooses the address, so no other secret of the server can be named. The token itself is not stored in PostgreSQL and is not returned by peer APIs.
 
 Peer endpoints reject embedded credentials, query strings and fragments. HTTPS is required except for loopback HTTP development endpoints.
 

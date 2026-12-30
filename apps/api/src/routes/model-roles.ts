@@ -230,6 +230,7 @@ export function registerModelRoleRoutes(
         return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       await saveModelRole(db, spaceId, role, null, actorOf(request)!.id);
+      await forgetUnusedCredentials(db.pool, spaceId);
       await audit(
         db,
         request,

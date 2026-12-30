@@ -4,6 +4,56 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+Fixed:
+
+- Publishing and drafting work on a machine whose Git speaks another language: AKP read Git's messages in English only.
+- A rollback that later changes make impossible, or a publication cut short, no longer blocks the publications that follow nor leaves its files inside the next one, which could be of another base.
+- A proposal can be written while another one is being published.
+- A document can be published or imported where a removed one was, and an approved edition takes the place of the imported one. Either stopped the index of the base for good (`VAULT_DOCUMENT_IDENTITY_CONFLICT`).
+- Rebuilding the index of a base no longer leaves out of every search what was approved and still waited for the worker.
+- Importing a folder again leaves in place what was approved in AKP. It marked those documents as removed, or put the text of the folder back over the approved one. **Upgrade:** a base that was imported again after approving something recovers it by importing it once more and approving any change.
+- The rules about what a person's API token may not do hold however the address of the request is written.
+- Asking for changes on a proposal that came from a file no longer makes a second, unchanged proposal of the same file.
+- A rollback that could not be made leaves the base at its present revision.
+- Two documents of a base cannot be approved with the same `id`, nor a document with another one than it has: the proposal says so (409 `DOCUMENT_ID_TAKEN`, `DOCUMENT_ID_CHANGED`). Approving one stopped the index of the base, and nothing approved after it could be found.
+- A daily backup of a public node that failed half way (a full disk, the database down) was counted as good and took the place of an older one, until none was left that could be restored. It is now thrown away and tried again in 15 minutes.
+- Restoring a backup lost the proposals that were waiting for a review, on this computer and on a public node, and `pnpm restore` could not read a backup with more than 2 GiB of original files. A public node that refuses a restore now starts again instead of staying stopped.
+- A Linear issue deleted for good, or one its key no longer sees, is withheld as those of the other tools. It read as an outage of Linear, and the connection stopped moving forward.
+- A connected tool no longer stops when an issue it reads again changed without a newer date, such as those of a repository that became public.
+- The webhook of Linear records only issues: comments, labels and projects entered as issues without a title.
+- Text that cannot be stored, such as one with a NUL, is refused (400 `INVALID_TEXT`) instead of failing as an internal error.
+- A PDF whose text has a NUL, usual when a font does not name its ligatures, is read: it failed at every attempt.
+- Asking again for a source that failed gives it all its attempts; it had one, and a passing failure ended it again.
+- Restoring a backup of an earlier version also brings its database to the present one; AKP started on tables that it no longer knew.
+- Registering a base with the key of one that exists needs to administer that base, not only its space.
+- An API token given for one space does only what it can do there: some routes looked at what its person could do in the others.
+- Reading a file no longer leaves out, without a word, the tables and loose text of a web page, the content controls, accepted insertions, text boxes and inner tables of a Word document, the tables and grouped shapes of a presentation, and the sheets of a workbook that has a chart sheet or other file names. A date of a workbook reads as a date and not as a number of days. **Upgrade:** see the last line of this list for the files already added.
+- Files that Windows saves with a mark of their encoding are read as they are; a line that starts with a price is not a formula; and a PDF whose font gives half characters no longer fails at every attempt.
+- The extractor answers while it reads a long file: neither its health check nor the pages of other documents waited for an answer before.
+- A scan that takes more than five minutes to read, some thirty pages, is read: it failed at every attempt, whatever time its stage had.
+- A file that brings the worker down stops being tried when its attempts run out (`WORKER_STOPPED`): it was taken again for ever, before every other file.
+- An issue of a Linear team or a Jira project that is no longer read, or that moved to another one, is withheld, as those of GitHub are; it stayed in the searches with its old text.
+- Undoing a publication that a later one changed says so (409 `ROLLBACK_CONFLICT`) and what to do, and so do the approval of a proposal that another one overtook, that somebody already decided, or that meets another publication. The console showed a page that failed to load.
+- A search in several bases orders its matches by meaning by how close they are; every match of the first base came before the best one of the next.
+- An equation written on one line, `$$x = 1$$`, no longer takes in the rest of its section, whose paragraphs could not be found or quoted on their own.
+- The variable that holds the token of another AKP server (`credentialRef`) must now contain `PEER` or `FEDERATION` and end in `_TOKEN`, so that no other secret of the server can be sent to an address that an administrator of a space writes. A peer that uses another name must be registered again with the new one.
+- A federated server that answers and then stalls no longer holds a query past its time limit.
+- What is written in a decision, in a handoff between agents or in the outcome of a session may take several lines; pressing Enter in one of its boxes made the server refuse the whole form.
+- Going back to the model of the server also deletes the key that was pasted for the one of the space, when nothing else uses it.
+- The map of the code: a repository with very many uses, or a Python file with `__next__ = next`, no longer leaves it without a map; Python functions that write a text such as `")"` or `"]"`, and those after a text that goes on in the next line of a Windows file, are no longer left out.
+- The map of the code reads more of what Java and Kotlin may say (a value given inside a `?:`, annotations before `[]`, `Map.Builder<K, V>::new`, numbers such as `1.` and `0x1.0p-53`, a lambda with a label), whose methods lost all their uses, and keeps the right lines after a text that joins two.
+- Answer no longer tells the model that it has the whole of a document when a section of it did not fit: it could answer that the document does not mention something that is there.
+- Facts: somebody limited to a folder gets the facts of that folder even when newer ones are elsewhere in the base; the list could come back empty.
+- Ask: a question that did not reach the server because the connection was cut is sent again, instead of showing that its answer is being written for ever.
+- Search ignores accents: "politica" finds "Política", and the other way round. **Upgrade:** the first start rewrites the search columns, which takes a while on a large base; nothing has to be added or read again.
+- On a server shared by several organizations, the administrator of one could name the variable with the token of another for Jira, Linear or GitHub. The operator now says who may use each one in `AKP_CONNECTOR_CREDENTIALS`. **Upgrade:** only a server with people in more than one organization and connectors that name server variables has to set it; those connections stop until it does. Tokens pasted in the console are not affected.
+- Files uploaded before this version are read again by themselves, once, when the worker has nothing else to do; an approved document gets a proposal only when its reading gives another text, and stays as it is until somebody approves it. One that a person edited, or that came from a folder of the computer, is left for **Volver a leer**. PDFs and images read as they did.
+- The check that confirms a passage sees a quantity in bold, between brackets, after a currency (`US$49`) or written against its unit (`30s`, `512MB`), and no longer takes for the same word two that only start alike, such as "message" and "month", or "imported" and "cost", which confirmed passages that said nothing of what was asked.
+- What a model quotes from a passage is found there although it leaves out the asterisks of the bold words; its answer was thrown away.
+- The doctor reports what is wrong now. `akp-operator doctor` reads backups made with Windows PowerShell, finds those kept under a date and those of a public node, and looks for the managed repository where AKP keeps it when no folder is set. A vector build that failed and later went well, a text already taken out of the index, finished agent work and the pending events of a disconnected tool no longer count as failures, and a setting that cannot be read is no longer quoted.
+- Long tables no longer stop AKP. A table of a thousand rows kept the worker or an import busy for about a minute, and one of ten thousand for hours, because it was read again for each of its rows; both now take seconds. A document with more different words than PostgreSQL can index as one, such as a table of fifty thousand codes, stopped the import of its whole base; it now goes in, and the text past that limit is found by its passages.
+- Publishing in a large base is faster. Removing the passages of the previous revision read the whole entity table once for each passage. Migration 141 adds the two missing indexes.
+
 ## 0.5.0 — A workspace for the whole team
 
 The first version meant to be used every day by a team and its assistants. In short:

@@ -861,6 +861,205 @@ validation, resubmission, or human approval.
     );
   });
 
+  it("lets two bases that share the repository use the same id", async () => {
+    repositoryFor("shared-root");
+    const id = `TEST-SHARED-ID-${randomUUID()}`;
+    const other = randomUUID();
+    await db.pool.query(
+      `insert into vaults(id,space_id,canonical_path,name,read_only,
+                          current_revision,vault_key,local_path,managed_root)
+       values($1::uuid,$2,$1::text,'Shared root',true,'r0',$1::text,$1::text,'')`,
+      [other, defaultSpace],
+    );
+    await db.pool.query("update vaults set managed_root='' where id=$1", [
+      defaultVault,
+    ]);
+    await grantVaultMembership(db, {
+      userId: admin,
+      vaultId: other,
+      role: "ADMIN",
+    });
+    for (const vaultId of [other, defaultVault]) {
+      const proposed = await app.inject({
+        method: "POST",
+        url: "/v1/proposals",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId,
+          summary: "shared root",
+          changes: [
+            {
+              path: `integration/${vaultId}-${id}.md`,
+              content: documentContent(id),
+            },
+          ],
+        },
+      });
+      expect(proposed.statusCode, proposed.body).toBe(201);
+      const { reviewId } = proposed.json() as { reviewId: string };
+      createdReviewIds.add(reviewId);
+      const approved = await decide(reviewId, "APPROVE", "shared root");
+      expect(approved.statusCode, approved.body).toBe(200);
+    }
+  });
+
+  it("neither proposes nor publishes a second document with the same id", async () => {
+    const repository = repositoryFor("same-id");
+    const id = `TEST-SAME-ID-${randomUUID()}`;
+    const proposeWithId = (label: string, content = documentContent(id)) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/proposals",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId: defaultVault,
+          summary: label,
+          changes: [{ path: `integration/${label}-${id}.md`, content }],
+        },
+      });
+    const [first, waiting] = [
+      await proposeWithId("one"),
+      await proposeWithId("two"),
+    ].map((response) => {
+      expect(response.statusCode, response.body).toBe(201);
+      const { reviewId } = response.json() as { reviewId: string };
+      createdReviewIds.add(reviewId);
+      return reviewId;
+    }) as [string, string];
+    expect((await decide(first, "APPROVE", "first")).statusCode).toBe(200);
+    const main = await new GitKnowledgeStore(repository).revision();
+
+    const late = await proposeWithId("three");
+    expect(late.statusCode).toBe(409);
+    expect(late.json()).toMatchObject({ code: "DOCUMENT_ID_TAKEN" });
+    const approved = await decide(waiting, "APPROVE", "second");
+    expect(approved.statusCode).toBe(409);
+    expect(approved.json()).toMatchObject({ code: "DOCUMENT_ID_TAKEN" });
+    expect(await new GitKnowledgeStore(repository).revision()).toBe(main);
+    const stored = await db.pool.query<{ status: string }>(
+      "select status from reviews where id=$1",
+      [waiting],
+    );
+    expect(stored.rows[0]?.status).toBe("PENDING");
+
+    // The one that is published can be corrected with its id, not without it.
+    const documentPath = `managed/integration/one-${id}.md`;
+    await db.pool.query(
+      `insert into knowledge_documents(
+         space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,
+         current_revision,body_cache,frontmatter)
+       values($1,$2,$3,$4,'One','rule','ACTIVE','HUMAN_REVIEWED',$5,'',$6)`,
+      [defaultSpace, defaultVault, documentPath, id, main, { id }],
+    );
+    try {
+      const renamed = await proposeWithId("one", documentContent(`${id}-B`));
+      expect(renamed.statusCode).toBe(409);
+      expect(renamed.json()).toMatchObject({ code: "DOCUMENT_ID_CHANGED" });
+      const corrected = await proposeWithId("one");
+      expect(corrected.statusCode, corrected.body).toBe(201);
+      createdReviewIds.add((corrected.json() as { reviewId: string }).reviewId);
+    } finally {
+      await db.pool.query(
+        "delete from knowledge_documents where vault_id=$1 and path=$2",
+        [defaultVault, documentPath],
+      );
+    }
+  });
+
+  it("goes on publishing after a rollback that a later change prevents", async () => {
+    const repository = repositoryFor("late-rollback");
+    const id = `TEST-LATE-ROLLBACK-${randomUUID()}`;
+    const proposeEdition = async (text: string) => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/v1/proposals",
+        headers,
+        payload: {
+          spaceId: defaultSpace,
+          vaultId: defaultVault,
+          summary: text,
+          changes: [
+            {
+              path: `integration/${id}.md`,
+              content: `${documentContent(id)}\n${text}\n`,
+            },
+          ],
+        },
+      });
+      expect(response.statusCode, response.body).toBe(201);
+      const { reviewId } = response.json() as { reviewId: string };
+      createdReviewIds.add(reviewId);
+      return reviewId;
+    };
+    const publish = async (text: string) => {
+      const reviewId = await proposeEdition(text);
+      const response = await decide(reviewId, "APPROVE", text);
+      expect(response.statusCode, response.body).toBe(200);
+      return reviewId;
+    };
+    const first = await publish("First edition.");
+    await publish("Second edition.");
+    const main = await new GitKnowledgeStore(repository).revision();
+
+    const rollback = await app.inject({
+      method: "POST",
+      url: `/v1/reviews/${first}/rollback`,
+      headers: await personWebSessionHeaders(app, headers),
+      payload: { reason: "Undo the first edition" },
+    });
+    expect(rollback.statusCode).toBe(409);
+    expect(rollback.json()).toEqual({ code: "ROLLBACK_CONFLICT" });
+    const stored = await db.pool.query(
+      `select r.status,v.current_revision from reviews r
+         join vaults v on v.id=r.vault_id where r.id=$1`,
+      [first],
+    );
+    expect(stored.rows[0]).toEqual({
+      status: "APPROVED",
+      current_revision: main,
+    });
+
+    await publish("Third edition.");
+  });
+
+  it("does not propose a source again while its changes are being made", async () => {
+    const repository = repositoryFor("requested-source-changes");
+    const proposal = await propose(repository, "requested-source-changes");
+    const jobId = randomUUID();
+    await db.pool.query(
+      `insert into ingest_jobs(id,space_id,vault_id,source_uri,state,payload)
+       values($1,$2,$3,'upload:changes','REVIEW_REQUIRED','{}')`,
+      [jobId, defaultSpace, defaultVault],
+    );
+    try {
+      await db.pool.query(
+        `update reviews
+            set impact_manifest=impact_manifest||jsonb_build_object('jobId',$2::text)
+          where id=$1`,
+        [proposal.reviewId, jobId],
+      );
+      const requested = await decide(
+        proposal.reviewId,
+        "REQUEST_CHANGES",
+        "Say who decided it",
+      );
+      expect(requested.statusCode, requested.body).toBe(200);
+      // The worker takes any job in a state before the review.
+      const waiting = await db.pool.query(
+        "select state,result->>'reviewDecision' decision from ingest_jobs where id=$1",
+        [jobId],
+      );
+      expect(waiting.rows[0]).toEqual({
+        state: "REVIEW_REQUIRED",
+        decision: "REQUEST_CHANGES",
+      });
+    } finally {
+      await db.pool.query("delete from ingest_jobs where id=$1", [jobId]);
+    }
+  });
+
   it("keeps a pending draft as a branch without a worktree and removes it after rejection", async () => {
     const repository = repositoryFor("reject-cleanup");
     const proposal = await propose(repository, "reject-cleanup");

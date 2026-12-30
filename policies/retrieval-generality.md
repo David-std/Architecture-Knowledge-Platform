@@ -25,6 +25,10 @@ AKP retrieval must work across vaults and domains. A failing question is an eval
 
 The current baseline also includes a document type (`decision-rule`) and a generic uppercase-acronym pattern. These describe repository structure and explicit entity identity, not a vault concept or an answer synonym. Neither permits a thematic catalog entry to become evidence for a yes/no relationship by itself.
 
+### Narrower word stems and quantity grammar
+
+Nine baseline entries of the support verifier were replaced one for one, and none was added. Eight are existing concept stems that also matched unrelated words that start alike ("message" as a month, "another" as a year, "imported" as a cost); each replacement accepts a strict subset of its former words. The ninth is the format of a quantity, which now reads one in bold, in brackets, after a currency code or next to its unit, whatever it counts. `packages/retrieval/test/support-verifier.test.ts` covers accepted and rejected examples in English and Spanish. It is a regression test, not a measure of precision over a held-out set.
+
 ### Structural table grammar
 
 The baseline may include format-level literals required to interpret a versioned structural unit when the admission rule is independent of corpus nouns. GFM table support uses the `TABLE` unit type plus generic condition/situation and decision header roles only to bind cells from the same parsed row. Conditional support is restricted to eligible claim/rule/decision-rule documents, with one unambiguous condition column and one decision column. A decision-count heading or an interrogative decision cell is not a directive. A table role never establishes support by itself: the queried answer anchors must occur in the decision cell, the condition and decision must come from the same exact row, and a title cannot supply missing relation anchors.
@@ -40,8 +44,8 @@ The gate is deliberately narrow: a static scan cannot prove that an algorithm ge
 
 ### Lexical query representation and recall isolation
 
-PostgreSQL's `simple` dictionary retains accents. The assertion recall query
-therefore uses NFC, Unicode letter/number tokenization and locale-stable case
+Search columns drop accents (migration 140), and SQL drops them from the query
+in the same way. Before that, the assertion recall query uses NFC, Unicode letter/number tokenization and locale-stable case
 folding, preserving the indexed lexeme rather than borrowing the support
 verifier's accent removal. These are representation rules, independent of
 corpus concepts or question vocabulary. The baseline permits those three

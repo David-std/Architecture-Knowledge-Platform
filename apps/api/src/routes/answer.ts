@@ -375,6 +375,31 @@ export interface AnswerContextPassage {
   label: string;
 }
 
+/**
+ * The passages that go to the Writer when the last ones of a context did not
+ * fit. A document that lost a section is no longer marked complete: the Writer
+ * may say that a complete one does not mention something.
+ */
+export function fittedAnswerContext(
+  kept: readonly AnswerContextPassage[],
+  context: readonly AnswerContextPassage[],
+): AnswerContextPassage[] {
+  const cut = new Set(
+    context.slice(kept.length).map((passage) => passage.documentId),
+  );
+  return kept.map((passage) =>
+    cut.has(passage.documentId)
+      ? {
+          ...passage,
+          label: passage.label.replace(
+            /complete document, (?=section \d+ of \d+\)$)/u,
+            "",
+          ),
+        }
+      : passage,
+  );
+}
+
 /** The leading document's passages of a context built by buildAnswerContext. */
 export function leadDocumentContext(
   context: readonly AnswerContextPassage[],
@@ -993,7 +1018,9 @@ export function registerAnswerRoutes(
       };
 
       const runWriter = (selected: readonly AnswerContextPassage[]) =>
-        fitWriterContext(selected, writeOnce);
+        fitWriterContext(selected, (kept) =>
+          writeOnce(fittedAnswerContext(kept, selected)),
+        );
 
       let attempt;
       try {

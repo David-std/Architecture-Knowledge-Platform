@@ -513,6 +513,55 @@ describe.skipIf(!databaseUrl)("temporal truth store", () => {
     ).rejects.toThrow("TEMPORAL_TRUTH_IMMUTABLE");
   });
 
+  it("fills the limit with facts whoever asks may see and that still hold", async () => {
+    const subjectRef = "policy:limited";
+    const record = async (authorizationPath: string) => {
+      const episode = await store.createSourceEpisode({
+        spaceId,
+        vaultId,
+        sourceId: sourceA,
+        sourceArtifactId: artifactA,
+        sourceHash: "a".repeat(64),
+        locatorRefs: [`source:a#${authorizationPath}`],
+      });
+      const support = await store.createSupportSet({
+        spaceId,
+        vaultId,
+        sourceEpisodeIds: [episode.id],
+      });
+      const { fact } = await store.recordFact({
+        spaceId,
+        vaultId,
+        scopeId: "security:limited",
+        authorizationPath,
+        subjectRef,
+        predicate: "setting",
+        object: { path: authorizationPath },
+        validFrom: "2025-01-01T00:00:00.000Z",
+        supportSetId: support.id,
+      });
+      return { episode, fact };
+    };
+    const first = await record("security/first.md");
+    const withdrawn = await record("security/withdrawn.md");
+    await record("finance/one.md");
+    await record("finance/two.md");
+    await store.withdrawSourceEpisode({
+      spaceId,
+      vaultId,
+      sourceEpisodeId: withdrawn.episode.id,
+      reason: "retracted",
+    });
+    const facts = await store.listFacts({
+      spaceId,
+      vaultId,
+      subjectRef,
+      authorizationPathPrefixes: ["security"],
+      limit: 1,
+    });
+    expect(facts.map(({ id }) => id)).toEqual([first.fact.id]);
+  });
+
   it("validates immutable derived dependencies against a captured truth revision", async () => {
     const episode = await store.createSourceEpisode({
       spaceId,

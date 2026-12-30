@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { managedRepositoryFolder } from "@akp/git-store";
 import { workspaceContextRevisionState, type Postgres } from "@akp/postgres";
 
 export type DoctorStatus = "OK" | "WARN" | "FAIL" | "UNKNOWN";
@@ -98,17 +99,19 @@ async function safeCheck(
   }
 }
 
-function managedGitCheck(environment: DoctorEnvironment): DoctorCheck {
-  const repository = environment.AKP_MANAGED_REPO?.trim();
-  if (!repository) {
+export function managedGitCheck(environment: DoctorEnvironment): DoctorCheck {
+  const configured = Boolean(environment.AKP_MANAGED_REPO?.trim());
+  // Without the variable AKP keeps it in a folder of its own.
+  const absolute = managedRepositoryFolder(environment as NodeJS.ProcessEnv);
+  if (!configured && !existsSync(absolute)) {
     return {
       id: "managed-git",
       label: "Managed Git",
       status: "UNKNOWN",
-      summary: "AKP_MANAGED_REPO is not configured.",
+      summary: "Nothing has been approved yet: there is no managed repository.",
+      details: { configured },
     };
   }
-  const absolute = path.resolve(repository);
   const inside = spawnSync(
     "git",
     ["-C", absolute, "rev-parse", "--is-inside-work-tree"],
@@ -120,7 +123,7 @@ function managedGitCheck(environment: DoctorEnvironment): DoctorCheck {
       label: "Managed Git",
       status: "FAIL",
       summary: "Configured managed repository is not a readable Git work tree.",
-      details: { configured: true },
+      details: { configured },
     };
   }
   const head = spawnSync("git", ["-C", absolute, "rev-parse", "HEAD"], {
@@ -137,8 +140,8 @@ function managedGitCheck(environment: DoctorEnvironment): DoctorCheck {
         : "Managed Git HEAD could not be resolved.",
     details:
       head.status === 0
-        ? { configured: true, head: head.stdout.trim() }
-        : { configured: true },
+        ? { configured, head: head.stdout.trim() }
+        : { configured },
   };
 }
 
@@ -232,8 +235,11 @@ export function modelRoutingCheck(environment: DoctorEnvironment): DoctorCheck {
         status: "FAIL",
         summary: "Model routing configuration is invalid.",
         details: {
+          // A JSON parser quotes the text it could not read, keys included.
           code:
-            error instanceof Error ? error.message : "MODEL_ROUTING_INVALID",
+            error instanceof Error && /^MODEL_[A-Z_]+$/u.test(error.message)
+              ? error.message
+              : "MODEL_ROUTING_INVALID",
           secretsExposed: false,
         },
       };
@@ -350,45 +356,77 @@ export function modelRoutingCheck(environment: DoctorEnvironment): DoctorCheck {
   };
 }
 
-function backupCheck(environment: DoctorEnvironment, cwd: string): DoctorCheck {
-  const configured = environment.AKP_BACKUP_DIR?.trim() || "backups/latest";
-  const backupDirectory = path.resolve(cwd, configured);
-  const manifestPath = path.join(backupDirectory, "manifest.json");
-  if (!existsSync(manifestPath)) {
+/** When a node backup, named by its moment, was made; its sums come last. */
+function nodeBackupDate(folder: string): string | null {
+  if (!existsSync(path.join(folder, "SHA256SUMS"))) return null;
+  const moment = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/u.exec(
+    path.basename(folder),
+  );
+  if (!moment) return null;
+  const [, year, month, day, hour, minute, second] = moment;
+  return `${year}-${month}-${day}T${hour}:${minute}:${second}Z`;
+}
+
+function backupDate(folder: string): string | null {
+  const manifest = path.join(folder, "manifest.json");
+  if (!existsSync(manifest)) return nodeBackupDate(folder);
+  // Windows PowerShell starts the file with a mark that JSON does not take.
+  const value = JSON.parse(
+    readFileSync(manifest, "utf8").replace(/^\uFEFF/u, ""),
+  ) as { createdAt?: unknown } | null;
+  return typeof value?.createdAt === "string" ? value.createdAt : "";
+}
+
+/** The folder itself when it is a backup, or else those kept in it. */
+function backupsIn(directory: string): string[] {
+  const whole = (folder: string) =>
+    existsSync(path.join(folder, "manifest.json")) ||
+    nodeBackupDate(folder) !== null;
+  if (whole(directory)) return [directory];
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(directory, entry.name))
+    .filter(whole);
+}
+
+export function backupCheck(
+  environment: DoctorEnvironment,
+  cwd: string,
+): DoctorCheck {
+  const chosen = environment.AKP_BACKUP_DIR?.trim();
+  const configured = chosen || "backups";
+  const found = [
+    ...backupsIn(path.resolve(cwd, configured)),
+    ...(chosen ? [] : backupsIn(path.resolve(cwd, "backups/node"))),
+  ];
+  if (!found.length) {
     return {
       id: "backup-recency",
       label: "Backup recency",
       status: "WARN",
-      summary: "No backup manifest was found.",
+      summary: "No backup was found.",
       details: { configuredDirectory: configured },
     };
   }
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  } catch {
-    return {
-      id: "backup-recency",
-      label: "Backup recency",
-      status: "FAIL",
-      summary: "Backup manifest is unreadable or invalid JSON.",
-      details: { configuredDirectory: configured },
-    };
-  }
+  const dates = found.map((folder) => {
+    try {
+      return backupDate(folder) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const createdAt =
-    manifest &&
-    typeof manifest === "object" &&
-    !Array.isArray(manifest) &&
-    typeof (manifest as { createdAt?: unknown }).createdAt === "string"
-      ? (manifest as { createdAt: string }).createdAt
-      : null;
+    dates
+      .filter((date) => Number.isFinite(Date.parse(date)))
+      .sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
   const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
   if (!Number.isFinite(createdMs)) {
     return {
       id: "backup-recency",
       label: "Backup recency",
       status: "FAIL",
-      summary: "Backup manifest does not contain a valid createdAt timestamp.",
+      summary: "The backup does not say when it was made: it cannot be read.",
       details: { configuredDirectory: configured },
     };
   }
@@ -422,6 +460,8 @@ async function contextParityCheck(db: Postgres): Promise<DoctorCheck> {
     `select id,space_id,vault_id,count(*) over()::int total_count
        from agent_sessions
       where vault_id is not null
+        and coalesce(state->>'workStatus','OPEN')
+            not in ('COMPLETED','ABANDONED')
       order by updated_at desc
       limit 500`,
   );
@@ -1004,6 +1044,7 @@ export async function runDoctor(
 
   checks.push(
     await safeCheck("vector-generation", "Vector generation", async () => {
+      // A failure counts until a later one of its base goes well.
       const result = await db.pool.query<{
         total: number;
         active: number;
@@ -1011,12 +1052,19 @@ export async function runDoctor(
         failed: number;
         building: number;
       }>(
-        `select count(*)::int total,
+        `with ranked as (
+           select status,
+                  row_number() over(
+                    partition by space_id,vault_id
+                    order by created_at desc,id desc) rn
+             from embedding_generations
+         )
+         select count(*)::int total,
                 count(*) filter(where status='ACTIVE')::int active,
-                count(*) filter(where status='STALE')::int stale,
-                count(*) filter(where status='FAILED')::int failed,
+                count(*) filter(where rn=1 and status='STALE')::int stale,
+                count(*) filter(where rn=1 and status='FAILED')::int failed,
                 count(*) filter(where status in ('REQUESTED','BUILDING'))::int building
-           from embedding_generations`,
+           from ranked`,
       );
       const row = result.rows[0]!;
       const vectorEnabled = environment.AKP_VECTOR_ENABLED === "true";
@@ -1076,11 +1124,23 @@ export async function runDoctor(
             where revision_hash is not null) truth_heads,
           (select count(*)::int from truth_support_sets
             where state='DISPUTED') disputed_support_sets,
-          (select count(*)::int from derived_truth_projection_items
-            where valid=false or state in ('UNSUPPORTED','UNANNOTATED'))
-            unhealthy_projection_items`,
+          (select count(*)::int
+             from (
+               select distinct on (vault_id,derived_store_kind,derived_item_ref)
+                      derived_item_ref,valid
+                 from derived_truth_projection_items
+                where derived_store_kind='VECTOR'
+                order by vault_id,derived_store_kind,derived_item_ref,
+                         truth_revision_seq desc,created_at desc
+             ) latest
+             join unit_embeddings e
+               on 'vector:'||e.generation_id||':'||e.unit_id
+                  =lower(latest.derived_item_ref)
+            where not latest.valid) unhealthy_projection_items`,
       );
       const row = result.rows[0]!;
+      // The record of what lost its support is kept for good; what matters is
+      // whether it can still be found.
       return {
         id: "truth-index",
         label: "Truth support/index health",
@@ -1094,7 +1154,7 @@ export async function runDoctor(
                 : "OK",
         summary:
           row.unhealthy_projection_items > 0
-            ? "Invalid or unsupported derived truth items are present."
+            ? "Text that lost its support is still in the search index."
             : row.disputed_support_sets > 0
               ? "Disputed truth support sets are present."
               : row.truth_heads === 0
@@ -1151,11 +1211,13 @@ export async function runDoctor(
             where state='ACTIVE') active,
           (select count(*)::int from source_connector_registrations
             where state='DISABLED') disabled,
-          (select count(*)::int from source_connector_events
-            where status='PENDING') pending_events,
-          (select count(*)::int from source_connector_events
-            where status='PENDING'
-              and apply_attempts>=max_apply_attempts) exhausted_events`,
+          count(e.id)::int pending_events,
+          count(e.id) filter(
+            where e.apply_attempts>=e.max_apply_attempts
+          )::int exhausted_events
+         from source_connector_events e
+         join source_connector_registrations r on r.id=e.connector_id
+        where e.status='PENDING' and r.state='ACTIVE'`,
       );
       const row = result.rows[0]!;
       return {

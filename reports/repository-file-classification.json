@@ -207,12 +207,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/bounded-text.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/build-commit.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
     {
       "path": "apps/api/src/code-map-indexes.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/api/src/document-identity.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -727,6 +737,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/connector-credentials.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/console-session.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -753,6 +768,11 @@
     },
     {
       "path": "apps/api/test/decided-kinds-facet.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/doctor.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -1157,6 +1177,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/token-space-scope.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/tool-connections.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1447,7 +1472,22 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/adapters/html_blocks.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/markdown_text.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/adapters/ocr_local.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/extractor/app/adapters/office.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1563,6 +1603,11 @@
     },
     {
       "path": "apps/extractor/tests/test_native_providers.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_nothing_lost.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -2035,6 +2080,11 @@
       "path": "apps/web/app/ask/page.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/app/author/actions.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "apps/web/app/author/actions.ts",
@@ -2992,6 +3042,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/follow-question.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/follow-question.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/graph-forces.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3522,6 +3582,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/worker/src/long-fetch.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/worker/src/model-json.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -3743,6 +3808,11 @@
     },
     {
       "path": "apps/worker/test/lifecycle.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/worker/test/long-fetch.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -4588,6 +4658,16 @@
     },
     {
       "path": "db/migrations/139_asked_searches.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/140_search_ignores_accents.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
+      "path": "db/migrations/141_index_unit_references.sql",
       "category": "MIGRATION",
       "reason": "append-only database migration"
     },
@@ -7052,6 +7132,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/postgres/test/outdated-readings.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/postgres/test/password-credentials.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -7068,6 +7153,11 @@
     },
     {
       "path": "packages/postgres/test/schema-migrations.integration.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/search-ignores-accents.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -7093,6 +7183,11 @@
     },
     {
       "path": "packages/postgres/test/test-database-safety.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/postgres/test/unit-references.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -7388,6 +7483,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/source-policy-priority.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/truth-guard.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -8097,6 +8197,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "packages/retrieval/test/support-verifier.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "packages/retrieval/test/table-row-projection.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -8290,6 +8395,11 @@
       "path": "scripts/backfill-source-markdown.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/backup-restore.test.mjs",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
     },
     {
       "path": "scripts/backup.ps1",
@@ -8618,6 +8728,11 @@
     },
     {
       "path": "scripts/requested-answer-slot-projection-experiment.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "scripts/restore-files.mjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

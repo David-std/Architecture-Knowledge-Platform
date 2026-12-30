@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { akp } from "../../../lib/api";
 import { organizationRefusal } from "../../../lib/organizations";
 import { errorCode } from "../../../lib/settings";
@@ -42,6 +42,7 @@ export async function invitePerson(
       expiresAt: invited.invitation.expiresAt,
     };
   } catch (error) {
+    unstable_rethrow(error);
     return { phase: "FAILED", message: organizationRefusal(errorCode(error)) };
   }
 }

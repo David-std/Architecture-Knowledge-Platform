@@ -125,6 +125,11 @@ function recordIngestJobAge(job: Record<string, unknown>): void {
     .record(Math.max(0, (Date.now() - createdAtMs) / 1000), { state });
 }
 
+/**
+ * Takes the next job. One whose lease ran out with an owner was left by a
+ * worker that stopped in the middle of it, and that counts as an attempt:
+ * a file that brings the worker down would otherwise do it for ever.
+ */
 export async function claimNextIngestJob(
   db: Postgres,
   workerId: string,
@@ -149,6 +154,7 @@ export async function claimNextIngestJob(
     update ingest_jobs j
     set lease_owner = $1,
         lease_expires_at = now() + make_interval(secs => $2),
+        attempts = attempts + case when lease_owner is null then 0 else 1 end,
         version = version + 1,
         heartbeat_at = now(),
         updated_at = now()

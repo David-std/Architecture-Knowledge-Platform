@@ -84,7 +84,7 @@ export async function captureRetrievalTruth(
     snapshot: truthSnapshot,
     revisionByVault: truthRevisionByVault,
     async filterDerived(rows, input) {
-      const accepted: (typeof rows)[number][] = [];
+      const accepted = new Set<(typeof rows)[number]>();
       for (const vaultId of vaultIds) {
         const scopedRows = rows.filter((row) => row.vault_id === vaultId);
         if (scopedRows.length === 0) continue;
@@ -135,10 +135,12 @@ export async function captureRetrievalTruth(
               ...(supportSetId ? { supportSetId } : {}),
             },
           );
-          accepted.push(row);
+          accepted.add(row);
         }
       }
-      return accepted;
+      // In the order they came: their place is their rank in the channel, and
+      // the bases of a federated search share one.
+      return rows.filter((row) => accepted.has(row));
     },
     trace(kind, ref) {
       return derivedTruthTraceByRef.get(derivedTruthTraceKey(kind, ref));

@@ -103,6 +103,9 @@ describe("team governance policies", () => {
       throw new Error("DATABASE_URL is required for integration tests.");
     }
     process.env.NODE_ENV = "test";
+    // The organizations of the other tests share this database.
+    process.env.AKP_CONNECTOR_CREDENTIALS =
+      "AKP_TP_GITHUB_READ=*,AKP_TP_GITHUB_WRITE=*";
     db = new Postgres(process.env.DATABASE_URL);
     await db.pool.query(
       "insert into organizations(id,slug,name) values($1,$2,'Team policies')",

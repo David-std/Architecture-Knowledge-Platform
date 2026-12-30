@@ -63,7 +63,7 @@ export async function settingsTestRejection(
     !hasSpaceAccess(input.actor, input.spaceId, "admin") ||
     !(await canAccessVaultSettings(
       db,
-      input.actor.id,
+      input.actor,
       input.spaceId,
       input.vaultId,
       "admin",

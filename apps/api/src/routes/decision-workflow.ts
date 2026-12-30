@@ -23,6 +23,7 @@ import {
   requirePrincipalAction,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
+import { proseText } from "../bounded-text.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,6 +39,12 @@ function safeText(value: unknown, maxLength: number): string | null {
     return null;
   }
   return normalized;
+}
+
+/** Paragraphs a person writes in a large box: with new lines, unlike a name. */
+function prose(value: unknown, maxLength: number): string | null {
+  const text = proseText(value);
+  return text && text.length <= maxLength ? text : null;
 }
 
 function stringList(
@@ -229,8 +236,8 @@ export function registerDecisionWorkflowRoutes(
       const decisionAuthorityPrincipalId =
         request.body?.decisionAuthorityPrincipalId;
       const title = safeText(request.body?.title, 200);
-      const problem = safeText(request.body?.problem, 12_000);
-      const context = safeText(request.body?.context, 12_000);
+      const problem = prose(request.body?.problem, 12_000);
+      const context = prose(request.body?.context, 12_000);
       const drivers = stringList(request.body?.drivers, {
         min: 1,
         max: 50,
@@ -259,7 +266,7 @@ export function registerDecisionWorkflowRoutes(
         max: 100,
         itemMax: 1_000,
       });
-      const verificationPlan = safeText(request.body?.verificationPlan, 12_000);
+      const verificationPlan = prose(request.body?.verificationPlan, 12_000);
       const verificationDueAt = optionalDate(request.body?.verificationDueAt);
       const decisionDeadline = optionalDate(request.body?.decisionDeadline);
       const supersedesCandidateId =
@@ -388,8 +395,8 @@ export function registerDecisionWorkflowRoutes(
         return reply.code(403).send({ code: "DECISION_PRINCIPAL_KIND_DENIED" });
       }
       const title = safeText(request.body?.title, 240);
-      const description = safeText(request.body?.description, 12_000);
-      const tradeoffs = safeText(request.body?.tradeoffs, 12_000);
+      const description = prose(request.body?.description, 12_000);
+      const tradeoffs = prose(request.body?.tradeoffs, 12_000);
       const evidenceRefs = stringList(request.body?.evidenceRefs ?? [], {
         min: 0,
         max: 100,
@@ -525,7 +532,7 @@ export function registerDecisionWorkflowRoutes(
         return reply.code(403).send({ code: "DECISION_PRINCIPAL_KIND_DENIED" });
       }
       const alternativeId = request.body?.alternativeId?.trim() || null;
-      const statement = safeText(request.body?.statement, 12_000);
+      const statement = prose(request.body?.statement, 12_000);
       const evidenceRefs = stringList(request.body?.evidenceRefs ?? [], {
         min: 0,
         max: 100,
@@ -590,7 +597,7 @@ export function registerDecisionWorkflowRoutes(
       if (!session) return;
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
-      const resolution = safeText(request.body?.resolution, 12_000);
+      const resolution = prose(request.body?.resolution, 12_000);
       if (
         !UUID_PATTERN.test(request.params.decisionId) ||
         !UUID_PATTERN.test(request.params.objectionId) ||
@@ -650,7 +657,7 @@ export function registerDecisionWorkflowRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       const reviewerPrincipalId = request.body?.reviewerPrincipalId;
-      const question = safeText(request.body?.question, 8_000);
+      const question = prose(request.body?.question, 8_000);
       if (
         !UUID_PATTERN.test(request.params.decisionId) ||
         !reviewerPrincipalId ||
@@ -710,7 +717,7 @@ export function registerDecisionWorkflowRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       const position = request.body?.position?.trim().toUpperCase();
-      const response = safeText(request.body?.response, 12_000);
+      const response = prose(request.body?.response, 12_000);
       if (
         !UUID_PATTERN.test(request.params.decisionId) ||
         !UUID_PATTERN.test(request.params.consultationId) ||
@@ -780,7 +787,7 @@ export function registerDecisionWorkflowRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
       const alternativeId = request.body?.alternativeId;
-      const consequences = safeText(request.body?.consequences, 12_000);
+      const consequences = prose(request.body?.consequences, 12_000);
       const followUpActions = stringList(request.body?.followUpActions ?? [], {
         min: 0,
         max: 100,

@@ -226,4 +226,20 @@ describe("the models of a space, chosen in the console", () => {
     const tooMany = await search(["a", "b", "c", "d"]);
     expect(tooMany.status).toBe(400);
   });
+
+  it("forgets the key when no task uses it any more", async () => {
+    const keys = async () =>
+      (
+        await db.pool.query(
+          "select 1 from provider_credentials where space_id=$1",
+          [spaceId],
+        )
+      ).rowCount;
+    expect(await keys()).toBeGreaterThan(0);
+    const { roles } = (await call("GET", `/v1/spaces/${spaceId}/model-roles`))
+      .body as { roles: { role: string }[] };
+    for (const { role } of roles)
+      await call("DELETE", `/v1/spaces/${spaceId}/model-roles/${role}`);
+    expect(await keys()).toBe(0);
+  });
 });

@@ -1,4 +1,5 @@
 "use server";
+import { unstable_rethrow } from "next/navigation";
 import { t } from "../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
@@ -50,6 +51,7 @@ export async function saveAuthorDraft(
       ),
     };
   } catch (error) {
+    unstable_rethrow(error);
     return {
       phase: "ERROR",
       message: error instanceof Error ? error.message : String(error),
@@ -83,6 +85,7 @@ export async function submitAuthorReview(
       ),
     };
   } catch (error) {
+    unstable_rethrow(error);
     return {
       phase: "ERROR",
       reviewId,

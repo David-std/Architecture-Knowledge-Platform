@@ -43,6 +43,15 @@ export class StageTimeoutError extends Error {
   }
 }
 
+export class WorkerStoppedError extends Error {
+  readonly code = "WORKER_STOPPED";
+
+  constructor() {
+    super("WORKER_STOPPED");
+    this.name = "WorkerStoppedError";
+  }
+}
+
 /**
  * The lease length a heartbeat may set, or null when it must not renew.
  * A lease is renewed only while the stage is within its timeout, and never
@@ -257,7 +266,10 @@ export function createClaimedJobRunner(
     const jobId = String(job.id);
     const version = Number(job.version);
     const state = String(job.state);
+    // Its attempts ran out by stopping workers, so it is not run once more.
+    const spent = Number(job.attempts ?? 0) >= Number(job.max_attempts ?? 5);
     try {
+      if (spent) throw new WorkerStoppedError();
       await runStageWithDeadline({
         state,
         timeoutMs: options.stageTimeoutMs(state),
@@ -282,7 +294,8 @@ export function createClaimedJobRunner(
       const outcome = await recordIngestFailure(
         options.db,
         options.workerId,
-        job,
+        // The claim already counted that attempt.
+        spent ? { ...job, attempts: Number(job.attempts) - 1 } : job,
         error,
       );
       if (outcome.terminal && options.onTerminalFailure) {

@@ -34,7 +34,14 @@ import {
   type RetrievalCandidateChannel,
   type RetrievalPolicyInput,
 } from "@akp/retrieval";
-import { actorOf, audit, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasSpaceAccess,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+  type Actor,
+} from "../auth.js";
 
 const HYBRID_CHANNELS = {
   exact: "EXACT",
@@ -314,14 +321,21 @@ export async function loadVaultRetrievalSettings(
  */
 export async function canAccessVaultSettings(
   db: Postgres,
-  userId: string,
+  actor: Actor,
   spaceId: string,
   vaultId: string,
   permission: "knowledge:read" | "admin",
 ): Promise<boolean> {
+  // The person may, but their token may be for other spaces.
+  if (
+    permission === "admin"
+      ? !hasUnrestrictedPathAccess(actor, spaceId, permission)
+      : !hasSpaceAccess(actor, spaceId, permission)
+  )
+    return false;
   try {
     const scope = await resolveAuthorizedVaultScope(db, {
-      userId,
+      userId: actor.id,
       spaceId,
       vaultId,
       permission,
@@ -353,7 +367,7 @@ export function registerRetrievalSettingsRoutes(
         !spaceId ||
         !(await canAccessVaultSettings(
           db,
-          actor.id,
+          actor,
           spaceId,
           request.params.vaultId,
           "knowledge:read",
@@ -398,7 +412,7 @@ export function registerRetrievalSettingsRoutes(
       const spaceId = await readEnabledVaultSpaceId(db, vaultId);
       if (
         !spaceId ||
-        !(await canAccessVaultSettings(db, actor.id, spaceId, vaultId, "admin"))
+        !(await canAccessVaultSettings(db, actor, spaceId, vaultId, "admin"))
       )
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
       const before = await loadVaultRetrievalSettings(db, vaultId);

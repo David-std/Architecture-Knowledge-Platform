@@ -134,7 +134,13 @@ An assistant connected to AKP is told how to divide the work: tickets in the ser
 
 Each connection belongs to one base, so several teams can use different accounts of the same tool. Signing in to these tools without a token (OAuth) needs AKP registered as an application in each of them and is not offered.
 
-A deployment can still name server variables with `POST /v1/source-connectors/providers`, as the next sections describe.
+A deployment can still name server variables with `POST /v1/source-connectors/providers`, as the next sections describe. Whoever administers a space chooses those names, so when more than one organization has people in the server the operator says who may use each variable in `AKP_CONNECTOR_CREDENTIALS`, for the API and the worker:
+
+```text
+AKP_CONNECTOR_CREDENTIALS=GITHUB_READ_TOKEN=acme,JIRA_TOKEN=acme/platform,SHARED_TOKEN=*
+```
+
+Each entry is `NAME=organization`, `NAME=organization/space` or `NAME=*`, with the short name or the id of each; a variable can have several. One that is not there can be used by everybody while a single organization has people, and by nobody once there are more: registering a connector or its write-back answers 403 `CONNECTOR_CREDENTIAL_NOT_ALLOWED`, and a connection made before reports `PROVIDER_CREDENTIAL_UNAVAILABLE`. Tokens pasted in the console belong to their space and need no entry.
 
 ## GitHub read-only adapter
 

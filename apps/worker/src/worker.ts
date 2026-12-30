@@ -22,7 +22,9 @@ import {
   claimNextIngestJob,
   resolveContextFabricIdentity,
   managedPathsOfOtherVaults,
+  readTheSameBefore,
   readVaultManagedRoot,
+  requestOutdatedReadings,
   runKnowledgeLint,
   submitAssuranceRun,
   withManagedRepositoryDraftLock,
@@ -83,6 +85,7 @@ import {
   parseUploadedSource,
   resolveAuthorizedLocalSource,
 } from "./source-boundary.js";
+import { longFetch } from "./long-fetch.js";
 import { operationalErrorRecord } from "./operational-error.js";
 import {
   createClaimedJobRunner,
@@ -190,6 +193,7 @@ let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
 let nextSourceAnalysisAt = 0;
 let nextThemesAt = 0;
+let nextOutdatedReadingsAt = 0;
 let nextTicketWriteBackAt = 0;
 
 /** Governed ticket write-back: executes approved or allowed intents. */
@@ -237,6 +241,18 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     classification.classified + classification.unknown >= 5
   )
     nextSourceAnalysisAt = 0;
+}
+
+/** Uploaded files that an earlier version read worse, on idle ticks. */
+async function readOutdatedAgainIfDue(): Promise<void> {
+  if (Date.now() < nextOutdatedReadingsAt) return;
+  const asked = await requestOutdatedReadings(db, 25);
+  // A few at a time, so that new files do not wait behind all of them.
+  nextOutdatedReadingsAt = asked ? Date.now() + 60_000 : Infinity;
+  if (asked)
+    process.stderr.write(
+      `${JSON.stringify({ level: "info", code: "OUTDATED_READINGS_REQUESTED", asked })}\n`,
+    );
 }
 
 /**
@@ -673,7 +689,7 @@ async function processJob(
 
       let canonical: ReturnType<typeof parseCanonicalExtractionResponse>;
       try {
-        const response = await fetch(`${extractorUrl}/v1/extract-upload`, {
+        const response = await longFetch(`${extractorUrl}/v1/extract-upload`, {
           method: "POST",
           headers: {
             "x-akp-extractor-token":
@@ -1023,6 +1039,29 @@ async function processJob(
         persisted.source_markdown_renderer_version
     ) {
       throw new Error("SOURCE_MARKDOWN_PROJECTION_REVISION_MISMATCH");
+    }
+    // A file AKP reads again by itself, because its reader improved, goes on
+    // only when that changed something: no model is asked for the rest.
+    if (
+      payload.readAgainFor &&
+      (!known ||
+        (await readTheSameBefore(db, {
+          sourceId: String(outputs.sourceId),
+          artifactId: extracted.source_artifact_id,
+        })))
+    ) {
+      await updateState(
+        id,
+        state,
+        "NO_MATERIAL",
+        version,
+        {},
+        {
+          disposition: "NO_MATERIAL",
+          reason: "Read again, the original gives the text it already had.",
+        },
+      );
+      return;
     }
     const sourceMarkdown: FaithfulSourceMarkdown = {
       content: persisted.source_markdown,
@@ -1410,6 +1449,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
       await runTicketWriteBackIfDue();
       await runSourceAnalysisIfDue();
       await runThemesIfDue();
+      await readOutdatedAgainIfDue();
       if (eventHandled || (await continueVectors())) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

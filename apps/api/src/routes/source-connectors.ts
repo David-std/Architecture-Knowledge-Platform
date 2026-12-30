@@ -11,13 +11,21 @@ import { z } from "zod";
 import {
   appendProviderSourceConnectorEvent,
   appendSourceConnectorEvent,
+  connectorCredentials,
   readSourceConnectorProvider,
   readSourceConnectorWebhookKey,
+  refusedConnectorCredentials,
   registerSourceConnector,
   resolveAuthorizedVaultScope,
   type Postgres,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission, type Permission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+  type Permission,
+} from "../auth.js";
 
 const UUID = z.string().guid();
 const CONNECTOR_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -635,7 +643,9 @@ async function requireWholeVault(
     if (
       scope.vaultIds.length !== 1 ||
       scope.vaultIds[0] !== vaultId ||
-      scope.accessByVault[vaultId]?.pathPrefix !== null
+      scope.accessByVault[vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, spaceId, permission)
     ) {
       await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       return false;
@@ -773,6 +783,16 @@ export function registerSourceConnectorRoutes(
       const actor = actorOf(request);
       if (!actor) return reply.code(401).send({ code: "AUTH_REQUIRED" });
 
+      const refused = await refusedConnectorCredentials(
+        db,
+        parsed.data.spaceId,
+        [parsed.data.credentialRef, parsed.data.webhookSecretRef],
+      );
+      if (refused.length)
+        return reply
+          .code(403)
+          .send({ code: "CONNECTOR_CREDENTIAL_NOT_ALLOWED", refused });
+
       const provider = parsed.data.provider;
       const descriptor = providerDescriptor(provider, {
         webhook: Boolean(parsed.data.webhookSecretRef),
@@ -882,7 +902,11 @@ export function registerSourceConnectorRoutes(
           ? row.provider_config
           : {};
       const secretRef = textValue(config.webhookSecretRef);
-      const secret = secretRef ? process.env[secretRef]?.trim() : undefined;
+      const secret = secretRef
+        ? (await connectorCredentials(db, row.space_id, [secretRef]))[
+            secretRef
+          ]?.trim()
+        : undefined;
       if (!secret) {
         return reply
           .code(401)
@@ -900,6 +924,11 @@ export function registerSourceConnectorRoutes(
           code: verification.reason ?? "PROVIDER_WEBHOOK_SIGNATURE_INVALID",
         });
       }
+
+      // The same webhook also tells of comments, labels and projects.
+      const kind = textValue(objectValue(request.body).type);
+      if (provider === "linear" && kind && kind !== "Issue")
+        return reply.send({ connectorId: row.id, provider, ignored: true });
 
       let event: Omit<
         Parameters<typeof appendProviderSourceConnectorEvent>[1],

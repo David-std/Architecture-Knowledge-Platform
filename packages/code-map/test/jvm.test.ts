@@ -199,6 +199,46 @@ describe("Java", () => {
       "Java: 1 of 2 calls could not be tied to a declaration",
     ]);
   });
+
+  it("reads what a method may say in less usual ways", async () => {
+    const { symbols, edges, gaps, lines } = await read({
+      "a/Odd.java": `package a;
+class Odd {
+  private String @Nullable [] names;
+  private Odd made;
+  Odd make() { return this; }
+  Odd kept() {
+    Odd found = made;
+    return found == null ? made = make() : found;
+  }
+  Object built() {
+    make();
+    return java.util.stream.Stream.of(Box.Inner<String, Integer>::new);
+  }
+  boolean near(double v) {
+    make();
+    return v - 1. < 0x1.0p-53 && v > 1.e-3;
+  }
+  String long_text() {
+    return """
+      one \\
+      two""";
+  }
+  void after() { make(); }
+}`,
+      "a/Box.java": `package a; class Box { static class Inner<A, B> {} }`,
+      "module-info.java": `module a { exports a; requires java.sql; }`,
+    });
+    expect(gaps).toEqual([]);
+    for (const name of ["kept", "built", "near", "after"])
+      expect(edges).toContain(
+        `a/Odd.java#Odd.${name} calls a/Odd.java#Odd.make`,
+      );
+    expect(symbols.get("a/Odd.java#Odd.after")?.line).toBe(23);
+    expect(lines.get("a/Odd.java#Odd.after calls a/Odd.java#Odd.make")).toEqual(
+      [23],
+    );
+  });
 });
 
 describe("Kotlin", () => {
@@ -286,5 +326,19 @@ describe("Kotlin", () => {
         "Main.java#Main.run calls Box.kt#shorten",
       ]),
     );
+  });
+
+  it("reads a lambda with a label and no parentheses", async () => {
+    const { edges, gaps } = await read({
+      "a.kt": `
+fun used() {}
+fun run(what: () -> Unit) = what()
+fun glued() = run here@{ used() }
+fun apart() = run here@ { used() }
+`,
+    });
+    expect(gaps).toEqual([]);
+    expect(edges).toContain("a.kt#glued calls a.kt#used");
+    expect(edges).toContain("a.kt#apart calls a.kt#used");
   });
 });

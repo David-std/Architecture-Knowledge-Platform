@@ -98,6 +98,21 @@ function countOccurrences(value: string, needle: string): number {
 }
 
 describe("canonical document artifact consumption", () => {
+  it("keeps a document whose PDF gives a NUL for some letters", () => {
+    const extracted = response();
+    const artifact = extracted.document_artifact as {
+      blocks: { text: string }[];
+    };
+    artifact.blocks[0]!.text = "Di\0erent rule";
+    const parsed = parseCanonicalExtractionResponse(extracted, {
+      sourceId,
+      sourceHash,
+    });
+    // PostgreSQL refuses a NUL in text and in jsonb.
+    expect(canonicalJson(parsed.artifact)).not.toContain("\\u0000");
+    expect(parsed.artifact.blocks[0]?.text).toBe("Di\uFFFDerent rule");
+  });
+
   it("verifies identity and removes host paths and secrets", () => {
     const parsed = parseCanonicalExtractionResponse(response(), {
       sourceId,

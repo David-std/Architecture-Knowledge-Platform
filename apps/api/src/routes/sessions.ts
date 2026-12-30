@@ -59,6 +59,7 @@ import {
   serializeEffectiveScopes,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
+import { proseText } from "../bounded-text.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -122,16 +123,21 @@ function boundedHandoffText(value: unknown, maxBytes: number): string | null {
   return normalized;
 }
 
+/** What a person or an agent tells another one: it may take several lines. */
+function boundedHandoffProse(value: unknown, maxBytes: number): string | null {
+  const text = proseText(value);
+  return text && Buffer.byteLength(text, "utf8") <= maxBytes ? text : null;
+}
+
 function boundedHandoffList(
   value: unknown,
   maxItems: number,
   maxItemBytes: number,
+  read = boundedHandoffProse,
 ): string[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > maxItems) return null;
-  const normalized = value.map((entry) =>
-    boundedHandoffText(entry, maxItemBytes),
-  );
+  const normalized = value.map((entry) => read(entry, maxItemBytes));
   if (normalized.some((entry) => entry === null)) return null;
   return [...new Set(normalized as string[])];
 }
@@ -1080,12 +1086,13 @@ export function registerSessionRoutes(
       const outcome =
         request.body?.outcome === null || request.body?.outcome === undefined
           ? null
-          : boundedHandoffText(request.body.outcome, 12_000);
+          : boundedHandoffProse(request.body.outcome, 12_000);
       const followUps = boundedHandoffList(request.body?.followUps, 50, 2_000);
       const touchedResources = boundedHandoffList(
         request.body?.touchedResources,
         100,
         1_000,
+        boundedHandoffText,
       );
       if (
         !status ||
@@ -1495,7 +1502,7 @@ export function registerSessionRoutes(
         request.body.questions,
       ].some((value) => value !== undefined);
       const summary = structuredRequested
-        ? boundedHandoffText(request.body.summary, 4_096)
+        ? boundedHandoffProse(request.body.summary, 4_096)
         : null;
       const completed = boundedHandoffList(request.body.completed, 50, 2_000);
       const remaining = boundedHandoffList(request.body.remaining, 50, 2_000);
@@ -1504,11 +1511,13 @@ export function registerSessionRoutes(
         request.body.changedResourceRefs,
         100,
         1_000,
+        boundedHandoffText,
       );
       const evidenceRefs = boundedHandoffList(
         request.body.evidenceRefs,
         100,
         1_000,
+        boundedHandoffText,
       );
       const testOutcomes = boundedHandoffList(
         request.body.testOutcomes,

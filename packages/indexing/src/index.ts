@@ -280,6 +280,22 @@ async function documentSourceId(
   return onlyDocument ? options.sourceId : undefined;
 }
 
+/**
+ * A removed document stays as a record, with its versions, but its path is
+ * free for another one. False when the document at the path is not removed.
+ */
+export async function releaseRemovedPath(
+  client: Pick<PostgresPoolClient, "query">,
+  documentId: string,
+): Promise<boolean> {
+  const released = await client.query(
+    `update knowledge_documents set path=path||'#'||id,updated_at=now()
+      where id=$1 and lifecycle='DELETED_TOMBSTONE'`,
+    [documentId],
+  );
+  return Boolean(released.rowCount);
+}
+
 async function synchronizeManagedPathsCore(
   db: Postgres,
   store: GitKnowledgeStore,
@@ -380,7 +396,11 @@ async function synchronizeManagedPathsCore(
         [options.spaceId, options.vaultId, managedPath],
       );
       const occupiedPath = pathOwner.rows[0];
-      if (occupiedPath && occupiedPath.external_id !== externalId) {
+      if (
+        occupiedPath &&
+        occupiedPath.external_id !== externalId &&
+        !(await releaseRemovedPath(client, occupiedPath.id))
+      ) {
         throw new Error(
           `VAULT_DOCUMENT_IDENTITY_CONFLICT:${managedPath}:${externalId}`,
         );
@@ -399,7 +419,12 @@ async function synchronizeManagedPathsCore(
         [options.spaceId, options.vaultId, externalId],
       );
       const existingIdentity = identityOwner.rows[0];
-      if (existingIdentity && existingIdentity.path !== managedPath) {
+      // An imported document is not in the managed repository: its approved
+      // edition takes its place.
+      if (
+        existingIdentity?.path.startsWith("managed/") &&
+        existingIdentity.path !== managedPath
+      ) {
         const previousPathInTargetRevision = await readManagedFile(
           store,
           options.revision,
