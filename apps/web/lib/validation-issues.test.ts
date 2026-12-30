@@ -92,12 +92,14 @@ describe("reasonWarnings", () => {
       "Proposed 7 entity relations (machine extraction); remove any that are wrong before approving.",
       "A model that saw the picture described it; compare the description with the original before approving.",
       "A model that saw the pages wrote again what pages 12, 3 say, after what was recognised; compare them with the original before approving.",
+      "A model that saw the pages says what is drawn on pages 9, 2, after their words; compare it with the original before approving.",
       'Newer edition of "Guía" (guia-1), 91% shared text; approving marks that document superseded.',
     ]);
     expect(warnings.map(({ what }) => what)).toEqual([
       "Un modelo añadió 7 relaciones entre conceptos.",
       "Un modelo miró la imagen y escribió su descripción.",
       "Un modelo miró las páginas 3, 12 y escribió lo que dicen, a continuación de lo que se había leído.",
+      "Un modelo miró los dibujos de las páginas 2, 9 y escribió lo que muestran, a continuación de su texto.",
       "Parece una edición más nueva de «Guía»: comparten el 91% del texto.",
     ]);
   });
@@ -131,6 +133,18 @@ describe("modelWorkWarnings", () => {
       ["Páginas en revisión", "Páginas: 3"],
       ["Sin relaciones", null],
     ]);
+    // Drawings nobody describes leave nothing in doubt.
+    expect(
+      short({ pageReading: { status: "NOT_CONFIGURED", pages: [] } }),
+    ).toEqual([]);
+    expect(
+      short({
+        pageReading: {
+          status: "WAITING",
+          pages: [{ page: 5, found: "DRAWING" }],
+        },
+      }),
+    ).toEqual([["Dibujos por describir", "Páginas: 5"]]);
     expect(
       short({
         imageReading: { status: "WAITING" },

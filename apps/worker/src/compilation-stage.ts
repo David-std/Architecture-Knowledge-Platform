@@ -1,4 +1,5 @@
 import {
+  pagesDrawn,
   pagesToRead,
   requestPageReadings,
   type PageReadingMetadata,
@@ -553,7 +554,7 @@ export async function buildCompilationStage(
   const pageReading = await requestPageReadings(db, {
     ...relationInput,
     mediaType: input.mediaType,
-    pages: pagesToRead(input.artifact),
+    pages: pagesToRead(input.artifact, await pagesDrawn(db, input.sourceId)),
   });
   const fallback = (
     reason: string,

@@ -146,11 +146,11 @@ On connecting, the server gives the assistant the rules of its instruction bundl
 
 A space can do without a model of its own. For each task in "Administración → Modelos" an administrator chooses a local model, a hosted one with a key, or **the assistant of each person**:
 
-| Task                                                                                                                                         | Who does it with that choice                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Writing an answer                                                                                                                            | An assistant of whoever asked, and nobody else's |
-| Screening and classifying sources, extracting relations, reading pictures, checking the pages that were read with doubts, summarizing themes | Any assistant of the vault with `model:serve`    |
-| Putting a question in the languages of the documents, choosing the passages that answer it (Evidence Reader)                                 | Not available: a search waits for them           |
+| Task                                                                                                                                                              | Who does it with that choice                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Writing an answer                                                                                                                                                 | An assistant of whoever asked, and nobody else's |
+| Screening and classifying sources, extracting relations, reading pictures, checking the pages that were read with doubts, describing drawings, summarizing themes | Any assistant of the vault with `model:serve`    |
+| Putting a question in the languages of the documents, choosing the passages that answer it (Evidence Reader)                                                      | Not available: a search waits for them           |
 
 `akp_status` tells a connected assistant how much of that work waits, by task. "Administración → Modelos" says it too, with how long the oldest has waited.
 

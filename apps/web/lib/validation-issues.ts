@@ -140,6 +140,12 @@ export const issueWarnings = (validation: unknown): ReviewWarning[] =>
 const EDITION =
   /^(Newer|Older) edition of "(.+)" \((.+)\), (\S+) shared text; approving/u;
 
+const inOrder = (pages: string) =>
+  pages
+    .split(", ")
+    .sort((one, two) => Number(one) - Number(two))
+    .join(", ");
+
 /** What was added to a draft after it was written, by what its reason says. */
 function reasonWords(reason: string): Words | null {
   const relations = /^Proposed (\d+) entity relations/u.exec(reason);
@@ -167,14 +173,20 @@ function reasonWords(reason: string): Words | null {
   if (rewritten)
     return {
       short: t("Páginas corregidas por un modelo"),
-      what: t`Un modelo miró las páginas ${rewritten[1]!
-        .split(", ")
-        .sort((one, two) => Number(one) - Number(two))
-        .join(
-          ", ",
-        )} y escribió lo que dicen, a continuación de lo que se había leído.`,
+      what: t`Un modelo miró las páginas ${inOrder(rewritten[1]!)} y escribió lo que dicen, a continuación de lo que se había leído.`,
       why: t("Puede haber entendido mal un nombre o una cifra."),
       next: t("Compáralas con el original, sobre todo nombres y cifras."),
+    };
+  const described =
+    /^A model that saw the pages says what is drawn on pages ([\d, ]+), after/u.exec(
+      reason,
+    );
+  if (described)
+    return {
+      short: t("Dibujos descritos por un modelo"),
+      what: t`Un modelo miró los dibujos de las páginas ${inOrder(described[1]!)} y escribió lo que muestran, a continuación de su texto.`,
+      why: t("Puede afirmar algo que la imagen no muestra."),
+      next: t("Compara la descripción con el original."),
     };
   const edition = EDITION.exec(reason);
   if (edition)
@@ -308,7 +320,9 @@ export function modelWorkWarnings(compilation: unknown): ReviewWarning[] {
         .sort((one, two) => one - two),
     );
   const unchecked = t("Páginas sin comprobar");
-  if (reading.status === "NOT_CONFIGURED")
+  const isDrawing = ({ found: what }: Record<string, unknown>) =>
+    what === "DRAWING";
+  if (reading.status === "NOT_CONFIGURED" && pages.length)
     found.push(
       warning(
         unchecked,
@@ -319,7 +333,7 @@ export function modelWorkWarnings(compilation: unknown): ReviewWarning[] {
         numbers(pages),
       ),
     );
-  else if (reading.status === "WITHHELD")
+  else if (reading.status === "WITHHELD" && pages.length)
     found.push(
       warning(
         unchecked,
@@ -330,25 +344,44 @@ export function modelWorkWarnings(compilation: unknown): ReviewWarning[] {
         numbers(pages),
       ),
     );
-  else if (reading.status === "WAITING")
-    found.push(
-      warning(
-        t("Páginas en revisión"),
-        reading.model === "assistant"
-          ? t(
-              "Las páginas dudosas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.",
-            )
-          : t("El modelo todavía está mirando las páginas dudosas."),
-        comes,
-        numbers(pages.filter(({ outcome }) => !outcome)),
-      ),
-    );
+  else if (reading.status === "WAITING") {
+    const waiting = pages.filter(({ outcome }) => !outcome);
+    const doubtful = waiting.filter((page) => !isDrawing(page));
+    const drawings = waiting.filter(isDrawing);
+    const assistant = reading.model === "assistant";
+    if (doubtful.length)
+      found.push(
+        warning(
+          t("Páginas en revisión"),
+          assistant
+            ? t(
+                "Las páginas dudosas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.",
+              )
+            : t("El modelo todavía está mirando las páginas dudosas."),
+          comes,
+          numbers(doubtful),
+        ),
+      );
+    if (drawings.length)
+      found.push(
+        warning(
+          t("Dibujos por describir"),
+          assistant
+            ? t(
+                "Los dibujos de algunas páginas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.",
+              )
+            : t("El modelo todavía está describiendo los dibujos."),
+          comes,
+          numbers(drawings),
+        ),
+      );
+  }
   const failed = pages.filter(({ outcome }) => outcome === "FAILED");
   if (failed.length)
     found.push(
       warning(
         unchecked,
-        t("El modelo no pudo con algunas páginas dudosas."),
+        t("El modelo no pudo con algunas páginas."),
         compare,
         numbers(failed),
       ),

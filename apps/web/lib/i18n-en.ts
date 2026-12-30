@@ -77,8 +77,16 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The doubtful pages wait for an assistant: ask yours to do the pending work of AKP.",
   "El modelo todavía está mirando las páginas dudosas.":
     "The model is still looking at the doubtful pages.",
-  "El modelo no pudo con algunas páginas dudosas.":
-    "The model could not cope with some doubtful pages.",
+  "El modelo no pudo con algunas páginas.":
+    "The model could not deal with some pages.",
+  "Dibujos por describir": "Drawings to describe",
+  "Dibujos descritos por un modelo": "Drawings described by a model",
+  "Un modelo miró los dibujos de las páginas {0} y escribió lo que muestran, a continuación de su texto.":
+    "A model looked at the drawings of pages {0} and wrote what they show, after their text.",
+  "Los dibujos de algunas páginas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.":
+    "The drawings of some pages wait for an assistant: ask yours to do the pending work of AKP.",
+  "El modelo todavía está describiendo los dibujos.":
+    "The model is still describing the drawings.",
   "Hay {0} páginas dudosas más de las que se revisan en un documento.":
     "There are {0} doubtful pages more than are checked in one document.",
   "Sin relaciones": "No relations",

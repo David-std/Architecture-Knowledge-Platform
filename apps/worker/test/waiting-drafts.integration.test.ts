@@ -404,6 +404,51 @@ describe.skipIf(!databaseUrl)("the pages that were not read well", () => {
     );
   });
 
+  it("say what is drawn on a page whose words are right", async () => {
+    await choose("ANTHROPIC", "some-model", "ANTHROPIC_API_KEY");
+    const reading = (await requestPageReadings(db, {
+      spaceId,
+      vaultId,
+      sourceId: book,
+      title: "Book.pdf",
+      mediaType: "application/pdf",
+      residency: "EXTERNAL_ALLOWED",
+      costPolicy: "PAID_ALLOWED",
+      pages: [
+        { page: 1, found: "DRAWING", text: "Right." },
+        { page: 2, found: "DRAWING", text: "" },
+      ],
+    }))!;
+    const id = await bookReview(reading);
+    const prompts: string[] = [];
+    const model: JsonModel = {
+      identity: { providerKind: "ANTHROPIC", model: "some-model" },
+      complete: async (system) => {
+        prompts.push(system);
+        // The words are not its business, whatever it says of them.
+        return prompts.length === 1
+          ? {
+              textIsRight: false,
+              text: "Client -> Queue: order",
+              lookAtPage: false,
+            }
+          : { textIsRight: true, text: "", lookAtPage: false };
+      },
+    };
+    expect(await pass(() => model)).toEqual({ completed: 1, empty: 0 });
+    expect(prompts[0]).toContain("what is drawn");
+    const { change, reading: after } = await draftOf(id);
+    expect(after).toMatchObject({
+      status: "PROPOSED",
+      pages: [
+        { page: 1, outcome: "DESCRIBED" },
+        { page: 2, outcome: "RIGHT" },
+      ],
+    });
+    expect(change.content).toContain("Client -> Queue: order");
+    expect(change.reasons.join(" ")).toContain("what is drawn on pages 1");
+  });
+
   it("wait for the assistant, each with its page, and enter together", async () => {
     await choose("ASSISTANT", "assistant", null);
     const reading = (await request())!;

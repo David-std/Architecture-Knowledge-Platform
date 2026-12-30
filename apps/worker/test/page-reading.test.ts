@@ -37,6 +37,24 @@ const block = (number: number, text: string) =>
   ({ locator: { page: number }, text }) as never;
 
 describe("the pages that are looked at again", () => {
+  it("take in those with something drawn, after the ones not read well", () => {
+    const pages = pagesToRead(
+      {
+        pages: [page(1, "READ"), page(2, "DOUBTFUL"), page(3, "READ")],
+        blocks: [block(3, "The flow of an order.")],
+      },
+      [2, 3],
+    );
+    expect(pages).toEqual([
+      { page: 2, found: "DOUBTFUL", text: "" },
+      { page: 3, found: "DRAWING", text: "The flow of an order." },
+    ]);
+    // Its words are right: nobody has to look at the page for them.
+    expect(withPagesToLookAt(draft, pages)).toContain(
+      'look_at_pages: {"READ_WITH_DOUBTS":[2]}',
+    );
+  });
+
   it("are those that were not read well, the worst first", () => {
     const pages = pagesToRead({
       pages: [

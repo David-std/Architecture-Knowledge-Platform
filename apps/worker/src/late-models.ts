@@ -20,6 +20,7 @@ import {
   type ImageReadingMetadata,
 } from "./image-reading.js";
 import {
+  pagesDrawn,
   pagesToRead,
   requestPageReadings,
   type PageReadingMetadata,
@@ -133,7 +134,10 @@ async function takeUp(
       const seen = new Set(settled.map(({ page }) => page));
       const asked = await requestPageReadings(db, {
         ...input,
-        pages: pagesToRead(artifact.data).filter(({ page }) => !seen.has(page)),
+        pages: pagesToRead(
+          artifact.data,
+          await pagesDrawn(db, review.source_id),
+        ).filter(({ page }) => !seen.has(page)),
       });
       if (asked)
         compilation.pageReading = {
