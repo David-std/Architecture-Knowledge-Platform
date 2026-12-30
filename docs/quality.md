@@ -63,6 +63,34 @@ A few loose words often fit several paragraphs, so the one they were taken from 
 
 Four of the 400 questions without slips had a word corrected; the search says which, and one click searches what was written.
 
+### Asking in another language than the documents
+
+Words and meaning are joined by the place each gives a passage. When the documents are in another language, the few words that match say nothing, and their first place counted as much as that of the meaning. Each place among the words is now worth the share of the question that the passage has. On the same paragraphs, half of the questions kept apart, looking only at the passages of the other language (first / among five / among ten):
+
+| Question                      | Before       | Now              |
+| ----------------------------- | ------------ | ---------------- |
+| In Spanish, over English      | 66 / 79 / 79 | **72 / 82 / 82** |
+| Its key words                 | 35 / 52 / 59 | **42 / 60 / 63** |
+| In English, over Spanish      | 68 / 94 / 95 | **75 / 95 / 96** |
+| In the same language, Spanish | 90 / 97 / 97 | 92 / 98 / 98     |
+| In the same language, English | 94 / 98 / 99 | 91 / 96 / 99     |
+
+Before the reader orders them. On a private shelf of technical books, nearly all in English, the passage or the one beside it is among the first five for 50 of 100 questions in Spanish instead of 11, and for 81 in English instead of 69. An assistant that gives the question in both languages (`alsoAs`) still does better.
+
+### Whether an assistant answers well
+
+A large model answered 90 new questions about that shelf with nothing but the search of an assistant, up to three times each; 18 of them had no answer there. Other instances wrote the questions from passages drawn at random and marked the answers against their key, without knowing who had answered. This was before the change above.
+
+| What is measured                               | Result     |
+| ---------------------------------------------- | ---------- |
+| The main point is right                        | 71 of 72   |
+| Every detail of the key is there too           | 62 of 72   |
+| It says there is no answer when there is none  | 18 of 18   |
+| Quotes that are in the documents word for word | 181 of 181 |
+| The first search was enough                    | 53 of 72   |
+
+The same family of models wrote, answered and marked, which may flatter the result.
+
 ### Reading scans and photographs
 
 Pages made with a known text, clean, scanned, crooked, small, faint and photographed, and other 60 damaged on purpose. None were used to tune ([ADR 0010](adr/0010-reading-pages-one-by-one.md)):

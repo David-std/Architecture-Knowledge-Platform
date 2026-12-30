@@ -23,6 +23,7 @@ Added:
 
 Fixed:
 
+- A question in another language than the documents hardly found them: the few words that matched by chance weighed as much as the meaning. Words now weigh by the share of the question that a passage has, and those that only build a sentence ("por", "que") are left out of it. The same question found the right passage of English books among the first five 11 times of 100 in Spanish, and now 50.
 - An assistant that searches gets the five best passages whole, and not cut to 480 characters: read whole, a large model finds the answer in many more of them. Those AKP could not confirm come too, and say so.
 - The part of a passage shown to an assistant is chosen by the root of its words and without accents, as search does.
 - An empty page with a button that opens a form, as Decisions, was not valid HTML and React complained.

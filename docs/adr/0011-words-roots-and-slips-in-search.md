@@ -48,6 +48,8 @@ Without slips the good engines are within three points of one another. With slip
 
 13. **The reader of passages is mDeBERTa v3, whole.** With the same right passages it confirmed about half as many wrong ones as the distilled XLM-R; its eight-bit version lost that. It costs 1.1 GB on disk, some 2 GB of memory and about a second for ten passages on a laptop processor. Its thresholds are its own: a change of model chooses them again.
 
+14. **A place among the words is worth the share of the question it has.** Joining by places forgets how much matched: the first of those that share one word of six had the whole vote. Each word counts by how rare it is, those that no passage has included, and the ones that only build a sentence are left out. The share to the power of 0.5, 1, 1.5, 2 and 3, and a least share, were compared: all of them mend questions in another language, and the plain share is the simplest that does.
+
 ## Consequences
 
 - A search by words takes 235 ms on those paragraphs, against 412 ms before. In a base of 18,400 passages in 18 documents, like a shelf of books, the words of a search take 0.3 s; they took 2.7 s until the ranking stopped unpacking what the question does not ask.
