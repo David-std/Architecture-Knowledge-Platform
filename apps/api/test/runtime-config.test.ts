@@ -48,6 +48,7 @@ describe("API runtime configuration", () => {
       queryTransformProvider: "disabled",
       bgeRerankEnabled: false,
       passageReaderEnabled: false,
+      passageReaderConfirms: false,
       modelWarmUp: true,
       bgeRerankMaxCandidates: 4,
       queryTranslation: null,

@@ -189,6 +189,7 @@ export interface CandidatePassageSupport {
   claimRelationDiagnostics: DeterministicPassageSupportSignal["claimRelationDiagnostics"];
   boundedAnchorCoverage: DeterministicPassageSupportSignal["boundedAnchorCoverage"];
   boundedRelationRoleMatched: DeterministicPassageSupportSignal["boundedRelationRoleMatched"];
+  exactFactsMatched: DeterministicPassageSupportSignal["exactFactsMatched"];
 }
 
 export interface CandidateAnswerabilitySignal {
@@ -403,6 +404,7 @@ export function collectCandidateAnswerabilitySignals(
         claimRelationDiagnostics: passage.claimRelationDiagnostics,
         boundedAnchorCoverage: passage.boundedAnchorCoverage,
         boundedRelationRoleMatched: passage.boundedRelationRoleMatched,
+        exactFactsMatched: passage.exactFactsMatched,
         supported: supportedReason(supportReason),
         reason: supportReason,
       },
@@ -473,6 +475,7 @@ export function assessRetrievalAnswerability(
           passageSupport: {
             ...signal.passageSupport,
             supported: false,
+            exactFactsMatched: false,
             reason: "CANDIDATE_KEY_COLLISION" as const,
           },
         }

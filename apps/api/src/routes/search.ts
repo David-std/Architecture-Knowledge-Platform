@@ -28,6 +28,7 @@ import {
   telemetry,
   admissionModeOf,
   applyReaderRanking,
+  confirmableByReading,
   readPassages,
   assessCandidateAnswerability,
   retrievalDependenciesForRequest,
@@ -530,20 +531,6 @@ export function registerSearchRoutes(
       retrievalWarnings.push(
         ...evidenceVerifierDegradationWarnings(answerability),
       );
-      if (!answerability.supported && answerabilityPool.length > 0) {
-        retrievalWarnings.push(
-          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
-        );
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "REJECTED",
-          reason: answerability.reason,
-        });
-      } else if (answerabilityPool.length > 0) {
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "SUPPORTED",
-          reason: answerability.reason,
-        });
-      }
       // Every hit carries the advisory source screening of its document.
       const screenings = await documentScreenings(db, [
         ...new Set(
@@ -590,11 +577,27 @@ export function registerSearchRoutes(
         alsoAs: parsed.data.alsoAs,
         order: found,
         confirmed: new Set(confirmedHits),
+        confirmable: requestDependencies.passageReaderConfirms
+          ? confirmableByReading(found, answerability.candidateSignals)
+          : undefined,
         alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
       });
       const readMs = performance.now() - readStart;
       retrievalWarnings.push(...reading.warnings);
       const placed = withPlaces(reading.order, reading.confirmed);
+      const supported = answerability.supported || reading.confirmed.size > 0;
+      if (!supported && answerabilityPool.length > 0)
+        retrievalWarnings.push(
+          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
+        );
+      if (answerabilityPool.length > 0)
+        telemetry.counter("retrieval_answerability_gate", 1, {
+          outcome: supported ? "SUPPORTED" : "REJECTED",
+          reason:
+            supported && !answerability.supported
+              ? "READ_SUPPORT"
+              : answerability.reason,
+        });
       const supportNotDemonstrated =
         answerability.reason === "SUPPORT_NOT_DEMONSTRATED" ||
         (placed.hits.length === 0 && confirmedHits.length > 0);
@@ -605,7 +608,7 @@ export function registerSearchRoutes(
       );
       const retrievalOutcome =
         hits.length > 0
-          ? partitioned.retrievalOutcome
+          ? "SUPPORTED"
           : exploratoryHits.length > 0
             ? "EXPLORATORY_ONLY"
             : "NO_CANDIDATES";

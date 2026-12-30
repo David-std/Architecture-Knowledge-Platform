@@ -128,6 +128,7 @@ export interface ApiServerDependencies {
   crossEncoderReranker?: BoundedCrossEncoderPort;
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
   passageReader?: PassageReader;
+  passageReaderConfirms?: boolean;
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
   evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
@@ -464,7 +465,14 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     resolveQueryTransformer: createSpaceTranslatorResolver(db),
-    ...(passageReader ? { passageReader } : {}),
+    ...(passageReader
+      ? {
+          passageReader,
+          passageReaderConfirms:
+            dependencies.passageReaderConfirms ??
+            runtimeConfig.passageReaderConfirms,
+        }
+      : {}),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),

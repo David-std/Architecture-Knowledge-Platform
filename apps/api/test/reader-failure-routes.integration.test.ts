@@ -255,6 +255,53 @@ describe.skipIf(!databaseUrl)("Reader failure at the route (S2.7)", () => {
     expect(search.body).not.toContain(SECRET);
   });
 
+  it("confirms what the reader of passages answers only where it is allowed to, and never without the figure asked for", async () => {
+    const module = await import("../src/server.js");
+    const passageReader = {
+      id: "reads-the-log",
+      read: async (_question: string, passages: readonly string[]) =>
+        passages.map((text) => (text.includes("operations log") ? 9 : -20)),
+    };
+    const confirmed = async (
+      passageReaderConfirms: boolean,
+      url: string,
+      query: string,
+    ) => {
+      const key = `reads-${passageReaderConfirms}`;
+      const app =
+        servers.get(key) ??
+        module.buildServer({ passageReader, passageReaderConfirms });
+      await app.ready();
+      servers.set(key, app);
+      const response = await post(app, url, { query, maxTokens: 4_000 });
+      expect(response.statusCode, response.body).toBe(200);
+      const body = response.json() as SearchBody & ContextBody;
+      return {
+        found: (body.hits ?? body.sections).map((hit) => hit.documentId),
+        rejected: response.body.includes("ANSWERABILITY_GATE_REJECTED"),
+        outcome: body.retrievalOutcome,
+      };
+    };
+    const where = "Where does one look up past rollback approvals?";
+    const howMany = "How many rollback approvals were there?";
+    expect(await confirmed(false, "/v1/search", where)).toEqual({
+      found: [],
+      rejected: true,
+      outcome: "EXPLORATORY_ONLY",
+    });
+    expect(await confirmed(true, "/v1/search", where)).toEqual({
+      found: [leadId],
+      rejected: false,
+      outcome: "SUPPORTED",
+    });
+    expect((await confirmed(true, "/v1/search", howMany)).found).toEqual([]);
+    expect((await confirmed(false, "/v1/context", where)).found).toEqual([]);
+    expect((await confirmed(true, "/v1/context", where)).found).toEqual([
+      leadId,
+    ]);
+    expect((await confirmed(true, "/v1/context", howMany)).found).toEqual([]);
+  });
+
   for (const mode of ["ENFORCE", "LAYERED"] as const) {
     it(`admits nothing, reports the outage and keeps candidates exploratory in ${mode}`, async () => {
       const app = await server(mode);

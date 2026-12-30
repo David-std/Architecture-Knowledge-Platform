@@ -57,6 +57,22 @@ describe("readPassages", () => {
     expect(names(result.confirmed)).toEqual(["b"]);
   });
 
+  it("confirms where it reads the answer, if it may and nothing exact is against", async () => {
+    const [a, b, c] = [hit("a"), hit("b"), hit("c")];
+    const input = {
+      question: "what is it",
+      order: [a, b, c],
+      confirmed: new Set<SearchHit>(),
+    };
+    const read = reader({ a: 1, b: 9, c: 9 });
+    expect((await readPassages(read, input)).confirmed.size).toBe(0);
+    const result = await readPassages(read, {
+      ...input,
+      confirmable: new Set([a, b]),
+    });
+    expect(names(result.confirmed)).toEqual(["b"]);
+  });
+
   it("does not confirm what nobody read", async () => {
     const order = Array.from({ length: PASSAGES_READ + 1 }, (_, index) =>
       hit(`p${index}`),

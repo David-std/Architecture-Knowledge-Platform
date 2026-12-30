@@ -211,7 +211,7 @@ export interface Quantity {
 }
 
 const FIGURE =
-  /(?<![\p{L}\p{N}_.,-])(?<!(?<!(?<!\p{L})\p{Lu})\/)(?:[+~≈<>=±-]\s?)?\d+(?:[.,\u00a0\u202f']\d{3})*(?:[.,]\d+)?(?![\p{N}_/])(?!(?:st|nd|rd|th|er|er[oa]|[ºª])(?![\p{L}]))/gu;
+  /(?<![\p{L}\p{N}_.,-])(?<!(?<!(?<!\p{L})\p{Lu})\/)(?:[+~≈<>=±-]\s?)?(?:\d{1,3}(?: \d{3})+(?!\d)|\d+(?:[.,\u00a0\u202f']\d{3})*)(?:[.,]\d+)?(?![\p{N}_/])(?!(?:st|nd|rd|th|er|er[oa]|[ºª])(?![\p{L}]))/gu;
 const CLAUSE_END = /[;:!?()|\n]|[.,](?!\d)/u;
 
 /** The figures of a text, each with what it is of. */
@@ -318,8 +318,11 @@ export function samePeriod(query: string, scope: string): boolean {
 export interface AskedQuantity {
   /** What the figure has to measure; null when any kind would do. */
   dimensions: ReadonlySet<Dimension> | null;
-  /** The things counted: "students" in "how many students". */
-  counted: string | null;
+  /**
+   * The things counted: "students" in "how many students were there"; two
+   * words where the question does not say which of them it is.
+   */
+  counted: readonly string[];
 }
 
 const MANY = /\b(?:how many|cuant[oa]s)\b/u;
@@ -342,13 +345,18 @@ const AUXILIARIES = new Set(
   ),
 );
 
+/** What follows the thing counted at once: "how many miles of road". */
+const OF_THE_THING = new Set([...AUXILIARIES, "of"]);
+/** What follows it, or a verb: "how many bids for it", "guests came to it". */
+const NEAR_THE_THING = new Set("for in on at to from with by about".split(" "));
+
 /** What a question asks the figure of; null when it asks for none. */
 export function askedQuantity(query: string): AskedQuantity | null {
   const words = wordsOf(query).map(({ word }) => word);
   const folded = words.join(" ");
   for (const [asks, dimensions] of DEGREE)
     if (asks.test(folded))
-      return { dimensions: new Set(dimensions), counted: null };
+      return { dimensions: new Set(dimensions), counted: [] };
   const many = MANY.exec(folded);
   if (many) {
     const after = folded
@@ -356,20 +364,29 @@ export function askedQuantity(query: string): AskedQuantity | null {
       .trim()
       .split(" ");
     // English names the thing last, before the verb; Spanish names it first.
-    const verb = after.findIndex((word) => AUXILIARIES.has(word));
-    const counted = many[0].startsWith("how")
-      ? (after[(verb < 0 ? Math.min(after.length, 2) : verb) - 1] ?? null)
-      : (after[0] ?? null);
-    const measured = counted ? units().words.get(counted) : undefined;
+    const near = after
+      .slice(0, 4)
+      .findIndex((word) => OF_THE_THING.has(word) || NEAR_THE_THING.has(word));
+    const end = near < 0 ? 2 : near;
+    const counted = (
+      !many[0].startsWith("how")
+        ? after.slice(0, 1)
+        : OF_THE_THING.has(after[end] ?? "")
+          ? after.slice(Math.max(0, end - 1), end)
+          : after.slice(Math.max(0, end - 2), end)
+    ).filter(Boolean);
+    const measured = counted.flatMap(
+      (word) => units().words.get(word) ?? [],
+    )[0];
     if (measured)
-      return { dimensions: new Set([measured.dimension]), counted: null };
-    if (counted && currencies().words.has(counted))
-      return { dimensions: new Set(["MONEY"]), counted: null };
+      return { dimensions: new Set([measured.dimension]), counted: [] };
+    if (counted.some((word) => currencies().words.has(word)))
+      return { dimensions: new Set(["MONEY"]), counted: [] };
     return { dimensions: null, counted };
   }
   if (MONEY_ASKED.test(folded))
-    return { dimensions: new Set(["MONEY"]), counted: null };
-  return MUCH.test(folded) ? { dimensions: null, counted: null } : null;
+    return { dimensions: new Set(["MONEY"]), counted: [] };
+  return MUCH.test(folded) ? { dimensions: null, counted: [] } : null;
 }
 
 const YEAR = /^(?:1\d{3}|20\d{2})$/u;
@@ -407,32 +424,36 @@ export function hasAskedQuantity(
           !quantity.spoken &&
           !YEAR.test(from.slice(quantity.at, quantity.end))),
     );
+  const { counted } = asked;
+  const isCounted = (word: string) =>
+    counted.some((thing) => sameRoot(word, thing));
   const counts = found.filter(
     ({ quantity, from }) =>
       quantity.dimension === null &&
-      !YEAR.test(from.slice(quantity.at, quantity.end)),
+      // "2000 guests" are guests; "in 2000" is a year.
+      (!YEAR.test(from.slice(quantity.at, quantity.end)) ||
+        quantity.counted.slice(0, 2).some(isCounted)),
   );
-  const { counted } = asked;
-  if (!counted)
+  if (!counted.length)
     return found.some(
       ({ quantity }) => !quantity.spoken || quantity.dimension !== null,
     );
-  const named = wordsOf(scope).filter(({ word }) => sameRoot(word, counted));
+  const named = wordsOf(scope).filter(({ word }) => isCounted(word));
   if (!named.length) return counts.some(({ quantity }) => !quantity.spoken);
   return counts.some(
     ({ quantity, from }) =>
       // Alone in its cell, it is of what the header says.
       (!quantity.counted.length && !quantity.spoken) ||
-      quantity.counted.some((word) => sameRoot(word, counted)) ||
+      quantity.counted.some(isCounted) ||
       wordsOf(from.slice(Math.max(0, quantity.at - 60), quantity.at))
         .slice(-6)
-        .some(({ word }) => sameRoot(word, counted)),
+        .some(({ word }) => isCounted(word)),
   );
 }
 
 /** Whether a text says a date, or a year when it is a year that is asked. */
 export function hasAskedDate(query: string, value: string): boolean {
-  const year = /(?<![\d.,/-])(?:1\d{3}|20\d{2})(?![\d,/]|\.\d)/u.test(value);
+  const year = /(?<![\d.,/-])(?:1\d{3}|20\d{2})(?!\d|[.,/]\d)/u.test(value);
   if (/\b(?:year|ano)\b/u.test(foldWord(query))) return year;
   if (year || /\b\d{1,2}[/-]\d{1,2}[/-](?:\d{2}|\d{4})\b/u.test(value))
     return true;

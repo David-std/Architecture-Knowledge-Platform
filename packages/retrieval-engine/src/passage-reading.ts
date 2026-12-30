@@ -4,6 +4,8 @@ import { isFoundByPicture } from "./visual.js";
 import {
   askedForByName,
   readablePart,
+  retrievalAnswerabilityCandidateKey,
+  type CandidateAnswerabilitySignal,
   type PassageReader,
 } from "@akp/retrieval";
 
@@ -14,6 +16,11 @@ export const PASSAGES_READ = 10;
  * real course: wrong confirmations fell from 7 to 1 of the 21 without answer.
  */
 const CONFIRMING_MARGIN = -8;
+/**
+ * A margin from this on confirms a passage that the rules did not, where they
+ * find nothing against it. TODO-FIGURES
+ */
+const ANSWERING_MARGIN = 6;
 /**
  * How much what was read weighs against the place where it was found: with
  * this, some 20 points of margin are worth the first place against the third.
@@ -36,12 +43,29 @@ export interface PassageReading {
   read: number;
 }
 
+/** The hits with nothing in them against a figure, a date or a name asked for. */
+export function confirmableByReading(
+  hits: readonly SearchHit[],
+  signals: readonly CandidateAnswerabilitySignal[],
+): ReadonlySet<SearchHit> {
+  const holds = new Set(
+    signals
+      .filter((signal) => signal.passageSupport.exactFactsMatched)
+      .map((signal) => signal.candidateKey),
+  );
+  return new Set(
+    hits.filter((hit) => holds.has(retrievalAnswerabilityCandidateKey(hit))),
+  );
+}
+
 /**
  * Reads the best placed passages with the question and orders them by the
  * place each was found at and by how well it answers. It also holds
  * back what the support check confirmed in a passage where no answer is read,
- * and what nobody read. It never confirms anything itself. A reader that
- * fails leaves everything as it was, and says so.
+ * and what nobody read. Where the deployment lets it, it confirms the passage
+ * where it reads the answer, never against a figure, a date or an identifier
+ * of the question. A reader that fails leaves everything as it was, and says
+ * so.
  */
 export async function readPassages(
   reader: PassageReader | undefined,
@@ -51,6 +75,8 @@ export async function readPassages(
     alsoAs?: readonly string[] | undefined;
     order: readonly SearchHit[];
     confirmed: ReadonlySet<SearchHit>;
+    /** Those that may be confirmed by reading them; none by default. */
+    confirmable?: ReadonlySet<SearchHit> | undefined;
     /**
      * Whether a model already read and confirmed them, quoting the answer:
      * this reader, a smaller one, then only orders.
@@ -102,12 +128,16 @@ export async function readPassages(
   return {
     order: placed,
     confirmed: new Set(
-      [...confirmed].filter(
-        (hit) =>
-          input.alreadyRead ||
-          askedForByName(hit, question) ||
-          (marginOf.get(hit) ?? -Infinity) >= CONFIRMING_MARGIN,
-      ),
+      placed.filter((hit) => {
+        const margin = marginOf.get(hit) ?? -Infinity;
+        return confirmed.has(hit)
+          ? input.alreadyRead ||
+              askedForByName(hit, question) ||
+              margin >= CONFIRMING_MARGIN
+          : !input.alreadyRead &&
+              !!input.confirmable?.has(hit) &&
+              margin >= ANSWERING_MARGIN;
+      }),
     ),
     warnings: [],
     read: read.length,

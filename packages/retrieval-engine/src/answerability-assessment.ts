@@ -142,8 +142,10 @@ export interface RetrievalRuntimeDependencies {
    * an LLM provider; promotion requires explicit dependency wiring.
    */
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
-  /** Reads the best placed passages; it orders and holds back, never admits. */
+  /** Reads the best placed passages: it orders them and holds back. */
   passageReader?: PassageReader;
+  /** Whether it also confirms the passage where it reads the answer. */
+  passageReaderConfirms?: boolean;
   /** Injected verifiers default to SHADOW so evaluation cannot silently gate. */
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;

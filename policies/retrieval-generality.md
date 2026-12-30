@@ -33,6 +33,15 @@ What is left by hand is grammar and not subject matter: how a quantity is asked 
 
 The nine entries added to the verifier's baseline are not new words. They are the whole forms of relations it already knew by a stem ("defin" is now "definir").
 
+**How a question asks, reviewed on its own.** The verifier took for a yes or no every question that did not begin with its asking word: one in six in Spanish ("¿En qué país...?", "¿De quién...?") and one in fourteen in English ("a gift from which company?"). Those are never confirmed by what the passage says. The asking words and the prepositions that go before them, both closed classes of the two languages, now tell them apart, by the written accent in Spanish and by where they stand otherwise. No noun, topic or phrase of a question is in those lists. On 1,190 questions of two public sets and as many passages that do not answer, half of them (by article) kept apart:
+
+| Kept apart | Confirms the right one, before / now | Confirms the most alike of the others, before / now |
+| ---------- | ------------------------------------ | --------------------------------------------------- |
+| English    | 58.6% / 67.2%                        | 8.1% / 9.2%                                         |
+| Spanish    | 49.4% / 58.9%                        | 4.5% / 6.0%                                         |
+
+The other entries of `quantities.ts` are the words after which the thing counted ends ("how many miles _of_..."), thousands written with a space, and a year followed by a comma, which was not seen as a year.
+
 ### Structural table grammar
 
 The baseline may include format-level literals required to interpret a versioned structural unit when the admission rule is independent of corpus nouns. GFM table support uses the `TABLE` unit type plus generic condition/situation and decision header roles only to bind cells from the same parsed row. Conditional support is restricted to eligible claim/rule/decision-rule documents, with one unambiguous condition column and one decision column. A decision-count heading or an interrogative decision cell is not a directive. A table role never establishes support by itself: the queried answer anchors must occur in the decision cell, the condition and decision must come from the same exact row, and a title cannot supply missing relation anchors.

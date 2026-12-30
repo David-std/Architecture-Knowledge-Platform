@@ -147,6 +147,14 @@ export interface DeterministicPassageSupportSignal {
   claimRelationDiagnostics: ClaimRelationDiagnostics | null;
   boundedAnchorCoverage: number;
   boundedRelationRoleMatched: boolean;
+  /**
+   * Whether the passage keeps to what the question states exactly: its years,
+   * days, figures and identifiers, the header of a table, and a figure or a
+   * date when it asks for one. A model that reads the passage may say that it
+   * answers; it cannot say so against these. A yes or no is not one of the
+   * answers it can read, so it never holds there.
+   */
+  exactFactsMatched: boolean;
 }
 
 function validFraction(value: unknown, field: string): number {
@@ -976,6 +984,29 @@ function queryExplicitlyRequestsRule(query: string): boolean {
   );
 }
 
+/**
+ * The words that ask for something other than a yes or a no. In Spanish their
+ * written accent tells them from the conjunctions ("que", "como"); without it
+ * they ask where a clause begins, maybe behind a preposition ("¿En que
+ * país...?"). In English "what" always asks, and the others do behind a
+ * preposition too ("a gift from which company?") or at the end.
+ */
+const ASKING_WORD =
+  "(?:what|which|who|whom|whose|when|where|why|how|que|cual|cuales|quien|quienes|cuant[oa]s?|como|cuando|donde)";
+const PREPOSITION =
+  "(?:a|ante|con|contra|de|desde|durante|en|entre|hacia|hasta|para|por|segun|según|sin|sobre|tras)";
+const ENGLISH_PREPOSITION =
+  "(?:about|after|at|before|between|by|during|for|from|in|into|of|on|through|to|toward|towards|under|until|with)";
+const ASKS_FOR_MORE = new RegExp(
+  [
+    "(?<!\\p{L})(?:what|qué|cuáles|cuál|quiénes|quién|cuánt[oa]s?|cómo|cuándo|dónde|adónde)(?!\\p{L})",
+    `(?:^|[¿,;:])\\s*(?:${PREPOSITION}\\s+)?${ASKING_WORD}(?!\\p{L})`,
+    `(?<!\\p{L})${ENGLISH_PREPOSITION}\\s+(?:which|whom|whose|how)(?!\\p{L})`,
+    `(?<!\\p{L})${ASKING_WORD}\\s*\\?\\s*$`,
+  ].join("|"),
+  "iu",
+);
+
 export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (identifierLikeQuery(query)) return [];
   const normalized = normalizedMatchText(query);
@@ -1023,7 +1054,8 @@ export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (
     cues.size === 0 &&
     query.trim().endsWith("?") &&
-    !QUESTION_SHAPE_TOKENS.has(tokens[0] ?? "")
+    !QUESTION_SHAPE_TOKENS.has(tokens[0] ?? "") &&
+    !ASKS_FOR_MORE.test(query.normalize("NFC"))
   ) {
     cues.add("YES_NO");
   }
@@ -1856,12 +1888,13 @@ export function verifyDeterministicPassageSupport(
     query,
     `${hit.title?.trim() || hit.document.title?.trim() || ""} ${passage}`,
   );
+  const hasWords = [...passageTokens].some(
+    (token) => !ANSWERABILITY_STOPWORDS.has(token),
+  );
   let reason: PassageSupportReason;
   // Reference markup may leave punctuation behind. Titles can scope real
   // assertions, but cannot turn a bare period or list marker into evidence.
-  if (
-    ![...passageTokens].some((token) => !ANSWERABILITY_STOPWORDS.has(token))
-  ) {
+  if (!hasWords) {
     reason = "NO_CONCRETE_PASSAGE";
   } else if (!explicitYearsMatched || !figuresMatched) {
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
@@ -1906,6 +1939,21 @@ export function verifyDeterministicPassageSupport(
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
   }
 
+  const exactFactsMatched =
+    hasWords &&
+    explicitYearsMatched &&
+    figuresMatched &&
+    explicitFullCalendarDateBindingsMatch(query, passage) &&
+    explicitSourceEntityIdentifiersMatch(query, passage) &&
+    exactEntityPredicateClauseMatched &&
+    compactHeaderSelectorsMatched &&
+    tableSupportEligible &&
+    !requiredAnswerCues.includes("YES_NO") &&
+    (!requiredAnswerCues.includes("QUANTITY") ||
+      quantitativeEvidenceMatches(passage, query)) &&
+    (!requiredAnswerCues.includes("DATE_YEAR") ||
+      dateYearEvidenceMatches(passage, query));
+
   return {
     supported:
       reason === "PASSAGE_TEXT_SUPPORT" ||
@@ -1930,5 +1978,6 @@ export function verifyDeterministicPassageSupport(
     claimRelationDiagnostics,
     boundedAnchorCoverage: boundedSupport.anchorCoverage,
     boundedRelationRoleMatched: boundedSupport.relationRoleMatched,
+    exactFactsMatched,
   };
 }

@@ -32,6 +32,7 @@ import {
   TRUST_RANK,
   admissionModeOf,
   applyReaderRanking,
+  confirmableByReading,
   readPassages,
   retrievalDependenciesForRequest,
   assessCandidateAnswerability,
@@ -960,22 +961,7 @@ export function registerContextRoutes(
       const supportedCandidateKeys = new Set(
         answerability.supportedCandidateKeys,
       );
-      if (!answerability.supported && answerabilityPool.length > 0) {
-        retrievalWarnings.push(
-          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
-        );
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "REJECTED",
-          reason: answerability.reason,
-          surface: "context",
-        });
-        hits = [];
-      } else if (answerabilityPool.length > 0) {
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "SUPPORTED",
-          reason: answerability.reason,
-          surface: "context",
-        });
+      if (answerabilityPool.length > 0) {
         // Reader-informed ranking (opt-in): confirmed passages first.
         const readerRanked = applyReaderRanking(
           requestDependencies,
@@ -983,23 +969,47 @@ export function registerContextRoutes(
           answerability,
         );
         retrievalWarnings.push(...readerRanked.warnings);
-        const reading = await readPassages(requestDependencies.passageReader, {
-          question: scopedRequest.query,
-          alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
-          order: readerRanked.hits,
-          confirmed: new Set(
-            readerRanked.hits.filter((hit) =>
-              supportedCandidateKeys.has(
-                retrievalAnswerabilityCandidateKey(hit),
+        const { passageReader, passageReaderConfirms } = requestDependencies;
+        const reading = await readPassages(
+          answerability.supported || passageReaderConfirms
+            ? passageReader
+            : undefined,
+          {
+            question: scopedRequest.query,
+            alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
+            order: readerRanked.hits,
+            confirmed: new Set(
+              readerRanked.hits.filter((hit) =>
+                supportedCandidateKeys.has(
+                  retrievalAnswerabilityCandidateKey(hit),
+                ),
               ),
             ),
-          ),
-        });
-        retrievalWarnings.push(...reading.warnings);
-        const supportedPool = reading.order.filter((hit) =>
-          reading.confirmed.has(hit),
+            confirmable: passageReaderConfirms
+              ? confirmableByReading(
+                  readerRanked.hits,
+                  answerability.candidateSignals,
+                )
+              : undefined,
+          },
         );
-        hits = supportedPool.slice(0, scopedRequest.limit);
+        retrievalWarnings.push(...reading.warnings);
+        const supported = answerability.supported || reading.confirmed.size > 0;
+        if (!supported)
+          retrievalWarnings.push(
+            `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
+          );
+        telemetry.counter("retrieval_answerability_gate", 1, {
+          outcome: supported ? "SUPPORTED" : "REJECTED",
+          reason:
+            supported && !answerability.supported
+              ? "READ_SUPPORT"
+              : answerability.reason,
+          surface: "context",
+        });
+        hits = reading.order
+          .filter((hit) => reading.confirmed.has(hit))
+          .slice(0, scopedRequest.limit);
       }
       // Every section carries its document's screening, as search hits do;
       // with EXCLUDE (requested, or an agent's floor) flagged documents are
@@ -1167,9 +1177,16 @@ export function registerContextRoutes(
         ...hit,
         screening: screeningSummary(screenings.get(hit.documentId)),
       }));
+      const confirmedKeys = new Set(
+        hits.map((hit) => retrievalAnswerabilityCandidateKey(hit)),
+      );
       const querySupportedRank = new Map(
         answerability.candidateSignals
-          .filter((signal) => signal.passageSupport.supported)
+          .filter(
+            (signal) =>
+              signal.passageSupport.supported ||
+              confirmedKeys.has(signal.candidateKey),
+          )
           .map(
             (signal) => [signal.candidateKey, signal.candidateRank] as const,
           ),
