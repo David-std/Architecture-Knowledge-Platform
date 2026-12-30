@@ -256,6 +256,7 @@ export async function queryKnowledge(
       retrievalScope,
       retrievalCandidates,
       retrievalPolicy,
+      query: input.query,
       graphRows: graph.rows,
       internalCandidateLimit,
     });

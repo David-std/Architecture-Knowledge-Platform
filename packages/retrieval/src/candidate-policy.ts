@@ -123,6 +123,15 @@ const RUNTIME_TO_CANDIDATE: Record<
   code: "CODE",
 };
 
+/**
+ * What has every word of the question, among the lexical candidates. A passage
+ * with half of the words that is also near in meaning has two votes, and one
+ * that has them all came after it with a single one. This is its second, for
+ * who looks for words. Who asks looks for the answer, and in a whole book the
+ * words of a question are together in many passages that do not have it.
+ */
+export const COMPLETE_LEXICAL_CHANNEL = "lexical-complete";
+
 const CANDIDATE_TO_RRF_CHANNEL: Record<RetrievalCandidateChannel, string> = {
   EXACT: "exact",
   LEXICAL: "lexical",
@@ -406,6 +415,7 @@ export function projectUnitAwareFusionCandidates(
 export function retrievalCandidatesToRankedChannels(
   candidates: readonly RetrievalCandidate[],
   policy: RetrievalPolicy,
+  options: { everyWordIsAVote?: boolean } = {},
 ): RankedChannel[] {
   const grouped = new Map<RetrievalCandidateChannel, RetrievalCandidate[]>();
   for (const candidate of candidates) {
@@ -422,30 +432,40 @@ export function retrievalCandidatesToRankedChannels(
 
   const ranked: RankedChannel[] = [];
   for (const channel of orderedChannels) {
-    const entries = grouped.get(channel);
-    if (!entries || entries.length === 0) continue;
-    const selected = [...entries]
-      .sort(
-        (left, right) =>
-          left.rank - right.rank ||
-          left.candidateId.localeCompare(right.candidateId),
-      )
-      .slice(0, policy.maxCandidatesPerChannel);
     const configuredWeight = policy.channels[channel].weight ?? 1;
-    ranked.push({
-      channel: CANDIDATE_TO_RRF_CHANNEL[channel],
-      channelWeight: policy.fusion === "RRF" ? 1 : configuredWeight,
-      items: selected.map((candidate) => ({
-        id: candidate.candidateId,
-        rank: candidate.rank,
-        reason: reasonText(candidate.selectionReason, candidate.channel),
-        ...(candidate.rawScore !== undefined
-          ? { rawScore: candidate.rawScore }
-          : {}),
-        candidateRevision: candidate.revision,
-        ...(candidate.trace === undefined ? {} : { trace: candidate.trace }),
-      })),
-    });
+    const entries = grouped.get(channel) ?? [];
+    for (const [name, list] of [
+      [
+        COMPLETE_LEXICAL_CHANNEL,
+        options.everyWordIsAVote
+          ? entries.filter((candidate) => candidate.hasEveryWord)
+          : [],
+      ],
+      [CANDIDATE_TO_RRF_CHANNEL[channel], entries],
+    ] as const) {
+      if (list.length === 0) continue;
+      const selected = [...list]
+        .sort(
+          (left, right) =>
+            left.rank - right.rank ||
+            left.candidateId.localeCompare(right.candidateId),
+        )
+        .slice(0, policy.maxCandidatesPerChannel);
+      ranked.push({
+        channel: name,
+        channelWeight: policy.fusion === "RRF" ? 1 : configuredWeight,
+        items: selected.map((candidate) => ({
+          id: candidate.candidateId,
+          rank: candidate.rank,
+          reason: reasonText(candidate.selectionReason, candidate.channel),
+          ...(candidate.rawScore !== undefined
+            ? { rawScore: candidate.rawScore }
+            : {}),
+          candidateRevision: candidate.revision,
+          ...(candidate.trace === undefined ? {} : { trace: candidate.trace }),
+        })),
+      });
+    }
   }
   return ranked;
 }

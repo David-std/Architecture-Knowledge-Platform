@@ -44,6 +44,8 @@ Without slips the good engines are within three points of one another. With slip
 10. **What is read is a score, not a vote.** The reader of passages gave each a place, and that place counted as much as the one it was found at. For a few loose words no passage answers, the reader's places are chance, and they sank the good ones. Its margin is now added to the logarithm of the place found.
 11. **Words and meaning keep joining by their places** (reciprocal rank fusion, constant 60). A smaller constant, other weights and joining by scores were measured on 1,599 questions: the best gained about one point, and joining by scores lost up to six for key words.
 
+12. **Having every word is a vote of its own, for who types words.** Those passages are also a list by themselves, with the weight of the words. Joining by places forgets that a match was complete, so half of the words and a near meaning were worth more. Weights of 0.5, 1 and 1.5 for that list, and putting those passages first always, were compared: from 1 on they give the same. A question does not get that vote: in whole books its words are together in many passages that do not answer it, and it lost ten points in the first place. The weight of the words needs no new setting.
+
 ## Consequences
 
 - A search by words takes 235 ms on those paragraphs, against 412 ms before. In a base of 18,400 passages in 18 documents, like a shelf of books, the words of a search take 0.3 s; they took 2.7 s until the ranking stopped unpacking what the question does not ask.

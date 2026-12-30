@@ -32,7 +32,9 @@ export function SearchLog({
   const ways = [
     [
       t("Palabras"),
-      ["lexical", "bm25", "exact", "alias"].some((name) => channels.has(name)),
+      ["lexical", "lexical-complete", "exact", "alias"].some((name) =>
+        channels.has(name),
+      ),
     ],
     [t("Significado"), channels.has("vector")],
     [t("Relaciones"), channels.has("graph") || channels.has("entity_graph")],

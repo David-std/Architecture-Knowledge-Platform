@@ -37,6 +37,21 @@ A run of words copied from a passage, on 132 passages kept apart, finds first a 
 
 The correction for long documents was lowering it below passages of short ones that share only some of those words.
 
+That is with the words alone. With the search by meaning too, which is how it comes, a passage with half of the words that is also near in meaning had two votes and went before the one that has them all. For who types words, having them all is now a vote of its own. First, and among the first five, of 100 of each kind kept apart:
+
+| What is typed            | Before    | Now             |
+| ------------------------ | --------- | --------------- |
+| Two words of a passage   | 64% / 95% | **100% / 100%** |
+| Four words, in any order | 84% / 99% | **100% / 100%** |
+| Four words in a row      | 52% / 79% | **92% / 98%**   |
+| Eight words in a row     | 90% / 96% | **100% / 100%** |
+| A question               | 93% / 99% | 93% / 99%       |
+| Key words of a question  | 71% / 90% | 70% / 90%       |
+
+For two words and for four in any order, it counts any passage that has them all.
+
+A question keeps the search as it was. On a private shelf of 18 whole documents (18,456 passages), that vote would have lowered the questions from 63 to 53 of 100 in the first place: in a whole book, the words of a question are together in many passages that do not answer it. There, for who types words, the first place went from 47 to 87 with two words, from 61 to 91 with four in any order and from 60 to 84 with four in a row. Key words taken from a question, whose answer is one given passage, went from 61 to 55.
+
 That is the search by words alone. With the example settings, which also search by meaning and read the first passages, on 399 of those questions:
 
 | How it is asked              | Words alone | With meaning  | And reading the first ten |

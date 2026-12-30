@@ -2,6 +2,7 @@ import { withSpan } from "@akp/observability";
 import {
   BOUNDED_UNIT_RECALL_SELECTION_MARKER,
   applyDocumentLengthPrior,
+  asksSomething,
   projectUnitAwareFusionCandidates,
   propagateGraphRelevance,
   reciprocalRankFusion,
@@ -29,6 +30,7 @@ export async function fuseRetrievalCandidates(input: {
   retrievalScope: KnowledgeRetrievalScope;
   retrievalCandidates: readonly RetrievalCandidate[];
   retrievalPolicy: RetrievalPolicy;
+  query: string;
   graphRows: readonly GraphCandidateRow[];
   internalCandidateLimit: number;
 }) {
@@ -48,6 +50,7 @@ export async function fuseRetrievalCandidates(input: {
   const rankedChannels = retrievalCandidatesToRankedChannels(
     fusionProjection.candidates,
     retrievalPolicy,
+    { everyWordIsAVote: !asksSomething(input.query) },
   ).filter((channel) => channel.channel !== "graph");
   const fusionTarget = (fusionId: string) => {
     const target = fusionProjection.targetsByFusionId.get(fusionId);
