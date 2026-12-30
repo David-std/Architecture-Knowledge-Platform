@@ -14,18 +14,20 @@ import {
 export const PASSAGES_READ = 10;
 /**
  * A margin under this holds back the confirmation of what answers a question.
- * Chosen on half of 1,200 public questions and measured on the other half.
+ * Chosen, with the one that confirms, on half of 360 public questions and
+ * measured on the other half (docs/quality.md). They are of this model: another
+ * one has another scale.
  */
 const CONFIRMING_MARGIN = 0;
 /**
  * The same for a few loose words. Nothing answers them, so a low margin says
- * less against the passage that has them.
+ * less against the passage that has them: from here up, each step loses more
+ * right passages than wrong ones.
  */
 const LOOSE_WORDS_MARGIN = -8;
 /**
  * A margin from this on confirms a passage that the rules did not, where they
- * find nothing exact against it. Chosen on half of 1,200 public questions and
- * confirmed on the other half (docs/quality.md).
+ * find nothing exact against it.
  */
 const ANSWERING_MARGIN = 4;
 /**

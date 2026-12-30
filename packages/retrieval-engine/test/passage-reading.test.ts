@@ -49,7 +49,7 @@ describe("readPassages", () => {
 
   it("holds back a confirmation where no answer is read, and never adds one", async () => {
     const [a, b, c] = [hit("a"), hit("b"), hit("c")];
-    const result = await readPassages(reader({ a: -12, b: -1, c: 9 }), {
+    const result = await readPassages(reader({ a: -1, b: 1, c: 9 }), {
       question: "what is it",
       order: [a, b, c],
       confirmed: new Set([a, b]),
