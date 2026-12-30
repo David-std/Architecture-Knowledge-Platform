@@ -1597,6 +1597,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/extractor/app/memory.py",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/extractor/app/models.py",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1673,6 +1678,11 @@
     },
     {
       "path": "apps/extractor/tests/test_explicit_provider_fail_closed.py",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/extractor/tests/test_memory.py",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
