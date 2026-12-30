@@ -91,7 +91,14 @@ export class Postgres {
 
   constructor(databaseUrl: string, options: PostgresOptions = {}) {
     assertTestDatabaseSafety(databaseUrl);
-    this.pool = new pg.Pool({ connectionString: databaseUrl });
+    this.pool = new pg.Pool({
+      connectionString: databaseUrl,
+      // The planner takes the scope of a person for more rows than it has, and
+      // then compiles queries that run for less time than their compilation.
+      onConnect: async (client) => {
+        await client.query("set jit=off");
+      },
+    });
     this.pool.on("error", (error) => {
       options.onIdleClientError?.(error);
     });

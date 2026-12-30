@@ -126,7 +126,8 @@ const everyTerm = (terms: readonly SearchTerm[]): string =>
 
 /**
  * The current passages a scope may read, as `unit_id`, `unit_type`,
- * `document_id`, `document_revision` and `unit_length`. The numbers are those
+ * `document_id`, `document_revision`, `structural_order` and `unit_length`.
+ * The numbers are those
  * of the parameters with the raw-source grants and the document paths.
  */
 export function scopedUnitsSql(
@@ -144,7 +145,7 @@ export function scopedUnitsSql(
   return `
         select u.id unit_id,u.unit_type,u.document_id,
                d.current_revision document_revision,
-               u.lexical_bm25_length unit_length
+               u.structural_order,u.lexical_bm25_length unit_length
           from knowledge_documents d
           join vault_index_revisions i
             on i.space_id=d.space_id and i.vault_id=d.vault_id
@@ -205,7 +206,10 @@ export function scopedDocumentsSql(
  * every unit it matches makes the query grow with the corpus. With no
  * selective term, every term selects, as before. Unit lengths come from a
  * stored column and document frequency and selection from the GIN index,
- * so only the selected units' vectors are unpacked.
+ * so only the selected units' vectors are unpacked, and of them only those
+ * that can still be among the first: with the terms a unit has, its score is
+ * at least that of having each of them once and less than 2.2 times their
+ * weight. The rows are the same as without that.
  */
 export async function searchBm25KnowledgeUnits(
   db: Postgres,
@@ -248,44 +252,59 @@ export async function searchBm25KnowledgeUnits(
         select f.term
           from document_frequency f cross join corpus c
          where f.df <= c.n * 0.5
+      ), weights as materialized (
+        select f.term,ln(1+(c.n-f.df+0.5)/(f.df+0.5)) weight
+          from document_frequency f cross join corpus c
       ), selected as materialized (
-        select distinct m.unit_id,m.unit_type,m.document_id,
-               m.document_revision,m.unit_length
+        select m.unit_id,m.unit_type,m.document_id,m.document_revision,
+               m.structural_order,
+               1.2*(0.25 + 0.75*m.unit_length/c.average_length) damping,
+               sum(w.weight) weight
           from scoped_matches m
-         where not exists (select 1 from selective_terms)
-            or m.term in (select term from selective_terms)
-      ), matching as (
-        select s.unit_id,s.unit_type,s.document_id,s.document_revision,
-               s.unit_length::float8 unit_length,u.lexical_bm25_vector v
+          join weights w using (term)
+          cross join corpus c
+         group by m.unit_id,m.unit_type,m.document_id,m.document_revision,
+                  m.structural_order,m.unit_length,c.average_length
+        having not exists (select 1 from selective_terms)
+            or bool_or(m.term in (select term from selective_terms))
+      ), reachable as (
+        select coalesce((
+          select s.weight * 2.2 / (1 + s.damping) from selected s
+           order by 1 desc offset $3::integer - 1 limit 1
+        ),0) score
+      ), matching as materialized (
+        select s.*,u.lexical_bm25_vector v
           from selected s
           join knowledge_units u on u.id=s.unit_id
+         where s.weight * 2.2 >= (select score from reachable) * 0.999999
       ), term_frequency as (
-        -- Each matched unit's columns travel with its term counts, so scoring
-        -- never joins the matched set back to itself: planner estimates for
-        -- these CTEs are poor, and a nested-loop self join grew quadratically.
+        -- Of each vector only the words asked for leave the function: a
+        -- passage has a hundred others, and they were joined and sorted too.
         select m.unit_id,m.document_id,m.unit_type,m.document_revision,
-               m.unit_length,t.term,
+               m.structural_order,m.damping,t.term,
                sum(coalesce(array_length(entry.positions,1),1))::float8 tf
           from matching m
-          cross join lateral unnest(m.v) entry
+          cross join lateral (
+            select each.lexeme,each.positions
+              from unnest(m.v) each
+             where each.lexeme=any(array(select form from query_forms))
+             offset 0
+          ) entry
           join query_forms t on t.form=entry.lexeme
          group by m.unit_id,m.document_id,m.unit_type,m.document_revision,
-                  m.unit_length,t.term
-      ), scored as (
-        select f.unit_id,f.document_id,f.unit_type,f.document_revision,
-               sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
-                   (f.tf + 1.2*(0.25 + 0.75*f.unit_length/c.average_length))) score
-          from term_frequency f
-          join document_frequency df using (term)
-          cross join corpus c
-         group by f.unit_id,f.document_id,f.unit_type,f.document_revision
+                  m.structural_order,m.damping,t.term
       )
-      select s.document_id id,s.unit_id,s.unit_type,s.document_revision,
-             s.score,'lexical:bm25-unit-terms' match_reason
-        from scored s
-        join knowledge_units u on u.id=s.unit_id
+      select f.document_id id,f.unit_id,f.unit_type,f.document_revision,
+             -- Added in one order, so that equal passages have equal scores.
+             sum(w.weight * f.tf * 2.2 / (f.tf + f.damping)
+                 order by f.term) score,
+             'lexical:bm25-unit-terms' match_reason
+        from term_frequency f
+        join weights w using (term)
+       group by f.unit_id,f.document_id,f.unit_type,f.document_revision,
+                f.structural_order
        -- Of equal passages of a document, the one that comes first in it.
-       order by s.score desc,s.document_id,u.structural_order,s.unit_id
+       order by score desc,f.document_id,f.structural_order,f.unit_id
        limit $3
       `,
     [
@@ -353,6 +372,17 @@ export async function searchLexicalKnowledgeDocuments(
                      'simple',
                      akp_search_text(akp_lexical_symbol_text($2))
                    ) symbol_terms
+          ), matching_units as materialized (
+            -- Found once by the index. Looked for inside of each document, a
+            -- book had every one of its passages read and ranked.
+            select u.id,u.document_id,u.corpus_revision
+              from query
+              join knowledge_units u
+                on ${unitLexicalSearchVector("u")} @@ query.terms
+                or u.lexical_symbol_vector @@ query.symbol_terms
+             where u.space_id=$1 ${vaultFilter("u.")}
+               and u.lifecycle ${lifecycleClause}
+               and ${trustClause("u.")}
           ), eligible_documents as (
             select d.id,d.current_revision,d.lexical_external_id_vector,
                    d.lexical_alias_vector,d.lexical_title_vector,
@@ -377,19 +407,8 @@ export async function searchLexicalKnowledgeDocuments(
                and (
                  d.lexical_search_vector @@ query.terms
                  or d.lexical_symbol_vector @@ query.symbol_terms
-                 or exists (
-                   select 1
-                     from knowledge_units matching_unit
-                    where matching_unit.document_id=d.id
-                      and matching_unit.space_id=d.space_id
-                      and matching_unit.vault_id=d.vault_id
-                      and matching_unit.corpus_revision=i.lexical_revision
-                      and matching_unit.lifecycle ${lifecycleClause}
-                      and ${trustClause("matching_unit.")}
-                      and (
-                        ${unitLexicalSearchVector("matching_unit")} @@ query.terms
-                        or matching_unit.lexical_symbol_vector @@ query.symbol_terms
-                      )
+                 or (d.id,i.lexical_revision) in (
+                   select document_id,corpus_revision from matching_units
                  )
                )
           ), scored as (
@@ -451,12 +470,23 @@ export async function searchLexicalKnowledgeDocuments(
                        u.lexical_unit_vector @@ d.terms unit_match,
                        ${structuredRowContextMatchSql} context_match,
                        u.lexical_symbol_vector @@ d.symbol_terms symbol_match
-                  from knowledge_units u
-                 where u.document_id=d.id
-                   and u.corpus_revision=d.index_revision
-                   and u.lifecycle ${lifecycleClause}
-                   and ${trustClause("u.")}
-                   and (
+                  from (
+                    select m.id from matching_units m
+                     where m.document_id=d.id
+                       and m.corpus_revision=d.index_revision
+                    union
+                    -- Without a passage of its own, its first one.
+                    (select f.id from knowledge_units f
+                      where not $7::boolean
+                        and f.document_id=d.id
+                        and f.corpus_revision=d.index_revision
+                        and f.lifecycle ${lifecycleClause}
+                        and ${trustClause("f.")}
+                      order by f.container_only,f.structural_order,f.id
+                      limit 1)
+                  ) candidate
+                  join knowledge_units u on u.id=candidate.id
+                 where (
                      not $7::boolean
                      or ${unitLexicalSearchVector("u")} @@ d.terms
                    )

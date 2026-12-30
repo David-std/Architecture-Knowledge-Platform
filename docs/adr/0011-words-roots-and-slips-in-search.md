@@ -46,7 +46,7 @@ Without slips the good engines are within three points of one another. With slip
 
 ## Consequences
 
-- A search by words takes 235 ms on those paragraphs, against 412 ms before.
+- A search by words takes 235 ms on those paragraphs, against 412 ms before. In a base of 18,400 passages in 18 documents, like a shelf of books, the words of a search take 0.3 s; they took 2.7 s until the ranking stopped unpacking what the question does not ask.
 - The dictionaries take two seconds and some 40 MB when the API starts.
 - The words of a base are read once per change of its index and kept in the memory of the API.
 - The rules confirm fewer passages in the other language when the question comes without `alsoAs`.
