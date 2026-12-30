@@ -6,26 +6,26 @@ settings:
 
 overrides:
   "@grpc/grpc-js": 1.14.5
-  "@hono/node-server": 2.1.9
   adm-zip: 0.6.1
-  brace-expansion: 2.1.7
-  cross-spawn: 7.1.2
-  decode-uri-component: 0.5.1
-  fast-uri: 4.2.3
-  fast-xml-parser: 5.12.1
-  hono: 4.13.27
-  ip-address: 10.7.4
-  js-yaml: 3.15.2
-  nanoid: 3.3.18
   postcss: 8.5.25
-  proxy-addr: 2.0.8
   sharp: 0.35.5
-  source-map-js: 1.2.2
+  fast-uri: 4.2.3
+  js-yaml: 3.15.3
+  nanoid: 3.3.18
+  cross-spawn: 7.1.2
+  brace-expansion: 2.1.7
+  hono: 4.13.27
+  "@hono/node-server": 2.1.9
+  fast-xml-parser: 5.12.1
+  ip-address: 10.7.4
   systeminformation: 5.33.16
   semver@7: 7.8.6
   gaxios@7: 7.3.1
   minio>stream-json: "-"
   vite: 8.1.7
+  proxy-addr: 2.0.8
+  source-map-js: 1.2.2
+  decode-uri-component: 0.5.1
 
 patchedDependencies:
   minio@8.0.7:
@@ -3543,10 +3543,10 @@ packages:
         integrity: sha512-7TIg10ZE1x82YediN+lcrPNvGMKge9yFHQD+Qho/b8y2adfugU3AsvvHfxV0fzyFllT6l9xCjf4RWY9g/Z9PJQ==,
       }
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     resolution:
       {
-        integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==,
+        integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==,
       }
     hasBin: true
 
@@ -7081,7 +7081,7 @@ snapshots:
 
   gray-matter@4.0.3:
     dependencies:
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       kind-of: 6.0.3
       section-matter: 1.0.0
       strip-bom-string: 1.0.0
@@ -7168,7 +7168,7 @@ snapshots:
 
   jose@6.2.13: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
