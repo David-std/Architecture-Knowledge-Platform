@@ -1,9 +1,5 @@
 import { Worker } from "node:worker_threads";
 import { markdownVisibleSource } from "./markdown-visible-source.js";
-import {
-  LOCAL_MULTILINGUAL_QA_EVIDENCE_MODEL,
-  LOCAL_MULTILINGUAL_QA_EVIDENCE_REVISION,
-} from "./local-multilingual-qa-evidence.js";
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
 import { rootsOf, wordsOf } from "./words.js";
 
@@ -18,6 +14,15 @@ export interface PassageReader {
   read(question: string, passages: readonly string[]): Promise<number[]>;
   dispose?(): Promise<void>;
 }
+
+/**
+ * mDeBERTa v3 trained on SQuAD 2, whole. With the same right passages it
+ * confirmed about half as many wrong ones as a distilled XLM-R, and its
+ * eight-bit version lost that advantage (docs/quality.md).
+ */
+const PASSAGE_READER_MODEL = "dewdev/mdeberta-v3-base-squad2-onnx";
+const PASSAGE_READER_REVISION = "8e70bb4dd7955b69e39e0c7347302e536a4b5f27";
+const PASSAGE_READER_DTYPE = "fp32";
 
 /** What the reader is given of a passage; more did not make it read better. */
 export const READ_CHARACTERS = 450;
@@ -75,7 +80,7 @@ interface WorkerReply {
  * every other request of the process while it lasts. It loads on first use.
  */
 export class LocalPassageReader implements PassageReader {
-  readonly id = `local-multilingual-qa@${LOCAL_MULTILINGUAL_QA_EVIDENCE_REVISION}:margin-v1`;
+  readonly id = `local-multilingual-qa@${PASSAGE_READER_REVISION}:margin-v2`;
   private worker: Worker | undefined;
   private next = 0;
   private readonly waiting = new Map<
@@ -138,8 +143,9 @@ export class LocalPassageReader implements PassageReader {
       new URL("./passage-reader-worker.js", import.meta.url),
       {
         workerData: {
-          model: LOCAL_MULTILINGUAL_QA_EVIDENCE_MODEL,
-          revision: LOCAL_MULTILINGUAL_QA_EVIDENCE_REVISION,
+          model: PASSAGE_READER_MODEL,
+          revision: PASSAGE_READER_REVISION,
+          dtype: PASSAGE_READER_DTYPE,
           localFilesOnly: this.options.localFilesOnly ?? false,
           ...(cacheDir === undefined ? {} : { cacheDir }),
         },

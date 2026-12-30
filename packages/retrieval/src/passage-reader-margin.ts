@@ -17,9 +17,11 @@ export function answerMargin(input: {
   const separators = inputIds.flatMap((token, index) =>
     token === separatorTokenId ? [index] : [],
   );
-  // question </s></s> passage </s>
-  const from = (separators[1] ?? 0) + 1;
-  const to = separators[2] ?? inputIds.length;
+  // question [SEP] passage [SEP], and some models put two between them.
+  const [closes, next] = separators;
+  const between = closes !== undefined && next === closes + 1 ? next : closes;
+  const from = (between ?? 0) + 1;
+  const to = separators.find((at) => at >= from) ?? inputIds.length;
   let best = -Infinity;
   for (let start = from; start < to; start += 1)
     for (

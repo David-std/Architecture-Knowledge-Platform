@@ -16,7 +16,7 @@ export const PASSAGES_READ = 10;
  * A margin under this holds back the confirmation of what answers a question.
  * Chosen on half of 1,200 public questions and measured on the other half.
  */
-const CONFIRMING_MARGIN = -4;
+const CONFIRMING_MARGIN = 0;
 /**
  * The same for a few loose words. Nothing answers them, so a low margin says
  * less against the passage that has them.
@@ -27,7 +27,7 @@ const LOOSE_WORDS_MARGIN = -8;
  * find nothing exact against it. Chosen on half of 1,200 public questions and
  * confirmed on the other half (docs/quality.md).
  */
-const ANSWERING_MARGIN = 8;
+const ANSWERING_MARGIN = 4;
 /**
  * How much what was read weighs against the place where it was found: with
  * this, some 20 points of margin are worth the first place against the third.

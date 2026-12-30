@@ -50,6 +50,18 @@ describe("answerMargin", () => {
     expect(margin([1, 0, 0, 0, 5, 0, 0, 0], [2, 0, 0, 0, 0, 4, 0, 0])).toBe(6);
   });
 
+  it("reads the models that put one separator between them", () => {
+    // [CLS] question [SEP] passage passage [SEP] [PAD]
+    expect(
+      answerMargin({
+        inputIds: [1, 9, 2, 7, 8, 2, 0],
+        startLogits: [1, 99, 0, 5, 0, 0, 99],
+        endLogits: [2, 99, 0, 0, 4, 0, 99],
+        separatorTokenId: 2,
+      }),
+    ).toBe(6);
+  });
+
   it("looks neither at the question nor at the padding", () => {
     expect(
       margin([1, 99, 0, 0, 0, 0, 99, 99], [1, 99, 0, 0, 0, 0, 99, 99]),
