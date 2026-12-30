@@ -106,7 +106,11 @@ A recipe other than the default creates a different generation; rebuild projecti
 
 ### Cross-lingual query translation
 
-When questions and sources use different languages, the optional `openai-compatible-translation` transform asks an OpenAI-compatible chat endpoint for one faithful translation of the query into each corpus language. Each translation is an extra lexical and vector variant, merged by rank within its query. The original query always runs first, every variant is recorded in the query trace, and admission still judges candidates against the original query; a translation never grants support.
+When a question is in Spanish or English and the documents are in the other, `AKP_QUERY_TRANSFORM_PROVIDER=local-translation` says it in theirs with a small model that runs in the API ([OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT), about 110 MB for each way, downloaded the first time). The languages are told by the dictionaries of both, those of the documents from the words of the index: nothing is translated when the question is already in one of theirs. It takes about half a second on a laptop, and a search that waits more than five goes on without it. `.env.example` and the team node have it on.
+
+Of the ways of asking, each has a say as large as the part of it that is in the languages of the documents: the original in another language is still searched, for its names and its meaning, without taking the places of the translation.
+
+For other languages, the optional `openai-compatible-translation` transform asks an OpenAI-compatible chat endpoint for one faithful translation of the query into each corpus language. Each translation is an extra lexical and vector variant, merged by its place within its query. The original query always runs first, every variant is recorded in the query trace, and admission still judges candidates against the original query; a translation never grants support.
 
 ```dotenv
 AKP_QUERY_TRANSFORM_PROVIDER=openai-compatible-translation

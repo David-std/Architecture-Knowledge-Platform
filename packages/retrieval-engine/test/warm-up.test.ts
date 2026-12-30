@@ -30,6 +30,19 @@ describe("what is read when the server starts", () => {
     expect(readWords).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the translator ready for the language of the documents", async () => {
+    const { db } = database(async () => [{ word: "contracts", count: 3 }]);
+    const transform = vi.fn(() => Promise.reject(new Error("no disk")));
+    const done = await warmUpRetrievalModels(db, {
+      embeddings: false,
+      translator: { id: "one", kind: "MULTI_QUERY", transform },
+    });
+    expect(transform).toHaveBeenCalledWith(
+      expect.objectContaining({ languages: ["en"] }),
+    );
+    expect(done.errors).toEqual(["translator:no disk"]);
+  });
+
   it("says what failed and does not stop the server", async () => {
     const { db } = database(() => Promise.reject(new Error("busy")));
     const done = await warmUpRetrievalModels(db, { embeddings: false });

@@ -18,7 +18,7 @@ import {
   type LexicalSearchRow,
 } from "./channel-rows.js";
 import type { ChannelContext, UnitChannelBounds } from "./channel-context.js";
-import type { AssistedRetrievalQuery } from "./query-variants.js";
+import { voicesOf, type AssistedRetrievalQuery } from "./query-variants.js";
 import { vocabularyOf } from "./search-words.js";
 import { observedRetrieval, recordRetrievalCandidates } from "./telemetry.js";
 
@@ -88,6 +88,7 @@ export async function collectLexicalRows(
     boundedUnitDepth,
     structuredRowLexicalContext,
   } = bounds;
+  const voices = voicesOf(assistedQueries);
   const lexicalRows: LexicalSearchRow[] = [];
   const bm25Rows: LexicalSearchRow[] = [];
   const lexicalBm25 =
@@ -218,7 +219,7 @@ export async function collectLexicalRows(
       }
     }
   }
-  const wholeQuestionRows = mergeLexicalRows(lexicalRows).slice(
+  const wholeQuestionRows = mergeLexicalRows(lexicalRows, voices).slice(
     0,
     internalCandidateLimit,
   );
@@ -229,7 +230,10 @@ export async function collectLexicalRows(
     .filter((row) => !isSpreadOverTheDocument(row))
     .map((row) => ({ ...row, has_every_word: true }));
   const strictLexicalKeys = new Set(strictLexicalRows.map(lexicalRowKey));
-  const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
+  const directAssertionRecallRows = mergeLexicalRows(
+    assertionRecallRows,
+    voices,
+  )
     .filter((row) => !strictLexicalKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
   // Every-term and assertion matches keep their place; BM25 then ranks the
@@ -238,7 +242,7 @@ export async function collectLexicalRows(
   const assertionKeys = new Set(
     [...strictLexicalRows, ...directAssertionRecallRows].map(lexicalRowKey),
   );
-  const bm25LexicalRows = mergeLexicalRows(bm25Rows)
+  const bm25LexicalRows = mergeLexicalRows(bm25Rows, voices)
     .filter((row) => !assertionKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
   const precedingKeys = new Set(
@@ -248,7 +252,7 @@ export async function collectLexicalRows(
       ...directAssertionRecallRows,
     ].map(lexicalRowKey),
   );
-  const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows)
+  const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows, voices)
     .filter((row) => !precedingKeys.has(lexicalRowKey(row)))
     .slice(0, Math.min(32, internalCandidateLimit));
   const lexical = {

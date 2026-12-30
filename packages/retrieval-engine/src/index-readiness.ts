@@ -6,6 +6,7 @@ import {
   createEmbeddingProviderForGeneration,
   planQuery,
   type PassageReader,
+  type QueryTransformerPort,
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
@@ -21,7 +22,7 @@ import type {
   SearchRequest as SearchInput,
 } from "@akp/contracts";
 import { createHash } from "crypto";
-import { vocabularyOf } from "./search-words.js";
+import { languagesOf, vocabularyOf } from "./search-words.js";
 
 export function activeDescriptor(
   row: ActiveEmbeddingGenerationRow,
@@ -76,6 +77,7 @@ export async function warmUpRetrievalModels(
     embeddings?: boolean;
     crossEncoder?: { load?: () => Promise<void> };
     passageReader?: PassageReader;
+    translator?: QueryTransformerPort;
   } = {},
 ): Promise<{
   vocabularies: number;
@@ -125,8 +127,27 @@ export async function warmUpRetrievalModels(
         `passage-reader:${error instanceof Error ? error.message : "unknown"}`,
       );
     }
+  const vocabularies = await reading;
+  if (options.translator)
+    try {
+      // The way that will be asked for: into the language of the documents.
+      const [last] = await readSearchableVaults(db, 1);
+      const languages = last ? await languagesOf(db, [last]) : [];
+      if (languages.length === 1)
+        await options.translator.transform({
+          originalQuery:
+            languages[0] === "en"
+              ? "¿Cuándo vence el plazo?"
+              : "When does the period end?",
+          languages,
+        });
+    } catch (error) {
+      errors.push(
+        `translator:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
   return {
-    vocabularies: await reading,
+    vocabularies,
     embeddingConfigurations,
     crossEncoder,
     errors,

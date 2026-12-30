@@ -78,6 +78,8 @@ services:
       # Reads the first ten passages of a search, to order and to check them.
       AKP_PASSAGE_READER_ENABLED: "true"
       AKP_PASSAGE_READER_CONFIRMS: ${AKP_PASSAGE_READER_CONFIRMS:-true}
+      # Asks also in the language of the documents, Spanish or English.
+      AKP_QUERY_TRANSFORM_PROVIDER: ${AKP_QUERY_TRANSFORM_PROVIDER:-local-translation}
       # Also finds the pages that look like what is asked.
       AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5

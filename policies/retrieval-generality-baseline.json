@@ -611,7 +611,10 @@
       "\"./words.js\"",
       "\"dictionary-en\"",
       "\"dictionary-es\"",
-      "\"nspell\""
+      "\"en\"",
+      "\"es\"",
+      "\"nspell\"",
+      "/[^\\p{L}]/u"
     ]
   }
 }

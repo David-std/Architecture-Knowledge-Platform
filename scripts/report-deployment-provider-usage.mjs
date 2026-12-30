@@ -115,7 +115,12 @@ export function configuredProviders(env, extractor) {
   const transform = oneOf(
     env,
     "AKP_QUERY_TRANSFORM_PROVIDER",
-    ["disabled", "deterministic-decomposer", "openai-compatible-translation"],
+    [
+      "disabled",
+      "deterministic-decomposer",
+      "local-translation",
+      "openai-compatible-translation",
+    ],
     enabled(env, "AKP_QUERY_TRANSFORM_ENABLED")
       ? "deterministic-decomposer"
       : "disabled",

@@ -50,8 +50,11 @@ Without slips the good engines are within three points of one another. With slip
 
 14. **A place among the words is worth the share of the question it has.** Joining by places forgets how much matched: the first of those that share one word of six had the whole vote. Each word counts by how rare it is, those that no passage has included, and the ones that only build a sentence are left out. The share to the power of 0.5, 1, 1.5, 2 and 3, and a least share, were compared: all of them mend questions in another language, and the plain share is the simplest that does.
 
+15. **A question is also asked in the language of the documents.** Telling two languages apart needs no model: the share of the words that only one of the two dictionaries has says it, for a question and for the words of an index. A small translator (OPUS-MT) runs here when the question is in neither of theirs. Joined by turns with the original, half of the places went to words that match by chance; so each way of asking has a say as large as its share in the languages of the documents. How much the documents use its words, to several powers, was compared and does no better, and would take places from another wording in the same language only for using rarer words. The question as it was asked is what decides whether a passage answers it.
+
 ## Consequences
 
+- The translator takes about half a second and, with one way loaded, some 300 MB of memory.
 - A search by words takes 235 ms on those paragraphs, against 412 ms before. In a base of 18,400 passages in 18 documents, like a shelf of books, the words of a search take 0.3 s; they took 2.7 s until the ranking stopped unpacking what the question does not ask.
 - The dictionaries take two seconds and some 40 MB when the API starts.
 - The words of a base are read once per change of its index and kept in the memory of the API.

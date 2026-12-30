@@ -48,6 +48,10 @@ The baseline may include format-level literals required to interpret a versioned
 
 This structural exception is covered by answerable and adversarial table cases across unrelated domains and languages. Metric tables remain non-supporting. It does not authorize adding query paraphrases, domain nouns, or answer synonyms to the baseline; those remain subject to query-conditioned verification and held-out calibration.
 
+### Telling two languages apart
+
+`lexicon.ts` names its two dictionaries by their codes (`es`, `en`) and reads only words made of letters. A language is told by the share of the words that one dictionary has and the other has not; no word of either is written by hand, and no topic is. [ADR 0011](../docs/adr/0011-words-roots-and-slips-in-search.md) (point 15) has the reasons, and [the measures](../docs/quality.md#asking-in-another-language-than-the-documents) are of 137 public questions in both languages and of a private shelf of books on another subject.
+
 ### Assertion punctuation grammar
 
 Question-only evidence cannot establish an assertion, including quoted or formatted questions and Unicode question marks. Sentence segmentation follows `Intl.Segmenter` and [Unicode sentence boundaries](https://www.unicode.org/reports/tr29/#Sentence_Boundaries). The baseline permits sentence/line boundary and punctuation literals for this structural rule; it does not add domain vocabulary. Actual declarative answers following a question remain eligible.

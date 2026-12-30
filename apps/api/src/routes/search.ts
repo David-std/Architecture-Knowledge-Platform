@@ -574,7 +574,8 @@ export function registerSearchRoutes(
       const readStart = performance.now();
       const reading = await readPassages(passageReader, {
         question: parsed.data.query,
-        alsoAs: parsed.data.alsoAs,
+        // Said in the language of the documents too, to find what to read.
+        alsoAs: [...(parsed.data.alsoAs ?? []), ...authorizedAssistedQueries],
         order: found,
         confirmed: new Set(confirmedHits),
         confirmable: requestDependencies.passageReaderConfirms

@@ -47,6 +47,7 @@ import {
   LayeredEvidenceAdmissionPipeline,
   LocalMultilingualQaEvidenceVerifier,
   LocalPassageReader,
+  LocalQueryTranslator,
   type PassageReader,
   LocalBgeCrossEncoderReranker,
   type BoundedCrossEncoderPort,
@@ -403,8 +404,18 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerConnectionRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.
+  const localTranslator =
+    !dependencies.queryTransformer &&
+    runtimeConfig.queryTransformProvider === "local-translation"
+      ? new LocalQueryTranslator()
+      : undefined;
+  if (localTranslator)
+    app.addHook("onClose", async () => {
+      await localTranslator.dispose();
+    });
   const queryTransformer =
     dependencies.queryTransformer ??
+    localTranslator ??
     (runtimeConfig.queryTransformProvider === "deterministic-decomposer"
       ? new DeterministicQueryDecomposer()
       : runtimeConfig.queryTranslation
@@ -439,6 +450,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           ? { crossEncoder: crossEncoderReranker }
           : {}),
         ...(passageReader ? { passageReader } : {}),
+        ...(localTranslator ? { translator: localTranslator } : {}),
       }).then((result) =>
         app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
       );
@@ -552,13 +564,17 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       ? {
           kind: dependencies.queryTransformer
             ? "CUSTOM"
-            : runtimeConfig.queryTranslation
+            : localTranslator || runtimeConfig.queryTranslation
               ? "TRANSLATION"
               : "DECOMPOSITION",
           mode:
             dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
-          model: runtimeConfig.queryTranslation?.model ?? null,
-          languages: runtimeConfig.queryTranslation?.corpusLanguages ?? [],
+          model: localTranslator
+            ? "opus-mt"
+            : (runtimeConfig.queryTranslation?.model ?? null),
+          languages: localTranslator
+            ? ["es", "en"]
+            : (runtimeConfig.queryTranslation?.corpusLanguages ?? []),
         }
       : null,
     reader:

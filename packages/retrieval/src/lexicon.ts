@@ -61,10 +61,14 @@ async function formsOf(
   return Object.keys(speller.data).map(foldWord);
 }
 
-let loaded: Promise<Lexicon> | undefined;
+/** The languages with a dictionary here, by their ISO 639-1 codes. */
+export type KnownLanguage = "es" | "en";
+export type Dictionaries = Readonly<Record<KnownLanguage, Lexicon>>;
+
+let loaded: Promise<Dictionaries> | undefined;
 
 /** The Spanish and English dictionaries. About a second, once. */
-export function loadLexicon(): Promise<Lexicon> {
+export function loadDictionaries(): Promise<Dictionaries> {
   loaded ??= (async () => {
     const filters: Lexicon[] = [];
     // One after the other, so that both are never whole in memory.
@@ -75,7 +79,32 @@ export function loadLexicon(): Promise<Lexicon> {
       const forms = await formsOf(dictionary());
       filters.push(wordFilter(forms, forms.length));
     }
-    return (word) => filters.some((has) => has(word));
+    return { es: filters[0]!, en: filters[1]! };
   })();
   return loaded;
+}
+
+/** Whether a word is in any of the dictionaries. */
+export async function loadLexicon(): Promise<Lexicon> {
+  const { es, en } = await loadDictionaries();
+  return (word) => es(word) || en(word);
+}
+
+/** How much of a text, by its words, is in each language: shares that add up to one. */
+export function languageShares(
+  words: Iterable<{ word: string; count: number }>,
+  dictionaries: Dictionaries,
+): { es: number; en: number } {
+  const only = { es: 0, en: 0 };
+  let all = 0;
+  for (const { word, count } of words) {
+    if (word.length < 2 || /[^\p{L}]/u.test(word)) continue;
+    const es = dictionaries.es(word);
+    const en = dictionaries.en(word);
+    // "no", "animal" and "error" are of both, and say nothing.
+    if (es === en) continue;
+    all += count;
+    only[es ? "es" : "en"] += count;
+  }
+  return all ? { es: only.es / all, en: only.en / all } : only;
 }

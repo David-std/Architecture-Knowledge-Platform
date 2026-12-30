@@ -352,6 +352,14 @@ describe("API runtime configuration", () => {
       queryTransformProvider: "deterministic-decomposer",
       queryTranslation: null,
     });
+    expect(
+      loadApiRuntimeConfig({
+        AKP_QUERY_TRANSFORM_PROVIDER: "local-translation",
+      }),
+    ).toMatchObject({
+      queryTransformProvider: "local-translation",
+      queryTranslation: null,
+    });
     expect(() =>
       loadApiRuntimeConfig({
         AKP_QUERY_TRANSFORM_PROVIDER: "openai-compatible-translation",

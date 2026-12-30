@@ -27,7 +27,22 @@ export interface AssistedRetrievalQuery {
   query: string;
   variant?: QueryTransformationVariant;
   trace?: QueryTransformContributionTrace;
+  /**
+   * How much of it is in the languages of the documents, from 0 to 1: one in
+   * a language they are not in has little to say.
+   */
+  voice?: number;
 }
+
+/** The voice of each way of asking, by its ordinal; the question itself is -1. */
+export const voicesOf = (
+  queries: readonly AssistedRetrievalQuery[],
+): ReadonlyMap<number, number> =>
+  new Map(
+    queries.flatMap(({ variant, voice }) =>
+      voice === undefined ? [] : [[variant?.ordinal ?? -1, voice] as const],
+    ),
+  );
 /**
  * Counter labels for a query transformer: translation is its own provider
  * class; the label drops the model and prompt version carried by the id.
@@ -39,7 +54,8 @@ export function queryTransformActivation(transformerId: string): {
   const provider = transformerId.split(/[:@]/u, 1)[0] ?? transformerId;
   return {
     capability:
-      provider === "openai-compatible-translation"
+      provider === "openai-compatible-translation" ||
+      provider === "local-translation"
         ? "translation"
         : "query-transform",
     provider,
@@ -54,6 +70,8 @@ export async function transformedRetrievalQueries(input: {
   graphScopes: GraphScope[];
   truthSnapshot: TruthSnapshot;
   assistedChannels: string[];
+  /** The languages of the documents, when they are known. */
+  languages?: readonly string[];
   options: RetrievalExecutionOptions;
 }): Promise<AssistedRetrievalQuery[]> {
   const transformer = input.options.queryTransformer;
@@ -72,6 +90,7 @@ export async function transformedRetrievalQueries(input: {
       await transformer.transform({
         originalQuery: input.originalQuery,
         intent: input.intent,
+        ...(input.languages ? { languages: input.languages } : {}),
         ...(input.options.queryTransformMaxVariants === undefined
           ? {}
           : { maxVariants: input.options.queryTransformMaxVariants }),
@@ -79,6 +98,9 @@ export async function transformedRetrievalQueries(input: {
       input.originalQuery,
       input.options.queryTransformMaxVariants,
     );
+
+    // It had nothing to add: the documents are in the language of the question.
+    if (!transformed.variants.length) return [{ query: input.originalQuery }];
 
     const traceId = await recordRetrievalQueryTrace(input.db, {
       spaceId: input.spaceId,

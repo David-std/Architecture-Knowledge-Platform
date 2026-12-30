@@ -62,6 +62,14 @@ export function graphSeedRanks(
     .map(([id], index) => ({ id, rank: index + 1 }));
 }
 
+const NO_VOICES: ReadonlyMap<number, number> = new Map();
+/** A place among the rows of a query, further the less that query says. */
+const placeOf = (
+  position: number,
+  query: number,
+  voices: ReadonlyMap<number, number>,
+): number => position / (voices.get(query) ?? 1);
+
 /**
  * Merges lexical rows of the original query and its transformed variants.
  * Lexical scores of different query texts are not comparable (a translated
@@ -69,10 +77,13 @@ export function graphSeedRanks(
  * in the other language), so rows are merged by their rank within their own
  * query: the variants interleave, the original query wins ties, and a unit
  * found by several queries keeps its best rank. With one query this is the
- * plain score order.
+ * plain score order. With `voices`, a place counts by how much of its query
+ * is in the languages of the documents: the first of one in another goes
+ * after several of the one in theirs.
  */
 export function mergeLexicalRows(
   rows: readonly LexicalSearchRow[],
+  voices: ReadonlyMap<number, number> = NO_VOICES,
 ): LexicalSearchRow[] {
   const byQuery = new Map<number, LexicalSearchRow[]>();
   for (const row of rows) {
@@ -98,12 +109,13 @@ export function mergeLexicalRows(
       );
   for (const [query, list] of byQuery) {
     const seen = new Set<string>();
-    let rank = 0;
+    let position = 0;
     for (const row of [...list].sort(byScore)) {
       const key = lexicalRowKey(row);
       if (seen.has(key)) continue;
       seen.add(key);
-      rank += 1;
+      position += 1;
+      const rank = placeOf(position, query, voices);
       const current = best.get(key);
       if (
         !current ||
@@ -130,9 +142,15 @@ export function mergeLexicalRows(
 export function vectorRowKey(row: VectorSearchRow): string {
   return `${row.generation_id}:${row.unit_id}`;
 }
+/**
+ * Merges vector rows of the original query and its variants: by their
+ * similarity, or, with `voices`, by their place and the voice of its query.
+ */
 export function mergeVectorRows(
   rows: readonly VectorSearchRow[],
+  voices: ReadonlyMap<number, number> = NO_VOICES,
 ): VectorSearchRow[] {
+  if (voices.size) return mergeVectorRowsByPlace(rows, voices);
   const best = new Map<string, VectorSearchRow>();
   for (const row of rows) {
     const key = vectorRowKey(row);
@@ -153,6 +171,38 @@ export function mergeVectorRows(
       String(left.id).localeCompare(String(right.id)) ||
       String(left.unit_id).localeCompare(String(right.unit_id)),
   );
+}
+function mergeVectorRowsByPlace(
+  rows: readonly VectorSearchRow[],
+  voices: ReadonlyMap<number, number>,
+): VectorSearchRow[] {
+  const byQuery = new Map<number, VectorSearchRow[]>();
+  for (const row of rows) {
+    const query = row.query_variant_ordinal ?? -1;
+    byQuery.set(query, [...(byQuery.get(query) ?? []), row]);
+  }
+  const best = new Map<string, { row: VectorSearchRow; place: number }>();
+  for (const [query, list] of byQuery)
+    [...list]
+      .sort(
+        (left, right) =>
+          Number(right.score) - Number(left.score) ||
+          String(left.unit_id).localeCompare(String(right.unit_id)),
+      )
+      .forEach((row, index) => {
+        const place = placeOf(index + 1, query, voices);
+        const current = best.get(vectorRowKey(row));
+        if (!current || place < current.place)
+          best.set(vectorRowKey(row), { row, place });
+      });
+  return [...best.values()]
+    .sort(
+      (left, right) =>
+        left.place - right.place ||
+        Number(right.row.score) - Number(left.row.score) ||
+        String(left.row.unit_id).localeCompare(String(right.row.unit_id)),
+    )
+    .map(({ row }) => row);
 }
 /**
  * Keeps rows in their order, dropping a document's rows past the first

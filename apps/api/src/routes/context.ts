@@ -976,7 +976,10 @@ export function registerContextRoutes(
             : undefined,
           {
             question: scopedRequest.query,
-            alsoAs: parsed.data.alsoAs,
+            alsoAs: [
+              ...(parsed.data.alsoAs ?? []),
+              ...authorizedAssistedQueries,
+            ],
             alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
             order: readerRanked.hits,
             confirmed: new Set(

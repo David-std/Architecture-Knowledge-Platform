@@ -45,6 +45,11 @@ export class SearchVocabulary {
     return this.words.size;
   }
 
+  /** Every word with the number of texts it is in. */
+  *counted(): Iterable<{ word: string; count: number }> {
+    for (const [word, count] of this.words) yield { word, count };
+  }
+
   has(word: string): boolean {
     return this.words.has(word);
   }

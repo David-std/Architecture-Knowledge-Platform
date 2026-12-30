@@ -75,7 +75,17 @@ Words and meaning are joined by the place each gives a passage. When the documen
 | In the same language, Spanish | 90 / 97 / 97 | 92 / 98 / 98     |
 | In the same language, English | 94 / 98 / 99 | 91 / 96 / 99     |
 
-Before the reader orders them. On a private shelf of technical books, nearly all in English, the passage or the one beside it is among the first five for 50 of 100 questions in Spanish instead of 11, and for 81 in English instead of 69. An assistant that gives the question in both languages (`alsoAs`) still does better.
+Before the reader orders them. On a private shelf of technical books, nearly all in English, the passage or the one beside it is among the first five for 50 of 100 questions in Spanish instead of 11, and for 81 in English instead of 69.
+
+The question is then also asked in the language of the documents, by a small translator that runs in the API. The same 137 public questions in both languages, over 1,840 paragraphs of only one, without the reader (first / among five / among ten):
+
+| Question                         | English documents | Spanish documents |
+| -------------------------------- | ----------------- | ----------------- |
+| In the language of the documents | 90 / 99 / 100     | 85 / 99 / 99      |
+| In the other, as it is           | 4 / 40 / 56       | 2 / 54 / 72       |
+| In the other, translated here    | **76 / 96 / 97**  | **74 / 96 / 99**  |
+
+On the shelf of books, with the reader, 67 of 100 questions in Spanish have it among the first five, and those in English stay at 81. They are not the same questions: those in Spanish, translated by a large model, reach 72 without the reader. A chat model of seven thousand million parameters did as well as the small one (67 against 61, one or two questions of 36) and took four times as long. Mending the names and terms that the small model spoils changed nothing, and was left out.
 
 ### Whether an assistant answers well
 

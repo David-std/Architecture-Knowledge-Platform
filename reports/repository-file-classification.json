@@ -7927,6 +7927,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/local-query-translator-worker.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/local-query-translator.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/local-semantic-embedding.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8268,6 +8278,11 @@
     },
     {
       "path": "packages/retrieval/test/local-multilingual-qa-evidence.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/local-query-translator.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

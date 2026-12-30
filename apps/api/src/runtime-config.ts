@@ -74,7 +74,10 @@ export interface ApiRuntimeConfig {
 }
 
 export type QueryTransformProvider =
-  "disabled" | "deterministic-decomposer" | "openai-compatible-translation";
+  | "disabled"
+  | "deterministic-decomposer"
+  | "local-translation"
+  | "openai-compatible-translation";
 
 export interface QueryTranslationRuntimeConfig {
   baseUrl: string;
@@ -109,11 +112,12 @@ function queryTransformProvider(
   if (
     raw === "disabled" ||
     raw === "deterministic-decomposer" ||
+    raw === "local-translation" ||
     raw === "openai-compatible-translation"
   )
     return raw;
   throw new Error(
-    `AKP_QUERY_TRANSFORM_PROVIDER must be "disabled", "deterministic-decomposer" or "openai-compatible-translation"; received ${JSON.stringify(raw)}.`,
+    `AKP_QUERY_TRANSFORM_PROVIDER must be "disabled", "deterministic-decomposer", "local-translation" or "openai-compatible-translation"; received ${JSON.stringify(raw)}.`,
   );
 }
 

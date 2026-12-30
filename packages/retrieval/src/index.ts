@@ -38,6 +38,7 @@ export * from "./reasoning-planner.js";
 export * from "./query-transform.js";
 export * from "./question-candidate-transform.js";
 export * from "./query-translation.js";
+export * from "./local-query-translator.js";
 export * from "./support-verifier.js";
 export * from "./assertion-recall.js";
 export * from "./answerability.js";

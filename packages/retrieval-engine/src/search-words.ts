@@ -4,11 +4,14 @@ import type {
   UnderstoodQuery,
 } from "@akp/contracts";
 import {
+  languageShares,
+  loadDictionaries,
   loadLexicon,
   SearchVocabulary,
   understandQuery,
   usualSpelling,
   completeQuery,
+  wordsOf,
   type QueryReading,
 } from "@akp/retrieval";
 import {
@@ -22,6 +25,7 @@ import {
   type KnowledgeRetrievalScope,
   type Postgres,
 } from "@akp/postgres";
+import type { AssistedRetrievalQuery } from "./query-variants.js";
 import type { AuthorizedRetrievalScope } from "./scoped-retrieval.js";
 import { TRUST_RANK } from "./document-policy.js";
 import { telemetry } from "./telemetry.js";
@@ -126,6 +130,65 @@ export async function vocabularyOf(
     known ?? new SearchVocabulary(vaults.flatMap(({ kept }) => kept.words)),
     MOST_VOCABULARIES,
   );
+}
+
+/** What a language has to have of the words of some documents to be one of theirs. */
+const LEAST_SHARE = 0.1;
+const LANGUAGES = new WeakMap<SearchVocabulary, Promise<string[]>>();
+
+/** The languages the documents of these vaults are written in. */
+export async function languagesOf(
+  db: Postgres,
+  vaultIds: readonly string[],
+): Promise<string[]> {
+  const vocabulary = await vocabularyOf(db, vaultIds);
+  const known =
+    LANGUAGES.get(vocabulary) ??
+    loadDictionaries().then((dictionaries) =>
+      Object.entries(languageShares(vocabulary.counted(), dictionaries))
+        .filter(([, share]) => share >= LEAST_SHARE)
+        .map(([language]) => language),
+    );
+  LANGUAGES.set(vocabulary, known);
+  return known;
+}
+
+/** What a way of asking counts in a language the documents are not in. */
+const LEAST_VOICE = 0.05;
+
+/**
+ * The same ways of asking, each with how much of it is in the languages of
+ * the documents. One that is in another is still searched, for its names and
+ * its meaning, and does not take the places of the one that is in theirs.
+ */
+export async function withVoices(
+  queries: readonly AssistedRetrievalQuery[],
+  languages: readonly string[] | undefined,
+): Promise<AssistedRetrievalQuery[]> {
+  if (queries.length < 2 || !languages?.length) return [...queries];
+  const dictionaries = await loadDictionaries();
+  const voices = queries.map(({ query }) => {
+    const shares = Object.entries(
+      languageShares(
+        wordsOf(query).map(({ word }) => ({ word, count: 1 })),
+        dictionaries,
+      ),
+    );
+    // Names and identifiers alone are of every language.
+    if (shares.every(([, share]) => share === 0)) return 1;
+    return Math.max(
+      LEAST_VOICE,
+      shares.reduce(
+        (sum, [language, share]) =>
+          sum + (languages.includes(language) ? share : 0),
+        0,
+      ),
+    );
+  });
+  // Alike, they share the places out by turns.
+  return new Set(voices).size === 1
+    ? [...queries]
+    : queries.map((query, index) => ({ ...query, voice: voices[index]! }));
 }
 
 /** The scope in which a person's words are looked up: what they may read. */
