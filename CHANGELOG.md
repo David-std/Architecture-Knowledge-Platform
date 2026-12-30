@@ -18,7 +18,7 @@ Added:
 - The reader of the first passages also confirms the one where it reads the answer, never against a figure, a date or an identifier of the question. `AKP_PASSAGE_READER_CONFIRMS=true`, set in `.env.example` and in the team node; without it only the rules confirm, as before.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
-**Upgrade:** migrations 142 to 145. A space that had chosen an Evidence Reader on a server without one starts using it.
+**Upgrade:** migrations 142 to 146. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 
@@ -28,6 +28,7 @@ Fixed:
 - The models that run on this computer (images, vectors, the reader of passages) took every processor, and the computer could hardly be used while a book was read. Each takes half of them now, four at most; `AKP_MODEL_THREADS` sets another number.
 - A question such as "¿En qué país...?" or "a gift from which company?" was read as one of yes or no, one in six in Spanish, and its answers were hardly ever confirmed. "2000 guests" is no longer taken for a year, nor is "1991," ignored as one.
 - A document that is approved no longer computes again the vectors its source already had, which was half of that work, and passages of a size are computed together.
+- Publishing in a large base takes about a third less: each passage of the base is copied once instead of twice, and two search columns that no search read are gone.
 - The reader of the first passages no longer sinks good results when one searches with a few loose words: it counted as much as the search even where no passage answers.
 - The extractor gives back the memory that reading a document leaves behind; it kept gigabytes that nobody used until it was restarted.
 - The images of a document whose reader was busy, starting or stopped are prepared later, with the same waits. They were tried once, and the document could not be found by what it shows.
