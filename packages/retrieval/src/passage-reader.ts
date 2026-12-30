@@ -24,6 +24,60 @@ const PASSAGE_READER_MODEL = "dewdev/mdeberta-v3-base-squad2-onnx";
 const PASSAGE_READER_REVISION = "8e70bb4dd7955b69e39e0c7347302e536a4b5f27";
 const PASSAGE_READER_DTYPE = "fp32";
 
+/** The readings kept: a few megabytes of text, and the searches of a while. */
+const MOST_KEPT = 4_000;
+
+/**
+ * Reads each passage once for a question. Search and Context ask for the same
+ * ones at the same time, and going back to a search asks for them again. One
+ * that could not be read is not kept.
+ */
+export class PassageReadings {
+  private readonly kept = new Map<string, Promise<number>>();
+
+  constructor(
+    private readonly readNew: (
+      question: string,
+      passages: readonly string[],
+    ) => Promise<number[]>,
+  ) {}
+
+  read(question: string, passages: readonly string[]): Promise<number[]> {
+    const keyOf = (passage: string) => `${question}\0${passage}`;
+    const missing = [...new Set(passages)].filter(
+      (passage) => !this.kept.has(keyOf(passage)),
+    );
+    if (missing.length) {
+      const reading = this.readNew(question, missing);
+      missing.forEach((passage, index) => {
+        const key = keyOf(passage);
+        const margin = reading.then((margins) => {
+          const found = margins[index];
+          if (found === undefined) throw new Error("PASSAGE_READER_INCOMPLETE");
+          return found;
+        });
+        this.kept.set(key, margin);
+        margin.catch(() => {
+          if (this.kept.get(key) === margin) this.kept.delete(key);
+        });
+      });
+    }
+    const margins = passages.map((passage) => {
+      const key = keyOf(passage);
+      const margin = this.kept.get(key)!;
+      // The one used longest ago goes first.
+      this.kept.delete(key);
+      this.kept.set(key, margin);
+      return margin;
+    });
+    for (const key of this.kept.keys()) {
+      if (this.kept.size <= MOST_KEPT) break;
+      this.kept.delete(key);
+    }
+    return Promise.all(margins);
+  }
+}
+
 /** What the reader is given of a passage; more did not make it read better. */
 export const READ_CHARACTERS = 450;
 const TITLE_CHARACTERS = 80;
@@ -96,8 +150,18 @@ export class LocalPassageReader implements PassageReader {
     } = {},
   ) {}
 
-  async read(question: string, passages: readonly string[]): Promise<number[]> {
-    if (!passages.length) return [];
+  private readonly readings = new PassageReadings((question, passages) =>
+    this.readNow(question, passages),
+  );
+
+  read(question: string, passages: readonly string[]): Promise<number[]> {
+    return this.readings.read(question, passages);
+  }
+
+  private async readNow(
+    question: string,
+    passages: readonly string[],
+  ): Promise<number[]> {
     const id = (this.next += 1);
     const worker = this.start();
     return new Promise<number[]>((resolve, reject) => {

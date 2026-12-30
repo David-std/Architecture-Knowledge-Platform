@@ -21,6 +21,21 @@ export async function readLexicalRevisions(
   return new Map(rows.map((row) => [row.vault_id, row.revision]));
 }
 
+/** The vaults that can be searched, those indexed last first. */
+export async function readSearchableVaults(
+  db: Postgres,
+  limit: number,
+): Promise<string[]> {
+  const { rows } = await db.pool.query<{ vault_id: string }>(
+    `select i.vault_id
+       from vault_index_revisions i join vaults v on v.id=i.vault_id
+      where v.enabled and i.lexical_revision=i.corpus_revision
+      order by i.updated_at desc,i.vault_id limit $1`,
+    [limit],
+  );
+  return rows.map(({ vault_id }) => vault_id);
+}
+
 /**
  * Every word of the current passages of a vault and of the names of its
  * documents, as the search index keeps them. It is what the whole vault has,

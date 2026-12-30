@@ -23,6 +23,8 @@ Added:
 
 Fixed:
 
+- Each search in the console had the local model read the same passages twice, once for the results and once for the context. Each one is read once for a question, also when two requests ask for it at the same time.
+- The first search after a start waited for the words of the base to be read. They are read when the server starts.
 - The context an assistant asks for now reads, of each long passage, the stretch that its other wording (`alsoAs`) points at, as Search did.
 - The extractor did not know a Word, PowerPoint, Excel or EPUB file by its name in its own image when the request did not say its type.
 - A model chosen, or changed, while a proposal waited for its review did nothing for it. It now reads the pages, pictures and relations of the proposals that wait, and "Volver a leer" gives an approved document to a model chosen later.

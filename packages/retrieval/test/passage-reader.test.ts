@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { answerMargin, readablePart } from "../src/index.js";
+import { describe, expect, it, vi } from "vitest";
+import { answerMargin, PassageReadings, readablePart } from "../src/index.js";
 
 describe("readablePart", () => {
   it("gives a short passage whole, with the name of its document", () => {
@@ -66,5 +66,38 @@ describe("answerMargin", () => {
     expect(
       margin([1, 99, 0, 0, 0, 0, 99, 99], [1, 99, 0, 0, 0, 0, 99, 99]),
     ).toBe(-2);
+  });
+});
+
+describe("PassageReadings", () => {
+  it("reads each passage once for a question, also when two ask at a time", async () => {
+    const readNew = vi.fn(async (_question: string, given: readonly string[]) =>
+      given.map((passage) => passage.length),
+    );
+    const readings = new PassageReadings(readNew);
+    const [one, two] = await Promise.all([
+      readings.read("who", ["a", "bb", "a"]),
+      readings.read("who", ["bb", "ccc"]),
+    ]);
+    expect(one).toEqual([1, 2, 1]);
+    expect(two).toEqual([2, 3]);
+    expect(await readings.read("who", ["ccc", "a"])).toEqual([3, 1]);
+    expect(readNew.mock.calls).toEqual([
+      ["who", ["a", "bb"]],
+      ["who", ["ccc"]],
+    ]);
+    // Another question is another reading.
+    await readings.read("when", ["a"]);
+    expect(readNew).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks again for what could not be read", async () => {
+    const readNew = vi
+      .fn<(question: string, given: readonly string[]) => Promise<number[]>>()
+      .mockRejectedValueOnce(new Error("busy"))
+      .mockResolvedValueOnce([7]);
+    const readings = new PassageReadings(readNew);
+    await expect(readings.read("who", ["a"])).rejects.toThrow("busy");
+    expect(await readings.read("who", ["a"])).toEqual([7]);
   });
 });
