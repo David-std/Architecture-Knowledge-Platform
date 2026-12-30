@@ -32,10 +32,13 @@ dependencies = [
 docling = ["docling>=2.0,<3"]
 # CPU provider profile keeps the same PyTorch/TorchVision versions.
 docling-cpu = [
-  "docling>=2.0,<3",
+  # The first one that reads scans with RapidOCR 3.10; the ones before find no
+  # engine and give the page back empty.
+  "docling==2.137.0; sys_platform != 'darwin'",
+  "docling>=2.0,<3; sys_platform == 'darwin'",
   "torch==2.13.0",
   "torchvision==0.28.0",
-  "docling-core==2.92.0; sys_platform != 'darwin'",
+  "docling-core==2.99.0; sys_platform != 'darwin'",
 ]
 # Visual page retrieval (ADR 0008): renders PDF pages and embeds pages,
 # figures and images with a SigLIP-family encoder. CPU PyTorch, as above.
