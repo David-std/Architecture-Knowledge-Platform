@@ -45,11 +45,11 @@ The pages that are not given as well read go to a second look, by a model if the
 
 ### Finding a page by what it shows
 
-| What is measured                                         | Result                                  |
-| -------------------------------------------------------- | --------------------------------------- |
-| The page with that drawing, first                        | 82% of the questions kept apart         |
-| Pages with a drawing that are told from those with text  | 55 of 56, and none of 180 pages of text |
-| Questions about text that get an image they did not need | About 1%                                |
+| What is measured                                          | Result                                  |
+| --------------------------------------------------------- | --------------------------------------- |
+| The page with that drawing, first / among the three shown | 83% / 86% of the questions kept apart   |
+| Pages with a drawing that are told from those with text   | 55 of 56, and none of 180 pages of text |
+| Questions about text that get an image they did not need  | About 1%                                |
 
 ### Whether a passage answers
 

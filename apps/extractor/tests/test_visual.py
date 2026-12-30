@@ -41,7 +41,7 @@ def test_a_page_of_words_is_embedded_only_when_asked() -> None:
     assert pages[1].vector == [1.0, 0.0, 1.0]
 
 
-def test_a_drawing_is_embedded_with_its_page_and_on_its_own(tmp_path: Path) -> None:
+def test_a_drawing_is_embedded_without_the_words_around_it(tmp_path: Path) -> None:
     page = visual.plain_page(1, 22)
     draw = ImageDraw.Draw(page)
     draw.rectangle((0, 440, 1240, 1060), fill="white")
@@ -51,11 +51,12 @@ def test_a_drawing_is_embedded_with_its_page_and_on_its_own(tmp_path: Path) -> N
     source = tmp_path / "two.pdf"
     page.save(source, save_all=True, append_images=[visual.plain_page(2, 22)], resolution=150)
     pages = visual.embed_source(source, "application/pdf", FakeEncoder())
-    assert [(each.page, each.region_index) for each in pages] == [(1, 0), (1, 1)]
-    assert pages[0].region is None
-    left, top, width, height = pages[1].region
+    assert [(each.page, each.region_index) for each in pages] == [(1, 1)]
+    left, top, width, height = pages[0].region
     assert (left, top) == pytest.approx((200 / 1240, 500 / 1754), abs=0.02)
     assert (width, height) == pytest.approx((800 / 1240, 500 / 1754), abs=0.02)
+    whole = visual.embed_source(source, "application/pdf", FakeEncoder(), asked={1})
+    assert [each.region for each in whole] == [None, pages[0].region]
 
 
 def test_a_picture_is_always_embedded_and_pages_come_in_parts(tmp_path: Path) -> None:

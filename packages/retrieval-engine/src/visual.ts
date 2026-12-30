@@ -33,7 +33,7 @@ const EXCERPT_CHARACTERS = 900;
  * in 100 questions about the text pass it, and 8 in 10 about a picture do. Another
  * model has another scale.
  */
-const CLEAR_MATCH = 0.07;
+const CLEAR_MATCH = 0.065;
 /** What a list of passages can take in without becoming one of pictures. */
 const MOST_PAGES = 3;
 

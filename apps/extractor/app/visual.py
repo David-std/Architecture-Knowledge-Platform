@@ -1,7 +1,7 @@
 """Visual page retrieval (ADR 0008): embed what a page shows.
 
 A page of words is found by its words. What is embedded is the pages with
-something drawn on them, each drawing on its own besides, and the pages that
+something drawn on them, each drawing on its own, and the pages that
 could not be read or were read with doubts.
 
 A SigLIP-family image-text encoder maps page images and text queries into one
@@ -60,7 +60,7 @@ class VisualPage:
     height: int
     image_jpeg: bytes
     vector: list[float]
-    #: 0 for the whole page, then its drawings from the largest.
+    #: 0 for the whole page, then its drawings from the largest, from 1.
     region_index: int = 0
     #: Where the drawing is, in parts of the page: left, top, width, height.
     region: tuple[float, float, float, float] | None = None
@@ -299,6 +299,9 @@ def embed_source(
         if not drawn and number not in asked and media_type == "application/pdf":
             continue
         for index, box in enumerate([whole, *drawn]):
+            # The words around a drawing only blur what it looks like.
+            if index == 0 and drawn and number not in asked and media_type == "application/pdf":
+                continue
             shown = image if index == 0 else image.crop(box)
             left, top, right, bottom = box
             found.append(
