@@ -75,6 +75,11 @@ export async function fuseRetrievalCandidates(input: {
     });
     if (retrievalPolicy.documentLengthPrior <= 0) return propagated;
     const documentOf = (fusionId: string) => fusionTarget(fusionId).documentId;
+    const complete = new Set(
+      fusionProjection.candidates
+        .filter((candidate) => candidate.hasEveryWord)
+        .map((candidate) => candidate.candidateId),
+    );
     return applyDocumentLengthPrior({
       fused: propagated,
       documentOf,
@@ -86,6 +91,7 @@ export async function fuseRetrievalCandidates(input: {
         ),
       ]),
       strength: retrievalPolicy.documentLengthPrior,
+      hasEveryWord: (fusionId) => complete.has(fusionId),
     });
   });
 

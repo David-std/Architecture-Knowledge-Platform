@@ -217,9 +217,9 @@ export async function collectLexicalRows(
   // A document can have every word of the question spread over sections that
   // have nothing to do with it: it follows the passages that speak of it.
   const spreadRows = wholeQuestionRows.filter(isSpreadOverTheDocument);
-  const strictLexicalRows = wholeQuestionRows.filter(
-    (row) => !isSpreadOverTheDocument(row),
-  );
+  const strictLexicalRows = wholeQuestionRows
+    .filter((row) => !isSpreadOverTheDocument(row))
+    .map((row) => ({ ...row, has_every_word: true }));
   const strictLexicalKeys = new Set(strictLexicalRows.map(lexicalRowKey));
   const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
     .filter((row) => !strictLexicalKeys.has(lexicalRowKey(row)))

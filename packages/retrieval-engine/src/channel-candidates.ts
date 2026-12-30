@@ -71,6 +71,7 @@ export function channelRetrievalCandidates(
           documentId: String(row.id),
           ...(row.unit_id ? { unitId: String(row.unit_id) } : {}),
           revision: String(row.document_revision),
+          ...(row.has_every_word ? { hasEveryWord: true } : {}),
           ...(row.query_transform_trace
             ? {
                 trace: {

@@ -28,6 +28,15 @@ The 95% interval of the 96% goes from 91% to 98%. AKP is cautious when it confir
 | With three or four key words       | 62% / 84% | **66% / 86%** |
 | With key words, one of them a slip | 52% / 71% | **65% / 84%** |
 
+A run of words copied from a passage, on 132 passages kept apart, finds first a passage that has it:
+
+| What is typed           | Before    | Now             |
+| ----------------------- | --------- | --------------- |
+| Four words of a passage | 62% / 89% | **99% / 100%**  |
+| Eight words             | 65% / 89% | **100% / 100%** |
+
+The correction for long documents was lowering it below passages of short ones that share only some of those words.
+
 That is the search by words alone. With the example settings, which also search by meaning and read the first passages, on 399 of those questions:
 
 | How it is asked              | Words alone | With meaning  | And reading the first ten |

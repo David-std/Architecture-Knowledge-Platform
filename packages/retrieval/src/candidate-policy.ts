@@ -24,6 +24,8 @@ export interface RetrievalCandidate {
   unitId?: string;
   revision: string;
   supportSetId?: string;
+  /** It has every word of the question, in one passage or in its name. */
+  hasEveryWord?: boolean;
   trace?: RankedItemTrace;
   selectionReason: unknown;
 }

@@ -14,6 +14,8 @@ export interface GraphCandidateRow {
   provenance: GraphPathProvenance[];
 }
 export interface LexicalSearchRow extends LexicalCandidateRow {
+  /** Set where one passage, or the name, has every word of the question. */
+  has_every_word?: boolean;
   query_variant_kind?: QueryTransformationKind;
   query_variant_ordinal?: number;
   query_transform_trace?: QueryTransformContributionTrace;
