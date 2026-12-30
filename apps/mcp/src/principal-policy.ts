@@ -43,6 +43,8 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   "akp_run_operation",
   "akp_next_model_task",
   "akp_answer_model_task",
+  "akp_write_history",
+  "akp_propose_from_history",
 ]);
 
 /** Tools that only read; every registered tool is in exactly one of the sets. */
@@ -66,6 +68,8 @@ export const READ_TOOLS: ReadonlySet<string> = new Set([
   "akp_bootstrap_session_context",
   "akp_answer",
   "akp_list_questions",
+  "akp_history",
+  "akp_sync",
   "akp_search",
   "akp_build_context",
   "akp_get_document",
@@ -103,6 +107,10 @@ export const AGENT_TOOL_ACTIONS: Readonly<Record<string, string>> = {
   akp_request_workspace_promotion: "knowledge:propose",
   akp_answer: "knowledge:read",
   akp_list_questions: "knowledge:read",
+  akp_history: "knowledge:read",
+  akp_sync: "knowledge:read",
+  akp_write_history: "workspace:event:append",
+  akp_propose_from_history: "knowledge:propose",
   akp_search: "knowledge:read",
   akp_build_context: "knowledge:read",
   akp_get_document: "knowledge:read",

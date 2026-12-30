@@ -91,6 +91,7 @@ import { registerWriteIdempotency } from "./idempotency.js";
 import { registerConnectionRoutes } from "./routes/connections.js";
 import { registerAccountRoutes } from "./routes/account.js";
 import { registerAskedQuestionRoutes } from "./routes/asked-questions.js";
+import { registerProjectHistoryRoutes } from "./routes/project-history.js";
 import { registerVaultCoverRoutes } from "./routes/vault-covers.js";
 import { registerOrganizationRoutes } from "./routes/organizations.js";
 import { registerWebAuthRoutes } from "./routes/web-auth.js";
@@ -401,6 +402,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerAccountRoutes(app, db);
   registerVaultCoverRoutes(app, db);
   registerAskedQuestionRoutes(app, db);
+  registerProjectHistoryRoutes(app, db);
   registerConnectionRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.

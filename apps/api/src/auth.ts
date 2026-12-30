@@ -1,3 +1,4 @@
+import { isFromInside } from "./forwarded-credentials.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -673,9 +674,32 @@ export function agentProcessRouteAction(
   if (/^\/v1\/questions(?:\/[^/]+)?$/.test(requestPath)) {
     return "knowledge:read";
   }
+  // The history of its project: an agent reads it, writes in it and takes a
+  // decision of it to review. Sharing a conversation and forgetting anything
+  // stay with people.
+  if (
+    /^\/v1\/history(?:-conversations|-export|-news)?(?:\/|$)/.test(requestPath)
+  ) {
+    if (method === "GET") return "knowledge:read";
+    if (requestPath === "/v1/history-news/seen")
+      return method === "POST" ? "knowledge:read" : null;
+    if (/^\/v1\/history\/[^/]+\/proposals$/.test(requestPath))
+      return method === "POST" ? "knowledge:propose" : null;
+    if (method === "POST") return "workspace:event:append";
+    return method === "PATCH" && /^\/v1\/history\/[^/]+$/.test(requestPath)
+      ? "workspace:event:append"
+      : null;
+  }
   // The map of a repository: made and sent from the agent's own machine.
   if (requestPath === "/v1/projects/maps" && method === "POST") {
     return "source:add";
+  }
+  if (
+    // Which commit the repository is at is said by whoever reads its map.
+    /^\/v1\/projects\/[^/]+\/map\/state$/.test(requestPath) &&
+    method === "POST"
+  ) {
+    return "knowledge:read";
   }
   if (
     /^\/v1\/projects\/(?:maps|[^/]+\/map(?:\/[a-z]+)?)$/.test(requestPath) &&
@@ -996,7 +1020,10 @@ export function registerAuthentication(
     ) as Actor["authenticationKind"];
     if (
       authenticationKind === "WEB_SESSION" &&
-      !["GET", "HEAD", "OPTIONS"].includes(request.method)
+      !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+      // A search of the server for a page that only reads: whoever asked for
+      // the page is who is signed in, and a search changes nothing.
+      !(isFromInside(request) && routePath(request) === "/v1/search")
     ) {
       const csrfHeader = request.headers["x-csrf-token"];
       const csrf = Array.isArray(csrfHeader) ? csrfHeader[0] : csrfHeader;
@@ -1144,7 +1171,11 @@ export function registerAuthentication(
         });
         return;
       }
-      if (isWriteAction(requiredAction)) {
+      // A whole conversation is kept without those lines instead of refused.
+      if (
+        isWriteAction(requiredAction) &&
+        !requestPath.startsWith("/v1/history-conversations")
+      ) {
         const findings = findCredentials(screenableBody(request.body));
         if (findings.length) {
           await reply.code(422).send({

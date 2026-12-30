@@ -229,7 +229,7 @@ export default async function ReviewPage({
       <InBase id={review.vault_id} />
       <PageHeader
         title={about.title}
-        description={about.reason}
+        description={<span className="keeps-lines">{about.reason}</span>}
         state={
           <>
             {review.status === "APPROVED" ? (

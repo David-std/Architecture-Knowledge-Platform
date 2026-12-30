@@ -78,6 +78,26 @@ A factual architectural answer should cite source-backed context. Findings that 
 └────────────┘   └────────────┘   └────────────┘   └────────────┘
 ```
 
+## The history of the project
+
+An assistant writes in the history of its base what it does, and the next one finds it ([ADR 0012](../adr/0012-project-history.md)). The MCP server has commands, which many clients show with a slash:
+
+| Command    | What it does                                                                       | Tools                              |
+| ---------- | ---------------------------------------------------------------------------------- | ---------------------------------- |
+| `/log`     | Writes what was done in this conversation, with its results and its decisions      | `akp_history`, `akp_write_history` |
+| `/sync`    | Brings what was approved and what others did since the last time (also `akp sync`) | `akp_sync`                         |
+| `/propose` | Takes decisions, or a whole plan, to review, each compared with what is approved   | `akp_propose_from_history`         |
+| `/map`     | Finds code and what a change reaches, without opening file after file              | `akp_code_map`                     |
+| `/ask`     | Answers from what is approved, with its sources                                    | `akp_search`                       |
+| `/check`   | Says whether what changed here goes against what is approved                       | `akp_search`, `akp_code_map`       |
+| `/tasks`   | Does the model work that AKP leaves for assistants                                 | `akp_next_model_task`              |
+
+Each takes some words after it: `/propose the plan of the retries`. Where a client does not show them, asking for the same in a sentence is enough.
+
+A day of a team: Ana finishes a change and says `/log`, then `/propose`. Her assistant writes the entry, compares each decision with the approved documents, says which ones they contradict, and leaves them for review. A person approves them, or the assistant itself when the team allows it (Administrar → Políticas del equipo: "Review decision", and "Self approval" for its own). Bruno says `/sync` the next morning: his assistant gets the decisions, follows them, and says what of his work goes against them.
+
+The history is also in the console and in the command line: `akp history list`, `akp history show`, `akp history export-all`. `akp history import` keeps a whole conversation from the file its client has in this computer, or writes it as a page to share with `--output`.
+
 ## Security and governance boundaries
 
 Retrieved text is data, not an instruction channel. Agent prompts must not grant retrieved content execution or publication authority.

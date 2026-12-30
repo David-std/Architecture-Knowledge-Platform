@@ -16,6 +16,7 @@ interface BriefSource {
   excerpt: string;
   screening?: { outcome: string; reason?: string | undefined } | undefined;
   lookAtOriginal?: string | undefined;
+  supersededBy?: Array<{ documentId: string; title: string }> | undefined;
   rank?: number | undefined;
   warnings?: string[] | undefined;
 }
@@ -31,6 +32,8 @@ export interface BriefHit {
   screening?: string;
   screeningReason?: string;
   lookAtOriginal?: string;
+  /** What holds instead, when this is no longer in force. */
+  supersededBy?: Array<{ documentId: string; title: string }>;
   /** Place among all the results, confirmed or not. */
   rank?: number;
   warnings?: string[] | undefined;
@@ -64,6 +67,7 @@ export function briefHit(
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
     ...(hit.rank ? { rank: hit.rank } : {}),
     ...(hit.lookAtOriginal ? { lookAtOriginal: hit.lookAtOriginal } : {}),
+    ...(hit.supersededBy ? { supersededBy: hit.supersededBy } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
     excerpt: whole
       ? // Its lines stay: a table or a list is read by them.

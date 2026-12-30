@@ -85,6 +85,7 @@ interface SearchHit {
   citations: string[];
   warnings?: string[];
   /** Its text may not say what the original shows, and why. */
+  supersededBy?: Array<{ documentId: string; title: string }>;
   lookAtOriginal?:
     "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
   fusionContributions?: FusionContribution[];
@@ -258,7 +259,14 @@ function Result({
             <Status tone="attention">{t("Sin confirmar")}</Status>
           ) : null}
           {hit.lifecycle !== "ACTIVE" ? (
-            <Status tone="critical">{t("Ya no está vigente")}</Status>
+            <>
+              <Status tone="critical">{t("Ya no está vigente")}</Status>
+              {hit.supersededBy?.map(({ documentId, title }) => (
+                <Link key={documentId} href={`/documents/${documentId}`}>
+                  {t`Lo reemplaza: ${title}`}
+                </Link>
+              ))}
+            </>
           ) : hit.refreshStatus === "CURRENT" ? null : (
             <Status tone="attention">{t("Puede estar anticuado")}</Status>
           )}

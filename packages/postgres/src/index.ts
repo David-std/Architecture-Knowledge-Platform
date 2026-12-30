@@ -20,6 +20,8 @@ export {
 } from "./vault-managed-root.js";
 export * from "./agent-connections.js";
 export * from "./asked-questions.js";
+export * from "./project-history.js";
+export * from "./replacements.js";
 export * from "./graph-records.js";
 export * from "./organizations.js";
 export * from "./own-account.js";

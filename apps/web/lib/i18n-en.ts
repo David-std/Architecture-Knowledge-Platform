@@ -2275,7 +2275,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "La descripción de esta imagen todavía no ha llegado.":
     "The description of this picture has not arrived yet.",
   "la dirección": "the address",
-  "La dirección de ahora solo funciona en este ordenador.":
+  "La dirección de ahora solo funciona en esta computadora.":
     "The current address only works on this computer.",
   "La dirección de ahora solo funciona en tu red.":
     "The current address only works in your network.",
@@ -4315,7 +4315,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Una acción": "An action",
   "una alternativa que ya no aparece (id {0})":
     "an alternative that no longer appears (id {0})",
-  "una aplicación de este ordenador": "an application on this computer",
+  "una aplicación de esta computadora": "an application on this computer",
   "una base que ya no ves": "a base you no longer see",
   "Una consulta independiente respondida (hay {0})":
     "One independent consultation answered (there are {0})",
@@ -4585,4 +4585,87 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Ya puede trabajar en tu nombre.": "It can now work on your behalf.",
   "Ya se puede buscar": "Can now be searched",
   "Ya tienes una cuenta: {0}.": "You already have an account: {0}.",
+  "Hay cambios sin traer": "There are changes to bring",
+  "Actualización pedida": "Update asked for",
+  Actualizar: "Update",
+  "cómo se actualiza el mapa": "how the map is updated",
+  "El código no sale de la computadora donde está. Lo trae tu próximo agente que consulte el mapa, o tú con «akp project push». Con «akp project auto» se actualiza solo en cada commit.":
+    "The code does not leave the computer it is on. Your next agent that asks the map brings it, or you do with “akp project push”. With “akp project auto” it updates itself at each commit.",
+  "Ahora la ve tu equipo": "Your team sees it now",
+  "Ahora solo la ves tú": "Only you see it now",
+  "Entrada eliminada": "Entry deleted",
+  "{0} mensajes": "{0} messages",
+  "Solo la ves tú": "Only you see it",
+  Exportar: "Export",
+  "Dejarla solo para mí": "Keep it to myself",
+  "Compartir con mi equipo": "Share with my team",
+  "No se puede deshacer.": "It cannot be undone.",
+  "Sí, eliminarla": "Yes, delete it",
+  "Lo aprobado que habla de lo mismo":
+    "What is approved and speaks of the same",
+  "No hay nada aprobado que hable de lo mismo":
+    "Nothing approved speaks of the same",
+  Elige: "Choose",
+  "Dice lo mismo": "It says the same",
+  "La decisión lo reemplaza": "The decision replaces it",
+  "No tiene que ver": "It has nothing to do with it",
+  "Proponer como política": "Propose as a policy",
+  "La tomó la persona": "Taken by the person",
+  "La tomó el agente": "Taken by the agent",
+  "Se dejó de lado": "Left aside",
+  Política: "Policy",
+  Corregida: "Corrected",
+  "Qué se pidió": "What was asked",
+  Resultados: "Results",
+  "Ver la conversación": "See the conversation",
+  "Actualizada: {0} mensajes nuevos": "Updated: {0} new messages",
+  "Ya estaba al día": "It was up to date",
+  "Guardada. Solo la ves tú": "Kept. Only you see it",
+  "No se pudo leer la conversación.": "The conversation could not be read.",
+  "Traer un chat": "Bring a chat",
+  "Actualizar este chat": "Update this chat",
+  "Elegir el archivo del chat": "Choose the file of the chat",
+  "Solo se guarda lo que se dijo, sin claves ni herramientas.":
+    "Only what was said is kept, without keys or tools.",
+  "Leyéndolo…": "Reading it…",
+  "Guardar en AKP": "Keep in AKP",
+  "Solo descargar": "Only download",
+  "Lo que se hizo en el proyecto y por qué: lo escriben tus agentes mientras trabajan y lo encuentran los de todo tu equipo. Nada de esto está aprobado.":
+    "What was done in the project and why: your agents write it as they work and those of all your team find it. None of this is approved.",
+  "Qué ver": "What to see",
+  Entradas: "Entries",
+  Conversaciones: "Conversations",
+  "Todo el historial de la base": "The whole history of the base",
+  "Solo lo mío y lo de mis agentes": "Only mine and that of my agents",
+  "Aquí puedes guardar una conversación entera con un agente. Solo la ves tú hasta que la compartas.":
+    "Here you can keep a whole conversation with an agent. Only you see it until you share it.",
+  "Todavía no hay nada escrito. Tus agentes conectados anotarán aquí lo que hagan, con sus resultados y sus decisiones.":
+    "Nothing is written yet. Your connected agents will note here what they do, with its results and its decisions.",
+  "1 decisión": "1 decision",
+  "{0} decisiones": "{0} decisions",
+  "Mientras tanto se aprobó algo más que habla de lo mismo. Compáralo también.":
+    "Something else that speaks of the same was approved meanwhile. Compare it too.",
+  "Solo la ves tú. Compártela con tu equipo antes de proponerla.":
+    "Only you see it. Share it with your team before proposing it.",
+  "Esta decisión ya está propuesta.": "This decision is already proposed.",
+  "Primero hay que aprobarla como decisión.":
+    "It has to be approved as a decision first.",
+  "No se pudo comparar con lo aprobado. Prueba otra vez.":
+    "It could not be compared with what is approved. Try again.",
+  "Esta base no admite ese tipo de documento.":
+    "This base does not take that kind of document.",
+  "Ese archivo no tiene una conversación.": "That file has no conversation.",
+  "La conversación es demasiado larga.": "The conversation is too long.",
+  "Qué consultó en AKP ({0})": "What it asked AKP ({0})",
+  "No encontró nada": "It found nothing",
+  "La decisión cambia una parte": "The decision changes a part of it",
+  "Cómo debe quedar": "How it should read",
+  "Al aprobarse la decisión, este documento deja de estar vigente.":
+    "Once the decision is approved, this document is no longer in force.",
+  "Lo reemplaza: {0}": "Replaced by: {0}",
+  "Volver al historial": "Back to the history",
+  "Llevar a revisión": "Take to review",
+  "Por qué se decidió": "Why it was decided",
+  "Qué va en la propuesta": "What goes in the proposal",
+  "Cómo queda con lo que propones": "How it stands with what you propose",
 };

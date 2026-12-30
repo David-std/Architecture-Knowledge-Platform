@@ -2018,3 +2018,243 @@ section.lead > h2 {
 .home-ask button {
   padding: 0;
 }
+
+/* The history of a project: a log beside what one entry says. */
+.history-bar {
+  margin-bottom: 18px;
+}
+.history-bar > form {
+  margin-left: auto;
+}
+.history-part {
+  margin-top: 30px;
+}
+.history-part > h3 {
+  margin-bottom: 8px;
+}
+.history-part-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.history-part-head h3 {
+  margin: 0;
+}
+:is(
+  .history-decisions,
+  .history-aside,
+  .history-export,
+  .history-talk,
+  .history-consulted,
+  .history-choose,
+  .history-beside,
+  .history-foot ul
+) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.history-decisions > li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+  padding: 14px 0;
+}
+.history-decisions > li + li {
+  border-top: 1px solid var(--border);
+}
+.history-decisions > li > svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.history-decisions p {
+  margin: 0 0 4px;
+}
+.history-why-title {
+  font-weight: 550;
+}
+.history-aside,
+.history-consulted {
+  display: grid;
+  gap: 14px;
+}
+:is(.history-aside, .history-consulted) li {
+  display: grid;
+  gap: 3px;
+}
+.history-export {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.history-foot {
+  display: grid;
+  gap: 16px;
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.history-foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--type-small);
+}
+.history-foot li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.history-own {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.history-talk {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+.history-talk > li {
+  padding: 14px 18px;
+  border-radius: var(--radius-card);
+}
+.history-talk > .is-person {
+  background: var(--bg-subtle);
+}
+.history-talk .document > :last-child {
+  margin-bottom: 0;
+}
+.history-talk .muted {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: var(--type-small);
+}
+.history-import {
+  display: grid;
+  gap: 16px;
+}
+:is(.history-import, .history-propose) .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.history-import .form-actions > * {
+  margin: 0;
+}
+.history-file {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  padding: 18px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--fill);
+  color: var(--text);
+  text-align: left;
+}
+.history-file span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.history-file strong {
+  overflow-wrap: anywhere;
+}
+.history-file small {
+  color: var(--text-muted);
+}
+/* Taking decisions to review: which ones, and beside what. */
+.history-propose {
+  max-width: 980px;
+}
+.history-propose > header {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+.history-propose > header a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.history-propose .work-form {
+  display: block;
+  max-width: none;
+}
+.history-propose section {
+  margin: 0;
+}
+.history-propose section + section {
+  margin-top: 30px;
+}
+.history-propose h2 {
+  margin-bottom: 10px;
+  font-size: var(--type-card);
+}
+.history-choose > li + li,
+.history-beside > li + li {
+  border-top: 1px solid var(--border);
+}
+.history-choose label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  font-weight: 400;
+}
+.history-choose input {
+  flex: none;
+  margin-top: 2px;
+}
+.history-beside > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 12px 32px;
+  padding: 18px 0;
+}
+.history-beside p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.history-beside > li > :last-child {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.history-beside .field {
+  margin: 0;
+}
+.history-beside textarea {
+  min-height: 180px;
+}
+.history-propose .form-actions {
+  margin-top: 26px;
+}
+@media (max-width: 760px) {
+  .history-bar > form {
+    flex: 1 1 100%;
+  }
+  .history-beside > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history-decisions > li {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .history-decisions > li > :last-child {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

@@ -75,7 +75,7 @@ export default async function MyAgentsPage() {
               : ` ${
                   reach === "COMPUTER"
                     ? t(
-                        "La dirección de ahora solo funciona en este ordenador.",
+                        "La dirección de ahora solo funciona en esta computadora.",
                       )
                     : t("La dirección de ahora solo funciona en tu red.")
                 }`}

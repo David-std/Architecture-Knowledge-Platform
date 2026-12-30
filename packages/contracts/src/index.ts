@@ -4,6 +4,7 @@ export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
 export * from "./credential-screen.js";
+export * from "./project-history.js";
 export * from "./person-token-governance.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
@@ -1195,6 +1196,10 @@ export const SearchHit = z.object({
   rank: z.number().int().min(1).optional(),
   /** Its text may not say what the original shows: look at it. */
   lookAtOriginal: LookAtOriginal.optional(),
+  /** For a document that is no longer in force: what holds now. */
+  supersededBy: z
+    .array(z.object({ documentId: z.string().guid(), title: z.string() }))
+    .optional(),
   /** Advisory source screening of the hit's document. */
   screening: SourceScreeningSignal.optional(),
   document: z.object({

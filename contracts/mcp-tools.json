@@ -1187,6 +1187,292 @@
       }
     },
     {
+      "name": "akp_history",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "words": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/history"
+      }
+    },
+    {
+      "name": "akp_sync",
+      "version": "1.0.0",
+      "permission": "knowledge:read",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "http": {
+        "method": "GET",
+        "path": "/v1/history-news"
+      }
+    },
+    {
+      "name": "akp_write_history",
+      "version": "1.0.0",
+      "permission": "workspace:event:append",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "content", "idempotencyKey"],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vaultId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "content": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["done"],
+            "properties": {
+              "asked": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20000
+              },
+              "done": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60000
+              },
+              "results": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40000
+              },
+              "decisions": {
+                "type": "array",
+                "maxItems": 40,
+                "default": [],
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["decision", "why", "decidedBy"],
+                  "properties": {
+                    "decision": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "why": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 6000
+                    },
+                    "decidedBy": {
+                      "type": "string",
+                      "enum": ["PERSON", "AGENT"]
+                    },
+                    "leftAside": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "default": [],
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["option", "why"],
+                        "properties": {
+                          "option": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 3000
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "pending": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "references": {
+                "type": "array",
+                "maxItems": 100,
+                "default": [],
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "value"],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "COMMIT",
+                        "PULL_REQUEST",
+                        "FILE",
+                        "DOCUMENT",
+                        "LINK"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["ME", "TEAM"],
+            "default": "TEAM"
+          },
+          "happenedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "conversationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/history"
+      }
+    },
+    {
+      "name": "akp_propose_from_history",
+      "version": "1.0.0",
+      "permission": "knowledge:propose",
+      "mutates": true,
+      "requiresIdempotencyKey": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["entryId"],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decisions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 39
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["decision", "policy"],
+            "default": "decision"
+          },
+          "evaluation": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["documentId", "verdict", "why"],
+              "properties": {
+                "documentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "AGREES",
+                    "AMENDS",
+                    "REPLACES",
+                    "CONTRADICTS",
+                    "UNRELATED"
+                  ]
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "newText": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100000
+                }
+              }
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 200
+          }
+        }
+      },
+      "http": {
+        "method": "POST",
+        "path": "/v1/history/{id}/proposals"
+      }
+    },
+    {
       "name": "akp_search",
       "version": "1.0.0",
       "permission": "knowledge:read",

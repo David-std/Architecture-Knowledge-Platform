@@ -28,7 +28,15 @@ akp code impact save start   # every place to review if these change, with its t
 
 `akp code --help` lists the other questions. Assistants ask the same ones with the MCP tool `akp_code_map`, and the console shows the map level by level. An answer gives the place to open, never the code, and says which commit it speaks of.
 
-Send the map again when the code has moved on. AKP keeps the last ten maps of each project and can say what changed since one of them.
+Send the map again when the code has moved on, or let it go by itself:
+
+```sh
+akp project auto                 # after each commit in this branch
+akp project auto --conversation  # and keep the chat in use, only for you
+akp project auto --off
+```
+
+It writes Git hooks in this copy of the repository, which run apart and never stop a commit. Where the team shares its hooks, add `akp project push --quiet` to them. The console and the answers say when the repository has a commit that the map does not have, once somebody works on it with `akp`; "Actualizar" asks for the map, and the next assistant that uses it is told to bring it. AKP keeps the last ten maps of each project and can say what changed since one of them.
 
 The map knows how the parts depend on each other, not why they exist. An assistant can propose that (`akp code purposes`): one document per project, `projects/<name>/responsibilities.md`, approved by a person like any other. The overview and the console then show it.
 

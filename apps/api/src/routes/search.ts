@@ -81,6 +81,9 @@ import {
   requirePermission,
   requirePrincipalAction,
 } from "../auth.js";
+import { sayWhatReplaced } from "../superseded.js";
+import { isFromInside } from "../forwarded-credentials.js";
+import { findInHistory, historyReader } from "../history-search.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
   resolveAuthorizedKnowledgeRetrieval,
@@ -602,6 +605,11 @@ export function registerSearchRoutes(
       const supportNotDemonstrated =
         answerability.reason === "SUPPORT_NOT_DEMONSTRATED" ||
         (placed.hits.length === 0 && confirmedHits.length > 0);
+      await sayWhatReplaced(
+        db,
+        [...placed.hits, ...placed.exploratoryHits],
+        retrievalAuthority.pathAuthorizer,
+      );
       hits = placed.hits.slice(0, parsed.data.limit);
       const exploratoryHits = placed.exploratoryHits.slice(
         0,
@@ -671,6 +679,36 @@ export function registerSearchRoutes(
         String(index.status ?? "DEGRADED") === "CONSISTENT" ? 0 : 1,
         { projection: "aggregate" },
       );
+      // What was done about it before, by people and assistants. A search
+      // without it is still a search.
+      const history =
+        parsed.data.asOf || settingsTest || isFromInside(request)
+          ? []
+          : await historyReader(db, actor)
+              .then((reader) =>
+                reader
+                  ? findInHistory(
+                      db,
+                      {
+                        ...reader,
+                        vaultIds: reader.vaultIds.filter((id) =>
+                          vaultIds.includes(id),
+                        ),
+                      },
+                      {
+                        queries: [
+                          parsed.data.query,
+                          ...authorizedAssistedQueries,
+                        ],
+                        limit: 3,
+                      },
+                    )
+                  : [],
+              )
+              .catch((error: unknown) => {
+                request.log.warn({ error }, "the history was not searched");
+                return [];
+              });
       const response = {
         mode: parsed.data.mode,
         scope: {
@@ -745,6 +783,8 @@ export function registerSearchRoutes(
           : {}),
         hits,
         exploratoryHits,
+        // What somebody did about it before, apart: nobody has approved it.
+        ...(history.length ? { history } : {}),
         // Noncanonical SOURCE passages are discovery results only, and are
         // deliberately excluded from retrievalOutcome, ContextPacket and Writer.
         ...(sourceDiscoveryRun
@@ -788,6 +828,7 @@ export function registerSearchRoutes(
           [parsed.data.query, ...authorizedAssistedQueries],
           parsed.data.limit,
         ),
+        ...(history.length ? { history } : {}),
         ...(sourceDiscoveryRun
           ? {
               sourceCandidates: response.sourceCandidates,

@@ -1770,6 +1770,8 @@ button.drawer-open.drawer-open {
   background: var(--fill);
 }
 .view-switch :is(button, a) {
+  display: inline-flex;
+  align-items: center;
   gap: 7px;
   min-height: 32px;
   padding: 0 12px;
@@ -1812,4 +1814,9 @@ button.drawer-open.drawer-open {
   margin: 0 0 var(--space-4);
   color: var(--text-muted);
   font-size: var(--type-small);
+}
+
+/* A reason of several lines, as it was written. */
+.keeps-lines {
+  white-space: pre-line;
 }

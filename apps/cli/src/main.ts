@@ -18,6 +18,7 @@ import {
 import { AkpClient, changesNothing } from "./akp/client.js";
 import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
 import { CODE_COMMANDS } from "./akp/commands/code.js";
+import { HISTORY_COMMANDS } from "./akp/commands/history.js";
 import { CONNECT_COMMANDS } from "./akp/commands/connect.js";
 import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
 import { TEAM_COMMANDS } from "./akp/commands/team.js";
@@ -989,6 +990,7 @@ for (const command of program.commands) shareWith(command);
 const commands: CommandSpec[] = [
   ...ACCOUNT_COMMANDS,
   ...CODE_COMMANDS,
+  ...HISTORY_COMMANDS,
   ...CONNECT_COMMANDS,
   ...KNOWLEDGE_COMMANDS,
   ...TEAM_COMMANDS,

@@ -1063,7 +1063,7 @@ export function registerAnswerRoutes(
             answer: null,
             claims: [],
             evidence: [],
-            next: "Take it with POST /v1/model-tasks/next, answer it, and ask the same question again.",
+            next: "Take it with akp_next_model_task (POST /v1/model-tasks/next), answer it with akp_answer_model_task, and ask the same question again.",
           });
         return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
       }
