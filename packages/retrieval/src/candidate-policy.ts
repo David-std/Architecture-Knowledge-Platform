@@ -26,6 +26,13 @@ export interface RetrievalCandidate {
   supportSetId?: string;
   /** It has every word of the question, in one passage or in its name. */
   hasEveryWord?: boolean;
+  /**
+   * The share of the question it has, from 0 to 1. Its place is worth that
+   * much: the first of those that share one word out of six is no better than
+   * chance, above all where question and documents are in different languages.
+   * Without it the place counts whole.
+   */
+  covered?: number;
   trace?: RankedItemTrace;
   selectionReason: unknown;
 }
@@ -199,6 +206,12 @@ function validateCandidate(candidate: RetrievalCandidate): void {
       !Number.isFinite(candidate.rawScore))
   ) {
     throw new Error("rawScore must be finite when provided");
+  }
+  if (
+    candidate.covered !== undefined &&
+    !(candidate.covered >= 0 && candidate.covered <= 1)
+  ) {
+    throw new Error("covered must be between 0 and 1 when provided");
   }
   if (
     candidate.documentId !== undefined &&
@@ -451,12 +464,16 @@ export function retrievalCandidatesToRankedChannels(
             left.candidateId.localeCompare(right.candidateId),
         )
         .slice(0, policy.maxCandidatesPerChannel);
+      const weight = policy.fusion === "RRF" ? 1 : configuredWeight;
       ranked.push({
         channel: name,
-        channelWeight: policy.fusion === "RRF" ? 1 : configuredWeight,
+        channelWeight: weight,
         items: selected.map((candidate) => ({
           id: candidate.candidateId,
           rank: candidate.rank,
+          ...(candidate.covered === undefined
+            ? {}
+            : { channelWeight: weight * candidate.covered }),
           reason: reasonText(candidate.selectionReason, candidate.channel),
           ...(candidate.rawScore !== undefined
             ? { rawScore: candidate.rawScore }

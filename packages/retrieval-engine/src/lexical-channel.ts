@@ -6,6 +6,7 @@ import {
   queryTerms,
 } from "@akp/retrieval";
 import {
+  readEmptyWords,
   searchBm25KnowledgeUnits,
   searchExactKnowledgeDocuments,
   searchLexicalKnowledgeDocuments,
@@ -100,6 +101,13 @@ export async function collectLexicalRows(
     const vocabulary = await vocabularyOf(db, context.vaultIds);
     for (const assisted of assistedQueries) {
       const terms = queryTerms(assisted.query, vocabulary);
+      // "por", "que" or "the" say nothing of the subject. Where the documents
+      // are in another language they are rare, and passed for its best clue.
+      const empty = await readEmptyWords(
+        db,
+        terms.map(({ term }) => term),
+      );
+      const telling = terms.filter(({ term }) => !empty.has(term));
       const queryLexical = (orTerms: string | null, unitOnly = false) =>
         observedRetrieval("lexical", () =>
           searchLexicalKnowledgeDocuments(db, retrievalScope, {
@@ -116,7 +124,7 @@ export async function collectLexicalRows(
       if (lexicalBm25) {
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
-            terms,
+            terms: telling.length ? telling : terms,
             limit: unitChannelFetchLimit,
           }),
         );

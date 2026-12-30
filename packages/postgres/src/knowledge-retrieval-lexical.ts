@@ -19,6 +19,11 @@ export interface LexicalCandidateRow {
   document_revision: string;
   score: number;
   match_reason: string;
+  /**
+   * The share of the question that a passage has, from 0 to 1, each word
+   * counted by how much it says where it is searched. Only BM25 gives it.
+   */
+  covered?: number;
 }
 
 /** A word of a question in all the forms it is looked for. */
@@ -255,6 +260,13 @@ export async function searchBm25KnowledgeUnits(
       ), weights as materialized (
         select f.term,ln(1+(c.n-f.df+0.5)/(f.df+0.5)) weight
           from document_frequency f cross join corpus c
+      ), asked as (
+        -- With the words that no passage has: they are asked for too.
+        select sum(ln(1+(c.n-coalesce(f.df,0)+0.5)/(coalesce(f.df,0)+0.5)))
+                 weight
+          from query_terms t
+          left join document_frequency f using (term)
+          cross join corpus c
       ), selected as materialized (
         select m.unit_id,m.unit_type,m.document_id,m.document_revision,
                m.structural_order,
@@ -281,7 +293,7 @@ export async function searchBm25KnowledgeUnits(
         -- Of each vector only the words asked for leave the function: a
         -- passage has a hundred others, and they were joined and sorted too.
         select m.unit_id,m.document_id,m.unit_type,m.document_revision,
-               m.structural_order,m.damping,t.term,
+               m.structural_order,m.damping,m.weight matched,t.term,
                sum(coalesce(array_length(entry.positions,1),1))::float8 tf
           from matching m
           cross join lateral (
@@ -292,16 +304,18 @@ export async function searchBm25KnowledgeUnits(
           ) entry
           join query_forms t on t.form=entry.lexeme
          group by m.unit_id,m.document_id,m.unit_type,m.document_revision,
-                  m.structural_order,m.damping,t.term
+                  m.structural_order,m.damping,m.weight,t.term
       )
       select f.document_id id,f.unit_id,f.unit_type,f.document_revision,
              -- Added in one order, so that equal passages have equal scores.
              sum(w.weight * f.tf * 2.2 / (f.tf + f.damping)
                  order by f.term) score,
-             'lexical:bm25-unit-terms' match_reason
+             'lexical:bm25-unit-terms' match_reason,
+             (f.matched / nullif(a.weight,0))::float8 covered
         from term_frequency f
         join weights w using (term)
-       group by f.unit_id,f.document_id,f.unit_type,f.document_revision,
+        cross join asked a
+       group by f.matched,a.weight,f.unit_id,f.document_id,f.unit_type,f.document_revision,
                 f.structural_order
        -- Of equal passages of a document, the one that comes first in it.
        order by score desc,f.document_id,f.structural_order,f.unit_id

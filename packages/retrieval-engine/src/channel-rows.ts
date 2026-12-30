@@ -89,6 +89,13 @@ export function mergeLexicalRows(
     string,
     { row: LexicalSearchRow; rank: number; query: number }
   >();
+  const covered = new Map<string, number>();
+  for (const row of rows)
+    if (row.covered !== undefined)
+      covered.set(
+        lexicalRowKey(row),
+        Math.max(Number(row.covered), covered.get(lexicalRowKey(row)) ?? 0),
+      );
   for (const [query, list] of byQuery) {
     const seen = new Set<string>();
     let rank = 0;
@@ -114,7 +121,11 @@ export function mergeLexicalRows(
         left.query - right.query ||
         byScore(left.row, right.row),
     )
-    .map((entry) => entry.row);
+    .map(({ row }) => {
+      // Of the ways of asking, the one the passage has most of.
+      const most = covered.get(lexicalRowKey(row));
+      return most === undefined ? row : { ...row, covered: most };
+    });
 }
 export function vectorRowKey(row: VectorSearchRow): string {
   return `${row.generation_id}:${row.unit_id}`;

@@ -2025,11 +2025,36 @@ describe("BM25 unit ranking", () => {
             limit: 1000,
           });
           expect(all.length).toBeGreaterThan(100);
+          for (const { covered } of all) expect(covered).toBeGreaterThan(0);
           for (const limit of [1, 7, 40])
             expect(
               await searchBm25KnowledgeUnits(db, scope, { terms, limit }),
             ).toEqual(all.slice(0, limit));
         }
+        // The share of the question a passage has, with the words nobody has.
+        const share = async (words: string[], unit: string) =>
+          Number(
+            (
+              await searchBm25KnowledgeUnits(db, scope, {
+                terms: words.map((form) => ({ forms: [form] })),
+                limit: 1000,
+              })
+            ).find((row) => row.unit_id === unit)?.covered,
+          );
+        const [whole] = await searchBm25KnowledgeUnits(db, scope, {
+          terms: ["voyage", "harbour", "lantern"].map((form) => ({
+            forms: [form],
+          })),
+          limit: 1,
+        });
+        const unit = String(whole!.unit_id);
+        expect(whole!.covered).toBeCloseTo(1, 6);
+        expect(
+          await share(["voyage", "harbour", "lantern", "zzunknown"], unit),
+        ).toBeLessThan(0.9);
+        expect(
+          await share(["voyage", "zzunknown", "zznowhere"], unit),
+        ).toBeLessThan(0.3);
         // Every word asked for: the passage of the book that has them all.
         const [best] = await searchLexicalKnowledgeDocuments(db, scope, {
           query: "voyage harbour lantern",

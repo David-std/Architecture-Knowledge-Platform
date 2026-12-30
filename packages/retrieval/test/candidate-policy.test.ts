@@ -331,4 +331,41 @@ describe("retrieval candidate policy", () => {
       "lexical-complete",
     );
   });
+
+  it("lets the place among the words count by the share of the question it has", () => {
+    const found = (
+      id: string,
+      channel: "LEXICAL" | "VECTOR",
+      rank: number,
+      covered?: number,
+    ) => ({
+      ...baseCandidate,
+      candidateId: id,
+      documentId: id,
+      channel,
+      rank,
+      ...(covered === undefined ? {} : { covered }),
+    });
+    const first = (covered?: number) =>
+      reciprocalRankFusion(
+        retrievalCandidatesToRankedChannels(
+          [
+            found("shares a word", "LEXICAL", 1, covered),
+            found("shares a word", "VECTOR", 50),
+            found("means the same", "VECTOR", 1),
+          ],
+          resolveRetrievalPolicy(),
+        ),
+      )[0]?.id;
+    // One word of six, as when the documents are in another language.
+    expect(first(1 / 6)).toBe("means the same");
+    expect(first(0.9)).toBe("shares a word");
+    expect(first()).toBe("shares a word");
+    expect(() =>
+      retrievalCandidatesToRankedChannels(
+        [found("x", "LEXICAL", 1, 1.5)],
+        resolveRetrievalPolicy(),
+      ),
+    ).toThrow("covered");
+  });
 });
