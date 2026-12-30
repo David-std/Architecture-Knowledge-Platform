@@ -70,6 +70,19 @@ class VisualPage:
         return hashlib.sha256(self.image_jpeg).hexdigest()
 
 
+def model_threads() -> int:
+    """Processors the image model takes at a time (``AKP_MODEL_THREADS``).
+
+    Left to itself it takes all of them, which makes a personal computer
+    unusable while a book is read and gains little.
+    """
+
+    configured = os.getenv("AKP_MODEL_THREADS", "").strip()
+    if configured.isdigit() and int(configured) > 0:
+        return min(int(configured), 256)
+    return max(1, min(4, (os.cpu_count() or 1) // 2))
+
+
 class SiglipEncoder:
     """SigLIP / SigLIP 2 through ``transformers``, loaded on first use."""
 
@@ -108,6 +121,7 @@ class SiglipEncoder:
         import torch
         from transformers import AutoModel, AutoProcessor
 
+        torch.set_num_threads(model_threads())
         options: dict[str, Any] = {"local_files_only": self.local_files_only}
         if self.revision:
             options["revision"] = self.revision

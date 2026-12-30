@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { answerMargin } from "./passage-reader-margin.js";
+import { modelSession } from "./model-threads.js";
 
 const BATCH = 5;
 const MOST_TOKENS = 320;
@@ -25,6 +26,7 @@ async function load() {
       ...options,
       dtype: "q8",
       device: "cpu",
+      session_options: modelSession(),
     }),
   };
 }

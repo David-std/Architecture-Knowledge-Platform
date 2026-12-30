@@ -46,6 +46,7 @@ services:
       AKP_VISUAL_MODEL_REVISION: ${AKP_VISUAL_MODEL_REVISION:-}
       AKP_OCR_ENGINE: ${AKP_OCR_ENGINE:-}
       AKP_OCR_WORKERS: ${AKP_OCR_WORKERS:-}
+      AKP_MODEL_THREADS: ${AKP_MODEL_THREADS:-}
     volumes:
       - akp_extractor_models:/var/lib/akp/models
     ports:

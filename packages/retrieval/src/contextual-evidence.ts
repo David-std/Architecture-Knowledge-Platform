@@ -6,6 +6,7 @@ import type {
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
 import { markdownTableEvidence } from "./markdown-table-evidence.js";
 import { markdownVisibleSource } from "./markdown-visible-source.js";
+import { modelSession } from "./model-threads.js";
 
 /**
  * Multilingual cross-encoder trained on query/passage relevance, including
@@ -500,6 +501,7 @@ export const defaultCrossEncoderRuntimeFactory: CrossEncoderRuntimeFactory =
         model_file_name: "model",
         dtype: "int8",
         device: "cpu",
+        session_options: modelSession(),
       },
     );
     return {

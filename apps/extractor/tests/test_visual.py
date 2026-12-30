@@ -121,3 +121,13 @@ def test_upload_is_authenticated_hash_checked_and_embedded(monkeypatch) -> None:
     )
     assert texts.json()["vectors"] == [[0.0, 1.0, 0.0]]
     assert texts.json()["plainLikeness"] == [0.0]
+
+
+def test_the_image_model_leaves_most_of_the_computer_to_whoever_uses_it(monkeypatch) -> None:
+    monkeypatch.delenv("AKP_MODEL_THREADS", raising=False)
+    monkeypatch.setattr(visual.os, "cpu_count", lambda: 32)
+    assert visual.model_threads() == 4
+    monkeypatch.setattr(visual.os, "cpu_count", lambda: 1)
+    assert visual.model_threads() == 1
+    monkeypatch.setenv("AKP_MODEL_THREADS", "12")
+    assert visual.model_threads() == 12
