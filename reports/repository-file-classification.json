@@ -2357,6 +2357,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/empty.test.tsx",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/web/app/components/field-problems.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7693,6 +7698,11 @@
     },
     {
       "path": "packages/retrieval-engine/test/visual.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval-engine/test/warm-up.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
