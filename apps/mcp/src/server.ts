@@ -798,7 +798,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .enum(["BRIEF", "FULL"])
           .default("BRIEF")
           .describe(
-            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and a query-focused excerpt (read more with akp_read_passage). FULL adds ranking traces, retrieval plans and the whole excerpt.",
+            "BRIEF (default): per hit its identity, title, section, trust, lifecycle, source screening and its passage, whole for the first five results and cut to what the question asks for the rest (read more with akp_read_passage). Results that AKP could not confirm come apart: read them too, one may answer. FULL adds ranking traces, retrieval plans and every excerpt whole.",
           ),
       },
     },

@@ -23,6 +23,11 @@ Added:
 
 Fixed:
 
+- An assistant that searches gets the five best passages whole, and not cut to 480 characters: read whole, a large model finds the answer in many more of them. Those AKP could not confirm come too, and say so.
+- The part of a passage shown to an assistant is chosen by the root of its words and without accents, as search does.
+- "Administración → Modelos" and "Preguntar" took seconds that grew with the square of the documents: counting those that went without a task opened the text of every document once for each source. With 18 books, 8 seconds are now 0.2.
+- An empty page with a button that opens a form, as Decisions, was not valid HTML and React complained.
+- A result opened at its page left the list of fragments at the first page of the document. It goes to that page.
 - Each search in the console had the local model read the same passages twice, once for the results and once for the context. Each one is read once for a question, also when two requests ask for it at the same time.
 - The first search after a start waited for the words of the base to be read. They are read when the server starts.
 - The context an assistant asks for now reads, of each long passage, the stretch that its other wording (`alsoAs`) points at, as Search did.

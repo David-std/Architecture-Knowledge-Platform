@@ -108,7 +108,7 @@ In Spanish it confirms the passage that answers as often as in English (86% and 
 | A large model                                | 85%                      | 0.05                 | 0%                                 | 8%                   |
 | A large model, with 800 characters           | 90%                      | 0.07                 | 0%                                 | 10%                  |
 
-Four of the five traps the large model fell for in the shorter passages are answered by their passage after all, and most of what it left out had been cut from the stretch it was given. A longer stretch did not help mDeBERTa (88% before and after, a few more traps), so it still reads 450 characters.
+Four of the five traps the large model fell for in the shorter passages are answered by their passage after all, and most of what it left out had been cut from the stretch it was given. Over a private shelf of twelve technical books, with 140 questions kept apart, the same comparison is starker: mDeBERTa confirmed the passage each question came from 47 times of 100, and the large model 64 with stretches of 450 characters and 79 with the passages whole. So an Evidence Reader, or an assistant that searches, gets the best passages whole. A longer stretch did not help mDeBERTa (88% before and after, a few more traps), so it still reads 450 characters.
 
 The rules that confirm a passage, on questions of two public sets with their answer or with a trap (lower is better in the second figure):
 

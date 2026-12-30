@@ -126,6 +126,30 @@ describe("BRIEF search view", () => {
     expect(result.exploratoryHits.map((entry) => entry.rank)).toEqual([1, 3]);
   });
 
+  it("gives the first five passages whole and cuts the rest", () => {
+    const filler = "It is a long story that says little of what is asked. ";
+    const passage = (rank: number) =>
+      `Retries of case ${rank} are discussed. ${filler.repeat(12)}In the end the answer is ${rank}.`;
+    const result = briefSearchResponse(
+      {
+        retrievalOutcome: "SUPPORTED",
+        degraded: false,
+        warnings: [],
+        hits: [7, 6, 2].map((rank) =>
+          hit({ unitId: `u${rank}`, excerpt: passage(rank), rank }),
+        ),
+        exploratoryHits: [1, 3, 4, 5].map((rank) =>
+          hit({ unitId: `u${rank}`, excerpt: passage(rank), rank }),
+        ),
+      },
+      ["how many retries"],
+    );
+    const whole = [...result.hits, ...result.exploratoryHits]
+      .filter(({ excerpt }) => excerpt.includes("In the end the answer"))
+      .map(({ rank }) => rank);
+    expect(whole.toSorted()).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it("shows a passage once when a document, section and paragraph repeat it", () => {
     const text = "Deliveries are retried at most five times.";
     const result = briefSearchResponse(
