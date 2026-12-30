@@ -62,6 +62,15 @@ The pages that are not given as well read go to a second look, by a model if the
 
 ### Whether a passage answers
 
+Whole searches over the same 3,680 paragraphs, half of the questions kept apart (150 of each kind, 129 traps). Those without an answer are real questions whose article was taken out of the results; the traps are written to deceive, in English, and their paragraph uses the same words. A question that is not confirmed still shows its passages, with a warning:
+
+| What is confirmed                              | Rules alone | With a reader that only takes back | **With a reader that also confirms** |
+| ---------------------------------------------- | ----------- | ---------------------------------- | ------------------------------------ |
+| The passage that answers                       | 66%         | 62%                                | **72%**                              |
+| Something, when there is no answer             | 31%         | 13%                                | **15%**                              |
+| Something, in a trap                           | 66%         | 32%                                | **26%**                              |
+| The paragraph three or four loose words are of | 77%         | 31%                                | 31%                                  |
+
 The rules that confirm a passage, on questions of two public sets with their answer or with a trap (lower is better in the second figure):
 
 | Question                                 | Confirms the right one, before / now | Confirms a trap, before / now |

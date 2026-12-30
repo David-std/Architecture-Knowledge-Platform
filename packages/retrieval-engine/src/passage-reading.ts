@@ -3,6 +3,7 @@ import { recordProviderActivation } from "@akp/observability";
 import { isFoundByPicture } from "./visual.js";
 import {
   askedForByName,
+  asksSomething,
   readablePart,
   retrievalAnswerabilityCandidateKey,
   type CandidateAnswerabilitySignal,
@@ -12,10 +13,15 @@ import {
 /** How many of the best placed passages are read. */
 export const PASSAGES_READ = 10;
 /**
- * A margin under this holds a confirmation back. Chosen on 130 questions of a
- * real course: wrong confirmations fell from 7 to 1 of the 21 without answer.
+ * A margin under this holds back the confirmation of what answers a question.
+ * Chosen on half of 1,200 public questions and measured on the other half.
  */
-const CONFIRMING_MARGIN = -8;
+const CONFIRMING_MARGIN = -4;
+/**
+ * The same for a few loose words. Nothing answers them, so a low margin says
+ * less against the passage that has them.
+ */
+const LOOSE_WORDS_MARGIN = -8;
 /**
  * A margin from this on confirms a passage that the rules did not, where they
  * find nothing exact against it. Chosen on half of 1,200 public questions and
@@ -116,6 +122,9 @@ export async function readPassages(
   const marginOf = new Map(
     read.map(({ hit }, index) => [hit, margins[index]!]),
   );
+  const holds = asksSomething(question)
+    ? CONFIRMING_MARGIN
+    : LOOSE_WORDS_MARGIN;
   const weight = ({ hit, found }: (typeof read)[number]) =>
     READING_WEIGHT * marginOf.get(hit)! - Math.log(found + 1);
   const ranked = [...read].sort(
@@ -134,7 +143,7 @@ export async function readPassages(
         return confirmed.has(hit)
           ? input.alreadyRead ||
               askedForByName(hit, question) ||
-              margin >= CONFIRMING_MARGIN
+              margin >= holds
           : !input.alreadyRead &&
               !!input.confirmable?.has(hit) &&
               margin >= ANSWERING_MARGIN;

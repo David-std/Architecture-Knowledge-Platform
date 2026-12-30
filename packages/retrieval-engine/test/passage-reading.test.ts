@@ -57,6 +57,16 @@ describe("readPassages", () => {
     expect(names(result.confirmed)).toEqual(["b"]);
   });
 
+  it("asks less of the passage that has a few loose words", async () => {
+    const order = [hit("a")];
+    const confirmed = new Set(order);
+    const read = reader({ a: -6 });
+    const kept = async (question: string) =>
+      (await readPassages(read, { question, order, confirmed })).confirmed.size;
+    expect(await kept("what is it?")).toBe(0);
+    expect(await kept("refund policy")).toBe(1);
+  });
+
   it("confirms where it reads the answer, if it may and nothing exact is against", async () => {
     const [a, b, c] = [hit("a"), hit("b"), hit("c")];
     const input = {

@@ -1007,6 +1007,13 @@ const ASKS_FOR_MORE = new RegExp(
   "iu",
 );
 
+/** Whether it asks something, and is not a few loose words. */
+export function asksSomething(query: string): boolean {
+  return (
+    isInterrogativeEvidence(query) || ASKS_FOR_MORE.test(query.normalize("NFC"))
+  );
+}
+
 export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (identifierLikeQuery(query)) return [];
   const normalized = normalizedMatchText(query);
