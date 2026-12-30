@@ -21,6 +21,7 @@ const vaultId = randomUUID();
 const revision = `reader-failure-${randomUUID()}`;
 const leadId = randomUUID();
 const otherId = randomUUID();
+const archiveId = randomUUID();
 const readerId = randomUUID();
 const outsiderId = randomUUID();
 const readerToken = randomBytes(32).toString("hex");
@@ -37,6 +38,10 @@ const leadBody = [
 ].join("\n");
 const otherBody =
   "# Release calendar\n\nRelease calendars are published every quarter by the documentation group.";
+
+const archiveBody = `# Quarterly archive
+
+The quarterly archive opens every morning. ${"Visitors sign the book at the door and leave their bags in the hall. ".repeat(12)}Past minutes have a custodian: the records office.`;
 
 let db: Postgres;
 let app: FastifyInstance;
@@ -71,6 +76,7 @@ async function seed(): Promise<void> {
   for (const [id, path, title, body] of [
     [leadId, "notes/rollback.md", "Rollback policy", leadBody],
     [otherId, "notes/calendar.md", "Release calendar", otherBody],
+    [archiveId, "notes/archive.md", "Quarterly archive", archiveBody],
   ] as const) {
     await db.pool.query(
       `insert into knowledge_documents(
@@ -300,6 +306,33 @@ describe.skipIf(!databaseUrl)("Reader failure at the route (S2.7)", () => {
       leadId,
     ]);
     expect((await confirmed(true, "/v1/context", howMany)).found).toEqual([]);
+  });
+
+  it("reads the stretch that the question in other words points at, in both routes", async () => {
+    const module = await import("../src/server.js");
+    let passages: readonly string[] = [];
+    const app = module.buildServer({
+      passageReader: {
+        id: "keeps-what-it-reads",
+        read: async (_question: string, given: readonly string[]) => {
+          passages = given;
+          return given.map(() => 0);
+        },
+      },
+      passageReaderConfirms: true,
+    });
+    await app.ready();
+    servers.set("keeps", app);
+    for (const url of ["/v1/search", "/v1/context"]) {
+      passages = [];
+      const response = await post(app, url, {
+        query: "Who looks after the quarterly archive?",
+        alsoAs: ["custodian of past minutes"],
+        maxTokens: 4_000,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(passages.join("\n"), url).toContain("the records office");
+    }
   });
 
   for (const mode of ["ENFORCE", "LAYERED"] as const) {
