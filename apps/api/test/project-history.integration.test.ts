@@ -383,6 +383,14 @@ describe("the history of a project", () => {
         (one: { id: string }) => one.id,
       ),
     ).not.toContain(own.body.id);
+    // Written with mistakes it is found too, by whoever may read it.
+    const misspelt = "/v1/history?q=duobts+jittr";
+    const foundBy = async (who: ConsoleSession | string) =>
+      (await call(who, "GET", misspelt)).body.entries.map(
+        (one: { id: string }) => one.id,
+      );
+    expect(await foundBy(owner)).toContain(own.body.id);
+    expect(await foundBy(mate)).not.toContain(own.body.id);
     expect((await call(agent, "DELETE", url)).status).toBe(403);
     expect((await call(mate, "DELETE", url)).status).toBe(404);
     expect((await call(owner, "DELETE", url)).status).toBe(200);
@@ -540,7 +548,17 @@ describe("the history of a project", () => {
       kind: "policy",
       evaluation: judged("REPLACES"),
     });
-    expect(policy.body.code).not.toBe("HISTORY_DECISION_NOT_APPROVED");
+    // A policy is a rule kept with the policies: every base takes it.
+    expect(policy.status, JSON.stringify(policy.body)).toBe(201);
+    expect(policy.body.changes[0]).toMatchObject({
+      path: expect.stringMatching(/^policies\//u),
+      content: expect.stringContaining('type: "rule"'),
+    });
+    // What the team approved has to be readable where it came from.
+    const hidden = await call(owner, "PATCH", `/v1/history/${id}`, {
+      visibility: "ME",
+    });
+    expect(hidden.body.code).toBe("HISTORY_BEHIND_A_DECISION");
   });
 });
 

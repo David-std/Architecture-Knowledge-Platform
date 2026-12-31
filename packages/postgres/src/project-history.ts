@@ -195,6 +195,28 @@ export class ProposedDecisionChanged extends Error {
   }
 }
 
+/** The team has to be able to read where what it approved came from. */
+export class DecisionBehindEntry extends Error {
+  constructor() {
+    super("HISTORY_BEHIND_A_DECISION");
+  }
+}
+
+/** The words of the latest entries that somebody may read. */
+export async function readHistoryTexts(
+  db: Postgres,
+  reader: HistoryReader,
+  input: { vaultId?: string | undefined; limit: number },
+): Promise<string[]> {
+  const { rows } = await db.pool.query<{ text: string }>(
+    `select e.search_text text from history_entries e
+      where ${mayRead(reader)} and ($3::uuid is null or e.vault_id=$3)
+      order by e.happened_at desc,e.id limit $4`,
+    [reader.principalId, reader.vaultIds, input.vaultId ?? null, input.limit],
+  );
+  return rows.map(({ text }) => text);
+}
+
 /**
  * Keeps each proposal with its decision when an entry is written again: they
  * are told by what they decide and not by their place, so that nothing nobody
@@ -279,8 +301,9 @@ export async function correctHistoryEntry(
     const { rows } = await client.query<{
       title: string;
       content: HistoryEntryContent;
+      visibility: "ME" | "TEAM";
     }>(
-      `select e.title,e.content from history_entries e
+      `select e.title,e.content,e.visibility from history_entries e
         where e.id=$3 and e.vault_id=any($2::uuid[])
           and e.principal_id in ${FAMILY} for update`,
       [reader.principalId, reader.vaultIds, id],
@@ -289,6 +312,14 @@ export async function correctHistoryEntry(
     if (!before) {
       await client.query("rollback");
       return null;
+    }
+    if (change.visibility === "ME" && before.visibility === "TEAM") {
+      const approved = await client.query(
+        `select 1 from history_proposals h join reviews r on r.id=h.review_id
+          where h.entry_id=$1 and r.status='APPROVED' limit 1`,
+        [id],
+      );
+      if (approved.rowCount) throw new DecisionBehindEntry();
     }
     const title = change.title ?? before.title;
     const content = change.content ?? before.content;

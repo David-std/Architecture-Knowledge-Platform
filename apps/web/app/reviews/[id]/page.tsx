@@ -443,7 +443,7 @@ export default async function ReviewPage({
             {pending ? t("Decisión") : t("Resultado")}
           </h2>
           <p className="review-progress">
-            {pending && progress
+            {review.status === "PENDING" && progress
               ? progress.remainingApprovals
                 ? `${progress.remainingApprovals === 1 ? t("Falta") : t("Faltan")} ${quantity(progress.remainingApprovals, t("aprobación"), t("aprobaciones"))}`
                 : t("Tiene las aprobaciones necesarias")
@@ -590,7 +590,7 @@ export default async function ReviewPage({
             <dt>{t("Aprobaciones")}</dt>
             <dd>
               {progress
-                ? t`${progress.count} de ${progress.minimumApprovals}`
+                ? t`${Math.min(progress.count, progress.minimumApprovals)} de ${progress.minimumApprovals}`
                 : t("No consta")}
             </dd>
             <dt>{t("Pueden aprobar")}</dt>

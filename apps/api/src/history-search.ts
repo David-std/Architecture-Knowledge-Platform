@@ -1,9 +1,16 @@
-import { rootsOf, wordsOf } from "@akp/retrieval";
+import {
+  loadLexicon,
+  rootsOf,
+  SearchVocabulary,
+  understandQuery,
+  wordsOf,
+} from "@akp/retrieval";
 import { agentContentFloor } from "./agent-content-policy.js";
 import type { actorOf } from "./auth.js";
 import { authorizedVaultIds } from "./routes/knowledge.js";
 import {
   readEmptyWords,
+  readHistoryTexts,
   searchHistoryEntries,
   type HistoryEntrySummary,
   type HistoryReader,
@@ -74,8 +81,80 @@ function excerptOf(text: string, starts: readonly string[]): string {
   return `${from ? "…" : ""}${text.slice(from, from + EXCERPT).trim()}${from + EXCERPT < text.length ? "…" : ""}`;
 }
 
+/** The entries whose words a question that found nothing is read against. */
+const ENTRIES_READ = 1_000;
+
 /** The entries of the history that speak of a question, however it is said. */
 export async function findInHistory(
+  db: Postgres,
+  reader: HistoryReader,
+  input: {
+    /** The same question in several wordings. */
+    queries: readonly string[];
+    vaultId?: string | undefined;
+    limit: number;
+  },
+): Promise<FoundInHistory[]> {
+  const found = await entriesFor(db, reader, input);
+  if (found.length) return found;
+  const meant = await meantInHistory(db, reader, input);
+  return meant.length
+    ? entriesFor(db, reader, { ...input, queries: meant })
+    : found;
+}
+
+/**
+ * The questions with their slips corrected, only with words of the entries
+ * this person may read. None when there was nothing to correct.
+ */
+async function meantInHistory(
+  db: Postgres,
+  reader: HistoryReader,
+  input: { queries: readonly string[]; vaultId?: string | undefined },
+): Promise<string[]> {
+  const texts = (
+    await readHistoryTexts(db, reader, {
+      vaultId: input.vaultId,
+      limit: ENTRIES_READ,
+    })
+  ).map((text) => new Set(wordsOf(text).map(({ word }) => word)));
+  if (!texts.length) return [];
+  const vocabulary = new SearchVocabulary(
+    texts.flatMap((words) => [...words].map((word) => ({ word, count: 1 }))),
+  );
+  const isRealWord = await loadLexicon();
+  const meant: string[] = [];
+  for (const query of new Set(input.queries)) {
+    const read = await understandQuery(query, {
+      vocabulary,
+      isRealWord,
+      wordsInReach: async (words) =>
+        new Set(words.filter((word) => vocabulary.has(word))),
+      emptyWords: (words) => readEmptyWords(db, words),
+      usesOf: async (words, beside) =>
+        new Map(
+          words.flatMap((word) => {
+            const having = texts.filter((text) => text.has(word));
+            if (!having.length) return [];
+            const together = having.filter((text) =>
+              beside.some((other) => text.has(other)),
+            );
+            return [
+              [
+                word,
+                { passages: having.length, beside: together.length },
+              ] as const,
+            ];
+          }),
+        ),
+      spellingsOf: async () => new Map(),
+    });
+    if (read.corrections.length) meant.push(read.query);
+  }
+  return meant;
+}
+
+async function entriesFor(
   db: Postgres,
   reader: HistoryReader,
   input: {

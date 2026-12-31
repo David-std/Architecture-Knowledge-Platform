@@ -277,10 +277,12 @@ function Result({
           </p>
         ) : null}
         <div className="result-state">
-          <Authority
-            kind={isReviewed(hit.trust) ? "approved" : "draft"}
-            label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
-          />
+          {hit.lifecycle === "ACTIVE" ? (
+            <Authority
+              kind={isReviewed(hit.trust) ? "approved" : "draft"}
+              label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+            />
+          ) : null}
           {unconfirmed ? (
             <Status tone="attention">{t("Sin confirmar")}</Status>
           ) : null}

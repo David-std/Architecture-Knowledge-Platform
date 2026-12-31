@@ -96,7 +96,9 @@ export function proposedChanges(input: {
     path: `${layer}/${entry.id.slice(0, 8)}-${input.decisions.map((index) => index + 1).join("-")}-${slug || kind}.md`,
     content: `${[
       headOf({
-        type: kind,
+        // A policy is a rule that is kept with the policies: no profile has
+        // to declare another type of document for it.
+        type: kind === "policy" ? "rule" : kind,
         title,
         status: "ACTIVE",
         knowledge_layer: layer,

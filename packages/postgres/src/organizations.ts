@@ -952,14 +952,3 @@ export async function acceptInvitationSignedIn(
     return join(client, invitation, input.userId);
   });
 }
-
-/** A signed-in person's session gains the spaces they have just joined. */
-export async function refreshWebSessionScopes(
-  db: Postgres,
-  input: { sessionId: string; scopesJson: string },
-): Promise<void> {
-  await db.pool.query(
-    "update web_sessions set scopes=$2::jsonb where id=$1 and revoked_at is null",
-    [input.sessionId, input.scopesJson],
-  );
-}

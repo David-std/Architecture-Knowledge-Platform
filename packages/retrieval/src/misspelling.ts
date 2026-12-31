@@ -177,7 +177,10 @@ export function mistakesBetween(
     if (least > most + SWAPPED) return Infinity;
     [before, last, now] = [last, now, before];
   }
-  const cost = last[columns]! + (typed[0] === meant[0] ? 0 : FIRST_LETTER);
+  // The first two swapped are both there: "amny".
+  const begins =
+    typed[0] === meant[0] || (typed[0] === meant[1] && typed[1] === meant[0]);
+  const cost = last[columns]! + (begins ? 0 : FIRST_LETTER);
   return cost <= most ? cost : Infinity;
 }
 
@@ -205,7 +208,7 @@ export function oneMistakeAway(word: string): Array<[string, number]> {
     const end = word.slice(at);
     const first = at === 0 ? FIRST_LETTER : 0;
     if (end.length > 1 && end[0] !== end[1])
-      add(start + end[1]! + end[0]! + end.slice(2), SWAPPED + first);
+      add(start + end[1]! + end[0]! + end.slice(2), SWAPPED);
     if (end) add(start + end.slice(1), extra(word, at) + first);
     for (const letter of letters) {
       add(start + letter + end, extra(start + letter, at) + first);

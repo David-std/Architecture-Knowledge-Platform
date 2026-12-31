@@ -850,6 +850,27 @@ export async function insertReviewComment(
   return result.rows[0] as ReviewRow | undefined;
 }
 
+/** Publishing takes a moment: longer than this, and something else is wrong. */
+const TURN_WAITED_MS = 15_000;
+
+/**
+ * The same, waiting for its turn. Two proposals approved at the same moment
+ * are published one after the other, and nobody has to approve one again.
+ */
+export async function waitForRepositoryPublicationLock(
+  db: Postgres,
+  repositoryKey: string,
+  owner: string,
+): Promise<boolean> {
+  const until = Date.now() + TURN_WAITED_MS;
+  for (;;) {
+    if (await acquireRepositoryPublicationLock(db, repositoryKey, owner))
+      return true;
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
 /** Whether an assistant of this person, and not the person, proposed it. */
 export async function wasProposedByAgentOf(
   db: Postgres,

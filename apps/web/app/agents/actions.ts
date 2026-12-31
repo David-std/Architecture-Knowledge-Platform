@@ -3,6 +3,7 @@ import { t } from "../../lib/i18n";
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { akp, akpOptional, akpRaw } from "../../lib/api";
 import type { IssueAgentState } from "./agent-types";
 import type { Connection } from "./connections";
@@ -96,10 +97,12 @@ export async function newConnection(
 /** What a connected application may do from now on. */
 export async function changeConnection(formData: FormData): Promise<void> {
   const actions = formData.getAll("actions").map(String);
-  if (actions.length)
-    await akp(
-      `/v1/connections/${encodeURIComponent(String(formData.get("connectionId")))}`,
-      { method: "PATCH", body: JSON.stringify({ actions }) },
-    );
+  // One that may do nothing is one that is disconnected, and that is said.
+  if (!actions.length) redirect("/agents?result=NOTHING_CHOSEN");
+  await akp(
+    `/v1/connections/${encodeURIComponent(String(formData.get("connectionId")))}`,
+    { method: "PATCH", body: JSON.stringify({ actions }) },
+  );
   revalidatePath("/agents");
+  redirect("/agents?result=SAVED");
 }

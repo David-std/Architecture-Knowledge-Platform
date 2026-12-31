@@ -82,7 +82,7 @@ import {
   requirePermission,
   requirePrincipalAction,
 } from "../auth.js";
-import { sayWhatReplaced } from "../superseded.js";
+import { afterWhatReplacedThem, sayWhatReplaced } from "../superseded.js";
 import { isFromInside } from "../forwarded-credentials.js";
 import { findInHistory, historyReader } from "../history-search.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
@@ -615,8 +615,9 @@ export function registerSearchRoutes(
         [...placed.hits, ...placed.exploratoryHits],
         retrievalAuthority.pathAuthorizer,
       );
-      hits = placed.hits.slice(0, parsed.data.limit);
-      const exploratoryHits = placed.exploratoryHits.slice(
+      const inForceFirst = afterWhatReplacedThem(placed);
+      hits = inForceFirst.hits.slice(0, parsed.data.limit);
+      const exploratoryHits = inForceFirst.exploratoryHits.slice(
         0,
         parsed.data.limit,
       );

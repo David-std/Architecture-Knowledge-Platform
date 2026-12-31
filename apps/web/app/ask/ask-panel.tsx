@@ -266,6 +266,43 @@ export function AskPanel({
   }).length;
 
   /** With nothing to read yet, the box stays where one starts asking. */
+  const understood = (
+    <>
+      {result?.understood?.corrections.length && asked ? (
+        <p className="muted">
+          {t`Se entendió: ${result.understood.query}`}{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={(event) =>
+              void submit(event, {
+                question: asked.question,
+                exactly: true,
+              })
+            }
+          >
+            {t("Preguntar tal cual")}
+          </button>
+        </p>
+      ) : null}
+      {result?.understood?.suggestion ? (
+        <p>
+          {t("Quizá quisiste decir")}{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={(event) =>
+              void submit(event, {
+                question: result.understood!.suggestion!.query,
+              })
+            }
+          >
+            {result.understood.suggestion.query}
+          </button>
+        </p>
+      ) : null}
+    </>
+  );
   const following = pending || (result !== null && !awaiting);
   const base = vaults.find(({ id }) => id === vaultId);
   const reaching = assistants.filter(
@@ -301,43 +338,17 @@ export function AskPanel({
             )}
           </p>
         ) : null}
+        {awaiting && asked && !running ? (
+          <>
+            <h2>{asked.question}</h2>
+            {understood}
+          </>
+        ) : null}
         {result && asked && !awaiting && !running ? (
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
-            {result.understood?.corrections.length ? (
-              <p className="muted">
-                {t`Se entendió: ${result.understood.query}`}{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={(event) =>
-                    void submit(event, {
-                      question: asked.question,
-                      exactly: true,
-                    })
-                  }
-                >
-                  {t("Preguntar tal cual")}
-                </button>
-              </p>
-            ) : null}
-            {result.understood?.suggestion ? (
-              <p>
-                {t("Quizá quisiste decir")}{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={(event) =>
-                    void submit(event, {
-                      question: result.understood!.suggestion!.query,
-                    })
-                  }
-                >
-                  {result.understood.suggestion.query}
-                </button>
-              </p>
-            ) : null}
+            {understood}
             <div className={sources.length ? "columns ask-columns" : undefined}>
               <div>
                 {result.status === "ANSWERED" && numbered ? (

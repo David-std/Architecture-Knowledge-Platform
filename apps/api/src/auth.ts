@@ -1106,11 +1106,13 @@ export function registerAuthentication(
         ];
       },
     );
-    // API tokens and web sessions are credentials with persisted scopes. A
-    // session records the person's memberships at sign-in and is
-    // re-intersected with current memberships on every request, so a revoked
-    // or narrowed membership takes effect at once.
-    const memberships = scopeMemberships(databaseMemberships, row.token_scopes);
+    // An API token is a credential with persisted scopes, re-intersected with
+    // the memberships of now on every request. A web session is the person:
+    // what they may do is what it is now, so a role that somebody gave or took
+    // away holds at once and nobody has to sign in again.
+    const memberships = row.session_id
+      ? databaseMemberships
+      : scopeMemberships(databaseMemberships, row.token_scopes);
     // Include every vault in the actor's effective spaces, not only explicit
     // grants. TEAM/CENTRAL access can be inherited from a space membership,
     // and a disabled vault or TEAM -> PRIVATE transition must invalidate a

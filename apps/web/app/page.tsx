@@ -94,7 +94,12 @@ type WorkspaceHome = {
   recentHandoffs: Array<{
     id: string | number;
     session_id: string;
-    payload?: { summary?: unknown; remaining?: unknown; questions?: unknown };
+    payload?: {
+      toUserId?: unknown;
+      summary?: unknown;
+      remaining?: unknown;
+      questions?: unknown;
+    };
   }>;
   freshness: Freshness[];
   connectors: Array<{ attention: number }>;
@@ -563,6 +568,8 @@ export default async function Home({
                   const payload = home.recentHandoffs.find(
                     (item) => item.session_id === session.id,
                   )?.payload;
+                  const mine =
+                    !!me.actor?.id && payload?.toUserId === me.actor.id;
                   const open =
                     texts(payload?.remaining).length +
                     texts(payload?.questions).length;
@@ -574,13 +581,16 @@ export default async function Home({
                       <time className="muted" dateTime={session.updated_at}>
                         {timeAgo(session.updated_at)}
                       </time>
-                      {open ? (
+                      {open || mine ? (
                         <p className="muted">
-                          {count(
-                            open,
-                            t("cosa quedó abierta"),
-                            t("cosas quedaron abiertas"),
-                          )}
+                          {mine ? <>{t("Te lo dejaron a ti.")} </> : null}
+                          {!open
+                            ? null
+                            : count(
+                                open,
+                                t("cosa quedó abierta"),
+                                t("cosas quedaron abiertas"),
+                              )}
                         </p>
                       ) : null}
                     </li>

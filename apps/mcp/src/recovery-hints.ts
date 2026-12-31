@@ -5,6 +5,8 @@ const RECOVERY_HINTS: Readonly<Record<string, string>> = {
     "pass vaultId; call akp_list_vaults to find the knowledge bases you can read.",
   CONTEXT_REVISION_CHANGED:
     "what is approved changed since this session began: call akp_bootstrap_session_context with its id and refresh: true, read what is new, and try again.",
+  WORK_CLAIM_HELD:
+    "somebody else has this work: akp_get_session_state says who and until when. Take other work, or tell your person.",
   HISTORY_TEAM_NEEDS_PROPOSE:
     "your person only reads this base: write it with visibility ME, and tell them that whoever administers can give them the role that proposes.",
   REVIEW_PROFILE_STALE:

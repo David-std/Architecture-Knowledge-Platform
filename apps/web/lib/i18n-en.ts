@@ -1128,6 +1128,15 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Corrige la causa y vuelve a enviar el cambio desde {0}.":
     "Fix the cause and send the change again from {0}.",
   "cosa quedó abierta": "thing was left open",
+  "Permisos guardados. Valen desde ahora.":
+    "Permissions saved. They hold from now on.",
+  "No se cambió nada: deja al menos un permiso. Para que no pueda hacer nada, desconéctala.":
+    "Nothing changed: leave at least one permission. To stop it from doing anything, disconnect it.",
+  "Parece que hay una clave o una contraseña en el texto. Quítala: el historial no guarda ninguna.":
+    "There seems to be a key or a password in the text. Take it out: the history keeps none.",
+  "El equipo aprobó una decisión de esta entrada: sigue a la vista para que se sepa de dónde salió.":
+    "The team approved a decision of this entry: it stays in sight so that everybody knows where it came from.",
+  "Te lo dejaron a ti.": "It was left to you.",
   "cosas quedaron abiertas": "things were left open",
   Coste: "Cost",
   "Coste:": "Cost:",

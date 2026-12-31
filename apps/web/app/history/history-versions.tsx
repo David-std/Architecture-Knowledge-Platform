@@ -1,3 +1,4 @@
+import { withoutMarks } from "../../lib/without-marks";
 import Link from "next/link";
 import { akpOptional } from "../../lib/api";
 import { plainTitle, type HistoryEntry } from "../../lib/history";
@@ -47,7 +48,7 @@ export async function HistoryVersions({
               text ? (
                 <div key={name}>
                   <h4>{name}</h4>
-                  <p className="keeps-lines">{text}</p>
+                  <p className="keeps-lines">{withoutMarks(text)}</p>
                 </div>
               ) : null,
             )}

@@ -1197,6 +1197,11 @@
       "reason": "executable product test"
     },
     {
+      "path": "apps/api/test/superseded.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
       "path": "apps/api/test/support/memory-object-store.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -3768,6 +3773,16 @@
     },
     {
       "path": "apps/web/lib/whole-graph.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/web/lib/without-marks.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/without-marks.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

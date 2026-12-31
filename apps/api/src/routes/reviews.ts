@@ -14,6 +14,7 @@ import {
 } from "@akp/contracts";
 import {
   acquireRepositoryPublicationLock,
+  waitForRepositoryPublicationLock,
   advanceVaultCurrentRevision,
   approvePublishingReview,
   claimReviewRollback,
@@ -1596,7 +1597,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         );
         const lockOwner = `approve:${request.params.id}:${request.id}`;
         if (
-          !(await acquireRepositoryPublicationLock(
+          !(await waitForRepositoryPublicationLock(
             db,
             publicationKey,
             lockOwner,

@@ -8,7 +8,12 @@
  * looks like an identifier, stays as it was typed.
  */
 import { foldWord, rootsOf, sameRoot, wordsOf } from "./words.js";
-import { mistakesBetween, mostMistakes, unfinished } from "./misspelling.js";
+import {
+  mistakesBetween,
+  mostMistakes,
+  oneMistakeAway,
+  unfinished,
+} from "./misspelling.js";
 import {
   spanishRatherThanEnglish,
   type KnownLanguages,
@@ -299,6 +304,27 @@ export function bestNear(
       best.slips <= PLAIN_MISTAKES(written.length) ||
       (best.beside > 0 && best.weight - (next?.weight ?? 0) >= CLEARLY),
   };
+}
+
+/**
+ * The form that was written: the documents may have only "fallidos" of what
+ * somebody writes as "fayido". It is found the same, and read as it was meant.
+ */
+function formMeant(
+  typed: string,
+  found: string,
+  isRealWord: (word: string) => boolean,
+): Near {
+  const cost = mistakesBetween(typed, found, mostMistakes(typed.length));
+  const [nearer] = oneMistakeAway(typed)
+    .filter(
+      ([word, slips]) =>
+        slips < cost && sameRoot(word, found) && isRealWord(word),
+    )
+    .sort((one, two) => one[1] - two[1]);
+  return nearer
+    ? { word: nearer[0], slips: nearer[1] }
+    : { word: found, slips: cost };
 }
 
 /** The likeliest word of a language, sure when no other is about as likely. */
@@ -602,10 +628,14 @@ async function readWords(
       parts?.every((part) => (uses.get(part)?.passages ?? 0) > 0)
     )
       return [{ ...each, to: parts, real }];
+    // Another form of the word that the documents have is no mistake.
+    if (nearest && sameRoot(each.word, nearest.word)) return [];
     // What is not sure is offered, and what was written is searched.
-    return nearest
-      ? [{ ...each, to: [nearest.word], real: real || !nearest.sure }]
-      : [];
+    if (!nearest) return [];
+    if (real) return [{ ...each, to: [nearest.word], real }];
+    const form = formMeant(each.word, nearest.word, reading.isRealWord);
+    const sure = nearest.sure || form.slips <= PLAIN_MISTAKES(each.word.length);
+    return [{ ...each, to: [form.word], real: !sure }];
   });
   found.push(...unusual);
   if (!found.length)

@@ -28,7 +28,6 @@ import {
   readBaseSpace,
   readInvitationSpace,
   readSpaceOrganization,
-  refreshWebSessionScopes,
   registerVault,
   removeOrganizationMember,
   removeSpaceMember,
@@ -229,15 +228,6 @@ export function registerOrganizationRoutes(
     if (error instanceof OrganizationError)
       return reply.code(error.statusCode).send({ code: error.code });
     throw error;
-  }
-
-  /** A session records its spaces at sign-in; it learns of a new one here. */
-  async function refreshSession(actor: Actor): Promise<void> {
-    if (!actor.sessionId) return;
-    await refreshWebSessionScopes(db, {
-      sessionId: actor.sessionId,
-      scopesJson: JSON.stringify(await membershipScopesForUser(db, actor.id)),
-    });
   }
 
   app.get("/v1/organizations", async (request, reply) => {
@@ -499,7 +489,6 @@ export function registerOrganizationRoutes(
           organizationId,
           ownerUserId: allowed.actor.id,
         });
-        await refreshSession(allowed.actor);
         await audit(
           db,
           request,
@@ -919,7 +908,6 @@ export function registerOrganizationRoutes(
         userId: actor.id,
         email: actor.email,
       });
-      await refreshSession(actor);
       await auditInOrganization(
         db,
         request,

@@ -15,6 +15,7 @@ import {
   withoutCredentials,
 } from "@akp/contracts";
 import {
+  DecisionBehindEntry,
   ProposedDecisionChanged,
   correctHistoryEntry,
   replaceReturnedProposals,
@@ -382,6 +383,12 @@ export function registerProjectHistoryRoutes(
         parsed.data,
       );
     } catch (error) {
+      if (error instanceof DecisionBehindEntry)
+        return reply.code(409).send({
+          code: "HISTORY_BEHIND_A_DECISION",
+          detail:
+            "The team approved a decision of this entry and has to be able to read where it came from.",
+        });
       if (error instanceof ProposedDecisionChanged)
         return reply.code(409).send({
           code: "HISTORY_DECISION_PROPOSED",

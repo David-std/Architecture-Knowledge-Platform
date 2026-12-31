@@ -68,6 +68,7 @@ export function RoleSection({
   const servers = new Set(choices.map((choice) => choice.baseUrl)).size;
   const isReader = role.role === "EVIDENCE_READER";
   // The translator that comes with AKP has no name a person would know.
+  const assistants = t("El asistente de cada persona");
   const included =
     role.role === "QUERY_TRANSLATOR" &&
     deployment.queryTranslator?.model === "opus-mt"
@@ -300,7 +301,9 @@ export function RoleSection({
               <strong>
                 {current?.providerKind === "ASSISTANT"
                   ? t("El asistente de cada persona")
-                  : (current?.model ?? fallback)}
+                  : (current?.model ?? fallback) === "assistant"
+                    ? assistants
+                    : (current?.model ?? fallback)}
               </strong>
               {included && !current ? (
                 <Status tone="ok">{t("Recomendado")}</Status>

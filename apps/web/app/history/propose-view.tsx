@@ -1,3 +1,4 @@
+import { withoutMarks } from "../../lib/without-marks";
 import Link from "next/link";
 import { akpOptional } from "../../lib/api";
 import {
@@ -100,7 +101,7 @@ export async function ProposeView({
                         {title}
                       </Link>
                     </h3>
-                    <p>{excerpt.slice(0, 260)}</p>
+                    <p>{withoutMarks(excerpt).slice(0, 260)}</p>
                     <VerdictFields
                       documentId={documentId}
                       title={title}

@@ -1017,6 +1017,42 @@ describe("collaborative journey", () => {
       fencing_token: "1",
       status: "ACTIVE",
     });
+
+    // Handed to a person, without saying to which assistant: any of theirs
+    // goes on with it, once, and nobody else's may.
+    const toPerson = await app.inject({
+      method: "POST",
+      url: `/v1/sessions/${session.id}/claims/handoff`,
+      headers: agentA.headers,
+      payload: {
+        workKey,
+        toUserId: personId,
+        fencingToken: 1,
+        leaseSeconds: 300,
+        summary: "The rest is for whoever goes on.",
+        completed: [],
+        remaining: [],
+        blockers: [],
+        changedResourceRefs: [],
+        evidenceRefs: [],
+        questions: [],
+      },
+    });
+    expect(toPerson.statusCode, toPerson.body).toBe(200);
+    const take = () =>
+      app.inject({
+        method: "POST",
+        url: `/v1/sessions/${session.id}/claims`,
+        headers: agentA.headers,
+        payload: { workKey, leaseSeconds: 300 },
+      });
+    const taken = await take();
+    expect(taken.statusCode, taken.body).toBe(201);
+    expect(taken.json()).toMatchObject({
+      ownerPrincipalId: agentA.id,
+      fencingToken: 3,
+    });
+    expect((await take()).json()).toMatchObject({ code: "WORK_CLAIM_HELD" });
   });
 
   it("completes indexing that a crashed worker left unfinished once its lease lapses", async () => {

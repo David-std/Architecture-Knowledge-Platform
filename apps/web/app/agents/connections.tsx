@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { t } from "../../lib/i18n";
 import { dateTimeLabel, timeAgo } from "../../lib/labels";
 import { briefActions } from "../../lib/roles";
@@ -26,11 +27,16 @@ export function Connections({
   connections,
   actions,
   baseName,
+  saved,
+  notice,
 }: {
   connections: Connection[];
   /** All that an application may be let do. */
   actions: string[];
   baseName: (id: string) => string;
+  /** What came of the last change of permissions. */
+  saved: string;
+  notice: ReactNode;
 }) {
   const active = connections.filter(
     (connection) =>
@@ -44,6 +50,7 @@ export function Connections({
         "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.",
       )}
     >
+      {notice}
       {active.length ? (
         <ul className="boxes">
           {active.map((connection) => (
@@ -70,6 +77,8 @@ export function Connections({
               <div className="actions">
                 {connection.kind === "AGENT" ? (
                   <Drawer
+                    // Another one once it is saved: it closes.
+                    key={`${saved}-${connection.allowedActions.join()}`}
                     label={t("Cambiar permisos")}
                     title={t`Qué puede hacer «${connection.clientName}»`}
                     className="button"

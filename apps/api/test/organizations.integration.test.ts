@@ -491,14 +491,13 @@ describe("organizations, spaces and people", () => {
     const url = `/v1/spaces/${spaceId}/members/${rows[0].id}`;
     const carla = await signIn(mail("carla"));
     expect((await call(owner, "PUT", url, { role: "ADMIN" })).status).toBe(200);
-    // The session keeps what it was opened with; the next one has the rest.
-    const again = await signIn(mail("carla"));
-    expect((await call(again, "GET", "/v1/invitations")).status).toBe(200);
+    // Also in the session that was already open.
+    expect((await call(carla, "GET", "/v1/invitations")).status).toBe(200);
     expect((await call(owner, "PUT", url, { role: "VIEWER" })).status).toBe(
       200,
     );
     expect(
-      (await call(again, "POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }))
+      (await call(carla, "POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }))
         .status,
     ).toBe(404);
     expect((await call(carla, "GET", "/v1/vaults")).status).toBe(200);

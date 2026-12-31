@@ -22,6 +22,12 @@ describe("what mistakes cost", () => {
     );
   });
 
+  it("does not take two letters swapped for a wrong first letter", () => {
+    expect(mistakesBetween("amny", "many", 2)).toBeLessThan(
+      mistakesBetween("amny", "any", 2) + 1e-9,
+    );
+  });
+
   it("follows a word with several mistakes, and leaves one that is another", () => {
     const within = (typed: string, meant: string) =>
       mistakesBetween(typed, meant, mostMistakes(typed.length));

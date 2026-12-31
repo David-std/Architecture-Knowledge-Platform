@@ -106,6 +106,18 @@ describe("the words of a question", () => {
     expect(read.suggestion?.query ?? read.query).toBe(meant);
   });
 
+  it("reads the form that was meant, and leaves another way of writing a word", async () => {
+    const reading = readingOf(
+      ["Los pagos fallidos se reintentan", "A canceled order"],
+      [],
+      "fallido fallidos",
+    );
+    const read = async (query: string) =>
+      (await understandQuery(query, reading)).query;
+    expect(await read("un pago fallidp")).toBe("un pago fallido");
+    expect(await read("a cancelled order")).toBe("a cancelled order");
+  });
+
   it("offers what it is not sure of, and searches what was written", async () => {
     const read = await understandQuery("dmoanint", readingOf(books));
     expect(read.query).toBe("dmoanint");

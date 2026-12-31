@@ -24,6 +24,11 @@ Added:
 - The settings of a base say what is recommended and its value instead of "Automático", and "Modelos" shows the translator that comes with AKP, which it said was missing.
 - The first 30 passages of a search are put in order by a larger model that runs here (BGE), with the question in the language of each passage: over whole books, the main point of the answer is in the first five for 89 questions of 100 instead of 76. **Upgrade:** `AKP_BGE_RERANK_ENABLED=true`, set in `.env.example` and in the team node, downloads 570 MB once, takes some 1.7 GB of memory and adds about three seconds to each search; `false` goes without it.
 - The map of the code says when the repository has changes it does not have, and can be asked for from the console. `akp project auto` keeps it up to date after each commit.
+- **A change of role holds at once**, also in a session that was already open; before, whoever got a wider role had to sign in again.
+- Work handed to a person, without saying to which assistant, is taken by any of theirs with a normal claim. Home says when it was left to you.
+- A rule that was replaced goes after the one that replaced it, and no longer says "Approved" beside "No longer in force".
+- Two proposals approved at the same moment are published one after the other, and none is left waiting.
+- The search of the history forgives slips too. An entry with a decision the team approved cannot be made private.
 - Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.
 - **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.
 - A PDF is read with the chapters of its own outline: each passage says in which one it is, where it was "Machine extract" for the whole book. Those already added get them with "Volver a leer".

@@ -79,6 +79,12 @@ export const HISTORY_ERRORS: Readonly<Record<string, string>> = localized(
     HISTORY_TEAM_NEEDS_PROPOSE: t(
       "En el historial del equipo escribe quien puede proponer cambios. Guárdalo solo para ti, o pide el rol Colaboración a quien administra.",
     ),
+    HISTORY_HAS_CREDENTIALS: t(
+      "Parece que hay una clave o una contraseña en el texto. Quítala: el historial no guarda ninguna.",
+    ),
+    HISTORY_BEHIND_A_DECISION: t(
+      "El equipo aprobó una decisión de esta entrada: sigue a la vista para que se sepa de dónde salió.",
+    ),
     HISTORY_NOT_SHARED: t(
       "Solo la ves tú. Compártela con tu equipo antes de proponerla.",
     ),

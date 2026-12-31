@@ -1102,6 +1102,7 @@ export function registerAnswerRoutes(
         if (error instanceof AnswerAwaitsAssistant)
           return reply.code(202).send({
             status: "AWAITING_ASSISTANT",
+            ...(understood ? { understood } : {}),
             taskId: error.taskId,
             answer: null,
             claims: [],
