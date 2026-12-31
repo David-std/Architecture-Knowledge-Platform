@@ -235,13 +235,24 @@ export async function understandSearch(
   request: Pick<SearchRequest, "query" | "mode" | "minimumTrust">,
 ): Promise<QueryReading> {
   const scope = wordScope(authority, request);
-  const [vocabulary, isRealWord] = await Promise.all([
+  const [vocabulary, isRealWord, dictionaries, languages] = await Promise.all([
     vocabularyOf(db, authority.vaultIds),
     loadLexicon(),
+    loadDictionaries(),
+    languagesOf(db, authority.vaultIds),
   ]);
+  const { es, en } = languageShares(
+    wordsOf(request.query).map(({ word }) => ({ word, count: 1 })),
+    dictionaries,
+  );
+  const language = es === en ? undefined : es > en ? "es" : "en";
   return understandQuery(request.query, {
     vocabulary,
     isRealWord,
+    ofTheQuestion:
+      language && languages.length && !languages.includes(language)
+        ? dictionaries[language]
+        : undefined,
     wordsInReach: (words) => readWordsInScope(db, scope, words),
     emptyWords: (words) => readEmptyWords(db, words),
     usesOf: (words, beside) => readWordUses(db, scope, words, beside),

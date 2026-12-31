@@ -83,6 +83,40 @@ describe("the words of a question", () => {
     expect(read.suggestion).toBeNull();
   });
 
+  const books = [
+    ...Array.from({ length: 6 }, () => "The domain driven design of a service"),
+    "The driver of the printer",
+    "A domestic device",
+    "Dominant colours",
+    "La inscripción en una asignatura",
+    "Una asignación de aulas",
+  ];
+
+  it.each([
+    // Two mistakes in one word of seven letters, and each one helps the other.
+    ["doamien dirven", "domain driven"],
+    ["domian drivn desing", "domain driven design"],
+    ["inscrip en una asignatura", "inscripción en una asignatura"],
+    ["domein dribben", "domain driven"],
+  ])("understands %s as %s", async (query, meant) => {
+    const read = await understandQuery(query, readingOf(books));
+    expect(read.suggestion?.query ?? read.query).toBe(meant);
+  });
+
+  it("offers what it is not sure of, and searches what was written", async () => {
+    const read = await understandQuery("dmoanint", readingOf(books));
+    expect(read.query).toBe("dmoanint");
+    expect(read.suggestion?.query).toBe("dominant");
+  });
+
+  it("corrects a word by the language of the question, not by documents in another", async () => {
+    const read = await understandQuery("la politcia de cobro", {
+      ...readingOf(["The police of the city", "A cobra"]),
+      ofTheQuestion: (word) => ["politica", "cobro", "de", "la"].includes(word),
+    });
+    expect(read.query).toBe("la politica de cobro");
+  });
+
   it.each([
     "politica de devolucion",
     "getUserByIdd",

@@ -7,14 +7,13 @@
  * never replaced: at most another one is offered. What is quoted, and what
  * looks like an identifier, stays as it was typed.
  */
+import { foldWord, rootsOf, sameRoot, wordsOf } from "./words.js";
 import {
-  foldWord,
-  rootsOf,
-  sameRoot,
-  slipsBetween,
-  slipsForgiven,
-  wordsOf,
-} from "./words.js";
+  mistakesBetween,
+  mostMistakes,
+  oneMistakeAway,
+  unfinished,
+} from "./misspelling.js";
 
 /** The words of a set of documents, folded, ready to be looked up. */
 export class SearchVocabulary {
@@ -62,22 +61,19 @@ export class SearchVocabulary {
     return [...forms].slice(0, MOST_FORMS);
   }
 
-  /** The words a few slips away, the nearest first. */
+  /** The words it may have been written for, the likeliest mistakes first. */
   near(
     word: string,
     limit = MOST_NEAR,
   ): Array<{ word: string; slips: number }> {
-    const most = slipsForgiven(word.length);
+    const most = mostMistakes(word.length);
+    if (!most) return [];
     const found: Array<{ word: string; slips: number }> = [];
-    for (let size = word.length - most; size <= word.length + most; size += 1)
+    const apart = Math.ceil(most);
+    for (let size = word.length - apart; size <= word.length + apart; size += 1)
       for (const other of this.byLength.get(size) ?? []) {
-        const slips = slipsBetween(word, other, most);
-        if (slips <= most)
-          // People seldom miss the first letter.
-          found.push({
-            word: other,
-            slips: slips + (other[0] === word[0] ? 0 : 0.5),
-          });
+        const slips = mistakesBetween(word, other, most);
+        if (slips <= most) found.push({ word: other, slips });
       }
     return found
       .sort(
@@ -113,7 +109,7 @@ export class SearchVocabulary {
     start: string,
     limit = MOST_NEAR,
   ): Array<{ word: string; slips: number }> {
-    const most = Math.min(1, slipsForgiven(start.length));
+    const most = Math.min(1, mostMistakes(start.length));
     if (!most) return [];
     const found: Array<{ word: string; slips: number }> = [];
     for (const [size, words] of this.byLength)
@@ -121,11 +117,11 @@ export class SearchVocabulary {
         for (const word of words) {
           // The first letter is right nearly always, and it saves the rest.
           if (word[0] !== start[0]) continue;
-          let slips = most + 1;
+          let slips = Infinity;
           for (let end = start.length - 1; end <= start.length + 1; end += 1)
             slips = Math.min(
               slips,
-              slipsBetween(start, word.slice(0, end), most),
+              mistakesBetween(start, word.slice(0, end), most),
             );
           if (slips <= most) found.push({ word, slips: slips + 0.25 });
         }
@@ -164,6 +160,8 @@ export class SearchVocabulary {
 
 const MOST_FORMS = 40;
 const MOST_NEAR = 24;
+/** Of a word nobody is sure of, how many guesses help with the others. */
+const MOST_GUESSED = 5;
 /** How many times more a word is used than the slip that is taken for it. */
 const MUCH_MORE_USED = 20;
 /** Of a question this long only the beginning is read for its words. */
@@ -240,6 +238,11 @@ export interface QueryUnderstanding {
   /** Whether a dictionary has the word, folded. */
   isRealWord: (word: string) => boolean;
   /**
+   * The dictionary of the question, when no document is in its language: a
+   * mistake of it is then not one of the words of the documents.
+   */
+  ofTheQuestion?: ((word: string) => boolean) | undefined;
+  /**
    * How the words are used in what the person may read, and nowhere else: a
    * word of a document they cannot open is neither offered nor given away.
    */
@@ -253,22 +256,76 @@ export interface QueryUnderstanding {
   ) => Promise<ReadonlyMap<string, string>>;
 }
 
-/** The nearest word that is used most, above all beside the others asked. */
+interface Near {
+  word: string;
+  slips: number;
+}
+
+/** What a mistake takes off, against how much the word is used. */
+const WORTH_OF_A_MISTAKE = 4;
+/** With mistakes that cost no more than this, there is nothing to ask. */
+const PLAIN_MISTAKES = (length: number): number => (length < 8 ? 1 : 2);
+/** How much likelier than any other word it has to be, to be taken for it. */
+const CLEARLY = 1.5;
+
+/**
+ * The likeliest word: by its mistakes, by how much it is used, and above all
+ * by how much it is used beside the others of the question. It is sure when
+ * the mistakes are few, or when the rest of the question leaves no other.
+ */
 export function bestNear(
-  near: ReadonlyArray<{ word: string; slips: number }>,
+  written: string,
+  near: readonly Near[],
   uses: ReadonlyMap<string, WordUse>,
-): string | null {
-  const used = near.filter(({ word }) => (uses.get(word)?.passages ?? 0) > 0);
-  if (!used.length) return null;
-  const weight = ({ word, slips }: { word: string; slips: number }) => {
-    const use = uses.get(word)!;
-    return (
-      Math.log(1 + use.passages) + 2 * Math.log(1 + use.beside) - 4 * slips
-    );
+): { word: string; sure: boolean } | null {
+  const ranked = near
+    .flatMap(({ word, slips }) => {
+      const use = uses.get(word);
+      return use?.passages
+        ? [
+            {
+              word,
+              slips,
+              beside: use.beside,
+              weight:
+                Math.log(1 + use.passages) +
+                2 * Math.log(1 + use.beside) -
+                WORTH_OF_A_MISTAKE * slips,
+            },
+          ]
+        : [];
+    })
+    .sort((one, two) => two.weight - one.weight);
+  const [best] = ranked;
+  if (!best) return null;
+  const next = ranked.find(({ word }) => !sameRoot(word, best.word));
+  return {
+    word: best.word,
+    sure:
+      best.slips <= PLAIN_MISTAKES(written.length) ||
+      (best.beside > 0 && best.weight - (next?.weight ?? 0) >= CLEARLY),
   };
-  return used.reduce((best, each) =>
-    weight(each) > weight(best) ? each : best,
-  ).word;
+}
+
+/**
+ * The word of a dictionary one likely mistake away. A dictionary does not say
+ * which word is used more: it is sure only when no other is as near.
+ */
+function inDictionary(
+  word: string,
+  has: (word: string) => boolean,
+): { word: string; sure: boolean } | null {
+  const found = oneMistakeAway(word)
+    .filter(([other]) => other.length > 3 && has(other))
+    .sort((one, two) => one[1] - two[1]);
+  const [best] = found;
+  if (!best) return null;
+  return {
+    word: best[0],
+    sure: found.every(
+      ([other, cost]) => cost > best[1] || sameRoot(other, best[0]),
+    ),
+  };
 }
 
 const replaceWords = (
@@ -322,7 +379,7 @@ export async function understandQuery(
   const { vocabulary } = reading;
   const words = queryWordsOf(query);
   const open = words.filter(
-    ({ word, exact }) => !exact && slipsForgiven(word.length) > 0,
+    ({ word, exact }) => !exact && mostMistakes(word.length) > 0,
   );
   const formsOf = new Map(
     open.map(({ word }) => [word, vocabulary.formsOf(word)] as const),
@@ -356,7 +413,20 @@ export async function understandQuery(
     };
 
   const near = new Map([
-    ...missing.map(({ word }) => [word, vocabulary.near(word)] as const),
+    ...missing.map(
+      ({ word }) =>
+        [
+          word,
+          [
+            ...vocabulary.near(word),
+            // Left halfway: "inscrip".
+            ...vocabulary.startingWith(word).map((whole) => ({
+              word: whole,
+              slips: unfinished(word.length, whole.length),
+            })),
+          ],
+        ] as const,
+    ),
     ...doubtful.map(
       ({ word }) =>
         [
@@ -365,7 +435,7 @@ export async function understandQuery(
             .near(word)
             .filter(
               (other) =>
-                other.slips === 1 &&
+                other.slips <= 1 &&
                 !sameRoot(word, other.word) &&
                 reading.isRealWord(other.word),
             ),
@@ -375,7 +445,7 @@ export async function understandQuery(
   const apart = new Map(
     missing.map(({ word }) => [word, vocabulary.apart(word)] as const),
   );
-  const beside = words
+  const known = words
     .filter((each) => !missing.includes(each) && each.word.length > 3)
     .map(({ word }) => word);
   const candidates = [
@@ -387,11 +457,38 @@ export async function understandQuery(
       ...[...apart.values()].flatMap((parts) => parts ?? []),
     ]),
   ];
-  const uses = candidates.length
-    ? await reading.usesOf(candidates, beside)
+  let uses = candidates.length
+    ? await reading.usesOf(candidates, known)
     : new Map<string, WordUse>();
+  // Several words badly written say what each other is: those that are plain
+  // go first, and with none, what each one may be.
+  const plain = missing.flatMap(({ word }) => {
+    const best = bestNear(word, near.get(word)!, uses);
+    return best?.sure ? [best.word] : [];
+  });
+  if (missing.length > 1 && plain.length < missing.length) {
+    const others = plain.length
+      ? plain
+      : missing.flatMap(({ word }) =>
+          near
+            .get(word)!
+            .filter((other) => uses.has(other.word))
+            .slice(0, MOST_GUESSED)
+            .map((other) => other.word),
+        );
+    for (const { word } of missing) {
+      const own = near.get(word)!.map((other) => other.word);
+      const beside = others.filter((other) => !own.includes(other));
+      if (own.some((other) => plain.includes(other)) || !beside.length)
+        continue;
+      uses = new Map([
+        ...uses,
+        ...(await reading.usesOf(own, [...known, ...beside])),
+      ]);
+    }
+  }
   const unusual = doubtful.flatMap((each) => {
-    const nearest = bestNear(near.get(each.word)!, uses);
+    const nearest = bestNear(each.word, near.get(each.word)!, uses)?.word;
     return nearest &&
       uses.get(nearest)!.passages >=
         MUCH_MORE_USED * (uses.get(each.word)?.passages ?? 0)
@@ -399,14 +496,23 @@ export async function understandQuery(
       : [];
   });
   const found = missing.flatMap((each) => {
-    const nearest = bestNear(near.get(each.word)!, uses);
+    const real = reading.isRealWord(each.word);
+    const other = reading.ofTheQuestion;
+    if (other && !real) {
+      const meant = inDictionary(each.word, other);
+      if (meant) return [{ ...each, to: [meant.word], real: !meant.sure }];
+    }
+    const nearest = bestNear(each.word, near.get(each.word)!, uses);
     const parts = apart.get(each.word);
-    const to = nearest
-      ? [nearest]
-      : parts?.every((part) => (uses.get(part)?.passages ?? 0) > 0)
-        ? parts
-        : null;
-    return to ? [{ ...each, to, real: reading.isRealWord(each.word) }] : [];
+    if (
+      !nearest?.sure &&
+      parts?.every((part) => (uses.get(part)?.passages ?? 0) > 0)
+    )
+      return [{ ...each, to: parts, real }];
+    // What is not sure is offered, and what was written is searched.
+    return nearest
+      ? [{ ...each, to: [nearest.word], real: real || !nearest.sure }]
+      : [];
   });
   found.push(...unusual);
   if (!found.length)

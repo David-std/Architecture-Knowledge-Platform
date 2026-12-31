@@ -4760,4 +4760,5 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "There are required documents of this base that did not fit in the context agents receive.",
   "Recuperar «{0}»": "Bring back “{0}”",
   "Proponer recuperarlo": "Propose bringing it back",
+  "Preguntar tal cual": "Ask exactly that",
 };

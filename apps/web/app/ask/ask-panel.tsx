@@ -202,13 +202,21 @@ export function AskPanel({
 
   async function submit(
     event: React.SyntheticEvent,
-    chosen: { mode?: AnswerMode; reviewedOnly?: boolean } = {},
+    chosen: {
+      mode?: AnswerMode;
+      reviewedOnly?: boolean;
+      /** Another question instead of the one in the box. */
+      question?: string;
+      /** Without correcting any word. */
+      exactly?: boolean;
+    } = {},
   ) {
     event.preventDefault();
     const chosenMode = chosen.mode ?? mode;
     const onlyReviewed = chosen.reviewedOnly ?? reviewedOnly;
-    const query = question.trim();
+    const query = (chosen.question ?? question).trim();
     if (!query || pending) return;
+    if (chosen.question) setQuestion(query);
     setPending(true);
     setElapsed(0);
     setResult(null);
@@ -232,6 +240,7 @@ export function AskPanel({
       reviewedOnly: onlyReviewed,
       ...(asOfDate ? { asOfDate } : {}),
       mode: chosenMode,
+      ...(chosen.exactly ? { exactWords: true } : {}),
     };
     // The address keeps the question: leaving, reloading or sharing the
     // window with another page does not lose what is being written.
@@ -298,7 +307,35 @@ export function AskPanel({
             <AskedWith asked={asked} result={result} />
             {result.understood?.corrections.length ? (
               <p className="muted">
-                {t`Se entendió: ${result.understood.query}`}
+                {t`Se entendió: ${result.understood.query}`}{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={(event) =>
+                    void submit(event, {
+                      question: asked.question,
+                      exactly: true,
+                    })
+                  }
+                >
+                  {t("Preguntar tal cual")}
+                </button>
+              </p>
+            ) : null}
+            {result.understood?.suggestion ? (
+              <p>
+                {t("Quizá quisiste decir")}{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={(event) =>
+                    void submit(event, {
+                      question: result.understood!.suggestion!.query,
+                    })
+                  }
+                >
+                  {result.understood.suggestion.query}
+                </button>
               </p>
             ) : null}
             <div className={sources.length ? "columns ask-columns" : undefined}>
