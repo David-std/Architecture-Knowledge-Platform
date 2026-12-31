@@ -50,6 +50,7 @@ knowledge/
   log.md                 what was done and when
 outputs/                 what is delivered, one valid version of each
 conversations/           whole conversations someone chose to share
+archive/                 earlier versions that Git does not have, never emptied
 work/                    drafts, out of Git
 .agents/skills/          the commands
 ```

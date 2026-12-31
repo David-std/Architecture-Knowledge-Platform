@@ -5,11 +5,19 @@ description: Reorganizes a project that was kept another way, or whose aim chang
 
 # Reorganize the project
 
-Nothing is moved until the person has accepted the plan.
+Nothing is moved until the person has accepted the plan. Nothing is deleted at all.
 
 1. **A way back.** With Git, everything committed. Without it, offer to start it, or ask for a copy outside the folder.
-2. **What there is.** List folders by what they are for, not file by file: originals, valid deliverables, earlier versions, scripts, scratch, other people's code. For each deliverable find the valid version, by its date, by what the last notes say and by its content. If it is not clear, ask: do not guess.
-3. **What it is for now.** If the aim changed, write the new one in two sentences and ask. It goes to `AGENTS.md`, and the change to `knowledge/decisions/`.
-4. **The plan.** Write `work/reshape.md` with a table: from, to, why. Earlier versions go to `work/archive/`, not to the bin. Rules and decisions scattered in old notes go to `AGENTS.md` and `knowledge/decisions/`; the last situation, to `STATE.md`. Say what you leave where it is: code that others build, and folders a tool expects.
-5. **Do it in parts** once accepted: move, correct the links and the paths in scripts, check that it opens and runs, and go on.
-6. Count the files before and after. Say the difference, and note it in the log.
+2. **What there is.** List folders by what they are for, not file by file: originals, valid deliverables, earlier versions, scripts, scratch, other people's code. Keep the path and the checksum (SHA-256) of every file in `archive/reshape-<date>-before.csv`.
+3. **What is valid.** For each deliverable find the valid version by its content, by its date and by what the last notes say; a name such as `final` proves nothing. If it is not clear, ask.
+4. **What it is for now.** Read the aim in the documents, or ask for it if it changed. It goes to `AGENTS.md` in two sentences, with the rules that are still followed.
+5. **The plan.** Write `archive/reshape-<date>.md` with a table: from, to, why. Show it and wait.
+   - Earlier versions go to `archive/`, never to `work/`, which can be emptied and is not in Git.
+   - Originals go to `knowledge/sources/` with the name they came with. Only what is made here is renamed.
+   - What was already decided, in minutes or old notes, becomes a decision with the date it was taken, `status: accepted` and a link to where it says so. If that does not say who decided, or what it costs, write that it does not say. What was only proposed stays `proposed`.
+   - An original that a later decision made out of date is not corrected: the decision says which part no longer holds.
+   - When two documents disagree and nothing settles it, keep both and put the question in `STATE.md`, under "To ask the person".
+   - Say what you leave where it is: code that others build, and folders a tool or a script expects.
+6. **Do it in parts** once accepted: move, correct the links and the paths in scripts, check that it opens and runs, and go on. If the person accepted beforehand, do not decide for them what is in doubt: leave it where it is and ask.
+7. **Prove it.** Every checksum of the first list has to be somewhere in the project. List the files that are missing, and those changed on purpose with the reason. A count of files is not enough.
+8. Write `STATE.md`, with the date of the last thing that is known if it is old, and an entry in the log.

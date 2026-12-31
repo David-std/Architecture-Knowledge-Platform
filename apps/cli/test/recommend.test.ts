@@ -272,6 +272,37 @@ describe("what is read of a folder", { timeout: 60_000 }, () => {
     expect(scaffoldText(up)).toContain("  .agents/skills/\n");
   });
 
+  it("keeps earlier versions where nobody empties them and Git sees them", async () => {
+    const made = await run("init", folder, "--method", "folder");
+    git("init", "-q");
+    write("archive/plan-v1.md", "one");
+    write("work/plan-v1.md", "one");
+    const seen = git("status", "--porcelain", "-uall").toString();
+    expect(seen).toContain("archive/plan-v1.md");
+    expect(seen).not.toContain("work/plan-v1.md");
+
+    const read = (file: string) =>
+      readFileSync(path.join(folder, file), "utf8");
+    const reshape = read(".agents/skills/reshape/SKILL.md");
+    expect(reshape).toContain("Earlier versions go to `archive/`");
+    expect(reshape).toContain("checksum");
+    // No command sends something to keep to the place that can be emptied.
+    for (const file of made.created as string[])
+      if (file.endsWith(".md")) expect(read(file)).not.toMatch(/work\/\w/u);
+
+    // What is put away in its place is no longer disorder.
+    for (const version of [1, 2, 3]) write(`archive/plan_v${version}.md`, "x");
+    expect(readFacts(folder).versions).toBe(0);
+    for (const version of [1, 2, 3]) write(`plan_v${version}.md`, "x");
+    expect(readFacts(folder).versions).toBe(3);
+
+    // The method says what each place it creates is for.
+    const method = read("knowledge/METHOD.md");
+    for (const place of made.created as string[])
+      if (place.endsWith("/.gitkeep") && !place.includes("wiki"))
+        expect(method).toContain(`\`${place.replace(".gitkeep", "")}\``);
+  });
+
   it("also prepares it for assistants that look elsewhere", async () => {
     const made = await run(
       ...["init", folder, "--method", "direct"],

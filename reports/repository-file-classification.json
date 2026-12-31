@@ -1467,6 +1467,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/templates/direct/archive/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/templates/direct/conversations/.gitkeep",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

@@ -169,12 +169,16 @@ export function readFacts(folder: string): Facts {
     folder,
     ...["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
   );
-  const files =
+  const all =
     listed === null
       ? walk(folder)
       : [...new Set(listed.split("\0").filter(Boolean))].filter(
           (file) => !file.split("/").some((part) => SKIPPED.has(part)),
         );
+  // Where the method keeps drafts and earlier versions is in order already.
+  const files = all.includes("knowledge/METHOD.md")
+    ? all.filter((file) => !/^(?:archive|work)\//u.test(file))
+    : all;
   const texts = files
     .filter((file) => TEXT.has(extension(file)))
     .map((file) => ({ file, size: sizeOf(path.join(folder, file)) }))
