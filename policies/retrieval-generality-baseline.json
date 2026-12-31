@@ -455,7 +455,12 @@
     ],
     "packages/retrieval/src/query-words.ts": [
       "\" \"",
+      "\"./common-words.js\"",
+      "\"./misspelling.js\"",
+      "\"./words-by-length.js\"",
       "\"./words.js\"",
+      "\"en\"",
+      "\"es\"",
       "/\"[^\"]+\"|“[^”]+”|«[^»]+»|`[^`]+`/gu",
       "/[\\p{L}\\p{N}]+(?:[_./\\\\:@#-]+[\\p{L}\\p{N}]+)*(?:[_\\\\:@#]+[\\p{L}\\p{N}]+|\\([^)]*\\)|[_./\\\\:@#-]+[\\p{L}\\p{N}]*\\p{N}[\\p{L}\\p{N}]*)/gu",
       "/\\p{Ll}\\p{Lu}/u",
@@ -467,6 +472,7 @@
       "/^\\p{Lu}/u",
       "/^\\p{L}+$/u",
       "`${",
+      "} ${",
       "}${",
       "}`"
     ],
@@ -615,6 +621,43 @@
       "\"es\"",
       "\"nspell\"",
       "/[^\\p{L}]/u"
+    ],
+    "packages/retrieval/src/misspelling.ts": [
+      "\"\"",
+      "\"abcdefghijklmnopqrstuvwxyz\"",
+      "\"aeiou\"",
+      "\"asdfghjkl\"",
+      "\"bv\"",
+      "\"ckq\"",
+      "\"gj\"",
+      "\"h\"",
+      "\"iy\"",
+      "\"mn\"",
+      "\"qwertyuiop\"",
+      "\"szc\"",
+      "\"wu\"",
+      "\"xs\"",
+      "\"zxcvbnm\""
+    ],
+    "packages/retrieval/src/common-words.ts": [
+      "\"./lexicon.js\"",
+      "\"./local-semantic-embedding.js\"",
+      "\"./misspelling.js\"",
+      "\"./words-by-length.js\"",
+      "\"./words.js\"",
+      "\"/\"",
+      "\"@huggingface/transformers\"",
+      "\"en\"",
+      "\"es\"",
+      "\"node:fs/promises\"",
+      "\"node:path\"",
+      "\"tokenizer.json\"",
+      "\"utf8\"",
+      "/^▁\\p{Script=Latin}{3,}$/u"
+    ],
+    "packages/retrieval/src/words-by-length.ts": [
+      "\"./misspelling.js\"",
+      "/^\\p{L}+$/u"
     ]
   }
 }
