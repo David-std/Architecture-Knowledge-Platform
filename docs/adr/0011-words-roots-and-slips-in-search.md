@@ -52,6 +52,22 @@ Without slips the good engines are within three points of one another. With slip
 
 15. **A question is also asked in the language of the documents.** Telling two languages apart needs no model: the share of the words that only one of the two dictionaries has says it, for a question and for the words of an index. A small translator (OPUS-MT) runs here when the question is in neither of theirs. Joined by turns with the original, half of the places went to words that match by chance; so each way of asking has a say as large as its share in the languages of the documents. How much the documents use its words, to several powers, was compared and does no better, and would take places from another wording in the same language only for using rarer words. The question as it was asked is what decides whether a passage answers it.
 
+16. **There is no fixed number of mistakes** (2026-12-31; it replaces the limits of point 4). Each mistake costs what it is worth: two letters swapped, a key beside, a letter doubled or one that sounds the same cost less than any other. A word is taken for the one with the least cost and the most use beside the other words of the question, which are read first when they are plain. Words with a space in the middle are put together, and those left halfway are finished. What is not clearly the likeliest is offered and not applied.
+17. **A question is read in its own language.** A mistake in Spanish over documents in English was taken for an English word. How common each word is comes from the vocabulary of the E5 model, which is here already, kept to the words of the two dictionaries. The likelier language of the whole question is the one it is read in; when both are near, the other reading is offered. Without that model, only the words of the documents correct.
+
+Words understood by their root, in per cent, over 1,854 random searches of two to four loose words kept apart from the 1,296 used to tune, with documents in one language. "Offered" counts what is only proposed. Before is what the limits of point 4 gave on the ones to tune:
+
+| Damage to each search             | Same language, applied / with offered | The other language, applied / with offered |
+| --------------------------------- | ------------------------------------- | ------------------------------------------ |
+| None                              | 100 / 100                             | 99 / 99                                    |
+| One mistake in every word         | 85 / 91                               | 74 / 81 (35 / 43 before)                   |
+| Two mistakes in every word        | 62 / 78                               | 48 / 54 (21 / 29 before)                   |
+| Three mistakes in every word      | 40 / 63                               | 25 / 35 (13 / 19 before)                   |
+| A space inside a word             | 90 / 90 (71 / 74 before)              | 86 / 86 (66 / 66 before)                   |
+| Up to two, and a word of nonsense | 79 / 87                               | 75 / 81 (57 / 61 before)                   |
+
+It takes between 10 and 80 ms.
+
 ## Consequences
 
 - The translator takes about half a second and, with one way loaded, some 300 MB of memory.

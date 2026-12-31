@@ -10,7 +10,7 @@ import {
   MULTILINGUAL_E5_SMALL_REVISION,
   resolveLocalSemanticCacheDir,
 } from "./local-semantic-embedding.js";
-import { mostMistakes, oneMistakeAway } from "./misspelling.js";
+import { mostMistakes, oneMistakeAway, unfinished } from "./misspelling.js";
 import { foldWord } from "./words.js";
 import { WordsByLength } from "./words-by-length.js";
 
@@ -65,6 +65,12 @@ export class LanguageWords {
       for (const [word, slips] of oneMistakeAway(typed))
         if (word.length > 3 && !found.has(word) && this.has(word))
           found.set(word, slips);
+      // Left halfway: "inscrip".
+      for (const word of this.common.keys())
+        if (word.length > typed.length && word.startsWith(typed)) {
+          const cost = unfinished(typed.length, word.length);
+          if (cost < (found.get(word) ?? Infinity)) found.set(word, cost);
+        }
     }
     return [...found]
       .map(([word, slips]) => ({

@@ -131,6 +131,14 @@ describe("the words of a question", () => {
       ...readingOf(["The police of the city", "A cobra"]),
       languages: { words, ofTheDocuments: ["en"] },
     });
+    expect(
+      (
+        await understandQuery("poli de cobro", {
+          ...readingOf(["The police of the city", "A cobra"]),
+          languages: { words, ofTheDocuments: ["en"] },
+        })
+      ).query,
+    ).toBe("política de cobro");
     // With its accent, for whoever translates it. A figure is not touched.
     expect(read.query).toBe("la política de cobr0s pagos");
   });

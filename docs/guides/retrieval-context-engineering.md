@@ -81,7 +81,7 @@ A question is searched as it is meant ([ADR 0011](../adr/0011-words-roots-and-sl
 
 - **Accents and capitals** make no difference.
 - **Forms of a word.** "contratos" finds "contrato" and "contratado", and not "contraste": the words of the base that share its root are looked for, in Spanish and English.
-- **Slips.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the nearest one of the documents: "poltica" searches "política". A real word is never changed; at most another is offered.
+- **Mistakes.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the likeliest one: by how common its mistakes are, how much it is used, and the rest of the question. There is no fixed number of mistakes. "doamien dirven" searches "domain driven". A question in a language that no document is in is corrected in its own. What is not clearly the likeliest is only offered, and a real word is never changed.
 - **What is left as it is.** A phrase between quotes, an identifier, code, and anything with a figure. With `exactWords: true` everything is.
 
 Search, Context and Answer return `understood`, with the question as it was asked and as it was searched, each word that was corrected, and other questions it could have been. The console says it above the results, with a link to search exactly what was written.

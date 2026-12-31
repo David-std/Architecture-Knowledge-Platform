@@ -8112,6 +8112,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/common-words.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/community.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8413,6 +8418,11 @@
     },
     {
       "path": "packages/retrieval/src/table-row-projection.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/words-by-length.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },

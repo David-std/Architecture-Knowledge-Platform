@@ -7,6 +7,7 @@ import {
   planQuery,
   type PassageReader,
   type QueryTransformerPort,
+  loadKnownLanguages,
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
@@ -108,6 +109,8 @@ export async function warmUpRetrievalModels(
         `generations:${error instanceof Error ? error.message : "unknown"}`,
       );
     }
+  // It comes with the model that was loaded above.
+  await loadKnownLanguages();
   let crossEncoder = false;
   if (options.crossEncoder?.load) {
     try {

@@ -727,7 +727,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         query: z.string().trim().min(1).max(2000),
         alsoAs: OtherPhrasings,
         exactWords: SearchRequest.shape.exactWords.describe(
-          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is corrected and the answer says so in understood: tell the person.",
+          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is taken for the likeliest one, in the language of the question, and the answer says so in understood: tell the person. With understood.suggestion it is not sure: if the answer does not fit, ask the person whether that is what they meant.",
         ),
         language: z
           .enum(["en", "es"])
@@ -1055,7 +1055,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           "Read the approved knowledge as it stood at this ISO 8601 time or managed Git commit; hits then cite that revision.",
         ),
         exactWords: SearchRequest.shape.exactWords.describe(
-          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is corrected and the response says so in understood: tell the person.",
+          "Search the words exactly as typed. By default a word that is neither in the documents nor in a dictionary is taken for the likeliest one, in the language of the question, and the response says so in understood: tell the person. With understood.suggestion it is not sure: if what was found does not fit, ask the person whether that is what they meant.",
         ),
         view: z
           .enum(["BRIEF", "FULL"])
