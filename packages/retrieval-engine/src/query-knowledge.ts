@@ -280,24 +280,23 @@ export async function queryKnowledge(
     return [];
   }
 
-  const { projectedEntries, projectedHits, results, textBefore } =
-    await projectFusedHits({
-      db,
-      request: input,
-      options,
-      spaceId,
-      retrievalScope,
-      fusedRanked,
-      fused,
-      fusionTarget,
-      minimumTrust,
-      rawScopes,
-      indexRevisionByVault,
-      truth,
-      graphProvenanceByCandidate,
-      codeCitationsByCandidate,
-      codeSupportByCandidate,
-    });
+  const { projectedEntries, projectedHits, results } = await projectFusedHits({
+    db,
+    request: input,
+    options,
+    spaceId,
+    retrievalScope,
+    fusedRanked,
+    fused,
+    fusionTarget,
+    minimumTrust,
+    rawScopes,
+    indexRevisionByVault,
+    truth,
+    graphProvenanceByCandidate,
+    codeCitationsByCandidate,
+    codeSupportByCandidate,
+  });
   const rerankedHits = await rerankProjectedHits(
     input.query,
     results,
@@ -307,7 +306,6 @@ export async function queryKnowledge(
     [...ways.map(({ query }) => query), ...(input.alsoAs ?? [])].filter(
       (way) => way !== input.query,
     ),
-    textBefore,
   );
   const readyHits = await readerRankedHits(rerankedHits, options);
   options.answerabilityCandidateSink?.(readyHits);

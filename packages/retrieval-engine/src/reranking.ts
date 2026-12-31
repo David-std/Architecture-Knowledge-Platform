@@ -23,8 +23,6 @@ export async function rerankProjectedHits(
   options: RetrievalExecutionOptions,
   /** The question in the language of the documents, or in other words. */
   alsoAs: readonly string[] = [],
-  /** By passage, what comes before it in its document. */
-  textBefore: ReadonlyMap<string, string> = new Map(),
 ): Promise<SearchHit[]> {
   const input = { query };
   const reranker = resolveSearchHitReranker(
@@ -49,7 +47,6 @@ export async function rerankProjectedHits(
         options.crossEncoderRerankMaxCandidates ?? RERANKED_BY_DEFAULT,
         // Each way costs a whole reading.
         alsoAs.slice(0, 1),
-        textBefore,
       )
     : { hits: rerankResult.hits, evaluatedCandidates: 0 };
   if (options.crossEncoderReranker)

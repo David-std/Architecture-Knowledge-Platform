@@ -82,10 +82,6 @@ export class PassageReadings {
 export const READ_CHARACTERS = 450;
 const TITLE_CHARACTERS = 80;
 
-/** A passage as it is read, in one line and without its marks. */
-export const visibleText = (passage: string): string =>
-  markdownVisibleSource(passage).text.replace(/\s+/gu, " ").trim();
-
 /** The stretch of a passage that has most of the question's words. */
 export function readablePart(
   title: string,
@@ -93,7 +89,7 @@ export function readablePart(
   phrasings: readonly string[],
   characters = READ_CHARACTERS,
 ): string {
-  const text = visibleText(passage);
+  const text = markdownVisibleSource(passage).text.replace(/\s+/gu, " ").trim();
   const name = title
     .replace(/\.[a-z0-9]{2,5}$/iu, "")
     .slice(0, TITLE_CHARACTERS);

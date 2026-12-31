@@ -1,7 +1,7 @@
 import type { SearchHit } from "@akp/contracts";
 import { askedForByName } from "./answerability.js";
 import { languageShares, loadDictionaries } from "./lexicon.js";
-import { readablePart, visibleText } from "./passage-reader.js";
+import { readablePart } from "./passage-reader.js";
 import { wordsOf } from "./words.js";
 
 /**
@@ -36,12 +36,6 @@ export const RERANKED_BY_DEFAULT = 30;
  */
 export const RERANKED_CHARACTERS = 2_400;
 /**
- * How much of what comes before a passage is read with it. A passage in the
- * middle of a chapter often does not say what it is about; with this, the one
- * that answers was the first far more often, without indexing anything again.
- */
-const BEFORE_CHARACTERS = 350;
-/**
  * How much what was read weighs against the place where it was found: with
  * this, being taken for e times as likely to answer is worth the first place
  * against the third or so. The score itself counts and not the place it gives:
@@ -56,14 +50,6 @@ const logOdds = (score: number): number => {
   const inside = Math.min(1 - NEAREST, Math.max(NEAREST, score));
   return Math.log(inside / (1 - inside));
 };
-
-function endOf(text: string): string {
-  const whole = visibleText(text);
-  if (whole.length <= BEFORE_CHARACTERS) return whole;
-  const from = whole.length - BEFORE_CHARACTERS;
-  // Not from the middle of a word.
-  return whole.slice(whole.indexOf(" ", from) + 1 || from);
-}
 
 /** The wording to read each passage with: the first that is in its language. */
 async function wayForEach(
@@ -111,7 +97,6 @@ export async function rerankBoundedHitsWithCrossEncoder(
   scorer: BoundedCrossEncoderPort,
   maxCandidates = RERANKED_BY_DEFAULT,
   alsoAs: readonly string[] = [],
-  textBefore: ReadonlyMap<string, string> = new Map(),
 ): Promise<BoundedCrossEncoderRerankResult> {
   if (
     !Number.isSafeInteger(maxCandidates) ||
@@ -130,20 +115,11 @@ export async function rerankBoundedHitsWithCrossEncoder(
   const named = all.map((hit) => askedForByName(hit, query));
   const candidates = all.filter((_, index) => !named[index]);
   try {
-    // Never send whole vaults or parent context to a reranker: of the same
-    // document, and with the same permissions, the few words before.
+    // Never send whole vaults or parent context to a reranker.
     const ways = [...new Set([query, ...alsoAs])];
-    const passages = candidates.map((hit) => {
-      const before = hit.unitId ? textBefore.get(hit.unitId) : undefined;
-      return before
-        ? readablePart(
-            hit.title,
-            `${endOf(before)} ${hit.excerpt}`,
-            ways,
-            RERANKED_CHARACTERS + BEFORE_CHARACTERS,
-          )
-        : readablePart(hit.title, hit.excerpt, ways, RERANKED_CHARACTERS);
-    });
+    const passages = candidates.map((hit) =>
+      readablePart(hit.title, hit.excerpt, ways, RERANKED_CHARACTERS),
+    );
     const wayOf = await wayForEach(ways, passages);
     const scores = new Array<number>(candidates.length);
     for (const way of ways) {

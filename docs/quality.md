@@ -188,7 +188,7 @@ The rules alone still fall for about half of the traps written to deceive them: 
 | Main point, questions in English           |     83% |  97% |
 | Seconds of a search, half of them below    |     2.8 |  6.1 |
 
-The main point and the whole answer were judged blind by four readers with a key written before. The passage was already among the first hundred for 94% of the questions in both languages: what failed was its place. A hundred passages instead of thirty, or both wordings of the question for each, cost two or three times as much and gained nothing clear; shorter stretches of each passage lost Spanish questions. Two smaller models were tried: one was four times as fast and did not improve the order, and the other fell between both.
+The main point and the whole answer were judged blind by four readers with a key written before. The passage was already among the first hundred for 94% of the questions in both languages: what failed was its place. A hundred passages instead of thirty, or both wordings of the question for each, cost two or three times as much and gained nothing clear; shorter stretches of each passage lost Spanish questions. Two smaller models were tried: one was four times as fast and did not improve the order, and the other fell between both. Giving each passage with the end of the one before it seemed to help by the place of the passage a question came from (first for 40 instead of 32), and read blind it did not: the main point among the first five for 54 of 67 questions instead of 55, in 1.7 seconds more. It was left out.
 
 ### Answers with citations
 

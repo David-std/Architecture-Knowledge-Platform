@@ -394,11 +394,5 @@ export async function projectFusedHits(input: {
         .map((item) => projectedByFusionId?.get(item.id))
         .filter((hit): hit is SearchHit => hit !== undefined)
     : projectedHits;
-  /** What comes before each passage in its document, for a model to place it. */
-  const textBefore = new Map(
-    selectedUnits.flatMap((row) =>
-      row.body_before ? [[String(row.id), String(row.body_before)]] : [],
-    ),
-  );
-  return { projectedEntries, projectedHits, results, textBefore };
+  return { projectedEntries, projectedHits, results };
 }
