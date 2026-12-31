@@ -165,7 +165,8 @@ describe("supersession derived from canonical relations", () => {
           );
           expect(await lifecycle("TRAVEL-V1")).toEqual({
             lifecycle: state,
-            unit_lifecycles: [state],
+            // One that is out has no passages for a search to find.
+            unit_lifecycles: state === "ACTIVE" ? ["ACTIVE"] : [],
           });
         }
       } finally {
