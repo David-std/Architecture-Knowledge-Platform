@@ -40,6 +40,7 @@ services:
     restart: "no"
 
   api:
+    restart: unless-stopped
     build:
       context: .
       target: api
@@ -169,6 +170,7 @@ services:
     restart: unless-stopped
 
   mcp:
+    restart: unless-stopped
     build:
       context: .
       target: mcp
@@ -179,6 +181,7 @@ services:
       AKP_API_URL: http://api:8080
 
   web:
+    restart: unless-stopped
     build:
       context: .
       target: web

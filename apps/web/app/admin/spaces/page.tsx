@@ -212,6 +212,11 @@ export default async function SpacesPage({
             )}
           </div>
           <div className="box tree">
+            {organization.spaces.length ? null : (
+              <p className="tree-none">
+                {t("Todavía no tiene ningún espacio.")}
+              </p>
+            )}
             {organization.spaces.map((space) => {
               const id = space.id;
               const vaults = response.vaults.filter(

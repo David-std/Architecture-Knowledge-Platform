@@ -1065,7 +1065,12 @@ export function registerAnswerRoutes(
             evidence: [],
             next: "Take it with akp_next_model_task (POST /v1/model-tasks/next), answer it with akp_answer_model_task, and ask the same question again.",
           });
-        return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
+        return reply.code(503).send({
+          code:
+            (error as Error).message === "MODEL_LIMIT_REACHED"
+              ? "MODEL_LIMIT_REACHED"
+              : "ANSWER_WRITER_UNAVAILABLE",
+        });
       }
       const { citations, observation } = attempt;
 

@@ -557,7 +557,10 @@ export function unrestrictedSpaceIdsForPermission(
   );
 }
 
-function hasPrincipalAction(actor: Actor | null, action: string): boolean {
+export function hasPrincipalAction(
+  actor: Actor | null,
+  action: string,
+): boolean {
   return Boolean(
     actor &&
     (actor.principalAllowedActions.includes("*") ||
@@ -851,11 +854,19 @@ export function agentProcessRouteAction(
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
+  // What it proposed itself, to correct it; the routes look at whose it is.
+  if (
+    (/^\/v1\/reviews\/[^/]+(?:\/files)?$/.test(requestPath) &&
+      method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+\/(?:revise|submit)$/.test(requestPath) &&
+      method === "POST")
+  ) {
+    return "knowledge:propose";
+  }
   // Issued only on request; the team policy (REVIEW_DECISION) still decides
   // whether the agent may decide, and the review must be in its vault.
   if (
     (requestPath === "/v1/reviews" && method === "GET") ||
-    (/^\/v1\/reviews\/[^/]+$/.test(requestPath) && method === "GET") ||
     (/^\/v1\/reviews\/[^/]+\/decision$/.test(requestPath) && method === "POST")
   ) {
     return "knowledge:review";
@@ -1167,7 +1178,14 @@ export function registerAuthentication(
         request.method,
         requestPath,
       );
-      if (!requiredAction || !hasPrincipalAction(actor, requiredAction)) {
+      const allowed =
+        requiredAction &&
+        (hasPrincipalAction(actor, requiredAction) ||
+          // Whoever reviews reads each proposal too.
+          (request.method === "GET" &&
+            /^\/v1\/reviews\/[^/]+$/.test(requestPath) &&
+            hasPrincipalAction(actor, "knowledge:review")));
+      if (!allowed) {
         await reply.code(403).send({
           code: "PRINCIPAL_ROUTE_DENIED",
           ...(requiredAction ? { action: requiredAction } : {}),

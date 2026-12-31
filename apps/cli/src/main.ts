@@ -588,10 +588,21 @@ const baseIds = (options: { vaultId?: string[]; base?: string }) =>
   isBaseId(options.base)
     ? [...(options.vaultId ?? []), options.base!]
     : options.vaultId;
-const baseSelectors = (options: { vault?: string[]; base?: string }) =>
-  options.base && !isBaseId(options.base)
-    ? [...(options.vault ?? []), options.base]
-    : options.vault;
+const baseSelectors = (options: {
+  vaultId?: string[];
+  vault?: string[];
+  base?: string;
+}) => {
+  if (options.base && !isBaseId(options.base))
+    return [...(options.vault ?? []), options.base];
+  if (options.base || options.vault?.length || options.vaultId?.length)
+    return options.vault;
+  // None was said: the usual one, as the rest of the commands do.
+  const usual =
+    process.env.AKP_BASE?.trim() ||
+    storeFor(program.opts<GlobalOptions>()).current().base;
+  return usual ? [usual] : undefined;
+};
 
 program
   .command("search")

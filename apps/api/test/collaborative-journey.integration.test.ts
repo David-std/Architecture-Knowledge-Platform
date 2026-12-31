@@ -650,6 +650,47 @@ describe("collaborative journey", () => {
         code: "PRINCIPAL_ROUTE_DENIED",
       });
     }
+    // It does read what it proposed, whole, to correct it when it is asked to;
+    // and nothing of what its person proposed.
+    const reads = (id: string, what = "") =>
+      app.inject({
+        method: "GET",
+        url: `/v1/reviews/${id}${what}`,
+        headers: agentB.headers,
+      });
+    const own = await reads(promotionBody.reviewId);
+    expect(own.statusCode, own.body).toBe(200);
+    const files = await reads(promotionBody.reviewId, "/files");
+    expect(files.statusCode, files.body).toBe(200);
+    expect(files.json().files[0].content).toContain("random jitter");
+    const byPerson = await app.inject({
+      method: "POST",
+      url: "/v1/proposals",
+      headers: personHeaders,
+      payload: {
+        spaceId,
+        vaultId,
+        summary: "Written by the person",
+        changes: [
+          {
+            path: `knowledge/by-person-${suffix}.md`,
+            content:
+              "---\ntype: claim\nstatus: proposed\nknowledge_layer: project\n---\n# Written by the person\n\nOnly people read it before it is approved.\n",
+          },
+        ],
+      },
+    });
+    expect(byPerson.statusCode, byPerson.body).toBe(201);
+    const { reviewId: notItsOwn } = byPerson.json() as { reviewId: string };
+    for (const what of ["", "/files"])
+      expect((await reads(notItsOwn, what)).statusCode).toBe(404);
+    const taken = await app.inject({
+      method: "POST",
+      url: `/v1/reviews/${notItsOwn}/submit`,
+      headers: agentB.headers,
+      payload: {},
+    });
+    expect([403, 409]).toContain(taken.statusCode);
     const stillPending = await db.pool.query<{ status: string }>(
       "select status from reviews where id=$1",
       [promotionBody.reviewId],

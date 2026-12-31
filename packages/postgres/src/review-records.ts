@@ -849,3 +849,20 @@ export async function insertReviewComment(
   );
   return result.rows[0] as ReviewRow | undefined;
 }
+
+/** Whether an assistant of this person, and not the person, proposed it. */
+export async function wasProposedByAgentOf(
+  db: Postgres,
+  input: {
+    userId: string;
+    authorId: string | null;
+    authorPrincipalId: string | null;
+  },
+): Promise<boolean> {
+  if (input.authorId !== input.userId || !input.authorPrincipalId) return false;
+  const { rowCount } = await db.pool.query(
+    "select 1 from principals where id=$1 and kind='AGENT_PROCESS'",
+    [input.authorPrincipalId],
+  );
+  return Boolean(rowCount);
+}

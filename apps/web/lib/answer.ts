@@ -8,6 +8,8 @@ export type AnswerStatus =
   | "NO_CANDIDATES"
   | "WRITER_REJECTED"
   | "WRITER_UNAVAILABLE"
+  /** The space made all the paid calls it allows itself in a month. */
+  | "LIMIT_REACHED"
   /** This server does not write answers. */
   | "TURNED_OFF"
   | "OVERVIEW_UNAVAILABLE"
@@ -172,6 +174,16 @@ export function answerProblem(
         title: t("Este servidor no redacta respuestas"),
         meaning: t("Quien lo instaló las dejó apagadas."),
         action: t("Puedes leer los pasajes en Buscar."),
+      };
+    case "LIMIT_REACHED":
+      return {
+        title: t("Se alcanzó el límite de este mes"),
+        meaning: t(
+          "Este espacio ya hizo todas las llamadas a modelos de pago que se permite al mes.",
+        ),
+        action: t(
+          "Puedes leer los pasajes en Buscar. Quien administra puede subir el límite en Modelos.",
+        ),
       };
     case "WRITER_UNAVAILABLE":
       return {

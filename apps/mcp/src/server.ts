@@ -473,6 +473,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         "Bootstrap a workspace session with its pinned revision, durable work context, knowledge profile, and authorized context packet.",
       inputSchema: {
         sessionId: z.string().guid(),
+        refresh: z
+          .boolean()
+          .default(false)
+          .describe(
+            "Take the session to what is approved now before reading it: what to do after CONTEXT_REVISION_CHANGED.",
+          ),
         query: z.string().max(4096).optional(),
         intent: QueryIntent.default("WORKFLOW_EXECUTION"),
         packetMode: z
@@ -486,13 +492,17 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           ),
       },
     },
-    async ({ sessionId, ...body }) =>
-      textResult(
-        await api(`/v1/sessions/${encodeURIComponent(sessionId)}/bootstrap`, {
+    async ({ sessionId, refresh, ...body }) => {
+      const session = `/v1/sessions/${encodeURIComponent(sessionId)}`;
+      if (refresh)
+        await api(`${session}/refresh`, { method: "POST", body: "{}" });
+      return textResult(
+        await api(`${session}/bootstrap`, {
           method: "POST",
           body: JSON.stringify(body),
         }),
-      ),
+      );
+    },
   );
 
   server.registerTool(
@@ -1475,7 +1485,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     "akp_validate_draft",
     {
       description:
-        "Read the deterministic validation report and diff for a draft review.",
+        "Read a proposal: its state, what was asked to change, the report of its validation and its difference. An assistant without the review of others reads those that assistants of its person proposed.",
       inputSchema: { reviewId: z.string().guid() },
     },
     async ({ reviewId }) => textResult(await api(`/v1/reviews/${reviewId}`)),

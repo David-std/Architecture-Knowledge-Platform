@@ -572,6 +572,8 @@ export interface HistoryNewsText {
 const plain = (text: string) =>
   text
     .replace(/^---\n[\s\S]*?\n---\n/u, "")
+    // Where the extractor read it from is not part of what it says.
+    .replace(/<!--[\s\S]*?(?:-->|$)/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
 

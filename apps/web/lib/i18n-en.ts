@@ -4773,4 +4773,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Corrector incluido en AKP": "Corrector that comes with AKP",
   "AKP entiende lo mal escrito por los errores más probables y el resto de la pregunta, al momento y sin modelo. Un modelo puede completar solo las palabras que se queden sin entender; tarda algo más en esas búsquedas.":
     "AKP understands what is badly written by its likeliest mistakes and the rest of the question, at once and without a model. A model can fill only the words that nobody understood; those searches take a little longer.",
+  "Todavía no tiene ningún espacio.": "It has no space yet.",
+  "Se alcanzó el límite de este mes": "This month's limit was reached",
+  "Este espacio ya hizo todas las llamadas a modelos de pago que se permite al mes.":
+    "This space already made all the calls to paid models that it allows itself in a month.",
+  "Puedes leer los pasajes en Buscar. Quien administra puede subir el límite en Modelos.":
+    "You can read the passages in Search. Whoever administers can raise the limit in Models.",
 };

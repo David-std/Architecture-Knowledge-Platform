@@ -509,7 +509,13 @@ export function registerOrganizationRoutes(
           { name: space.name },
           space.id,
         );
-        return await reply.code(201).send({ space });
+        return await reply.code(201).send({
+          space,
+          // A credential keeps the spaces it was made with.
+          ...(allowed.actor.authenticationKind === "WEB_SESSION"
+            ? {}
+            : { next: "Sign in again to work in it: akp auth login" }),
+        });
       } catch (error) {
         return refused(reply, error);
       }

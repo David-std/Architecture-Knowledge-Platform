@@ -3013,7 +3013,7 @@ paths:
     get:
       tags: [Knowledge]
       operationId: getDocumentFile
-      x-akp-command: document file
+      x-akp-command: doc file
       x-akp-command-summary: "The whole file of a document, to correct it"
       x-akp-permission: knowledge:propose
       parameters:
@@ -3322,8 +3322,7 @@ paths:
     patch:
       tags: [Connections]
       operationId: changeConnection
-      x-akp-command: agent change
-      x-akp-command-summary: "Change what a connected application may do"
+      x-akp-no-command: Only a person at the console decides it.
       summary: Change what a connected agent of the person may do, at once
       x-akp-permission: authenticated
       requestBody:
@@ -3349,8 +3348,7 @@ paths:
     delete:
       tags: [Connections]
       operationId: revokeConnection
-      x-akp-command: agent revoke
-      x-akp-command-summary: "Disconnect an application at once"
+      x-akp-no-command: Only a person at the console decides it.
       summary: Disconnect an application of the person at once
       x-akp-permission: authenticated
       responses:
@@ -3665,8 +3663,7 @@ paths:
     put:
       tags: [Connections]
       operationId: setSpaceAgentLifetime
-      x-akp-command: space set-agent-lifetime
-      x-akp-command-summary: "Change how long an agent may go without use"
+      x-akp-no-command: Only a person at the console decides it.
       summary: Change that limit (administrator in a Web session)
       x-akp-permission: admin
       requestBody:

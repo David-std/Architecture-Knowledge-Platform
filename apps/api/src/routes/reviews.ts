@@ -36,6 +36,7 @@ import {
   readReviewEvidenceDetails,
   readReviewGraphImpact,
   readReviewInSpaces,
+  wasProposedByAgentOf,
   readReviewPublicationState,
   readReviewTemporalFacts,
   readReviewTemporalHead,
@@ -76,6 +77,7 @@ import {
   actorOf,
   audit,
   hasPathAccess,
+  hasPrincipalAction,
   hasSpaceAccess,
   hasUnrestrictedPathAccess,
   requirePermission,
@@ -635,6 +637,20 @@ async function canAccessReview(
   ) {
     return false;
   }
+  // Without the review of others, it reaches what assistants of its person
+  // proposed, and not what the person wrote.
+  if (
+    actor?.principalKind === "AGENT_PROCESS" &&
+    (permission === "knowledge:propose" ||
+      !hasPrincipalAction(actor, "knowledge:review")) &&
+    !(await wasProposedByAgentOf(db, {
+      userId: actor.id,
+      authorId: review.author_id as string | null,
+      authorPrincipalId: review.author_principal_id as string | null,
+    }))
+  ) {
+    return false;
+  }
   const access = await reviewVaultAccess(db, actor, review, permission);
   if (!access) return false;
   const spaceId = String(review.space_id);
@@ -857,7 +873,8 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         authorPrincipalId: actorOf(request)?.principalId ?? null,
         summary: request.body.summary ?? "knowledge: direct proposal",
         changes,
-        defaultReason: "Direct proposal",
+        // Nobody said why: what it is about, in the words of who sent it.
+        defaultReason: request.body.summary?.trim() ?? "",
         impactManifest: {
           summary: request.body.summary ?? "",
           reviewKinds: [...new Set(reviewKinds as string[])],

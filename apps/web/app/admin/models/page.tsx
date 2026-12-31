@@ -27,21 +27,31 @@ export default async function ModelsPage({
   searchParams: Promise<{ space?: string; role?: string; result?: string }>;
 }) {
   const query = await searchParams;
-  const [{ actor }, { vaults, chosen }] = await Promise.all([
+  const [{ actor }, { vaults, chosen }, mine] = await Promise.all([
     akp<{ actor: { spaceIds: string[]; roles: string[] } | null }>(
       "/v1/auth/session",
     ),
     akpVaults<Vault>(),
+    akpOptional<{
+      organizations: Array<{ spaces: Array<{ id: string; name: string }> }>;
+    }>("/v1/organizations"),
   ]);
+  const named = new Map(
+    (mine?.organizations ?? []).flatMap(({ spaces }) =>
+      spaces.map(({ id, name }) => [id, name] as const),
+    ),
+  );
+  // With none chosen, the one that the menu shows.
+  const shown = vaults.find(({ id }) => id === chosen) ?? vaults[0];
   const spaceIds = actor?.spaceIds ?? [];
   const spaceId = spaceIds.includes(query.space ?? "")
     ? query.space!
-    : (spaceIds.find(
-        (id) => id === vaults.find((vault) => vault.id === chosen)?.space_id,
-      ) ?? spaceIds[0]);
+    : (spaceIds.find((id) => id === shown?.space_id) ?? spaceIds[0]);
   const spaceName = (id: string) => {
     const names = vaults.filter((v) => v.space_id === id).map((v) => v.name);
-    return names.length ? names.join(", ") : t`Espacio ${id.slice(0, 8)}`;
+    return names.length
+      ? names.join(", ")
+      : (named.get(id) ?? t`Espacio ${id.slice(0, 8)}`);
   };
   const administers = await can("admin", spaceId);
   const view =
