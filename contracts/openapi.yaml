@@ -5783,7 +5783,7 @@ paths:
     get:
       tags: [Reviews]
       operationId: getReview
-      x-akp-agent-action: knowledge:review
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review show
       x-akp-command-summary: "One proposal with its text and what it affects"
       x-akp-permission: knowledge:read
@@ -5798,6 +5798,7 @@ paths:
     get:
       tags: [Reviews]
       operationId: getReviewFiles
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review files
       x-akp-command-summary: "The proposed files whole, to correct them"
       x-akp-permission: knowledge:propose
@@ -5817,6 +5818,7 @@ paths:
     post:
       tags: [Reviews]
       operationId: submitReview
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review submit
       x-akp-command-summary: "Send a draft to review"
       x-akp-permission: knowledge:propose
@@ -5832,6 +5834,7 @@ paths:
     post:
       tags: [Reviews]
       operationId: reviseReview
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review revise
       x-akp-command-summary: "Correct a proposal after changes were requested"
       x-akp-permission: knowledge:propose
