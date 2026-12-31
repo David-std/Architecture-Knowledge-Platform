@@ -3357,6 +3357,16 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/lib/form-text.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/web/lib/form-text.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/lib/graph-forces.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"

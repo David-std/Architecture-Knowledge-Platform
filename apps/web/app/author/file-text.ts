@@ -30,7 +30,7 @@ export function withBody({ head, body }: FileParts, next: string): string {
 /** The file as one that no longer holds: it is kept, and not found. */
 export function retired(content: string): string {
   const { head, body } = fileParts(content);
-  const kept = head.replace(/^(?:lifecycle|status):.*\n/gmu, "");
+  const kept = head.replace(/^(?:lifecycle|status):[^\n]*\n/gmu, "");
   return head
     ? `${kept.replace(/\n---[ \t]*\r?\n/u, "\nstatus: ARCHIVED\n---\n")}${body}`
     : `---\nstatus: ARCHIVED\n---\n\n${body}`;

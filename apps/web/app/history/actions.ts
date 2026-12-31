@@ -1,11 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
 import { akp, akpRaw } from "../../lib/api";
+import { formText, formTexts } from "../../lib/form-text";
 import { t } from "../../lib/i18n";
 import { VERDICTS, type HistoryEntry, type Verdict } from "../../lib/history";
 
-const text = (form: FormData, name: string) =>
-  String(form.get(name) ?? "").trim();
+const text = (form: FormData, name: string) => formText(form, name).trim();
 const back = (id: string, said: { notice?: string }) =>
   `/history?${new URLSearchParams({
     ...(id ? { ver: id } : {}),
@@ -101,8 +101,8 @@ export async function writeEntry(
   const { decisions: before = [], ...rest } = JSON.parse(
     text(form, "content") || "{}",
   ) as Partial<HistoryEntry["content"]>;
-  const said = form.getAll("decision").map(String);
-  const whys = form.getAll("why").map(String);
+  const said = formTexts(form, "decision");
+  const whys = formTexts(form, "why");
   const kept = form.getAll("kept").map(String);
   const words = (name: string) => {
     const value = text(form, name);

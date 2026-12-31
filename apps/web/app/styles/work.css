@@ -2172,12 +2172,12 @@ section.lead > h2 {
 .history-propose {
   max-width: 860px;
 }
-.history-propose > header {
+:is(.history-propose, .history-write) > header {
   display: grid;
   gap: 8px;
   margin-bottom: 26px;
 }
-.history-propose > header a {
+:is(.history-propose, .history-write) > header a {
   display: inline-flex;
   gap: 6px;
   align-items: center;

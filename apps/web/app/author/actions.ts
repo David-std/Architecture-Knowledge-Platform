@@ -5,10 +5,11 @@ import { t } from "../../lib/i18n";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { akp } from "../../lib/api";
+import { formText } from "../../lib/form-text";
 import type { AuthorActionState } from "./authoring-types";
 
 function required(formData: FormData, name: string): string {
-  const value = String(formData.get(name) ?? "").trim();
+  const value = formText(formData, name).trim();
   if (!value) throw new Error(`AUTHOR_${name.toUpperCase()}_REQUIRED`);
   return value;
 }

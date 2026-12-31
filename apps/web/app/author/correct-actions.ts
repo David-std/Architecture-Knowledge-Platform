@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { akpRaw } from "../../lib/api";
+import { formText, formTexts } from "../../lib/form-text";
 import { fileParts, retired, withBody } from "./file-text";
 
 export interface CorrectState {
@@ -48,11 +49,11 @@ export async function sendCorrection(
   _before: CorrectState,
   form: FormData,
 ): Promise<CorrectState> {
-  const text = (name: string) => String(form.get(name) ?? "");
+  const text = (name: string) => formText(form, name);
   const reason = text("reason").trim();
   const takeOut = text("what") === "RETIRE";
-  const originals = form.getAll("original").map(String);
-  const bodies = form.getAll("body").map(String);
+  const originals = formTexts(form, "original");
+  const bodies = formTexts(form, "body");
   const changes = form.getAll("path").map((path, index) => {
     const original = originals[index]!;
     return {
@@ -60,7 +61,7 @@ export async function sendCorrection(
       reason,
       content: takeOut
         ? retired(original)
-        : withBody(fileParts(original), bodies[index]!.replace(/\r\n/gu, "\n")),
+        : withBody(fileParts(original), bodies[index]!),
     };
   });
   const returned = text("reviewId");
@@ -72,7 +73,13 @@ export async function sendCorrection(
     const sent = await post(`${url}/submit`, {});
     if (sent.refused) return sent.refused;
   } else {
-    if (changes.every(({ content }, index) => content === originals[index]))
+    if (
+      changes.every(
+        ({ content }, index) =>
+          // What Git gives back has no last line end.
+          content.trimEnd() === originals[index]!.trimEnd(),
+      )
+    )
       return { code: "NOTHING_CHANGED" };
     const made = await post("/v1/proposals", {
       spaceId: text("spaceId"),

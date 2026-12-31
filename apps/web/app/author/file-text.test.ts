@@ -31,5 +31,9 @@ it("takes a document out by saying that it no longer holds", () => {
   expect(out).toContain("id: RULE-1\n");
   expect(out.match(/^status:.*$/gmu)).toEqual(["status: ARCHIVED"]);
   expect(out).toContain("Tres intentos.");
+  // Written on Windows too: two of them would make the file unreadable.
+  expect(
+    retired(file.replaceAll("\n", "\r\n")).match(/^status:/gmu),
+  ).toHaveLength(1);
   expect(retired("Texto")).toBe("---\nstatus: ARCHIVED\n---\n\nTexto");
 });
