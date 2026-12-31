@@ -4601,13 +4601,9 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Compartir con mi equipo": "Share with my team",
   "No se puede deshacer.": "It cannot be undone.",
   "Sí, eliminarla": "Yes, delete it",
-  "Lo aprobado que habla de lo mismo":
-    "What is approved and speaks of the same",
   "No hay nada aprobado que hable de lo mismo":
     "Nothing approved speaks of the same",
-  Elige: "Choose",
   "Dice lo mismo": "It says the same",
-  "La decisión lo reemplaza": "The decision replaces it",
   "No tiene que ver": "It has nothing to do with it",
   "Proponer como política": "Propose as a policy",
   "La tomó la persona": "Taken by the person",
@@ -4658,7 +4654,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "La conversación es demasiado larga.": "The conversation is too long.",
   "Qué consultó en AKP ({0})": "What it asked AKP ({0})",
   "No encontró nada": "It found nothing",
-  "La decisión cambia una parte": "The decision changes a part of it",
   "Cómo debe quedar": "How it should read",
   "Al aprobarse la decisión, este documento deja de estar vigente.":
     "Once the decision is approved, this document is no longer in force.",
@@ -4667,5 +4662,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Llevar a revisión": "Take to review",
   "Por qué se decidió": "Why it was decided",
   "Qué va en la propuesta": "What goes in the proposal",
-  "Cómo queda con lo que propones": "How it stands with what you propose",
+  "Cambia una parte": "It changes a part",
+  "Lo reemplaza": "It replaces it",
+  "Qué pasa con lo ya aprobado": "What happens to what is approved",
+  "La razón": "The reason",
 };

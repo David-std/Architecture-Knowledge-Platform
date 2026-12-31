@@ -2044,7 +2044,6 @@ section.lead > h2 {
 }
 :is(
   .history-decisions,
-  .history-aside,
   .history-export,
   .history-talk,
   .history-consulted,
@@ -2073,15 +2072,11 @@ section.lead > h2 {
 .history-decisions p {
   margin: 0 0 4px;
 }
-.history-why-title {
-  font-weight: 550;
-}
-.history-aside,
 .history-consulted {
   display: grid;
   gap: 14px;
 }
-:is(.history-aside, .history-consulted) li {
+.history-consulted li {
   display: grid;
   gap: 3px;
 }
@@ -2175,7 +2170,7 @@ section.lead > h2 {
 }
 /* Taking decisions to review: which ones, and beside what. */
 .history-propose {
-  max-width: 980px;
+  max-width: 860px;
 }
 .history-propose > header {
   display: grid;
@@ -2220,25 +2215,129 @@ section.lead > h2 {
 }
 .history-beside > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 12px 32px;
-  padding: 18px 0;
+  gap: 10px;
+  padding: 20px 0;
 }
-.history-beside p {
-  margin: 6px 0 0;
+.history-beside h3 {
+  margin: 0;
+  font-size: var(--type-body);
+}
+.history-beside > li > p {
+  max-width: 78ch;
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--type-small);
 }
-.history-beside > li > :last-child {
+.verdicts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.verdicts label {
+  position: relative;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--text-secondary);
+  font-weight: 400;
+  cursor: pointer;
+}
+.verdicts label:hover {
+  color: var(--text);
+}
+.verdicts input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.verdicts label:has(:checked) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--text);
+}
+.verdicts label:has(:checked) svg {
+  color: var(--accent);
+}
+.verdicts label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.verdict-more {
   display: grid;
   gap: 12px;
-  align-content: start;
+  margin-top: 4px;
 }
-.history-beside .field {
+.verdict-more .field,
+.verdict-more p {
   margin: 0;
 }
-.history-beside textarea {
-  min-height: 180px;
+.verdict-more textarea {
+  min-height: 220px;
+}
+/* Why something was decided: the decision, its reason and what was not done. */
+.why {
+  display: grid;
+  gap: 26px;
+}
+.why blockquote {
+  margin: 0;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.why blockquote p {
+  margin: 0;
+  font-size: var(--type-card);
+  line-height: 1.4;
+}
+.why blockquote footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  margin-top: 14px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.why blockquote time::before {
+  content: "·";
+  margin-right: 8px;
+}
+.why h3 {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--type-small);
+}
+.why-aside {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.why-aside li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+}
+.why-aside svg {
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+.why-aside p {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
 }
 .history-propose .form-actions {
   margin-top: 26px;
@@ -2246,9 +2345,6 @@ section.lead > h2 {
 @media (max-width: 760px) {
   .history-bar > form {
     flex: 1 1 100%;
-  }
-  .history-beside > li {
-    grid-template-columns: minmax(0, 1fr);
   }
   .history-decisions > li {
     grid-template-columns: 18px minmax(0, 1fr);

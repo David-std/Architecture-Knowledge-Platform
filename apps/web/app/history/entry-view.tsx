@@ -74,21 +74,43 @@ function Decision({
         icon="help"
         className="button-quiet"
       >
-        <p className="history-why-title">{one.decision}</p>
-        <DocumentText document={readDocument(one.why)} title="" />
-        {one.leftAside.length ? (
-          <section className="drawer-group">
-            <h3>{t("Se dejó de lado")}</h3>
-            <ul className="history-aside">
-              {one.leftAside.map(({ option, why }) => (
-                <li key={option}>
-                  <strong>{option}</strong>
-                  <span>{why}</span>
-                </li>
-              ))}
-            </ul>
+        <div className="why">
+          <blockquote>
+            <p>{one.decision}</p>
+            <footer>
+              <Icon
+                name={one.decidedBy === "PERSON" ? "people" : "agent"}
+                size={16}
+              />
+              {one.decidedBy === "PERSON"
+                ? t("La tomó la persona")
+                : t("La tomó el agente")}
+              <time dateTime={entry.happenedAt}>
+                {dateTimeLabel(entry.happenedAt)}
+              </time>
+            </footer>
+          </blockquote>
+          <section>
+            <h3>{t("La razón")}</h3>
+            <DocumentText document={readDocument(one.why)} title="" />
           </section>
-        ) : null}
+          {one.leftAside.length ? (
+            <section>
+              <h3>{t("Se dejó de lado")}</h3>
+              <ul className="why-aside">
+                {one.leftAside.map(({ option, why }) => (
+                  <li key={option}>
+                    <Icon name="close" size={16} />
+                    <div>
+                      <strong>{option}</strong>
+                      <p>{why}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       </Drawer>
     </li>
   );

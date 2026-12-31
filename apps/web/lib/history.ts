@@ -64,8 +64,8 @@ export interface HistoryConversation extends HistoryConversationSummary {
 export type Verdict = "AGREES" | "AMENDS" | "REPLACES" | "UNRELATED";
 export const VERDICTS = (): Readonly<Record<Verdict, string>> => ({
   AGREES: t("Dice lo mismo"),
-  AMENDS: t("La decisión cambia una parte"),
-  REPLACES: t("La decisión lo reemplaza"),
+  AMENDS: t("Cambia una parte"),
+  REPLACES: t("Lo reemplaza"),
   UNRELATED: t("No tiene que ver"),
 });
 

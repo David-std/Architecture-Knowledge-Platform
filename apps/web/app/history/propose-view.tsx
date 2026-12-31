@@ -91,21 +91,21 @@ export async function ProposeView({
           </section>
           {related.length ? (
             <section aria-labelledby="propose-beside">
-              <h2 id="propose-beside">
-                {t("Lo aprobado que habla de lo mismo")}
-              </h2>
+              <h2 id="propose-beside">{t("Qué pasa con lo ya aprobado")}</h2>
               <ul className="history-beside">
                 {related.map(({ documentId, title, excerpt, body }) => (
                   <li key={documentId}>
-                    <div>
+                    <h3>
                       <Link href={`/documents/${documentId}`} target="_blank">
                         {title}
                       </Link>
-                      <p>{excerpt.slice(0, 220)}</p>
-                    </div>
-                    <div>
-                      <VerdictFields documentId={documentId} body={body} />
-                    </div>
+                    </h3>
+                    <p>{excerpt.slice(0, 260)}</p>
+                    <VerdictFields
+                      documentId={documentId}
+                      title={title}
+                      body={body}
+                    />
                   </li>
                 ))}
               </ul>
