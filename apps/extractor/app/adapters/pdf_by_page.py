@@ -34,7 +34,7 @@ from .pdf_pages import NO_TEXT_LAYER, SCAN_WITH_TEXT_LAYER, TO_BE_READ, page_pla
 
 class PdfByPageAdapter(DocumentIntelligencePort):
     name = "pdf-by-page"
-    version = "1.0"
+    version = "1.1"
 
     def __init__(self, ocr: LocalOcrAdapter) -> None:
         self.ocr = ocr

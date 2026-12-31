@@ -49,6 +49,7 @@ from .office import (
     pptx_slide_parts,
     xlsx_sheets,
 )
+from .pdf_outline import Chapter, outline_chapters, places_of
 from .pdf_pages import page_plans
 from .pdf_text_geometry import locate_units, page_text_lines
 
@@ -61,7 +62,7 @@ _EQUATION = re.compile(
 )
 # Extraction-semantic changes must not overwrite an older derived projection
 # under the same (source, extractor, version, configuration) persistence key.
-DETERMINISTIC_EXTRACTOR_VERSION = "0.3.3"
+DETERMINISTIC_EXTRACTOR_VERSION = "0.3.4"
 
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 
@@ -507,6 +508,36 @@ def artifact_from_text(
     )
 
 
+def _name_chapters(
+    units: _ParsedUnits,
+    chapters: list[Chapter],
+    source_hash: str,
+    source_ref: str,
+) -> None:
+    """Puts the titles of the outline that begin on a page where they are."""
+
+    if not chapters or not units.blocks:
+        return
+    places = places_of(chapters, [item.text or "" for item in units.blocks])
+    # From the last one, so that the places of the others hold.
+    for index, (chapter, at) in reversed(list(enumerate(zip(chapters, places, strict=True)))):
+        heading = ArtifactItem(
+            id=f"page-{chapter.page}-chapter-{index + 1}",
+            kind="heading",
+            text=chapter.title,
+            locator=_new_locator(source_hash, source_ref, kind="heading", page=chapter.page),
+            metadata={"level": chapter.level + 1, "from": "outline"},
+        )
+        following = units.blocks[at].id
+        units.blocks.insert(at, heading)
+        units.headings.insert(0, heading)
+        units.locators.append(heading.locator)
+        if following in units.reading_order:
+            units.reading_order.insert(units.reading_order.index(following), str(heading.id))
+        else:
+            units.reading_order.insert(0, str(heading.id))
+
+
 def extract_pdf_text(
     request: DocumentExtractionRequest,
     *,
@@ -523,6 +554,7 @@ def extract_pdf_text(
     units: list[_ParsedUnits] = []
     pages: list[PageArtifact] = []
     warnings: list[str] = []
+    chapters = outline_chapters(reader)
     for plan, page in zip(page_plans(request.source_path), reader.pages, strict=True):
         number = plan.page
         if seen and number in seen:
@@ -538,6 +570,7 @@ def extract_pdf_text(
                     locators=[item.locator for item in items],
                 )
             )
+            _name_chapters(units[-1], chapters.get(number, []), digest, source_ref)
             continue
         text = plan.text
         if not text.strip():
@@ -566,6 +599,7 @@ def extract_pdf_text(
                 strict=True,
             ):
                 item.locator.page_boxes = boxes
+        _name_chapters(page_units, chapters.get(number, []), digest, source_ref)
         units.append(page_units)
     if warnings and not seen:
         warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
