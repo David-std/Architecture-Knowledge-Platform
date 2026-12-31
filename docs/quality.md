@@ -190,6 +190,8 @@ The rules alone still fall for about half of the traps written to deceive them: 
 
 The main point and the whole answer were judged blind by four readers with a key written before. The passage was already among the first hundred for 94% of the questions in both languages: what failed was its place. A hundred passages instead of thirty, or both wordings of the question for each, cost two or three times as much and gained nothing clear; shorter stretches of each passage lost Spanish questions. Two smaller models were tried: one was four times as fast and did not improve the order, and the other fell between both. Giving each passage with the end of the one before it seemed to help by the place of the passage a question came from (first for 40 instead of 32), and read blind it did not: the main point among the first five for 54 of 67 questions instead of 55, in 1.7 seconds more. It was left out.
 
+**Which model of meaning.** The same questions with bge-m3 (1,024 numbers for each passage) instead of multilingual E5 small (384), the rest alike and 512 passages read blind: the main point among the first five for 62 of 72 instead of 59, the whole answer for 61 instead of 58; four questions gained and one lost. By meaning alone, without words or reordering, the difference is larger: the passage or the one beside among the first five for 66 of 72 instead of 52. A base can choose it in its settings where there is Ollama; it was indexed with a graphics card, 30 passages a second.
+
 ### Answers with citations
 
 With questions about 34 short notes and a key written before any answer, AKP answered 41 of 43 correctly (95%; interval 85% to 99%) and supported nothing false in the 25 that had no answer or set a trap.

@@ -68,6 +68,18 @@ Words understood by their root, in per cent, over 1,854 random searches of two t
 
 It takes between 10 and 80 ms.
 
+A language model was compared for the same work, on 192 damaged searches and 24 right ones that were not used to choose anything:
+
+| Who corrects                                   | Words understood | Right searches left whole | Added time |
+| ---------------------------------------------- | ---------------- | ------------------------- | ---------- |
+| **The likeliest mistakes, as above**           | 65%              | 24 of 24                  | none       |
+| A model of 4B by itself                        | 64%              | 22 of 24                  | 0.2 s      |
+| A model of 9B, given the nearest words         | 73%              | 21 of 24                  | 0.8 s      |
+| The above first, the 4B model for what it left | 70%              | 24 of 24                  | 0.2 s      |
+| The above first, the 9B model for what it left | 72%              | 24 of 24                  | 0.8 s      |
+
+By itself a model spoils searches that were right. Filling what was left it helps, and it takes 3 to 6 GB and a graphics card (2 to 4 s without one), so it is not part of AKP. An assistant that searches already reads what its person meant before it asks.
+
 ## Consequences
 
 - The translator takes about half a second and, with one way loaded, some 300 MB of memory.
