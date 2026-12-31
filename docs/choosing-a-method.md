@@ -17,7 +17,7 @@ Take the first answer that fits.
 1. **Do people of the same project have to see different things, or must every approval be kept with its evidence?** Platform, even if the project is small. If a separate repository or a pull request solves it, go on.
 2. **Do several people and agents work on the same knowledge at once, for months or across several repositories?** Platform.
 3. **Do the tasks cross many documents, or go back to the same ones again and again?** Organized folder.
-4. **None of these?** Direct.
+4. **None of these?** Direct. If everything written is a few short pages, not even that yet.
 
 You do not need the platform when one person or a small team keeps one repository, everyone may see everything and a pull request is enough to agree. Having a lot of code is not a reason by itself: an agent already knows how to search in it.
 
@@ -150,5 +150,15 @@ Others have measured organized folders against searching the originals. The stud
 So an organized folder is worth it for questions that join several documents and are asked often, not for looking up a fact. `akp recommend` takes two figures from there, as a guide: under 13,000 tokens of documents it does not advise organizing them, because reading them whole costs no more than one of those answers; over 200,000, [which a model provider gives](https://www.anthropic.com/engineering/contextual-retrieval) as the most to hand over whole, it says that they do not fit in one reading.
 
 - Karpathy says that the index is enough at a moderate scale, about 100 sources and hundreds of pages. It is his experience, not a limit.
-- Nobody has compared the three methods with the same documents and questions here. That people, permissions and approvals ask for a platform is a judgement, not a measurement.
+  Here, one small trial with an invented shop of 20 short documents, about 2,000 tokens, some of them out of date on purpose. The same large model worked in all of it:
+
+| What was tried                                                                              | A folder with no method | Direct         |
+| ------------------------------------------------------------------------------------------- | ----------------------- | -------------- |
+| Going on with the work: what the third conversation knew, of 12 points, three projects each | 11.5, 11.5 and 12       | 10.5, 11, 11.5 |
+| Answering 20 questions, four of them without an answer                                      | 20                      | 20             |
+| Tokens of the three conversations                                                           | 150,000                 | 171,000        |
+
+So **a project this small needs none of this**: the assistant reads it whole each time and leaves its own notes. The difference in points is too small to mean anything, and the method costs 14% more. `akp recommend` says so. Whether it pays off when the documents do not fit in one reading, or after many conversations, has not been tried. The points were graded without knowing which was which; the questions, by whoever wrote them.
+
+- Nobody has compared the three methods with the same large set of documents here. That people, permissions and approvals ask for a platform is a judgement, not a measurement.
 - AKP has to prove its value [against a plain folder](adr/0004-core-product-scope-and-simplification.md). What has been measured of its search is in [quality](quality.md).

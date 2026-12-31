@@ -99,6 +99,13 @@ describe("the method recommended", () => {
     expect(recommend(long, {}).next.join()).toContain("Divide the index");
   });
 
+  it("does not prepare what an assistant already reads whole", () => {
+    const next = (changed: Partial<Facts>) =>
+      recommend(facts({ instructionWords: null, ...changed }), {}).next[0];
+    expect(next({ tokens: 2_000 })).toContain("Nothing to prepare yet");
+    expect(next({ tokens: 60_000 })).toContain("Prepare it: akp init");
+  });
+
   it("says when the instructions are too long", () => {
     const text = recommendationText(
       recommend(facts({ instructionWords: 4_000 }), {}),

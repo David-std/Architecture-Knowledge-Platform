@@ -296,7 +296,9 @@ export function recommend(facts: Facts, answers: Answers): Recommendation {
   if (method === "DIRECT") {
     if (facts.instructionWords === null)
       next.push(
-        "Prepare it: akp init. It adds the rules for the assistant, a page with the state of the work, decisions and a log.",
+        small(facts)
+          ? "Nothing to prepare yet: an assistant reads all of this each time. When it no longer does, or conversations contradict each other, use akp init."
+          : "Prepare it: akp init. It adds the rules for the assistant, a page with the state of the work, decisions and a log.",
       );
     else if (facts.instructionWords <= LONG_INSTRUCTIONS_WORDS)
       next.push(
