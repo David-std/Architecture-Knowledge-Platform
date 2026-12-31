@@ -2,11 +2,13 @@
 
 Not every project needs AKP. An agent works well when it has the right context: it reads what it needs, plans and works. Use the simplest method that is enough, and move up when you see the signs, not just in case.
 
-| Method                  | What it is                                                                         | When it is enough                                                                        | How the team works         |
-| ----------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------- |
-| **1. Direct**           | `AGENTS.md` and a folder with reference documents                                  | The agent can read what each task needs                                                  | GitHub                     |
-| **2. Organized folder** | Originals, short pages that cite them, an index and a log, all of it Markdown      | The same sources are used many times and have to be related to each other                | GitHub, with pull requests |
-| **3. Platform**         | AKP: search, relations, code maps, permissions, reviewed knowledge and shared work | A product of months, with several people or repositories, and knowledge someone approves | AKP, beside GitHub         |
+| Method                  | What it is                                                                         | For                                                                                      | How the team works      |
+| ----------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------- |
+| **1. Direct**           | Rules for the assistant, the state of the work, decisions and a log, in folders    | A personal or small project: the assistant reads what each task needs                    | Alone, or in Git        |
+| **2. Organized folder** | The same and a wiki: short pages that cite the sources, with an index              | A medium one: the same sources are used many times and have to be related to each other  | Git, with pull requests |
+| **3. Platform**         | AKP: search, relations, code maps, permissions, reviewed knowledge and shared work | A product of months, with several people or repositories, and knowledge someone approves | AKP, beside Git         |
+
+Each one has what the one before has, so moving up adds and does not move anything.
 
 ## Which one is yours
 
@@ -19,19 +21,74 @@ Take the first answer that fits.
 
 You do not need the platform when one person or a small team keeps one repository, everyone may see everything and a pull request is enough to agree. Having a lot of code is not a reason by itself: an agent already knows how to search in it.
 
+The command line asks the same, after looking at the folder:
+
+```bash
+akp recommend ../shop
+akp recommend ../shop --repeated --no-shared --format json
+```
+
+It needs no server and no account, writes nothing and sends nothing. It counts the documents and their size, the PDF and Office files, the words of `AGENTS.md` and, with Git, how many addresses changed the documents in 90 days. In a terminal it asks only what can still change the answer; elsewhere it says which answers would change it. The rules are fixed: the same folder and answers always get the same method. Size and number of people never move it up by themselves. Size counts for who goes back to the documents: over 600 different ones it says that a search costs less than having them organized. Copies such as `report_v2` count once, and it says how many there are.
+
 If you hesitate between two, take the simpler one. Moving up later keeps what you wrote.
 
 ## Direct
 
-Write in `AGENTS.md` what the project is, how it is run and checked, and which document to read for what. Put those documents in one folder, such as `reference/`. There is nothing else to maintain.
+```bash
+akp init --method direct ../thesis
+```
+
+It creates what is missing and never changes a file that is there; `--dry-run` only says what it would do.
+
+```text
+AGENTS.md                what the project is, and its own rules
+STATE.md                 where the work is now, in a page
+knowledge/
+  METHOD.md              how the project is kept: a place for each thing
+  sources/               originals, never changed
+  decisions/             one file each: what was decided, left aside and why
+  log.md                 what was done and when
+outputs/                 what is delivered, one valid version of each
+conversations/           whole conversations someone chose to share
+work/                    drafts, out of Git
+.agents/skills/          the commands
+```
+
+The point is that a new conversation goes on where the last one stopped: it reads `STATE.md` when it starts and rewrites it when it ends. Decisions, log and shared conversations are also how a team passes on what it knows, through Git.
+
+| Command    | For                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| `/sync`    | Start: where the work is and what changed                                                  |
+| `/log`     | Finish: leave the state, the log and the decisions written                                 |
+| `/propose` | Write a decision, or each one of a plan, for a person to accept                            |
+| `/check`   | Look for disorder, contradictions and what is out of date                                  |
+| `/share`   | Keep a conversation as a page                                                              |
+| `/reshape` | Put in order a project kept another way, or whose aim changed. It proposes before it moves |
+
+They are [skills](https://agentskills.io/specification), an open format that many assistants read in `.agents/skills`. For one that looks elsewhere, `--skills-in .name` puts them there too and `--rules-in NAME.md` makes its rules point to `AGENTS.md`.
+
+Keep `AGENTS.md` short, with what is unusual in the project. [A study of 438 tasks](https://arxiv.org/abs/2602.11988) found that these files do not make an agent solve more in general and cost about 20% more, and that describing the repository in them does not help.
 
 ## Organized folder
 
-Copy the [knowledge folder](../examples/knowledge-folder/README.md): it has the rules for the agent, the index and the log, ready to use.
+```bash
+akp init --method folder
+```
 
-It follows the [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) of Andrej Karpathy: sources that are not touched, a wiki the model writes from them, and a file with its rules. The agent adds sources, answers from the pages and checks from time to time that they still agree. Folders and formats are left open there; the ones in the example are ours.
+It adds `knowledge/wiki/`, `knowledge/index.md`, their rules in `knowledge/WIKI.md`, and two commands: `/add` brings a source into the pages and `/ask` answers from them.
 
-Its weak point is that a mistake in a page is repeated in the answers. So each statement carries its source, and a person reads what the agent writes.
+It follows the [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) of Andrej Karpathy: sources that are not touched, a wiki the model writes from them, and a file with its rules. The assistant adds sources, answers from the pages and checks from time to time that they still agree. He leaves folders and formats open; these are ours.
+
+It has two weak points. A mistake in a page is repeated in the answers, so each statement carries its source and a person reads what the assistant writes. And each source added reads the index again, so the more there are the more each one costs: add those that are used, not all there are.
+
+## Without the command line
+
+An assistant can do the same with this page and [the templates](../apps/cli/templates). Give it the address of the page and ask it to prepare your project. If you are that assistant:
+
+1. Look at the project and say what you see: how many documents, copies kept as versions, rules, a history in Git. Change nothing.
+2. Ask the questions of [which one is yours](#which-one-is-yours), one at a time, and stop at the first yes. Recommend the simplest method that fits, and say what would change it. If the answer is the platform, do not prepare a folder.
+3. When the person accepts, copy the templates: `direct`, and `folder` over it for an organized folder. Add `work/.gitignore` with two lines, `*` and `!.gitignore`. Never overwrite a file: if there is an `AGENTS.md`, propose the lines to add.
+4. If there was work already, follow the `reshape` skill you have just copied.
 
 ## Signs to move up
 
@@ -43,11 +100,10 @@ Its weak point is that a mistake in a page is repeated in the answers. So each s
 **From an organized folder to the platform**
 
 - The agent opens many pages to answer one thing, or does not find something that is written.
-- The index is too long to be read at the start of each task.
 - Contradictions stay unresolved, or changes of several people collide.
 - Someone needs permissions, validators or a service around the folder.
 
-One sign, once, is not enough: tidy the folder first. If it comes back, move up.
+A long index or a large folder is not a sign: give the assistant a search over its files first. One sign, once, is not enough either: tidy the folder. If it comes back, move up.
 
 ## Move a folder to AKP
 
@@ -61,7 +117,7 @@ You need [AKP running](../README.md#quick-start). There are two ways in, and the
 | **What comes of it** | Every page can be searched at once, and none counts as reviewed by a person, whatever it says of itself | Each file is a proposal that a person reviews                       |
 | **Good for**         | Trying AKP with the folder as it is                                                                     | Bringing the originals, and what will be kept as approved knowledge |
 
-To try it with the example folder:
+To try it:
 
 ```powershell
 pnpm akp space list
@@ -75,8 +131,23 @@ pnpm akp-operator vault import --vault-path <folder>/knowledge --space-id <space
 
 Moving is worth it if AKP answers your usual questions better than the folder did. Ask both the same ones before you decide.
 
-## What has not been measured
+## Leave AKP
 
-- That a folder spends more tokens as it grows is reasonable, but it is a hypothesis: nobody has compared the three methods here. So this page gives signs and no limits.
-- Karpathy says that the index is enough at a moderate scale, about 100 sources and hundreds of pages, and that a search is wanted as the wiki grows. Take it as a moment to look at the signs, not as a limit.
+What is approved is Markdown in a Git repository of yours: `node scripts/managed-repository.mjs` says where. Copy it and go on with it as a folder. `akp base export --its-format OKF_0_2` gives the same with its evidence and relations in one JSON file, up to 5,000 documents. Permissions, sessions, the search and the records of who approved what stay in AKP: [export the audit](architecture/audit-export.md) before you turn it off.
+
+## What is known, and what is not
+
+Others have measured organized folders against searching the originals. The studies are small and do not agree in everything:
+
+| What was compared                                                                                     | Result                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [150 to 600 documents](https://arxiv.org/abs/2612.35420), one search without vectors                  | No steady advantage in what is answered. About half the tokens in questions that cross documents. Four times the documents cost ten times as much to organize |
+| [24 papers, 13 questions](https://arxiv.org/abs/2605.18490)                                           | The folder joined several papers better and took 21 times the tokens to answer. Its citations were not better                                                 |
+| [60 pages, 13 questions](https://osisdie.github.io/blog/2026/hybrid-vs-llm-wiki-eval/), by its author | 12 right against 13 with a search, and 13,055 tokens an answer against 1,407. The one wrong had mixed the rules of two clients in one page                    |
+| [A folder of 709 pages](https://arxiv.org/abs/2607.04576), reached in several ways                    | Left to choose, the agent did not open the index: it went to the page. A summary in each page and a search made it 30% cheaper, and as good                   |
+
+So an organized folder is worth it for questions that join several documents and are asked often, not for looking up a fact. `akp recommend` takes two figures from there, as a guide: under 13,000 tokens of documents it does not advise organizing them, because reading them whole costs no more than one of those answers; over 200,000, [which a model provider gives](https://www.anthropic.com/engineering/contextual-retrieval) as the most to hand over whole, it says that they do not fit in one reading.
+
+- Karpathy says that the index is enough at a moderate scale, about 100 sources and hundreds of pages. It is his experience, not a limit.
+- Nobody has compared the three methods with the same documents and questions here. That people, permissions and approvals ask for a platform is a judgement, not a measurement.
 - AKP has to prove its value [against a plain folder](adr/0004-core-product-scope-and-simplification.md). What has been measured of its search is in [quality](quality.md).

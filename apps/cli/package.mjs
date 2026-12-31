@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import {
   copyFile,
+  cp,
   mkdir,
   readFile,
   readdir,
@@ -52,7 +53,7 @@ await writeFile(
       type: "module",
       bin: { akp: "akp.mjs" },
       engines: { node: ">=20" },
-      files: ["*.mjs", "lib"],
+      files: ["*.mjs", "lib", "templates"],
       license: "SEE LICENSE IN LICENSE",
       keywords: ["mcp", "knowledge", "agents", "cli"],
     },
@@ -74,6 +75,9 @@ await copyFile(
   path.join(compiler, "..", "LICENSE.txt"),
   path.join(output, "lib", "LICENSE.typescript.txt"),
 );
+await cp(path.join(root, "templates"), path.join(output, "templates"), {
+  recursive: true,
+});
 await copyFile(
   path.join(root, "README.package.md"),
   path.join(output, "README.md"),

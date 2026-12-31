@@ -4,7 +4,7 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
-- [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough, and there is a [folder to copy](examples/knowledge-folder/README.md) for the smaller ones.
+- [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough. `akp recommend` looks at a project, without a server or an account, and says the simplest method that is enough and what would change it. `akp init` prepares the folder: rules, state of the work, decisions, log and commands for the assistant (`/sync`, `/log`, `/propose`, `/check`, `/share`, `/reshape`), and with `--method folder` a wiki with `/add` and `/ask`. It never changes a file that is there.
 
 ## 0.5.0 — A workspace for the whole team
 

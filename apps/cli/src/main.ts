@@ -20,6 +20,7 @@ import { ACCOUNT_COMMANDS } from "./akp/commands/account.js";
 import { CODE_COMMANDS } from "./akp/commands/code.js";
 import { CONNECT_COMMANDS } from "./akp/commands/connect.js";
 import { KNOWLEDGE_COMMANDS } from "./akp/commands/knowledge.js";
+import { RECOMMEND_COMMANDS } from "./akp/commands/recommend.js";
 import { TEAM_COMMANDS } from "./akp/commands/team.js";
 import { operationCommands } from "./akp/commands/operations.js";
 import { toolCommands } from "./akp/commands/tools.js";
@@ -992,6 +993,7 @@ const commands: CommandSpec[] = [
   ...CONNECT_COMMANDS,
   ...KNOWLEDGE_COMMANDS,
   ...TEAM_COMMANDS,
+  ...RECOMMEND_COMMANDS,
 ];
 commands.push(...toolCommands(program, () => commands));
 /** The commands there are already, those from before included. */
