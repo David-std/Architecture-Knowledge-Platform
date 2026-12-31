@@ -2,6 +2,7 @@ import { VaultEmbeddingModel } from "@akp/contracts";
 import type { Postgres } from "@akp/postgres";
 import {
   createConfiguredEmbeddingProvider,
+  createIncludedEmbeddingProvider,
   createOllamaEmbeddingProvider,
   type EmbeddingProvider,
 } from "@akp/retrieval";
@@ -20,6 +21,8 @@ export async function vaultEmbeddingProvider(
     [vaultId],
   );
   const choice = VaultEmbeddingModel.safeParse(stored.rows[0]?.embedding);
+  if (choice.success && choice.data.providerKind === "INCLUDED")
+    return createIncludedEmbeddingProvider(choice.data.model);
   if (choice.success && choice.data.providerKind === "OLLAMA_LOCAL")
     return createOllamaEmbeddingProvider(choice.data);
   return createConfiguredEmbeddingProvider();

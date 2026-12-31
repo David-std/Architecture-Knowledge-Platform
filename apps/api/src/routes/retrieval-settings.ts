@@ -226,9 +226,9 @@ export function embeddingChoiceChanged(
   // An absent choice and DEPLOYMENT_DEFAULT are the same model.
   const choice = (settings: VaultRetrievalSettings) =>
     JSON.stringify(
-      settings.embedding?.providerKind === "OLLAMA_LOCAL"
-        ? settings.embedding
-        : null,
+      settings.embedding?.providerKind === "DEPLOYMENT_DEFAULT"
+        ? null
+        : (settings.embedding ?? null),
     );
   return choice(before) !== choice(after);
 }

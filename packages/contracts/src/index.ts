@@ -378,12 +378,19 @@ export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
 /**
  * The embedding model a knowledge base indexes and searches with (like a
  * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
- * the server's configured provider; OLLAMA_LOCAL is a loopback Ollama model
+ * the server's configured provider; INCLUDED is one of the models that run
+ * inside AKP; OLLAMA_LOCAL is a loopback Ollama model
  * pinned by digest. Changing it requires re-indexing the knowledge base: the
  * new vector index is built beside the current one and activated when whole.
  */
 export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
   z.object({ providerKind: z.literal("DEPLOYMENT_DEFAULT") }).strict(),
+  z
+    .object({
+      providerKind: z.literal("INCLUDED"),
+      model: z.enum(["multilingual-e5-small", "bge-m3"]),
+    })
+    .strict(),
   z
     .object({
       providerKind: z.literal("OLLAMA_LOCAL"),

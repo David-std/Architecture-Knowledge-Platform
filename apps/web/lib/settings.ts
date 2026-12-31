@@ -8,6 +8,7 @@ import { timeAgo } from "./labels";
 
 export type EmbeddingModelChoice =
   | { providerKind: "DEPLOYMENT_DEFAULT" }
+  | { providerKind: "INCLUDED"; model: "multilingual-e5-small" | "bge-m3" }
   | {
       providerKind: "OLLAMA_LOCAL";
       model: string;

@@ -5,7 +5,7 @@ import {
   type EmbeddingProvider,
 } from "./embeddings.js";
 import {
-  LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  INCLUDED_EMBEDDING_MODELS,
   LocalSemanticEmbeddingAdapter,
 } from "./local-semantic-embedding.js";
 import {
@@ -22,7 +22,10 @@ import {
 } from "./embedding-input.js";
 
 export type ConfiguredEmbeddingProviderKind =
-  "local-multilingual-e5" | "openai-compatible" | "deterministic-test";
+  | "local-multilingual-e5"
+  | "local-bge-m3"
+  | "openai-compatible"
+  | "deterministic-test";
 
 export interface EmbeddingProviderEnvironment {
   readonly AKP_EMBEDDING_PROVIDER?: string;
@@ -371,6 +374,25 @@ export function createOllamaEmbeddingProvider(
   });
 }
 
+export type IncludedEmbeddingModel = keyof typeof INCLUDED_EMBEDDING_MODELS;
+
+/** One of the models of meaning that run inside AKP, without any service. */
+export function createIncludedEmbeddingProvider(
+  model: IncludedEmbeddingModel,
+  env: EmbeddingProviderEnvironment = process.env,
+): LocalSemanticEmbeddingAdapter {
+  return new LocalSemanticEmbeddingAdapter({
+    model: INCLUDED_EMBEDDING_MODELS[model],
+    ...(env.AKP_MODEL_CACHE_DIR ? { cacheDir: env.AKP_MODEL_CACHE_DIR } : {}),
+    localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
+    maxBatchSize: positiveInteger(
+      env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+      "AKP_EMBEDDING_MAX_BATCH_SIZE",
+      16,
+    ),
+  });
+}
+
 /**
  * Resolve the explicitly selected indexing provider. There is deliberately no
  * production default: an unset provider means that vector generation is not
@@ -383,22 +405,14 @@ export function createConfiguredEmbeddingProvider(
     ConfiguredEmbeddingProviderKind | undefined;
   if (!kind) return null;
   const context = configuredPassageContext(env);
-  if (kind === "local-multilingual-e5") {
+  if (kind === "local-multilingual-e5" || kind === "local-bge-m3")
     return withEmbeddingPassageContext(
-      new LocalSemanticEmbeddingAdapter({
-        ...(env.AKP_MODEL_CACHE_DIR
-          ? { cacheDir: env.AKP_MODEL_CACHE_DIR }
-          : {}),
-        localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
-        maxBatchSize: positiveInteger(
-          env.AKP_EMBEDDING_MAX_BATCH_SIZE,
-          "AKP_EMBEDDING_MAX_BATCH_SIZE",
-          16,
-        ),
-      }),
+      createIncludedEmbeddingProvider(
+        kind === "local-bge-m3" ? "bge-m3" : "multilingual-e5-small",
+        env,
+      ),
       context,
     );
-  }
   if (kind === "openai-compatible")
     return withEmbeddingPassageContext(configuredOpenAIProvider(env), context);
   if (kind === "deterministic-test") {
@@ -427,16 +441,15 @@ export function createEmbeddingProviderForGeneration(
   env: EmbeddingProviderEnvironment = process.env,
 ): EmbeddingProvider {
   let provider: EmbeddingProvider;
-  if (generation.provider === LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR.provider) {
-    provider = new LocalSemanticEmbeddingAdapter({
-      ...(env.AKP_MODEL_CACHE_DIR ? { cacheDir: env.AKP_MODEL_CACHE_DIR } : {}),
-      localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
-      maxBatchSize: positiveInteger(
-        env.AKP_EMBEDDING_MAX_BATCH_SIZE,
-        "AKP_EMBEDDING_MAX_BATCH_SIZE",
-        16,
-      ),
-    });
+  const included = (
+    Object.keys(INCLUDED_EMBEDDING_MODELS) as IncludedEmbeddingModel[]
+  ).find(
+    (name) =>
+      INCLUDED_EMBEDDING_MODELS[name].provider === generation.provider &&
+      INCLUDED_EMBEDDING_MODELS[name].model === generation.model,
+  );
+  if (included) {
+    provider = createIncludedEmbeddingProvider(included, env);
   } else if (
     generation.provider === "openai-compatible-http" &&
     generation.configurationVersion.startsWith(OLLAMA_CONFIGURATION_PREFIX)

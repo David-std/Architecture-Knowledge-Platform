@@ -4,7 +4,9 @@ import {
   RAG_PROFILES,
   activeProfile,
   applyProfile,
+  INCLUDED_MODELS,
   draftFromSettings,
+  recommendedModel,
   dropped,
   movementLabel,
   movements,
@@ -76,6 +78,20 @@ describe("settings form conversion", () => {
       settings: complete,
       errors: {},
     });
+  });
+
+  it("keeps the model that comes with AKP that was chosen", () => {
+    const settings: RetrievalSettings = {
+      embedding: { providerKind: "INCLUDED", model: "bge-m3" },
+    };
+    const draft = draftFromSettings(settings);
+    expect(settingsFromDraft(draft)).toEqual({ settings, errors: {} });
+    expect(INCLUDED_MODELS.map(([value]) => value)).toContain(
+      draft.embeddingProvider,
+    );
+    expect(recommendedModel("intfloat/multilingual-e5-small")).toBe(
+      "Recomendado: E5 pequeño: ligero y rápido",
+    );
   });
 
   it("leaves empty fields to the deployment", () => {

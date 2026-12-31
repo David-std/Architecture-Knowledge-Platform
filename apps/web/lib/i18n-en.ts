@@ -4766,4 +4766,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The rules of this base changed after this proposal was sent. It has not been published, and this approval does not count.",
   "Solicita cambios: quien la propuso la vuelve a enviar, aunque sea con el mismo texto, y se revisa con las reglas de ahora.":
     "Request changes: whoever proposed it sends it again, even with the same text, and it is reviewed with the rules of now.",
+  "E5 pequeño: ligero y rápido": "E5 small: light and fast",
+  "BGE-M3: encuentra más, y tarda mucho más en preparar la base":
+    "BGE-M3: finds more, and takes much longer to prepare the base",
 };

@@ -55,6 +55,29 @@ const onOff = (value: boolean | undefined) =>
 const numeric = (value: number | undefined) =>
   value === undefined ? "" : String(value);
 
+/** The models of meaning that run inside AKP, as the form names them. */
+const INCLUDED = "INCLUDED:";
+export const INCLUDED_MODELS = localized(
+  (): Array<[value: string, label: string]> => [
+    [`${INCLUDED}multilingual-e5-small`, t("E5 pequeño: ligero y rápido")],
+    [
+      `${INCLUDED}bge-m3`,
+      t("BGE-M3: encuentra más, y tarda mucho más en preparar la base"),
+    ],
+  ],
+);
+
+/** What the server indexes with, by the name the form gives it. */
+export const recommendedModel = (model: string | undefined): string => {
+  const included = INCLUDED_MODELS.find(
+    ([value]) =>
+      model?.toLowerCase().endsWith(value.slice(INCLUDED.length)) ?? false,
+  );
+  return included || model
+    ? t`Recomendado: ${included?.[1] ?? model ?? ""}`
+    : t("Recomendado");
+};
+
 export function draftFromSettings(settings: RetrievalSettings): RagDraft {
   const embedding =
     settings.embedding?.providerKind === "OLLAMA_LOCAL"
@@ -62,7 +85,11 @@ export function draftFromSettings(settings: RetrievalSettings): RagDraft {
       : undefined;
   const weights = settings.hybrid?.weights;
   return {
-    embeddingProvider: embedding ? "OLLAMA_LOCAL" : "",
+    embeddingProvider: embedding
+      ? "OLLAMA_LOCAL"
+      : settings.embedding?.providerKind === "INCLUDED"
+        ? INCLUDED + settings.embedding.model
+        : "",
     embeddingModel: embedding?.model ?? "",
     embeddingDigest: embedding?.modelDigest ?? "",
     embeddingBaseUrl: embedding?.baseUrl ?? DEFAULT_OLLAMA_URL,
@@ -150,6 +177,11 @@ export function settingsFromDraft(
     draft[field] ? draft[field] === "on" : undefined;
 
   const settings: RetrievalSettings = {};
+  const included = draft.embeddingProvider.startsWith(INCLUDED)
+    ? draft.embeddingProvider.slice(INCLUDED.length)
+    : "";
+  if (included === "multilingual-e5-small" || included === "bge-m3")
+    settings.embedding = { providerKind: "INCLUDED", model: included };
   if (draft.embeddingProvider === "OLLAMA_LOCAL") {
     const model = draft.embeddingModel.trim();
     const modelDigest = draft.embeddingDigest

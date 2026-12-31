@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
   MULTILINGUAL_E5_SMALL_DIMENSIONS,
+  INCLUDED_EMBEDDING_MODELS,
   LocalSemanticEmbeddingAdapter,
   resolveLocalSemanticCacheDir,
   type LocalSemanticPipelineFactory,
@@ -38,6 +39,38 @@ describe("local multilingual semantic embedding adapter", () => {
       if (previous === undefined) delete process.env.AKP_MODEL_CACHE_DIR;
       else process.env.AKP_MODEL_CACHE_DIR = previous;
     }
+  });
+
+  it("reads with BGE-M3 as its card says: the text as it is, and its first token", async () => {
+    const seen: string[] = [];
+    const adapter = new LocalSemanticEmbeddingAdapter({
+      model: INCLUDED_EMBEDDING_MODELS["bge-m3"],
+      pipelineFactory: async (options) => {
+        expect(options).toMatchObject({
+          model: "Xenova/bge-m3",
+          modelFileName: "model_quantized",
+        });
+        return async (texts, { pooling }) => {
+          expect(pooling).toBe("cls");
+          seen.push(...texts);
+          return {
+            dims: [texts.length, 1024],
+            tolist: () =>
+              texts.map(() =>
+                Array.from({ length: 1024 }, (_, at) => (at ? 0 : 2)),
+              ),
+          };
+        };
+      },
+    });
+    const [vector] = await adapter.embedQueries([" ¿Qué es un agregado? "]);
+    await adapter.embedPassages(["passage: as it is"]);
+    expect(seen).toEqual(["¿Qué es un agregado?", "passage: as it is"]);
+    expect([vector!.length, vector![0]]).toEqual([1024, 1]);
+    expect(adapter.descriptor).toMatchObject({
+      dimensions: 1024,
+      inputStrategy: "none",
+    });
   });
 
   it("keeps model loading lazy, prefixes roles and preserves batched order", async () => {

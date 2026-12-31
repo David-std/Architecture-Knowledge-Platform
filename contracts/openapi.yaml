@@ -11075,8 +11075,9 @@ components:
           description: >-
             The embedding model this knowledge base indexes and searches with.
             DEPLOYMENT_DEFAULT uses the server's configured provider;
-            OLLAMA_LOCAL is a loopback Ollama model pinned by digest, checked
-            on save (installed with that digest, vectors of the declared size).
+            INCLUDED is a model that runs inside AKP and is downloaded the
+            first time it indexes; OLLAMA_LOCAL is a loopback Ollama model
+            pinned by digest, checked on save (installed with that digest, vectors of the declared size).
             A change returns reindexRequired; the new vector index is built
             beside the current one and activated when complete.
           oneOf:
@@ -11085,6 +11086,14 @@ components:
               required: [providerKind]
               properties:
                 providerKind: { type: string, enum: [DEPLOYMENT_DEFAULT] }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model]
+              properties:
+                providerKind: { type: string, enum: [INCLUDED] }
+                model:
+                  type: string
+                  enum: [multilingual-e5-small, bge-m3]
             - type: object
               additionalProperties: false
               required: [providerKind, model, modelDigest, dimensions]

@@ -15,8 +15,10 @@ import {
   activeProfile,
   applyProfile,
   RERANK_CANDIDATES,
+  INCLUDED_MODELS,
   deploymentValue,
   draftFromSettings,
+  recommendedModel,
   settingsFromDraft,
   type RagDraft,
   type RagField,
@@ -279,7 +281,8 @@ export function RagSettingsForm({
               )}
             </p>
             {choice("embeddingProvider", t("Modelo"), [
-              ["", deployment.embedding?.model ?? t("Recomendado")],
+              ["", recommendedModel(deployment.embedding?.model)],
+              ...INCLUDED_MODELS,
               ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
             ])}
             {ownEmbedding ? (
