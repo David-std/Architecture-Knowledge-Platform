@@ -504,7 +504,12 @@ async function readWords(
           apartLanguage
             ? []
             : [
-                ...vocabulary.near(word),
+                ...vocabulary.near(word).filter(
+                  // For a word that exists, only what is plainly beside it.
+                  ({ slips }) =>
+                    slips <= PLAIN_MISTAKES(word.length) ||
+                    !reading.isRealWord(word),
+                ),
                 // Left halfway: "inscrip".
                 ...vocabulary.startingWith(word).map((whole) => ({
                   word: whole,

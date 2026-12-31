@@ -177,6 +177,13 @@ describe("the words of a question", () => {
     expect(read.suggestion?.query).toBe("monto nuevo");
   });
 
+  it("offers nothing for a real word when the nearest one is far from it", async () => {
+    const reading = readingOf(["The relay of each delivery"]);
+    const asked = (isRealWord: (word: string) => boolean) =>
+      understandQuery("retry each delivery", { ...reading, isRealWord });
+    expect((await asked(() => true)).suggestion).toBeNull();
+  });
+
   it("offers nothing for a word that only builds the question", async () => {
     const read = await understandQuery("What is the plan?", {
       ...readingOf(["That is the plan of the month."]),
