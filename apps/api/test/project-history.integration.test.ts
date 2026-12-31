@@ -90,12 +90,12 @@ beforeAll(async () => {
     [organization.id, mateId],
   );
   await db.pool.query(
-    "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'VIEWER',null)",
+    "insert into memberships(user_id,space_id,role,path_prefix) values($1,$2,'CONTRIBUTOR',null)",
     [mateId, spaceId],
   );
   await db.pool.query(
     `insert into vault_memberships(user_id,vault_id,role,path_prefix)
-     values($1,$2,'VIEWER',null) on conflict do nothing`,
+     values($1,$2,'CONTRIBUTOR',null) on conflict do nothing`,
     [mateId, vaultId],
   );
 
@@ -903,5 +903,41 @@ describe("a whole conversation", () => {
       (await call(owner, "GET", `/v1/history/${linked.body.id}`)).body.entry
         .conversationId,
     ).toBeNull();
+  });
+
+  it("lets whoever only reads keep notes of their own, and not write for the team", async () => {
+    const role = (name: string) =>
+      Promise.all(
+        ["memberships", "vault_memberships"].map((table) =>
+          db.pool.query(`update ${table} set role=$2 where user_id=$1`, [
+            mateId,
+            name,
+          ]),
+        ),
+      );
+    await role("VIEWER");
+    try {
+      const reader = await signInAtConsole(app, {
+        email: `mate-${run}@example.test`,
+        password,
+      });
+      const refused = await call(reader, "POST", "/v1/history", entry());
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe("HISTORY_TEAM_NEEDS_PROPOSE");
+      const own = await call(
+        reader,
+        "POST",
+        "/v1/history",
+        entry({ visibility: "ME" }),
+      );
+      expect(own.status).toBe(201);
+      // Nor by sharing it afterwards.
+      const shared = await call(reader, "PATCH", `/v1/history/${own.body.id}`, {
+        visibility: "TEAM",
+      });
+      expect(shared.body.code).toBe("HISTORY_TEAM_NEEDS_PROPOSE");
+    } finally {
+      await role("CONTRIBUTOR");
+    }
   });
 });

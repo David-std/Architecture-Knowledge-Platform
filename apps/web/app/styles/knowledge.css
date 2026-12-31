@@ -120,6 +120,18 @@
 .result .found-text {
   margin: 12px 0 14px;
 }
+.result-around {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+.result-around > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.result-around .found-text {
+  margin: 10px 0 0;
+}
 .result-state {
   display: flex;
   flex-wrap: wrap;

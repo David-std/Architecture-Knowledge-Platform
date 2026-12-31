@@ -19,8 +19,12 @@ interface BriefTextHit {
   supersededBy?: Array<{ documentId: string; title: string }>;
   rank?: number;
   warnings?: string[];
+  before?: string;
+  after?: string;
   excerpt: string;
 }
+
+const oneLine = (text: string) => text.split(/\s+/u).join(" ").trim();
 
 interface BriefTextResponse {
   view: "BRIEF";
@@ -82,7 +86,9 @@ function hitLines(
     `[${label}] ${hit.title}${section} | ${hit.path} | doc ${hit.documentId}` +
       (hit.unitId ? ` unit ${hit.unitId}` : "") +
       ` | ${facts.join(" | ")}`,
-    `  ${hit.excerpt.split(/\s+/u).join(" ").trim()}`,
+    ...(hit.before ? [`  (right before) ${oneLine(hit.before)}`] : []),
+    `  ${oneLine(hit.excerpt)}`,
+    ...(hit.after ? [`  (right after) ${oneLine(hit.after)}`] : []),
   ];
 }
 

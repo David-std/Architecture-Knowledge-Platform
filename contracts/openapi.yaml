@@ -11803,6 +11803,12 @@ components:
         table: { type: integer, minimum: 1 }
         row: { type: integer, minimum: 1 }
         column: { type: integer, minimum: 1 }
+    PassageBeside:
+      type: object
+      required: [unitId, text]
+      properties:
+        unitId: { type: string, format: uuid }
+        text: { type: string }
     SearchHit:
       type: object
       required:
@@ -11825,6 +11831,15 @@ components:
           type: integer
           minimum: 1
           description: Place among all the results, confirmed and exploratory together
+        around:
+          type: object
+          description: >-
+            What goes right before and after the passage in its document, for
+            an answer that goes over the cut. In the BRIEF view the first
+            results have it as `before` and `after`.
+          properties:
+            before: { $ref: "#/components/schemas/PassageBeside" }
+            after: { $ref: "#/components/schemas/PassageBeside" }
         lookAtOriginal:
           type: string
           enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS, MORE_THAN_TEXT]

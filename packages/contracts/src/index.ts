@@ -1202,6 +1202,17 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** What goes before and after it in its document, to read it whole. */
+  around: z
+    .object({
+      before: z
+        .object({ unitId: z.string().guid(), text: z.string() })
+        .optional(),
+      after: z
+        .object({ unitId: z.string().guid(), text: z.string() })
+        .optional(),
+    })
+    .optional(),
   /** Its place among all the results, confirmed and exploratory together. */
   rank: z.number().int().min(1).optional(),
   /** Its text may not say what the original shows: look at it. */

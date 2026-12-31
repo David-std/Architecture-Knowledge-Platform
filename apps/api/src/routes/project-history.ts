@@ -132,6 +132,22 @@ export function registerProjectHistoryRoutes(
     one.mine ||
     (one.visibility === "TEAM" &&
       (await administeredBy(request)).includes(one.vaultId));
+  /**
+   * What the whole team reads, and its assistants find, is written by who may
+   * propose. Whoever only reads keeps notes that nobody else sees.
+   */
+  const notForTheTeam = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    vaultId: string,
+    visibility: string | undefined,
+  ): Promise<FastifyReply | null> =>
+    visibility !== "TEAM" ||
+    (
+      await authorizedVaultIds(db, actorOf(request), "knowledge:propose", true)
+    ).vaultIds.includes(vaultId)
+      ? null
+      : reply.code(403).send({ code: "HISTORY_TEAM_NEEDS_PROPOSE" });
   const invalid = (reply: FastifyReply, error: z.ZodError) =>
     reply.code(400).send({
       code: "INVALID_REQUEST",
@@ -258,6 +274,15 @@ export function registerProjectHistoryRoutes(
     const spaceId = await who?.spaceOf(parsed.data.vaultId);
     if (!who || !spaceId)
       return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+    if (
+      await notForTheTeam(
+        request,
+        reply,
+        parsed.data.vaultId,
+        parsed.data.visibility,
+      )
+    )
+      return reply;
     const { conversationId } = parsed.data;
     if (conversationId) {
       const conversation = await readHistoryConversation(
@@ -337,6 +362,17 @@ export function registerProjectHistoryRoutes(
     if (refused(reply, parsed.data)) return reply;
     const who = await readerOf(request);
     if (!who || !Id.safeParse(request.params.id).success) return missing(reply);
+    const before = await readHistoryEntry(db, who.reader, request.params.id);
+    if (!before) return missing(reply);
+    if (
+      await notForTheTeam(
+        request,
+        reply,
+        before.vaultId,
+        parsed.data.visibility ?? before.visibility,
+      )
+    )
+      return reply;
     let id: string | null;
     try {
       id = await correctHistoryEntry(
@@ -647,6 +683,15 @@ export function registerProjectHistoryRoutes(
     const spaceId = await who?.spaceOf(parsed.data.vaultId);
     if (!who || !spaceId)
       return reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
+    if (
+      await notForTheTeam(
+        request,
+        reply,
+        parsed.data.vaultId,
+        parsed.data.visibility,
+      )
+    )
+      return reply;
     let removed = 0;
     const clean = (text: string) => {
       const without = withoutCredentials(text);
@@ -815,6 +860,21 @@ export function registerProjectHistoryRoutes(
         .strict()
         .safeParse(request.body);
       if (!parsed.success) return invalid(reply, parsed.error);
+      const who = await readerOf(request);
+      const shared =
+        who && Id.safeParse(request.params.id).success
+          ? await readHistoryConversation(db, who.reader, request.params.id)
+          : null;
+      if (!shared) return missing(reply);
+      if (
+        await notForTheTeam(
+          request,
+          reply,
+          shared.vaultId,
+          parsed.data.visibility,
+        )
+      )
+        return reply;
       const done =
         actor?.principalId &&
         Id.safeParse(request.params.id).success &&

@@ -4779,4 +4779,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "This space already made all the calls to paid models that it allows itself in a month.",
   "Puedes leer los pasajes en Buscar. Quien administra puede subir el límite en Modelos.":
     "You can read the passages in Search. Whoever administers can raise the limit in Models.",
+  "Ver lo que hay alrededor": "See what is around it",
+  "En el historial del equipo escribe quien puede proponer cambios. Guárdalo solo para ti, o pide el rol Colaboración a quien administra.":
+    "Whoever may propose changes writes in the history of the team. Keep it only for you, or ask whoever administers for the Contributor role.",
 };

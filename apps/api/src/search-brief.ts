@@ -14,6 +14,12 @@ interface BriefSource {
   trust: string;
   lifecycle: string;
   excerpt: string;
+  around?:
+    | {
+        before?: { unitId: string; text: string } | undefined;
+        after?: { unitId: string; text: string } | undefined;
+      }
+    | undefined;
   screening?: { outcome: string; reason?: string | undefined } | undefined;
   lookAtOriginal?: string | undefined;
   supersededBy?: Array<{ documentId: string; title: string }> | undefined;
@@ -37,6 +43,9 @@ export interface BriefHit {
   /** Place among all the results, confirmed or not. */
   rank?: number;
   warnings?: string[] | undefined;
+  /** What goes right before and after it in its document. */
+  before?: string;
+  after?: string;
   excerpt: string;
 }
 
@@ -52,7 +61,17 @@ export function briefHit(
   hit: BriefSource,
   queries: readonly string[] = [],
   whole = false,
+  /** The passages that are shown by themselves: they are not said twice. */
+  shown: ReadonlySet<string> = new Set(),
 ): BriefHit {
+  const beside = (side: { unitId: string; text: string } | undefined) =>
+    whole && side && !shown.has(side.unitId)
+      ? withoutLocatorComments(side.text)
+          .replace(/[^\S\n]+/gu, " ")
+          .trim()
+      : "";
+  const before = beside(hit.around?.before);
+  const after = beside(hit.around?.after);
   const text = withoutLocatorComments(hit.excerpt);
   const section = hit.headingPath?.filter(Boolean).join(" > ");
   return {
@@ -69,6 +88,8 @@ export function briefHit(
     ...(hit.lookAtOriginal ? { lookAtOriginal: hit.lookAtOriginal } : {}),
     ...(hit.supersededBy ? { supersededBy: hit.supersededBy } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
+    ...(before ? { before } : {}),
+    ...(after ? { after } : {}),
     excerpt: whole
       ? // Its lines stay: a table or a list is read by them.
         text.replace(/[^\S\n]+/gu, " ").trim()
@@ -103,10 +124,13 @@ export function briefSearchResponse(
     .map(({ hit }) => hit);
   const chosen = new Set(placed.slice(0, limit ?? all.length));
   const whole = new Set(placed.slice(0, READ_WHOLE));
+  const readWhole = new Set(
+    [...whole].flatMap(({ unitId }) => (unitId ? [unitId] : [])),
+  );
   const shown: BriefHit[] = [];
   const distinct = (hits: readonly BriefSource[]) =>
     hits
-      .map((hit) => briefHit(hit, queries, whole.has(hit)))
+      .map((hit) => briefHit(hit, queries, whole.has(hit), readWhole))
       .filter((hit) => {
         if (shown.some((earlier) => repeats(earlier, hit))) return false;
         shown.push(hit);

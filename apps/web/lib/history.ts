@@ -76,6 +76,9 @@ export const HISTORY_ERRORS: Readonly<Record<string, string>> = localized(
     HISTORY_NOT_COMPARED: t(
       "Mientras tanto se aprobó algo más que habla de lo mismo. Compáralo también.",
     ),
+    HISTORY_TEAM_NEEDS_PROPOSE: t(
+      "En el historial del equipo escribe quien puede proponer cambios. Guárdalo solo para ti, o pide el rol Colaboración a quien administra.",
+    ),
     HISTORY_NOT_SHARED: t(
       "Solo la ves tú. Compártela con tu equipo antes de proponerla.",
     ),

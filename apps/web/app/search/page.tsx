@@ -71,6 +71,7 @@ interface FusionContribution {
 
 interface SearchHit {
   documentId: string;
+  around?: { before?: { text: string }; after?: { text: string } };
   title: string;
   type: string;
   trust: string;
@@ -242,6 +243,28 @@ function Result({
           headingPath={hit.headingPath}
           query={query}
         />
+        {hit.around ? (
+          <details className="result-around">
+            <summary>{t("Ver lo que hay alrededor")}</summary>
+            {(["before", "excerpt", "after"] as const).map((part) => {
+              const text =
+                part === "excerpt" ? hit.excerpt : hit.around?.[part]?.text;
+              return text ? (
+                <div
+                  key={part}
+                  className={part === "excerpt" ? undefined : "muted"}
+                >
+                  <Passage
+                    excerpt={text}
+                    title={hit.title}
+                    headingPath={hit.headingPath}
+                    query={query}
+                  />
+                </div>
+              ) : null;
+            })}
+          </details>
+        ) : null}
         {at && alsoOn.length ? (
           <p className="result-also">
             {t("También en la página")}{" "}

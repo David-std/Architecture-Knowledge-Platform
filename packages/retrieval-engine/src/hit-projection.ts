@@ -35,6 +35,44 @@ type IndexRevisionByVault = ReadonlyMap<
   Awaited<ReturnType<typeof readVaultIndexRevisions>>[number]
 >;
 
+/** Of a long section, only what touches the passage. */
+const AROUND_CHARACTERS = 1_100;
+
+/**
+ * What goes before and after a passage. Documents are cut into passages of a
+ * few lines, and an answer often goes over the cut: with this, five results
+ * had the whole answer for 66 of 72 questions over books instead of 61
+ * (docs/quality.md).
+ */
+function aroundOf(row: {
+  before_id: string | null;
+  before_body: string | null;
+  after_id: string | null;
+  after_body: string | null;
+}): SearchHit["around"] | undefined {
+  const before = row.before_body?.trim();
+  const after = row.after_body?.trim();
+  if (!before && !after) return undefined;
+  return {
+    ...(before && row.before_id
+      ? {
+          before: {
+            unitId: row.before_id,
+            text: before.slice(-AROUND_CHARACTERS),
+          },
+        }
+      : {}),
+    ...(after && row.after_id
+      ? {
+          after: {
+            unitId: row.after_id,
+            text: after.slice(0, AROUND_CHARACTERS),
+          },
+        }
+      : {}),
+  };
+}
+
 /**
  * Hydrates the fused pool into Search hits. A hit is dropped when its document
  * is no longer readable at the request's trust, mode, path and source scope,
@@ -125,6 +163,7 @@ export async function projectFusedHits(input: {
           ...(row.parent_unit_type
             ? { parentUnitType: String(row.parent_unit_type) }
             : {}),
+          around: aroundOf(row),
           context: rehydrateStructuralContext(unit),
           atomicExcerpt: rehydrateStructuralContext(
             {
@@ -299,6 +338,9 @@ export async function projectFusedHits(input: {
           documentId: String(row.id),
           vaultId,
           ...matchedUnit,
+          ...(structuralContext?.around
+            ? { around: structuralContext.around }
+            : {}),
           ...(structuralContext?.parentUnitId
             ? { parentUnitId: structuralContext.parentUnitId }
             : {}),

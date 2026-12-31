@@ -463,8 +463,19 @@ export function buildAnswerContext(
       document.revision !== hit.revision
     )
       continue;
-    const span = locatePassage(document.body, hit.excerpt);
-    if (!span) continue;
+    const found = locatePassage(document.body, hit.excerpt);
+    if (!found) continue;
+    // One already there, of the same place, says it whole.
+    if (
+      top.some(
+        (passage) =>
+          passage.documentId === document.id &&
+          passage.startUtf16 <= found.startUtf16 &&
+          passage.endUtf16 >= found.endUtf16,
+      )
+    )
+      continue;
+    const span = withAround(document.body, found);
     const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
     if (spanKeys.has(spanKey)) continue;
     spanKeys.add(spanKey);
@@ -572,6 +583,33 @@ export function buildAnswerContext(
     }
   }
   return context.slice(0, maxPassages);
+}
+
+/** About a passage to each side. */
+const AROUND_CHARACTERS = 1_000;
+
+/**
+ * The passage with what goes around it, in whole paragraphs: an answer often
+ * goes over the place where the document was cut. It is still one exact span
+ * of the document, so what cites it is checked as before.
+ */
+export function withAround(
+  body: string,
+  span: { startUtf16: number; endUtf16: number },
+): { startUtf16: number; endUtf16: number; text: string } {
+  const from = Math.max(0, span.startUtf16 - AROUND_CHARACTERS);
+  const to = Math.min(body.length, span.endUtf16 + AROUND_CHARACTERS);
+  const cutBefore = from === 0 ? 0 : body.indexOf("\n\n", from);
+  const startUtf16 =
+    cutBefore < 0 || cutBefore > span.startUtf16
+      ? span.startUtf16
+      : from === 0
+        ? 0
+        : cutBefore + 2;
+  const cutAfter =
+    to === body.length ? body.length : body.lastIndexOf("\n\n", to);
+  const endUtf16 = Math.max(span.endUtf16, cutAfter);
+  return { startUtf16, endUtf16, text: body.slice(startUtf16, endUtf16) };
 }
 
 const escapeRegExp = (text: string) =>
