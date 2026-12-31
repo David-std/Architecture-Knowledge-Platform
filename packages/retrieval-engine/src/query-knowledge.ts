@@ -302,6 +302,10 @@ export async function queryKnowledge(
     results,
     retrievalPolicy,
     options,
+    // Said by a translator before in other words by who asks.
+    [...ways.map(({ query }) => query), ...(input.alsoAs ?? [])].filter(
+      (way) => way !== input.query,
+    ),
   );
   const readyHits = await readerRankedHits(rerankedHits, options);
   options.answerabilityCandidateSink?.(readyHits);

@@ -203,6 +203,25 @@ describe("S2 provider-generated atomic Writer strict original-SOURCE custody", (
       releaseGateAccepted: false,
     });
   });
+  it("takes out the label of a passage that a model wrote in its text", () => {
+    const f = fixture("CLAIMS_ONLY");
+    const observed = observeAnswerWriter(
+      f.freeze,
+      f.requestBytes,
+      response({
+        statements: [
+          { text: `${sample} (SECTION1)`, citationId: "SECTION1" },
+          { text: "It was fixed. SECTION1 1", citationId: "SECTION1" },
+          { text: "SECTION12 is another word.", citationId: "SECTION1" },
+        ],
+      }),
+    );
+    expect(observed.statements.map(({ text }) => text)).toEqual([
+      sample,
+      "It was fixed.",
+      "SECTION12 is another word.",
+    ]);
+  });
   it("refuses statements-first on the duplicated-answer contract", () => {
     expect(() => fixture(undefined, undefined, "STATEMENTS_FIRST")).toThrow(
       "ANSWER_WRITER_CLAIMS_FIRST_REQUIRES_CANONICAL_CONTRACT",

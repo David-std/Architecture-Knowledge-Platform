@@ -3,6 +3,7 @@ import { recordProviderActivation } from "@akp/observability";
 import {
   BOUNDED_CROSS_ENCODER_RERANKER,
   DETERMINISTIC_LEXICAL_RERANKER,
+  RERANKED_BY_DEFAULT,
   rerankBoundedHitsWithCrossEncoder,
   rerankSearchHitsSafely,
   resolveSearchHitReranker,
@@ -20,6 +21,8 @@ export async function rerankProjectedHits(
   results: SearchHit[],
   retrievalPolicy: RetrievalPolicy,
   options: RetrievalExecutionOptions,
+  /** The question in the language of the documents, or in other words. */
+  alsoAs: readonly string[] = [],
 ): Promise<SearchHit[]> {
   const input = { query };
   const reranker = resolveSearchHitReranker(
@@ -41,7 +44,9 @@ export async function rerankProjectedHits(
         input.query,
         rerankResult.hits,
         options.crossEncoderReranker,
-        options.crossEncoderRerankMaxCandidates ?? 4,
+        options.crossEncoderRerankMaxCandidates ?? RERANKED_BY_DEFAULT,
+        // Each way costs a whole reading.
+        alsoAs.slice(0, 1),
       )
     : { hits: rerankResult.hits, evaluatedCandidates: 0 };
   if (options.crossEncoderReranker)

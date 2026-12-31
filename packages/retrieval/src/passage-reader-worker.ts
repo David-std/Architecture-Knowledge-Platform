@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { answerMargin } from "./passage-reader-margin.js";
+import { inBatches } from "./pair-batches.js";
 import { modelSession } from "./model-threads.js";
 
 const BATCH = 5;
@@ -40,17 +41,11 @@ async function read(question: string, passages: readonly string[]) {
     throw error;
   });
   const { tokenizer, reader } = await loading;
-  // Alike in length together, so that little is spent on padding.
-  const order = passages
-    .map((passage, index) => ({ passage, index }))
-    .sort((left, right) => left.passage.length - right.passage.length);
-  const margins = new Array<number>(passages.length);
-  for (let from = 0; from < order.length; from += BATCH) {
-    const batch = order.slice(from, from + BATCH);
+  return inBatches(passages, BATCH, async (batch) => {
     const inputs = tokenizer(
       batch.map(() => question),
       {
-        text_pair: batch.map(({ passage }) => passage),
+        text_pair: [...batch],
         padding: true,
         truncation: true,
         max_length: MOST_TOKENS,
@@ -65,17 +60,16 @@ async function read(question: string, passages: readonly string[]) {
       inputs.input_ids.data as ArrayLike<bigint | number>,
       Number,
     );
-    batch.forEach(({ index }, row) => {
+    return batch.map((_, row) => {
       const at = row * length;
-      margins[index] = answerMargin({
+      return answerMargin({
         inputIds: ids.slice(at, at + length),
         startLogits: output.start_logits.data.slice(at, at + length),
         endLogits: output.end_logits.data.slice(at, at + length),
         separatorTokenId: Number(tokenizer.sep_token_id),
       });
     });
-  }
-  return margins;
+  });
 }
 
 parentPort!.on(
@@ -90,7 +84,7 @@ parentPort!.on(
     passages: string[];
   }) => {
     void read(question, passages).then(
-      (margins) => parentPort!.postMessage({ id, margins }),
+      (result) => parentPort!.postMessage({ id, result }),
       (error: unknown) =>
         parentPort!.postMessage({
           id,
