@@ -21,6 +21,7 @@ export * from "./passage-reader.js";
 export * from "./quantities.js";
 export * from "./common-words.js";
 export * from "./misspelling.js";
+export * from "./query-correction.js";
 export * from "./query-words.js";
 export * from "./words.js";
 export * from "./passage-reader-margin.js";

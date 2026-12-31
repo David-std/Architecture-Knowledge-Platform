@@ -10,6 +10,7 @@ import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import {
+  createSpaceCorrectorResolver,
   createSpaceTranslatorResolver,
   createSpaceWriterResolver,
   loadModelRoles,
@@ -483,6 +484,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     resolveQueryTransformer: createSpaceTranslatorResolver(db),
+    resolveQueryCorrector: createSpaceCorrectorResolver(db),
     ...(passageReader
       ? {
           passageReader,

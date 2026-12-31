@@ -648,6 +648,72 @@ async function readWords(
   };
 }
 
+/**
+ * The words of a question that nobody knows after reading it: neither the
+ * documents a person may read nor a dictionary have them.
+ */
+export async function wordsLeft(
+  query: string,
+  reading: QueryUnderstanding,
+): Promise<QueryWord[]> {
+  const words = queryWordsOf(query).filter(
+    ({ word, exact }) =>
+      !exact && mostMistakes(word.length) > 0 && !reading.isRealWord(word),
+  );
+  const known = words.length
+    ? await reading.wordsInReach(words.map(({ word }) => word))
+    : new Set<string>();
+  return words.filter(({ word }) => !known.has(word));
+}
+
+/** How far from what was written a proposed word may be, for its length. */
+const FARTHEST = 0.6;
+
+/**
+ * Fills the words that were left with what a model proposed for the whole
+ * question. It only fills them: a word that was understood is not touched,
+ * and what is proposed has to exist and to look like what was written.
+ */
+export async function fillWordsLeft(
+  read: QueryReading,
+  left: readonly QueryWord[],
+  proposal: string,
+  reading: QueryUnderstanding,
+): Promise<QueryReading> {
+  const proposed = wordsOf(proposal).slice(0, MOST_WORDS);
+  const inReach = await reading.wordsInReach(proposed.map(({ word }) => word));
+  const real = proposed.filter(
+    ({ word }) => inReach.has(word) || reading.isRealWord(word),
+  );
+  const changes = left.flatMap(({ word, written, at }) => {
+    const most = Math.max(2, word.length * FARTHEST);
+    const [best] = real
+      .map((other) => ({
+        ...other,
+        cost: Math.min(
+          mistakesBetween(word, other.word, most),
+          other.word.startsWith(word)
+            ? unfinished(word.length, other.word.length)
+            : Infinity,
+        ),
+      }))
+      .filter(({ cost }) => cost <= most)
+      .sort((one, two) => one.cost - two.cost);
+    return best ? [{ at, from: written, to: best.written }] : [];
+  });
+  if (!changes.length) return read;
+  const query = replaceWords(read.query, changes);
+  return {
+    query,
+    corrections: [
+      ...read.corrections,
+      ...changes.map(({ from, to }) => ({ from, to })),
+    ],
+    suggestion: read.suggestion,
+    terms: queryTerms(query, reading.vocabulary),
+  };
+}
+
 /** The most usual way a folded word is written in some texts. */
 export function usualSpelling(
   word: string,

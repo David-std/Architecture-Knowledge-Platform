@@ -5077,6 +5077,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/150_query_corrector_role.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8317,6 +8322,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/query-correction.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/query-planner.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8663,6 +8673,11 @@
     },
     {
       "path": "packages/retrieval/test/query-alpha.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/query-correction.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

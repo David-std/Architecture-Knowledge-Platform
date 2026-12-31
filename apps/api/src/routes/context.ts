@@ -298,7 +298,11 @@ export function registerContextRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
-      const understood = await correctSearch(db, actorScope, parsed.data);
+      const understood = await correctSearch(db, actorScope, parsed.data, () =>
+        Promise.resolve(
+          dependencies.resolveQueryCorrector?.(actorScope.spaceId),
+        ),
+      );
 
       const contextSessionId = parsed.data.sessionId ?? null;
       const contextObjectRefId = parsed.data.objectRefId ?? null;

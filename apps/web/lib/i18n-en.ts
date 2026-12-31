@@ -4769,4 +4769,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "E5 pequeño: ligero y rápido": "E5 small: light and fast",
   "BGE-M3: encuentra más, y tarda mucho más en preparar la base":
     "BGE-M3: finds more, and takes much longer to prepare the base",
+  "Corrector de búsquedas": "Search corrector",
+  "Corrector incluido en AKP": "Corrector that comes with AKP",
+  "AKP entiende lo mal escrito por los errores más probables y el resto de la pregunta, al momento y sin modelo. Un modelo puede completar solo las palabras que se queden sin entender; tarda algo más en esas búsquedas.":
+    "AKP understands what is badly written by its likeliest mistakes and the rest of the question, at once and without a model. A model can fill only the words that nobody understood; those searches take a little longer.",
 };

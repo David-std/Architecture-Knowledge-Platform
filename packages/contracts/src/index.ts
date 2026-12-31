@@ -575,7 +575,8 @@ export function storedVaultRetrievalSettings(
  * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
  * report of each theme of a knowledge base's entity graph, for overview
  * answers. QUERY_TRANSLATOR says a question in the other languages of the
- * documents, and IMAGE_READER what an ingested picture or diagram shows.
+ * documents, IMAGE_READER what an ingested picture or diagram shows, and
+ * QUERY_CORRECTOR what a word of a search that nobody understood was.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
@@ -586,6 +587,7 @@ export const ModelRole = z.enum([
   "COMMUNITY_SUMMARY",
   "QUERY_TRANSLATOR",
   "IMAGE_READER",
+  "QUERY_CORRECTOR",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -654,7 +656,8 @@ export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
 /**
  * Roles a connected assistant can take: they wait for an answer without
  * holding anything up. The Evidence Reader answers about each passage while
- * somebody waits for a search, and the translator before it starts.
+ * somebody waits for a search, and the translator and the corrector before it
+ * starts.
  */
 const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
   "ANSWER_WRITER",

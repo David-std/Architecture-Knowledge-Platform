@@ -10913,6 +10913,7 @@ components:
           COMMUNITY_SUMMARY,
           QUERY_TRANSLATOR,
           IMAGE_READER,
+          QUERY_CORRECTOR,
         ]
     ModelRoleSettingWithKey:
       type: object

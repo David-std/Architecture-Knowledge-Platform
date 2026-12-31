@@ -72,7 +72,9 @@ export function RoleSection({
     role.role === "QUERY_TRANSLATOR" &&
     deployment.queryTranslator?.model === "opus-mt"
       ? t("Traductor incluido en AKP")
-      : undefined;
+      : role.role === "QUERY_CORRECTOR"
+        ? t("Corrector incluido en AKP")
+        : undefined;
   const fallback =
     role.source === "DEPLOYMENT"
       ? role.role === "EVIDENCE_READER"
@@ -80,7 +82,9 @@ export function RoleSection({
         : role.role === "QUERY_TRANSLATOR"
           ? (included ?? deployment.queryTranslator?.model)
           : deployment.answerWriter?.model
-      : undefined;
+      : role.role === "QUERY_CORRECTOR"
+        ? included
+        : undefined;
   const work = modelWork(current, role.state);
   const without = role.state?.without ?? 0;
   const forms = (
@@ -215,7 +219,8 @@ export function RoleSection({
           <ProviderForm
             title={t("Modelo externo, con clave de API")}
             note={
-              role.role === "QUERY_TRANSLATOR"
+              role.role === "QUERY_TRANSLATOR" ||
+              role.role === "QUERY_CORRECTOR"
                 ? t("La pregunta se envía al servicio que elijas.")
                 : role.role === "ANSWER_WRITER" || isReader
                   ? t("Los pasajes se envían al servicio que elijas.")

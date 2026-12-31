@@ -366,6 +366,12 @@ export const MODEL_ROLE_INFO: Record<
       "Dice cada pregunta también en el otro idioma, español o inglés, para encontrar documentos escritos en él. Si preguntas desde tu asistente, lo hace él.",
     ),
   },
+  QUERY_CORRECTOR: {
+    label: t("Corrector de búsquedas"),
+    description: t(
+      "AKP entiende lo mal escrito por los errores más probables y el resto de la pregunta, al momento y sin modelo. Un modelo puede completar solo las palabras que se queden sin entender; tarda algo más en esas búsquedas.",
+    ),
+  },
   SOURCE_SCREENING: {
     label: t("Revisor de fuentes"),
     description: t(

@@ -82,6 +82,7 @@ A question is searched as it is meant ([ADR 0011](../adr/0011-words-roots-and-sl
 - **Accents and capitals** make no difference.
 - **Forms of a word.** "contratos" finds "contrato" and "contratado", and not "contraste": the words of the base that share its root are looked for, in Spanish and English.
 - **Mistakes.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the likeliest one: by how common its mistakes are, how much it is used, and the rest of the question. There is no fixed number of mistakes. "doamien dirven" searches "domain driven". A question in a language that no document is in is corrected in its own. What is not clearly the likeliest is only offered, and a real word is never changed.
+- **What nobody understood.** A space may choose a "Search corrector" in Models: a chat model is then asked about the searches where some word is still in no document and in no dictionary, and fills only that word, with one that exists and looks like what was written. It has four seconds, and without it the search goes on. AKP comes without one, which is what is recommended (ADR 0011).
 - **What is left as it is.** A phrase between quotes, an identifier, code, and anything with a figure. With `exactWords: true` everything is.
 
 Search, Context and Answer return `understood`, with the question as it was asked and as it was searched, each word that was corrected, and other questions it could have been. The console says it above the results, with a link to search exactly what was written.
@@ -103,6 +104,12 @@ A document whose text may not say what its original shows has `look_at_original`
 - `document-context-v1` — for documents extracted from raw files, whose passages often lack a heading that names what they are about. Each passage is prefixed with up to four lines (`Document:`, `About:` with the document's first paragraph, `Location:` with the page, slide or sheet, and `Section:`), each omitted when empty. No model writes these lines; `akp_embedding_unit_input_text` computes the same text in PostgreSQL, so editing a document's first paragraph re-embeds all its passages.
 
 A recipe other than the default creates a different generation; rebuild projections and compare with `pnpm benchmark:embedding-context` before activating it. The lexical channel is unchanged by these recipes. Vector queries apply the authorized and truth-valid filters and leave the physical index path to the PostgreSQL planner.
+
+### The model of meaning of a base
+
+The settings of a base ("Por significado", `embedding` in its retrieval settings) say which model makes its vectors. Two come with AKP and need no service: multilingual E5 small, light, and BGE-M3, which finds more ([measures](../quality.md#reordering-with-a-larger-model)) and takes much longer to prepare a base without a graphics card. A model of Ollama can be chosen instead. The new index is built beside the one in use.
+
+`AKP_EMBEDDING_PROVIDER` is the one of the bases that choose none: `local-multilingual-e5` or `local-bge-m3`. Each is downloaded the first time it is used (235 MB and 570 MB).
 
 ### Cross-lingual query translation
 

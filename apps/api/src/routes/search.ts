@@ -236,7 +236,11 @@ export function registerSearchRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
-      const understood = await correctSearch(db, actorScope, parsed.data);
+      const understood = await correctSearch(db, actorScope, parsed.data, () =>
+        Promise.resolve(
+          dependencies.resolveQueryCorrector?.(actorScope.spaceId),
+        ),
+      );
       // Separate the facet only now: the agent trust floor above raises
       // parsed.data.minimumTrust, and the request must carry the raised value.
       const {

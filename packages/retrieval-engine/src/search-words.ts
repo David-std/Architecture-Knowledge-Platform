@@ -12,7 +12,10 @@ import {
   understandQuery,
   usualSpelling,
   completeQuery,
+  fillWordsLeft,
+  wordsLeft,
   wordsOf,
+  type QueryCorrectorPort,
   type QueryReading,
   type QueryUnderstanding,
 } from "@akp/retrieval";
@@ -267,6 +270,29 @@ export async function understandSearch(
   );
 }
 
+/** What a model adds, when some word was left; without it, all stays as read. */
+async function withModel(
+  read: QueryReading,
+  reading: QueryUnderstanding,
+  corrector: () => Promise<QueryCorrectorPort | undefined>,
+): Promise<QueryReading> {
+  try {
+    const left = await wordsLeft(read.query, reading);
+    const model = left.length ? await corrector() : undefined;
+    return model
+      ? await fillWordsLeft(
+          read,
+          left,
+          await model.propose(read.query),
+          reading,
+        )
+      : read;
+  } catch {
+    telemetry.counter("retrieval_corrector_failed", 1, {});
+    return read;
+  }
+}
+
 /**
  * Corrects the question of a request in its place, and says what it did. A
  * failure to do it is no reason not to search: the words stay as typed.
@@ -278,12 +304,16 @@ export async function correctSearch(
     SearchRequest,
     "query" | "mode" | "minimumTrust" | "exactWords"
   >,
+  /** The model that a space chose for the words nobody else understood. */
+  corrector?: () => Promise<QueryCorrectorPort | undefined>,
 ): Promise<UnderstoodQuery | null> {
   if (request.exactWords) return null;
   const asked = request.query;
   let read: QueryReading;
   try {
-    read = await understandSearch(db, authority, request);
+    const reading = await readingFor(db, wordScope(authority, request));
+    read = await understandQuery(asked, reading);
+    if (corrector) read = await withModel(read, reading, corrector);
   } catch {
     telemetry.counter("retrieval_words_not_read", 1, {});
     return null;

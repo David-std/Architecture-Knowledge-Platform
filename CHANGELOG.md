@@ -24,6 +24,8 @@ Added:
 - The settings of a base say what is recommended and its value instead of "Automático", and "Modelos" shows the translator that comes with AKP, which it said was missing.
 - The first 30 passages of a search are put in order by a larger model that runs here (BGE), with the question in the language of each passage: over whole books, the main point of the answer is in the first five for 89 questions of 100 instead of 76. **Upgrade:** `AKP_BGE_RERANK_ENABLED=true`, set in `.env.example` and in the team node, downloads 570 MB once, takes some 1.7 GB of memory and adds about three seconds to each search; `false` goes without it.
 - The map of the code says when the repository has changes it does not have, and can be asked for from the console. `akp project auto` keeps it up to date after each commit.
+- The model that searches by meaning is chosen in the settings of each base, between the two that come with AKP, E5 small and BGE-M3, and those of Ollama.
+- "Modelos" has a "Search corrector": a model that fills only the words of a search that nobody understood. Without one, AKP does it by itself, which is what is recommended.
 - A badly written search is understood by its likeliest mistakes and the rest of the question, with no fixed number of mistakes: "doamien dirven" finds "domain driven". Words with a space inside are put together, and a question is corrected in its own language although the documents are in the other. What is not sure is offered, now also in Ask.
 - Search forgives slips: "poltica" finds "política". It says above the results what it corrected and offers to search exactly what was written; what is quoted, identifiers, code and figures are never changed. Search, Context and Answer return it in `understood`, and take `exactWords` to turn it off.
 - Suggestions under the search box while one writes, in the console and in `POST /v1/search/suggestions`: how the question may go on, with its slips corrected, and the documents with that name. They come only from what the person can read.
@@ -38,7 +40,7 @@ Added:
 - That reader is now mDeBERTa v3 instead of a smaller XLM-R. In whole searches it confirms the passage that answers 84 times of 100 instead of 72, and something without an answer 11 instead of 15. **Upgrade:** it is downloaded once (1.1 GB) and the API takes some 2 GB of memory with it; `AKP_PASSAGE_READER_ENABLED=false` goes without a reader.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
-**Upgrade:** migrations 142 to 149. A space that had chosen an Evidence Reader on a server without one starts using it.
+**Upgrade:** migrations 142 to 150. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 
