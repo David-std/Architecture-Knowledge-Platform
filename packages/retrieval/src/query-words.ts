@@ -10,11 +10,11 @@
 import { foldWord, rootsOf, sameRoot, wordsOf } from "./words.js";
 import { mistakesBetween, mostMistakes, unfinished } from "./misspelling.js";
 import {
-  languageOfWords,
+  spanishRatherThanEnglish,
   type KnownLanguages,
+  type LanguageWords,
   type MeantWord,
 } from "./common-words.js";
-import type { KnownLanguage } from "./lexicon.js";
 import { WordsByLength } from "./words-by-length.js";
 
 /** The words of a set of documents, folded, ready to be looked up. */
@@ -391,6 +391,35 @@ export function queryTerms(
   return [...terms.values()];
 }
 
+/** How much likelier a language no document is in has to be to read it so. */
+const APART = 2;
+/** So near to that, it may as well be the other way. */
+const NEARLY = 3;
+
+/** The language of the question that no document is in, and how likely it is. */
+function languageApart(
+  query: string,
+  { languages }: QueryUnderstanding,
+): { apart: LanguageWords | undefined; likelier: number } {
+  const others = (["es", "en"] as const).filter(
+    (language) => !languages?.ofTheDocuments.includes(language),
+  );
+  const [other] = others;
+  // With documents in both, or in neither, there is nothing to choose.
+  if (!languages || !other || others.length > 1)
+    return { apart: undefined, likelier: -Infinity };
+  const spanish = spanishRatherThanEnglish(
+    queryWordsOf(query)
+      .filter(({ exact }) => !exact)
+      .map(({ word }) => word),
+    languages.words,
+  );
+  return {
+    apart: languages.words[other],
+    likelier: other === "es" ? spanish : -spanish,
+  };
+}
+
 /** Reads a question: its slips, and what each word is looked for as. */
 export async function understandQuery(
   query: string,
@@ -400,7 +429,21 @@ export async function understandQuery(
     query,
     (word) => reading.vocabulary.has(word) || reading.isRealWord(word),
   );
-  const read = await readWords(whole.query, reading);
+  const { apart, likelier } = languageApart(whole.query, reading);
+  const [read, other] = await Promise.all([
+    readWords(whole.query, reading, likelier >= APART ? apart : undefined),
+    Math.abs(likelier - APART) < NEARLY
+      ? readWords(whole.query, reading, likelier >= APART ? undefined : apart)
+      : null,
+  ]);
+  // It could be read in either language: the other reading is offered.
+  if (
+    other?.corrections.length &&
+    read.corrections.length &&
+    !read.suggestion &&
+    other.query !== read.query
+  )
+    read.suggestion = { query: other.query, corrections: other.corrections };
   return {
     ...read,
     corrections: [...whole.corrections, ...read.corrections],
@@ -414,6 +457,8 @@ export async function understandQuery(
 async function readWords(
   query: string,
   reading: QueryUnderstanding,
+  /** The question is in this language, and no document is. */
+  apartLanguage?: LanguageWords,
 ): Promise<QueryReading> {
   const { vocabulary } = reading;
   const words = queryWordsOf(query);
@@ -451,18 +496,6 @@ async function readWords(
       terms: queryTerms(query, vocabulary),
     };
 
-  const { languages } = reading;
-  const language: KnownLanguage | null = languages
-    ? languageOfWords(
-        words.filter(({ exact }) => !exact).map(({ word }) => word),
-        languages.words,
-      )
-    : null;
-  /** The question is in a language that no document is in. */
-  const apartLanguage =
-    languages && language && !languages.ofTheDocuments.includes(language)
-      ? languages.words[language]
-      : undefined;
   const near = new Map([
     ...missing.map(
       ({ word }) =>

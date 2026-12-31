@@ -1,24 +1,4 @@
-import { DOUBLED, mistakesBetween } from "./misspelling.js";
-
-/** Which of the letters a word has, as bits. */
-function lettersOf(word: string): number {
-  let bits = 0;
-  for (let index = 0; index < word.length; index += 1) {
-    const letter = word.charCodeAt(index) - 97;
-    if (letter >= 0 && letter < 26) bits |= 1 << letter;
-  }
-  return bits;
-}
-
-function count(bits: number): number {
-  let left = bits;
-  let found = 0;
-  while (left) {
-    left &= left - 1;
-    found += 1;
-  }
-  return found;
-}
+import { leastFor, lettersOf, mistakesBetween } from "./misspelling.js";
 
 /** Many words, to find those that one may have been written for. */
 export class WordsByLength {
@@ -49,8 +29,6 @@ export class WordsByLength {
   *within(typed: string, most: number): Iterable<[string, number]> {
     const letters = lettersOf(typed);
     const apart = Math.ceil(most);
-    // A letter that is not in the other word costs this at the very least.
-    const strange = Math.floor(most / DOUBLED);
     for (
       let size = typed.length - apart;
       size <= typed.length + apart;
@@ -60,9 +38,10 @@ export class WordsByLength {
       if (!alike) continue;
       for (let index = 0; index < alike.words.length; index += 1) {
         const other = alike.letters[index]!;
+        // What the letters that only one of the two has cost at the least.
         if (
-          count(letters & ~other) > strange ||
-          count(other & ~letters) > strange
+          leastFor(letters & ~other) > most ||
+          leastFor(other & ~letters) > most
         )
           continue;
         const word = alike.words[index]!;

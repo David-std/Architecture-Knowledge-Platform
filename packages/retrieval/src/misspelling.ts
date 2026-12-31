@@ -35,7 +35,7 @@ const SOUNDS = ["bv", "szc", "ckq", "gj", "iy", "wu", "xs", "mn"];
 const VOWELS = "aeiou";
 
 const SWAPPED = 0.7;
-export const DOUBLED = 0.4;
+const DOUBLED = 0.4;
 const SILENT = 0.4;
 const SAME_SOUND = 0.4;
 const KEY_BESIDE = 0.7;
@@ -53,9 +53,70 @@ function changed(typed: string, meant: string): number {
   return ANY;
 }
 
+const LETTERS = 26;
+const codeOf = (word: string, at: number): number => {
+  const code = word.charCodeAt(at) - 97;
+  return code >= 0 && code < LETTERS ? code : -1;
+};
+const letterOf = (code: number) => String.fromCharCode(97 + code);
+
+/** Every change of one letter for another, worked out once. */
+const CHANGED = Float64Array.from({ length: LETTERS * LETTERS }, (_, pair) =>
+  changed(letterOf(Math.floor(pair / LETTERS)), letterOf(pair % LETTERS)),
+);
+/** The least that a letter costs where the other word does not have it. */
+const LEAST = Array.from({ length: LETTERS }, (_, letter) =>
+  Math.min(
+    letterOf(letter) === "h" ? SILENT : ANY,
+    ...Array.from({ length: LETTERS }, (_, other) =>
+      other === letter
+        ? ANY
+        : Math.min(
+            CHANGED[letter * LETTERS + other]!,
+            CHANGED[other * LETTERS + letter]!,
+          ),
+    ),
+  ),
+);
+
+/** Which letters a word has, as bits. */
+export function lettersOf(word: string): number {
+  let bits = 0;
+  for (let at = 0; at < word.length; at += 1) {
+    const code = codeOf(word, at);
+    if (code >= 0) bits |= 1 << code;
+  }
+  return bits;
+}
+
+/** The least that these letters cost, when the other word has none of them. */
+export function leastFor(letters: number): number {
+  let left = letters;
+  let cost = 0;
+  while (left) {
+    cost += LEAST[31 - Math.clz32(left & -left)]!;
+    left &= left - 1;
+  }
+  return cost;
+}
+
 /** What it costs for this letter to be there, or not, after the one before. */
-const extra = (letter: string, before: string | undefined): number =>
-  letter === before ? DOUBLED : letter === "h" ? SILENT : ANY;
+const extra = (word: string, at: number): number => {
+  const letter = word.charCodeAt(at);
+  return at > 0 && letter === word.charCodeAt(at - 1)
+    ? DOUBLED
+    : letter === 104
+      ? SILENT
+      : ANY;
+};
+
+const LONGEST = 64;
+const rows = [
+  new Float64Array(LONGEST + 1),
+  new Float64Array(LONGEST + 1),
+  new Float64Array(LONGEST + 1),
+];
+const extras = new Float64Array(LONGEST + 1);
 
 /**
  * What the mistakes that turn `meant` into `typed` cost together, or Infinity
@@ -67,38 +128,56 @@ export function mistakesBetween(
   most: number,
 ): number {
   if (typed === meant) return 0;
-  if (Math.abs(typed.length - meant.length) * DOUBLED > most) return Infinity;
-  let before: number[] = [];
-  let last = [0];
-  for (let column = 1; column <= meant.length; column += 1)
-    last.push(last[column - 1]! + extra(meant[column - 1]!, meant[column - 2]));
+  const columns = meant.length;
+  if (
+    columns > LONGEST ||
+    Math.abs(typed.length - columns) * DOUBLED > most ||
+    !columns
+  )
+    return Infinity;
+  let [before, last, now] = rows as [Float64Array, Float64Array, Float64Array];
+  last[0] = 0;
+  for (let column = 1; column <= columns; column += 1) {
+    extras[column] = extra(meant, column - 1);
+    last[column] = last[column - 1]! + extras[column]!;
+  }
   for (let row = 1; row <= typed.length; row += 1) {
-    const letter = typed[row - 1]!;
-    const now = [last[0]! + extra(letter, typed[row - 2])];
+    const letter = typed.charCodeAt(row - 1);
+    const code = codeOf(typed, row - 1);
+    const tooMany = extra(typed, row - 1);
+    now[0] = last[0]! + tooMany;
     let least = now[0]!;
-    for (let column = 1; column <= meant.length; column += 1) {
-      const wanted = meant[column - 1]!;
-      let cost = Math.min(
-        last[column]! + extra(letter, typed[row - 2]),
-        now[column - 1]! + extra(wanted, meant[column - 2]),
-        last[column - 1]! + changed(letter, wanted),
-      );
+    for (let column = 1; column <= columns; column += 1) {
+      const wanted = meant.charCodeAt(column - 1);
+      const other = wanted - 97;
+      const change =
+        letter === wanted
+          ? 0
+          : code >= 0 && other >= 0 && other < LETTERS
+            ? CHANGED[code * LETTERS + other]!
+            : ANY;
+      let cost = last[column - 1]! + change;
+      const without = last[column]! + tooMany;
+      if (without < cost) cost = without;
+      const missing = now[column - 1]! + extras[column]!;
+      if (missing < cost) cost = missing;
       if (
         row > 1 &&
         column > 1 &&
         letter !== wanted &&
-        letter === meant[column - 2] &&
-        typed[row - 2] === wanted
-      )
-        cost = Math.min(cost, before[column - 2]! + SWAPPED);
-      now.push(cost);
-      least = Math.min(least, cost);
+        letter === meant.charCodeAt(column - 2) &&
+        typed.charCodeAt(row - 2) === wanted
+      ) {
+        const swapped = before[column - 2]! + SWAPPED;
+        if (swapped < cost) cost = swapped;
+      }
+      now[column] = cost;
+      if (cost < least) least = cost;
     }
     if (least > most + SWAPPED) return Infinity;
-    before = last;
-    last = now;
+    [before, last, now] = [last, now, before];
   }
-  const cost = last[meant.length]! + (typed[0] === meant[0] ? 0 : FIRST_LETTER);
+  const cost = last[columns]! + (typed[0] === meant[0] ? 0 : FIRST_LETTER);
   return cost <= most ? cost : Infinity;
 }
 
@@ -127,9 +206,9 @@ export function oneMistakeAway(word: string): Array<[string, number]> {
     const first = at === 0 ? FIRST_LETTER : 0;
     if (end.length > 1 && end[0] !== end[1])
       add(start + end[1]! + end[0]! + end.slice(2), SWAPPED + first);
-    if (end) add(start + end.slice(1), extra(end[0]!, word[at - 1]) + first);
+    if (end) add(start + end.slice(1), extra(word, at) + first);
     for (const letter of letters) {
-      add(start + letter + end, extra(letter, word[at - 1]) + first);
+      add(start + letter + end, extra(start + letter, at) + first);
       if (end)
         add(start + letter + end.slice(1), changed(end[0]!, letter) + first);
     }

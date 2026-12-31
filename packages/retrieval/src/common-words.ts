@@ -85,21 +85,21 @@ export class LanguageWords {
 
 export type KnownLanguages = Readonly<Record<KnownLanguage, LanguageWords>>;
 
-/** How much likelier one language has to be than the other. */
-const CLEARLY = 2;
-
-/** The language a question is in, however badly written; null if it may be both. */
-export function languageOfWords(
+/**
+ * How much likelier it is that these words, however badly written, are Spanish
+ * and not English: below zero, that they are English.
+ */
+export function spanishRatherThanEnglish(
   words: readonly string[],
   languages: KnownLanguages,
-): KnownLanguage | null {
-  let es = 0;
-  let en = 0;
-  for (const word of words.slice(0, 24)) {
-    es += languages.es.likely(word);
-    en += languages.en.likely(word);
-  }
-  return Math.abs(es - en) < CLEARLY ? null : es > en ? "es" : "en";
+): number {
+  return words
+    .slice(0, 24)
+    .reduce(
+      (sum, word) =>
+        sum + languages.es.likely(word) - languages.en.likely(word),
+      0,
+    );
 }
 
 export function languagesFrom(
