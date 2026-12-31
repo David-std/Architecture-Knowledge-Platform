@@ -2437,7 +2437,8 @@ section.lead > h2 {
   .history-decisions > li {
     grid-template-columns: 18px minmax(0, 1fr);
   }
-  .history-decisions > li > :last-child {
+  /* The button, and not only the panel it opens. */
+  .history-decisions > li > :nth-child(n + 3) {
     grid-column: 2;
     justify-self: start;
   }

@@ -135,6 +135,7 @@ export function proposedChanges(input: {
       ({ verdict, why, document }) =>
         `${VERDICTS[verdict]} «${oneLine(document.title)}»: ${oneLine(why)}`,
     )
+    .map((line) => (/[.!?…]$/u.test(line) ? line : `${line}.`))
     .join("\n");
   const amended = beside.flatMap(({ newText, document }) =>
     newText
@@ -157,7 +158,7 @@ export function proposedChanges(input: {
   );
   return [written, ...amended].map((change) => ({
     ...change,
-    reason: [`Del historial: ${entry.title}`, comparison]
+    reason: [`Del historial: ${entry.title}.`, comparison]
       .filter(Boolean)
       .join("\n"),
   }));

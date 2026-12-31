@@ -61,7 +61,7 @@ describe("what a decision of the history is proposed as", () => {
     expect(changes).toHaveLength(1);
     const { title, content, reason } = changes[0]!;
     expect(reason).toBe(
-      "Del historial: Reintentos\nReemplaza a «Retries»: Cambia todo",
+      "Del historial: Reintentos.\nReemplaza a «Retries»: Cambia todo.",
     );
     expect(content).not.toContain("Cambia todo");
     expect(title).toMatch(
