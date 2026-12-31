@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { loadDictionaries } from "@akp/retrieval";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   LexicalSearchRow,
   mergeLexicalRows,
@@ -62,6 +63,9 @@ describe("merging lexical rows of a query and its variants", () => {
 });
 
 describe("a question and its translation", () => {
+  // Seconds, where every suite starts at once.
+  beforeAll(() => loadDictionaries(), 60_000);
+
   const ways = [
     { query: "¿Cuándo se puede devolver una compra?" },
     {
