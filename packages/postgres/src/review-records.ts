@@ -82,8 +82,9 @@ export async function recordReviewEscape(
 ): Promise<void> {
   await db.pool.query(
     `
-    insert into error_book(space_id,error_type,status,root_cause,metadata)
-    values($1,'REVIEW_ESCAPE','OPEN',$2,$3::jsonb)
+    insert into error_book(space_id,vault_id,error_type,status,root_cause,metadata)
+    values($1,(select vault_id from reviews where id::text=$3::jsonb->>'reviewId'),
+           'REVIEW_ESCAPE','OPEN',$2,$3::jsonb)
     `,
     [spaceId, rootCause, JSON.stringify(metadata)],
   );
@@ -360,7 +361,9 @@ export async function listReviewComments(
   reviewId: string,
 ): Promise<ReviewRow[]> {
   const comments = await db.pool.query(
-    "select * from review_comments where review_id=$1 order by created_at",
+    `select c.*,u.display_name author_name
+       from review_comments c left join users u on u.id=c.author_id
+      where c.review_id=$1 order by c.created_at`,
     [reviewId],
   );
   return comments.rows;

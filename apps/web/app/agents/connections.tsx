@@ -4,7 +4,9 @@ import { briefActions } from "../../lib/roles";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import { Icon } from "../components/icons";
 import { Section, Status, TechDetails } from "../components/ui";
-import { revokeConnection } from "./actions";
+import { Drawer } from "../components/drawer";
+import { AGENT_ACTION_LABELS } from "./agent-types";
+import { changeConnection, revokeConnection } from "./actions";
 
 export type Connection = {
   id: string;
@@ -22,9 +24,12 @@ export type Connection = {
 /** The programs that signed in as agents of the person, or as the person. */
 export function Connections({
   connections,
+  actions,
   baseName,
 }: {
   connections: Connection[];
+  /** All that an application may be let do. */
+  actions: string[];
   baseName: (id: string) => string;
 }) {
   const active = connections.filter(
@@ -63,6 +68,42 @@ export function Connections({
                 )}
               </div>
               <div className="actions">
+                {connection.kind === "AGENT" ? (
+                  <Drawer
+                    label={t("Cambiar permisos")}
+                    title={t`Qué puede hacer «${connection.clientName}»`}
+                    className="button"
+                  >
+                    <form action={changeConnection} className="work-form">
+                      <input
+                        type="hidden"
+                        name="connectionId"
+                        value={connection.id}
+                      />
+                      <fieldset className="permit-list">
+                        <legend className="visually-hidden">
+                          {t("Qué podrá hacer")}
+                        </legend>
+                        {actions.map((value) => (
+                          <label key={value}>
+                            <input
+                              type="checkbox"
+                              name="actions"
+                              value={value}
+                              defaultChecked={connection.allowedActions.includes(
+                                value,
+                              )}
+                            />
+                            {AGENT_ACTION_LABELS[value] ?? value}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <button type="submit" className="button-primary">
+                        {t("Guardar")}
+                      </button>
+                    </form>
+                  </Drawer>
+                ) : null}
                 <form action={revokeConnection}>
                   <input
                     type="hidden"

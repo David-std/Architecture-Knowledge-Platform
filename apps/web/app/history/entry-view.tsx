@@ -121,11 +121,17 @@ export function EntryView({
   back,
   entry,
   mayPropose,
+  mayDelete,
+  versions,
 }: {
   /** The list, where there is no room for both. */
   back: string;
   entry: HistoryEntry;
   mayPropose: boolean;
+  /** Its writer, or who administers the base when the team sees it. */
+  mayDelete: boolean;
+  /** Where what it said before is read. */
+  versions: string;
 }) {
   const { content } = entry;
   const team = entry.visibility === "TEAM";
@@ -155,7 +161,9 @@ export function EntryView({
               {dateTimeLabel(entry.happenedAt)}
             </time>
             {team ? null : <span>{t("Solo la ves tú")}</span>}
-            {entry.corrections ? <span>{t("Corregida")}</span> : null}
+            {entry.corrections ? (
+              <Link href={versions}>{t("Corregida")}</Link>
+            ) : null}
           </div>
         </div>
         <a className="button" href={`/api/history/entry/${entry.id}`} download>
@@ -247,29 +255,37 @@ export function EntryView({
             </Link>
           ) : null}
           {entry.mine ? (
-            <>
-              <form action={shareEntry}>
-                <input type="hidden" name="id" value={entry.id} />
-                <input
-                  type="hidden"
-                  name="visibility"
-                  value={team ? "ME" : "TEAM"}
-                />
-                <button type="submit" className="button-quiet">
-                  {team
-                    ? t("Dejarla solo para mí")
-                    : t("Compartir con mi equipo")}
-                </button>
-              </form>
-              <form action={deleteEntry}>
-                <input type="hidden" name="id" value={entry.id} />
-                <ConfirmSubmit
-                  label={t("Eliminar")}
-                  question={t("No se puede deshacer.")}
-                  confirmLabel={t("Sí, eliminarla")}
-                />
-              </form>
-            </>
+            <Link
+              className="button-quiet"
+              href={`/history?${new URLSearchParams({ ver: entry.id, corregir: "1" })}`}
+            >
+              {t("Corregir")}
+            </Link>
+          ) : null}
+          {entry.mine ? (
+            <form action={shareEntry}>
+              <input type="hidden" name="id" value={entry.id} />
+              <input
+                type="hidden"
+                name="visibility"
+                value={team ? "ME" : "TEAM"}
+              />
+              <button type="submit" className="button-quiet">
+                {team
+                  ? t("Dejarla solo para mí")
+                  : t("Compartir con mi equipo")}
+              </button>
+            </form>
+          ) : null}
+          {mayDelete ? (
+            <form action={deleteEntry}>
+              <input type="hidden" name="id" value={entry.id} />
+              <ConfirmSubmit
+                label={t("Eliminar")}
+                question={t("No se puede deshacer.")}
+                confirmLabel={t("Sí, eliminarla")}
+              />
+            </form>
           ) : null}
         </div>
       </footer>

@@ -141,7 +141,7 @@ A person's assistant or terminal signs in once and stays connected while it is u
 3. The program, which asks `POST /v1/connections/device/token` every few seconds, receives the connection token once. Only its hash is stored.
 4. To work in a base it sends `POST /v1/connections/token` with the `vaultId` and gets an `AGENT_PROCESS` credential for that base that lasts an hour. With a `sessionId` it works in a session its person takes part in; without one, in a session of its own.
 
-`GET /v1/connections/self` lists the bases the connection reaches and what it can do in each: never more than its person at that moment. `DELETE /v1/connections/self` signs out. The person disconnects it from "Mis agentes"; an administrator who revokes the agent in a base keeps the connection out of that base.
+`GET /v1/connections/self` lists the bases the connection reaches and what it can do in each: never more than its person at that moment. `DELETE /v1/connections/self` signs out. The person changes what it may do, or disconnects it, from "Mis agentes" (`PATCH` and `DELETE /v1/connections/{connectionId}`): what it held before stops at once, and it asks for another by itself. A policy exception given to a connected application holds for it whatever session it works in; an administrator who revokes the agent in a base keeps the connection out of that base.
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 

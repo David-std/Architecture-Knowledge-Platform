@@ -133,7 +133,7 @@ describe("profiles", () => {
     );
     const balanced = {
       lexicalRanking: "BM25",
-      rerank: { enabled: false, candidates: 4 },
+      rerank: { enabled: false, candidates: 30 },
       hybrid: {
         fusion: "WEIGHTED_RRF",
         adaptiveAlpha: false,
@@ -152,7 +152,7 @@ describe("profiles", () => {
     expect(settings.balanced).toEqual(balanced);
     expect(settings.precision).toEqual({
       ...balanced,
-      rerank: { enabled: true, candidates: 4 },
+      rerank: { enabled: true, candidates: 30 },
       answer: {
         ...balanced.answer,
         expandedDocuments: 4,

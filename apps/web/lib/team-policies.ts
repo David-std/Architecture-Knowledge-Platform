@@ -24,6 +24,8 @@ export interface TeamPoliciesView {
   actions: GovernedActionView[];
   agentRules: Array<{
     agentPrincipalId: string;
+    agentName: string | null;
+    agentActive: boolean;
     action: string;
     decision: Decision;
   }>;
@@ -181,7 +183,7 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
     },
     PUBLICATION_LOCKED: {
       why: t(
-        "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.",
+        "En este momento se está publicando esta propuesta u otra, y se publican de una en una. Si la aprobaste, tu aprobación ya cuenta.",
       ),
       next: t("Vuelve a intentarlo dentro de un momento."),
     },
@@ -284,3 +286,17 @@ export function teamPolicyFromForm(form: FormData): {
     throw new Error("TEAM_POLICY_TARGET_INVALID");
   return rule;
 }
+
+/** As `PUBLICATION_CONFLICT_REASON` of the contracts, which the API writes. */
+const PUBLICATION_CONFLICT_REASON =
+  "Canonical knowledge changed the same files after this draft; revise it against the current revision.";
+
+/** What was said when a proposal came back, by a person or by AKP. */
+export const decisionReason = (
+  reason: string | null | undefined,
+): string | null =>
+  reason === PUBLICATION_CONFLICT_REASON
+    ? t(
+        "Otra propuesta cambió los mismos documentos después de escribirse esta. Revísala sobre lo que hay ahora.",
+      )
+    : (reason ?? null);

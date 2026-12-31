@@ -1,4 +1,5 @@
 import { localized, t } from "../../../lib/i18n";
+import { Field } from "../../components/field";
 import { RawData } from "../../components/raw-data";
 import {
   Notice,
@@ -96,8 +97,11 @@ export function ReviewDetails({
   validation,
   manifest,
   rule,
+  comment,
 }: {
   review: DetailedReview;
+  /** Says something without deciding; whoever may not has none. */
+  comment?: ((formData: FormData) => Promise<void>) | undefined;
   impact: JsonRecord;
   validation: JsonRecord;
   manifest: NormalizedReviewManifest;
@@ -119,7 +123,10 @@ export function ReviewDetails({
   const facts = review.temporalImpact?.facts ?? [];
   const code = review.codeImpact ?? [];
   const tests = review.affectedTests ?? [];
-  const evaluations = review.affectedEvals ?? [];
+  // Asked for and not run says nothing to whoever reviews.
+  const evaluations = (review.affectedEvals ?? []).filter(
+    ({ status }) => status && status !== "REQUESTED",
+  );
   const disposition =
     typeof impact.disposition === "string" ? impact.disposition : null;
   const reasons = proposedChanges.flatMap((change) =>
@@ -251,22 +258,35 @@ export function ReviewDetails({
         </Section>
       ) : null}
 
-      {comments.length ? (
-        <Section id="review-comments" title={t("Comentarios de revisión")}>
-          <Rows>
-            {comments.map((comment, index) => (
-              <Row
-                key={String(comment.id ?? index)}
-                title={technical(comment.body)}
-                meta={[
-                  dateTimeLabel(technical(comment.created_at)),
-                  comment.path
-                    ? t`${technical(comment.path)}, línea ${technical(comment.line)}`
-                    : null,
-                ]}
-              />
-            ))}
-          </Rows>
+      {comments.length || comment ? (
+        <Section id="review-comments" title={t("Conversación")}>
+          {comments.length ? (
+            <Rows>
+              {comments.map((one, index) => (
+                <Row
+                  key={String(one.id ?? index)}
+                  title={technical(one.body)}
+                  meta={[
+                    typeof one.author_name === "string"
+                      ? one.author_name
+                      : null,
+                    dateTimeLabel(technical(one.created_at)),
+                    one.path
+                      ? t`${technical(one.path)}, línea ${technical(one.line)}`
+                      : null,
+                  ]}
+                />
+              ))}
+            </Rows>
+          ) : null}
+          {comment ? (
+            <form action={comment} className="work-form review-comment">
+              <Field label={t("Escribe algo sin decidir")}>
+                <textarea name="body" required maxLength={4000} rows={3} />
+              </Field>
+              <button type="submit">{t("Comentar")}</button>
+            </form>
+          ) : null}
         </Section>
       ) : null}
 
@@ -496,11 +516,7 @@ export function ReviewDetails({
               <Row
                 key={`e-${String(evaluation.event_id ?? index)}`}
                 title={t("Evaluación automática de la base")}
-                summary={
-                  evaluation.status && evaluation.status !== "REQUESTED"
-                    ? t("Se pidió al publicar y consta su estado.")
-                    : t("Se pidió al publicar y todavía no consta resultado.")
-                }
+                summary={t("Se pidió al publicar y consta su estado.")}
                 detail={
                   <TechDetails
                     items={[

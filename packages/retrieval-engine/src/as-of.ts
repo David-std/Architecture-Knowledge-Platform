@@ -177,6 +177,15 @@ export async function documentBodyAt(
   return raw === null ? null : matter(raw).content;
 }
 
+/** The whole file of a managed document at a revision. */
+export async function documentFileAt(
+  store: Pick<GitKnowledgeStore, "showFile">,
+  revision: string,
+  documentPath: string,
+): Promise<string | null> {
+  return readAt(store, revision, documentPath);
+}
+
 async function readAt(
   store: Pick<GitKnowledgeStore, "showFile">,
   revision: string,

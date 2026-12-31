@@ -136,9 +136,9 @@ export const HistoryProposal = z
       .array(z.number().int().min(0).max(39))
       .min(1)
       .max(20)
-      .default([0])
+      .optional()
       .describe(
-        "Which decisions of the entry, from 0. Those that need each other go together: one review approves them all.",
+        "Which decisions of the entry, from 0; all that are not proposed yet without it. Those that need each other go together: one review approves them all.",
       ),
     kind: z.enum(["decision", "policy"]).default("decision"),
     evaluation: z
@@ -264,6 +264,18 @@ function messageOf(value: unknown, inList: boolean): HistoryMessage | null {
     at: date && !Number.isNaN(date.getTime()) ? date.toISOString() : null,
     text: text.slice(0, 200_000),
   };
+}
+
+/** Why a proposal comes back when another one changed the same documents. */
+export const PUBLICATION_CONFLICT_REASON =
+  "Canonical knowledge changed the same files after this draft; revise it against the current revision.";
+
+/** Whether a file has several conversations, and not the messages of one. */
+export function conversationsIn(text: string): number {
+  const whole = parsed(text.replace(/^\uFEFF/u, "").trim());
+  return Array.isArray(whole)
+    ? whole.filter((one) => looseOf(one) && listIn(one)).length
+    : 0;
 }
 
 /** The list of messages a file has, whatever it is called. */
@@ -393,6 +405,8 @@ export function conversationReader(): {
   kept: () => number;
   /** The code its client gives it, when the file says it. */
   session: () => string | null;
+  /** How many conversations it has, when it is an export of many. */
+  conversations: () => number;
   end: () => HistoryMessage[];
 } {
   const found = collect();
@@ -420,6 +434,7 @@ export function conversationReader(): {
       log
         ? session
         : sessionOf(parsed(lines.join("\n").replace(/^\uFEFF/u, ""))),
+    conversations: () => (log ? 1 : conversationsIn(lines.join("\n"))),
     end: () => (log ? found.messages : readConversation(lines.join("\n"))),
   };
 }
@@ -544,6 +559,14 @@ export interface HistoryNewsText {
   onItsWay?: number;
   firstTime?: boolean;
   inForce?: Array<{ id: string; title: string; type: string; path: string }>;
+  withdrawn?: Array<{ title: string; path: string; type: string | null }>;
+  toCorrect?: Array<{
+    entryId: string;
+    reviewId: string;
+    title: string;
+    reason: string | null;
+  }>;
+  more?: boolean;
 }
 
 const plain = (text: string) =>
@@ -559,28 +582,53 @@ export function historyNewsText(news: HistoryNewsText): string {
         `${news.onItsWay} more approved a moment ago cannot be read yet: ask again in a minute.`,
       ]
     : [];
-  const inForce = news.inForce ?? [];
-  if (!news.approved.length && !news.entries.length && !inForce.length)
-    return [`Up to date: nothing new since ${news.since}.`, ...soon].join("\n");
+  const all = news.inForce ?? [];
+  const inForce = all.slice(0, 60);
+  const withdrawn = news.withdrawn ?? [];
+  const toCorrect = news.toCorrect ?? [];
+  const nothing =
+    !news.approved.length && !news.entries.length && !withdrawn.length;
   return [
     news.firstTime
       ? "The first time here: what is in force, and what happened lately."
-      : `New since ${news.since}.`,
+      : nothing
+        ? `Nothing new since ${news.since}.`
+        : `New since ${news.since}.`,
     ...soon,
+    // Always: a new conversation knows none of them, whatever its person read.
     ...(inForce.length
       ? [
-          "\nIn force: read whole, with akp_get_document, what touches your work.",
+          "\nIn force here: read whole, with akp_get_document, what touches your work.",
           ...inForce.map(
             ({ id, title, type, path }) =>
               `[${type}] ${title} | ${path} | doc ${id}`,
           ),
+          ...(all.length > inForce.length
+            ? [
+                "There are more: look for those of your subject with akp_search.",
+              ]
+            : []),
         ]
       : []),
-    ...(news.approved.length
-      ? ["\nApproved: follow it from now on."]
-      : news.firstTime
-        ? []
-        : ["\nNothing new was approved."]),
+    ...(withdrawn.length
+      ? [
+          "\nNo longer in force: stop following it.",
+          ...withdrawn.map(
+            ({ title, type, path }) =>
+              `[${type ?? "document"}] ${title} | ${path}`,
+          ),
+        ]
+      : []),
+    ...(toCorrect.length
+      ? [
+          "\nYours, and somebody asked for changes: tell your person, correct the entry with akp_write_history and propose it again.",
+          ...toCorrect.map(
+            ({ entryId, title, reason }) =>
+              `[to correct] ${title} | entry ${entryId}${reason ? ` | they said: ${reason}` : ""}`,
+          ),
+        ]
+      : []),
+    ...(news.approved.length ? ["\nApproved: follow it from now on."] : []),
     ...news.approved.flatMap(({ approvedAt, author, documents }) =>
       documents.flatMap(({ id, title, type, path, start, replaces }) => [
         `[${type ?? "document"}] ${title} | ${path} | doc ${id} | ${approvedAt.slice(0, 10)}${author ? ` | by ${author}` : ""}`,
@@ -597,5 +645,6 @@ export function historyNewsText(news: HistoryNewsText): string {
       ({ id, title, happenedAt, writtenBy, decisions }) =>
         `[history] ${title} | ${happenedAt.slice(0, 10)} | ${writtenBy.person || writtenBy.name}${decisions ? ` | ${decisions} decisions` : ""} | entry ${id}`,
     ),
+    ...(news.more ? ["\nThere is more after this: ask again."] : []),
   ].join("\n");
 }

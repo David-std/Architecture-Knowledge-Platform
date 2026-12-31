@@ -60,6 +60,12 @@ export function registerWriteIdempotency(
     if (/^\/v1\/sessions\/[^/]+\/agent-processes$/.test(requestPath)) return;
     // The same for the link of an invitation, which is only in its answer.
     if (requestPath === "/v1/invitations") return;
+    if (
+      /^\/v1\/organizations\/[^/]+\/members\/[^/]+\/password-link$/u.test(
+        requestPath,
+      )
+    )
+      return;
     // And for connecting an application, which hands out codes and tokens.
     if (requestPath.startsWith("/v1/connections/")) return;
     const keyHeader = request.headers["idempotency-key"];

@@ -18,6 +18,7 @@ import {
   readOAuthClient,
   readSpaceAgentLifetime,
   registerOAuthClient,
+  changeConnectionActions,
   revokeConnection,
   setSpaceAgentLifetime,
   startDeviceSignIn,
@@ -417,13 +418,50 @@ export function registerConnectionRoutes(
     }
   });
 
+  // A person sees theirs with a token too; only the console changes them.
   app.get("/v1/connections", async (request, reply) => {
-    const actor = await atConsole(request, reply);
-    if (!actor) return;
+    const actor = actorOf(request);
+    if (actor?.principalKind !== "HUMAN")
+      return reply.code(403).send({ code: "PERSON_REQUIRED" });
     return {
       connections: (await listConnections(db, actor.id)).map(described),
+      actions: AGENT_PROCESS_ALLOWED_ACTIONS,
     };
   });
+
+  app.patch<{ Params: { connectionId: string } }>(
+    "/v1/connections/:connectionId",
+    async (request, reply) => {
+      const actor = await atConsole(request, reply);
+      if (!actor) return;
+      const { connectionId } = request.params;
+      const input = z
+        .object({ actions: Decision.shape.actions.unwrap() })
+        .strict()
+        .safeParse(request.body);
+      if (!input.success)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
+      const changed = Uuid.safeParse(connectionId).success
+        ? await changeConnectionActions(db, {
+            connectionId,
+            userId: actor.id,
+            allowedActions: input.data.actions,
+          })
+        : null;
+      if (!changed)
+        return reply.code(404).send({ code: "CONNECTION_NOT_FOUND" });
+      await auditInSpaces(
+        db,
+        request,
+        actor.id,
+        "connection.change",
+        "connection",
+        connectionId,
+        { clientName: changed.clientName, actions: input.data.actions },
+      );
+      return { connection: described(changed) };
+    },
+  );
 
   app.delete<{ Params: { connectionId: string } }>(
     "/v1/connections/:connectionId",

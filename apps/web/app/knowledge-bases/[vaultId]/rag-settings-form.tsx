@@ -14,6 +14,7 @@ import {
   RAG_PROFILES,
   activeProfile,
   applyProfile,
+  RERANK_CANDIDATES,
   deploymentValue,
   draftFromSettings,
   settingsFromDraft,
@@ -96,7 +97,8 @@ export function RagSettingsForm({
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
   const [part, setPart] = useState<Part>("ajustes-partida");
-  const fallbackCandidates = capabilities.deploymentRerankCandidates ?? 4;
+  const fallbackCandidates =
+    capabilities.deploymentRerankCandidates ?? RERANK_CANDIDATES;
   const { settings: edited, errors } = settingsFromDraft(
     draft,
     fallbackCandidates,
@@ -125,6 +127,20 @@ export function RagSettingsForm({
     error: errors[field],
     onChange: set(field),
   });
+  /** The first option leaves it as AKP recommends, and says what that is. */
+  const recommended = (
+    field: RagField,
+    options: readonly Option[],
+  ): readonly Option[] => {
+    if (field === "embeddingProvider") return options;
+    const now = deploymentValue(field, capabilities);
+    const said = options.find(([value]) => value && value === now)?.[1];
+    return options.map((option) =>
+      option[0] === ""
+        ? ["", said ? t`Recomendado: ${said}` : t("Recomendado")]
+        : option,
+    );
+  };
   const choice = (
     field: RagField,
     label: string,
@@ -135,7 +151,7 @@ export function RagSettingsForm({
     <SelectField
       {...bind(field)}
       label={label}
-      options={options}
+      options={recommended(field, options)}
       help={help}
       disabled={disabled}
     />
@@ -263,7 +279,7 @@ export function RagSettingsForm({
               )}
             </p>
             {choice("embeddingProvider", t("Modelo"), [
-              ["", deployment.embedding?.model ?? t("Automático")],
+              ["", deployment.embedding?.model ?? t("Recomendado")],
               ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
             ])}
             {ownEmbedding ? (
@@ -321,7 +337,7 @@ export function RagSettingsForm({
               "queryTransform",
               t("Buscar también en el otro idioma"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["ALWAYS", t("Siempre")],
                 [
                   "ON_WEAK_RETRIEVAL",
@@ -341,7 +357,7 @@ export function RagSettingsForm({
               </p>
             ) : null}
             {choice("lexicalRanking", t("Coincidencia de palabras"), [
-              ["", t("Automático")],
+              ["", t("Recomendado")],
               [
                 "BM25",
                 t(
@@ -354,7 +370,7 @@ export function RagSettingsForm({
               ],
             ])}
             {choice("fusion", t("Cómo se combinan los resultados"), [
-              ["", t("Automático")],
+              ["", t("Recomendado")],
               ["WEIGHTED_RRF", t("Según los pesos de abajo")],
               ["RRF", t("Sin pesos: todas las búsquedas valen igual")],
             ])}
@@ -374,7 +390,7 @@ export function RagSettingsForm({
               "adaptiveAlpha",
               t("Ajustar los pesos a cada pregunta"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -415,7 +431,7 @@ export function RagSettingsForm({
               "entityGraph",
               t("Buscar también por el grafo de entidades"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -460,7 +476,7 @@ export function RagSettingsForm({
               "rerank",
               t("Releer y reordenar los primeros resultados"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -501,7 +517,7 @@ export function RagSettingsForm({
               "readerRankingMode",
               t("Usar su veredicto para ordenar"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["OFF", t("No: solo decide qué se admite")],
                 ["PROMOTE_CONFIRMED", t("Subir los pasajes que confirma")],
                 [
@@ -544,7 +560,7 @@ export function RagSettingsForm({
               "focusedRetry",
               t("Reintentar si no hay respuesta"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -562,13 +578,13 @@ export function RagSettingsForm({
             {choice(
               "minimumTrust",
               t("Documentos que puede usar una respuesta"),
-              [["", t("Automático")], ...TRUST_OPTIONS],
+              [["", t("Recomendado")], ...TRUST_OPTIONS],
             )}
             {choice(
               "flaggedSources",
               t("Documentos marcados como sospechosos"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["WARN", t("Citarlos con aviso")],
                 ["EXCLUDE", t("Dejarlos fuera")],
               ],
@@ -585,7 +601,7 @@ export function RagSettingsForm({
               "agentFlaggedSources",
               t("Documentos marcados, para agentes"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["EXCLUDE", t("Dejarlos fuera")],
                 ["WARN", t("Entregarlos con aviso")],
               ],

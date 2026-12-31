@@ -3,6 +3,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { t } from "../../lib/i18n";
 import { HISTORY_ERRORS } from "../../lib/history";
+import { severalIn, type OneOfMany } from "../../lib/chat-files";
+import { Field } from "../components/field";
 import { Drawer } from "../components/drawer";
 import { Icon } from "../components/icons";
 import { Notice } from "../components/ui";
@@ -24,10 +26,26 @@ export function ImportConversation({
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const name = file?.name.replace(/\.[a-z0-9]+$/iu, "") || file?.name || "";
+  const [several, setSeveral] = useState<OneOfMany[]>([]);
+  const [chosen, setChosen] = useState("");
+  const one = several[Number(chosen)];
+  const picked = chosen && one ? one : null;
+  const name =
+    picked?.title ||
+    file?.name.replace(/\.[a-z0-9]+$/iu, "") ||
+    file?.name ||
+    "";
+  const ready = Boolean(file) && (!several.length || Boolean(picked));
+
+  async function choose(next: File | null) {
+    setFile(next);
+    setProblem("");
+    setChosen("");
+    setSeveral(next ? severalIn(await next.text()) : []);
+  }
 
   async function send(onlyRead: boolean) {
-    if (!file) return;
+    if (!file || !ready) return;
     setBusy(true);
     setProblem("");
     const answer = await fetch(
@@ -36,7 +54,7 @@ export function ImportConversation({
         title: name,
         ...(onlyRead ? { onlyRead: "true" } : {}),
       })}`,
-      { method: "POST", body: file },
+      { method: "POST", body: picked?.text ?? file },
     ).catch(() => null);
     setBusy(false);
     if (answer?.ok && onlyRead) {
@@ -61,7 +79,7 @@ export function ImportConversation({
           : body.state === "UP_TO_DATE"
             ? t("Ya estaba al día")
             : t("Guardada. Solo la ves tú");
-      setFile(null);
+      void choose(null);
       router.push(
         `/history?${new URLSearchParams({ vista: "conversaciones", ver: body.id, notice })}`,
       );
@@ -103,11 +121,25 @@ export function ImportConversation({
           hidden
           accept=".json,.jsonl,.md,.txt"
           onChange={(event) => {
-            setFile(event.target.files?.[0] ?? null);
-            setProblem("");
+            void choose(event.target.files?.[0] ?? null);
             event.target.value = "";
           }}
         />
+        {several.length ? (
+          <Field label={t("Trae varias conversaciones. ¿Cuál?")}>
+            <select
+              value={chosen}
+              onChange={(event) => setChosen(event.target.value)}
+            >
+              <option value="">{t("Elige una")}</option>
+              {several.map(({ title }, index) => (
+                <option key={index} value={String(index)}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
         {problem ? (
           <Notice tone="critical" role="alert" title={problem} />
         ) : null}
@@ -115,7 +147,7 @@ export function ImportConversation({
           <button
             type="button"
             className="button-primary"
-            disabled={!file || busy}
+            disabled={!ready || busy}
             onClick={() => void send(false)}
           >
             {busy
@@ -127,7 +159,7 @@ export function ImportConversation({
           <button
             type="button"
             className="button"
-            disabled={!file || busy}
+            disabled={!ready || busy}
             onClick={() => void send(true)}
           >
             <Icon name="save" />

@@ -1821,8 +1821,8 @@ describe("API security boundaries", () => {
         headers,
         payload: {
           resolution: "Synthetic conflict closed by the integration test.",
+          // Of the other one nothing is said: it holds again.
           documentOutcomes: [
-            { documentId: sourceId, lifecycle: "ACTIVE" },
             { documentId: dependentId, lifecycle: "SUPERSEDED" },
           ],
         },

@@ -1,3 +1,4 @@
+import { RERANKED_BY_DEFAULT } from "@akp/retrieval";
 import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
@@ -770,7 +771,8 @@ export function registerSearchRoutes(
                 deployment: settingsTestDeployment.settings,
                 channels: effectiveChannelState.channels,
                 rerankCandidates: vaultReranker.crossEncoderReranker
-                  ? (vaultReranker.crossEncoderRerankMaxCandidates ?? 4)
+                  ? (vaultReranker.crossEncoderRerankMaxCandidates ??
+                    RERANKED_BY_DEFAULT)
                   : undefined,
                 transformerUsed:
                   transformMode === "ALWAYS" || !!correctiveRetrieval,

@@ -25,6 +25,7 @@ import {
   normalizeReviewManifest,
   promotionOrigin,
 } from "../../../lib/review-manifest";
+import { decisionReason } from "../../../lib/team-policies";
 import { describeReview } from "../../../lib/review-title";
 import { errorCode } from "../../../lib/settings";
 import {
@@ -203,6 +204,18 @@ export default async function ReviewPage({
     }
     revalidatePath(`/reviews/${id}`);
     redirect(`/reviews/${id}${refusedCode ? `?refused=${refusedCode}` : ""}`);
+  }
+
+  async function comment(formData: FormData) {
+    "use server";
+    const body = String(formData.get("body") ?? "").trim();
+    if (body)
+      await akp(`/v1/reviews/${id}/comments`, {
+        method: "POST",
+        headers: { "idempotency-key": `web-comment-${randomUUID()}` },
+        body: JSON.stringify({ body }),
+      });
+    revalidatePath(`/reviews/${id}`);
   }
 
   async function rollback(formData: FormData) {
@@ -442,7 +455,7 @@ export default async function ReviewPage({
           ) ? (
             <p>
               <strong>{t("Motivo de la decisión:")}</strong>{" "}
-              {review.decision_reason}
+              {decisionReason(review.decision_reason)}
             </p>
           ) : null}
           {review.decision_at ? (
@@ -450,6 +463,15 @@ export default async function ReviewPage({
               {t("Decidida el ")}
               {dateTimeLabel(review.decision_at)}
             </p>
+          ) : null}
+
+          {own && review.status === "CHANGES_REQUESTED" ? (
+            <Link
+              className="button button-primary"
+              href={`/reviews/${id}/correct`}
+            >
+              {t("Corregir y volver a enviar")}
+            </Link>
           ) : null}
 
           <ul className="review-checks">
@@ -583,7 +605,9 @@ export default async function ReviewPage({
                   approval.principal_kind;
                 return (
                   <li key={String(approval.id ?? index)}>
-                    {t("Aprobó alguien con el rol")}{" "}
+                    {typeof approval.reviewerName === "string"
+                      ? t`Aprobó ${approval.reviewerName}, con el rol`
+                      : t("Aprobó alguien con el rol")}{" "}
                     {typeof role === "string"
                       ? roleLabel(role)
                       : t("sin indicar")}
@@ -639,6 +663,7 @@ export default async function ReviewPage({
 
         <ReviewDetails
           review={review}
+          comment={pending && (canDecide || own) ? comment : undefined}
           impact={impact}
           validation={validation}
           manifest={manifest}

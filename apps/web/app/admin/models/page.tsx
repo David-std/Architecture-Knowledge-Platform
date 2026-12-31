@@ -10,6 +10,8 @@ import {
 } from "../../../lib/settings";
 import { Empty, Notice, PageHeader } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
+import { Field } from "../../components/field";
+import { savePaidLimit } from "./actions";
 import { EveryTask } from "./everything";
 import { RoleSection } from "./role-section";
 
@@ -25,7 +27,7 @@ export default async function ModelsPage({
   searchParams: Promise<{ space?: string; role?: string; result?: string }>;
 }) {
   const query = await searchParams;
-  const [{ actor }, { vaults }] = await Promise.all([
+  const [{ actor }, { vaults, chosen }] = await Promise.all([
     akp<{ actor: { spaceIds: string[]; roles: string[] } | null }>(
       "/v1/auth/session",
     ),
@@ -34,7 +36,9 @@ export default async function ModelsPage({
   const spaceIds = actor?.spaceIds ?? [];
   const spaceId = spaceIds.includes(query.space ?? "")
     ? query.space!
-    : spaceIds[0];
+    : (spaceIds.find(
+        (id) => id === vaults.find((vault) => vault.id === chosen)?.space_id,
+      ) ?? spaceIds[0]);
   const spaceName = (id: string) => {
     const names = vaults.filter((v) => v.space_id === id).map((v) => v.name);
     return names.length ? names.join(", ") : t`Espacio ${id.slice(0, 8)}`;
@@ -90,6 +94,40 @@ export default async function ModelsPage({
       ) : (
         <>
           <EveryTask view={view} installed={installed.models} />
+          {view.paidCalls &&
+          view.roles.some(
+            ({ setting }) =>
+              setting?.providerKind === "ANTHROPIC" ||
+              setting?.providerKind === "OPENAI_COMPATIBLE",
+          ) ? (
+            <form action={savePaidLimit} className="box paid-limit">
+              <input type="hidden" name="spaceId" value={view.spaceId} />
+              <p>
+                <strong>{t("Modelos de pago")}</strong>
+                <span className="muted">
+                  {view.paidCalls.limit === null
+                    ? t`${view.paidCalls.calls} llamadas este mes, sin límite`
+                    : t`${view.paidCalls.calls} de ${view.paidCalls.limit} llamadas este mes`}
+                </span>
+              </p>
+              <Field
+                label={t("Límite de llamadas al mes")}
+                help={t(
+                  "AKP no sabe cuánto cobra cada servicio, así que cuenta llamadas. Al llegar al límite, esas tareas esperan al mes siguiente. Vacío: sin límite.",
+                )}
+              >
+                <input
+                  name="limit"
+                  type="number"
+                  min={0}
+                  max={10000000}
+                  defaultValue={view.paidCalls.limit ?? ""}
+                  placeholder={t("Sin límite")}
+                />
+              </Field>
+              <button type="submit">{t("Guardar")}</button>
+            </form>
+          ) : null}
           <section className="section" aria-labelledby="por-tarea">
             <h2 id="por-tarea">{t("Por tarea")}</h2>
             <div className="boxes model-list">

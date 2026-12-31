@@ -1455,7 +1455,22 @@ export class GitKnowledgeStore {
     return repaired;
   }
 
-  async rollbackMain(commit: string): Promise<string> {
+  async rollbackMain(
+    commit: string,
+    author: { name: string; email: string } = {
+      name:
+        process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
+      email: process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
+    },
+  ): Promise<string> {
+    // The folder may be one that AKP did not create, on a computer where
+    // nobody told Git their name.
+    const as = [
+      "-c",
+      `user.name=${author.name}`,
+      "-c",
+      `user.email=${author.email}`,
+    ];
     return this.changeMain(async () => {
       const [tree, before] = await Promise.all(
         [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
@@ -1464,10 +1479,16 @@ export class GitKnowledgeStore {
       );
       // Git refuses to revert a commit that changed nothing.
       if (tree === before)
-        await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
+        await this.git([
+          ...as,
+          "commit",
+          "--allow-empty",
+          "-m",
+          `Revert ${commit}`,
+        ]);
       else {
         try {
-          await this.git(["revert", "--no-edit", commit]);
+          await this.git([...as, "revert", "--no-edit", commit]);
         } catch (error) {
           const unmerged = await this.git(["ls-files", "--unmerged"]);
           // Without a file in conflict it is still that nothing is left to

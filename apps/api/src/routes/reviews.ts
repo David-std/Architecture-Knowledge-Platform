@@ -9,6 +9,7 @@ import type { FastifyInstance } from "fastify";
 import {
   REVIEW_PERSON_SELF_APPROVAL_DENIED,
   REVIEW_SELF_APPROVAL_DENIED,
+  PUBLICATION_CONFLICT_REASON,
   resolveGovernedActionDecision,
 } from "@akp/contracts";
 import {
@@ -1214,6 +1215,34 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     },
   );
 
+  // The proposed files whole, to correct them: a difference is not a file.
+  app.get<{ Params: { id: string } }>(
+    "/v1/reviews/:id/files",
+    { preHandler: requirePermission("knowledge:propose") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const review = await readReviewInSpaces(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actor, "knowledge:propose"),
+      );
+      if (
+        !review ||
+        !(await canAccessReview(db, actor, review, "knowledge:propose"))
+      )
+        return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
+      const store = await knowledgeStoreOf(db, String(review.vault_id));
+      return {
+        files: await Promise.all(
+          [...new Set(reviewPaths(review))].map(async (path) => ({
+            path,
+            content: await store.showFile(String(review.head_commit), path),
+          })),
+        ),
+      };
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     "/v1/reviews/:id",
     { preHandler: requirePermission("knowledge:read") },
@@ -1692,7 +1721,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             await returnConflictedPublicationToAuthor(
               db,
               request.params.id,
-              "Canonical knowledge changed the same files after this draft; revise it against the current revision.",
+              PUBLICATION_CONFLICT_REASON,
             );
             await audit(
               db,
@@ -2071,26 +2100,24 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     Body: { body: string; path?: string; line?: number };
   }>(
     "/v1/reviews/:id/comments",
-    { preHandler: requirePermission("knowledge:review") },
+    { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
       if (!request.body?.body?.trim())
         return reply.code(400).send({ code: "COMMENT_REQUIRED" });
       const review = await readReviewInSpaces(
         db,
         request.params.id,
-        spaceIdsForPermission(actorOf(request), "knowledge:review"),
+        spaceIdsForPermission(actorOf(request), "knowledge:read"),
       );
       if (!review) {
         return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       }
-      if (
-        !(await canAccessReview(
-          db,
-          actorOf(request),
-          review,
-          "knowledge:review",
-        ))
-      ) {
+      // Whoever proposed it answers in it, without being let decide.
+      const permission =
+        review.author_id && review.author_id === actorOf(request)?.id
+          ? "knowledge:propose"
+          : "knowledge:review";
+      if (!(await canAccessReview(db, actorOf(request), review, permission))) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
       const commentPath = request.body.path?.trim();
@@ -2100,7 +2127,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           !hasPathAccess(
             actorOf(request),
             String(review.space_id),
-            "knowledge:review",
+            permission,
             commentPath,
           ))
       ) {
@@ -2112,7 +2139,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         path: request.body.path ?? null,
         line: request.body.line ?? null,
         body: request.body.body.trim(),
-        spaceIds: spaceIdsForPermission(actorOf(request), "knowledge:review"),
+        spaceIds: spaceIdsForPermission(actorOf(request), permission),
       });
       if (!comment) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       await audit(

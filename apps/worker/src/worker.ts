@@ -1,4 +1,7 @@
-import { loadRepositoryEnvironment } from "@akp/observability";
+import {
+  forwardLocalModels,
+  loadRepositoryEnvironment,
+} from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
@@ -24,6 +27,7 @@ import {
   claimNextIngestJob,
   resolveContextFabricIdentity,
   managedPathsOfOtherVaults,
+  noteEventConsumerAlive,
   readTheSameBefore,
   readVaultManagedRoot,
   requestOutdatedReadings,
@@ -37,6 +41,7 @@ import {
   MinioObjectStore,
   type RawObjectRef,
 } from "@akp/object-store";
+import { isDatabaseOutage, outageWaitMs } from "./database-outage.js";
 import { CompilationPlan } from "@akp/compiler";
 import {
   replaceSourceProjectionUnits,
@@ -1408,6 +1413,8 @@ const runClaimedJob = createClaimedJobRunner({
   onTerminalFailure: removeAbandonedDraft,
 });
 
+const WORKER_ALIVE_SECONDS = 30;
+
 let vectorsTurnAt = 0;
 
 /**
@@ -1442,6 +1449,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
     adopt: process.env.AKP_CONTEXT_FABRIC_NODE_ADOPT === "true",
   });
   await eventWorker.register();
+  await forwardLocalModels();
   if (
     process.env.AKP_VECTOR_ENABLED === "true" &&
     process.env.AKP_EMBEDDING_PROVIDER?.trim()
@@ -1472,31 +1480,54 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
         await runSourceAnalysisIfDue();
     }
   }
+  // In its own time: a long book must not make it look stopped.
+  const alive = setInterval(() => {
+    void noteEventConsumerAlive(db, eventWorker.consumerName).catch(
+      () => undefined,
+    );
+  }, WORKER_ALIVE_SECONDS * 1000);
+  alive.unref();
+  let failures = 0;
   for (;;) {
-    const eventHandled = await eventWorker.runOnce();
-    const connectorEvent = await applyNextSourceConnectorEvent(db);
-    if (connectorEvent) continue;
-    const assuranceWorkerId = `${workerId}:assurance`;
-    const assurance = await claimNextAssuranceRun(db, assuranceWorkerId, 60);
-    if (assurance) {
-      await runClaimedAssuranceRun(db, assurance, assuranceWorkerId);
-      continue;
+    try {
+      if (!(await turn()))
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      failures = 0;
+    } catch (error) {
+      if (!isDatabaseOutage(error)) throw error;
+      failures += 1;
+      const waitMs = outageWaitMs(failures);
+      process.stderr.write(
+        `${JSON.stringify({ level: "warn", code: "DATABASE_UNREACHABLE", failures, waitMs })}\n`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
-    if (Date.now() >= vectorsTurnAt) await continueVectors();
-    const job = await claimNextIngestJob(db, workerId, 60);
-    if (!job) {
-      await runScheduledLintIfDue();
-      await runProviderSyncIfDue();
-      await runTicketWriteBackIfDue();
-      await runSourceAnalysisIfDue();
-      await runThemesIfDue();
-      await readOutdatedAgainIfDue();
-      if (eventHandled || (await continueVectors())) continue;
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      continue;
-    }
-    await runClaimedJob(job);
   }
+}
+
+/** One thing of what waits. False when nothing did. */
+async function turn(): Promise<boolean> {
+  const eventHandled = await eventWorker.runOnce();
+  if (await applyNextSourceConnectorEvent(db)) return true;
+  const assuranceWorkerId = `${workerId}:assurance`;
+  const assurance = await claimNextAssuranceRun(db, assuranceWorkerId, 60);
+  if (assurance) {
+    await runClaimedAssuranceRun(db, assurance, assuranceWorkerId);
+    return true;
+  }
+  if (Date.now() >= vectorsTurnAt) await continueVectors();
+  const job = await claimNextIngestJob(db, workerId, 60);
+  if (!job) {
+    await runScheduledLintIfDue();
+    await runProviderSyncIfDue();
+    await runTicketWriteBackIfDue();
+    await runSourceAnalysisIfDue();
+    await runThemesIfDue();
+    await readOutdatedAgainIfDue();
+    return eventHandled || (await continueVectors());
+  }
+  await runClaimedJob(job);
+  return true;
 }
 
 process.on("SIGTERM", async () => {

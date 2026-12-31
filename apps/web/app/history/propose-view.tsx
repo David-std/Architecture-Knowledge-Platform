@@ -9,7 +9,7 @@ import {
 import { t } from "../../lib/i18n";
 import { Icon } from "../components/icons";
 import { Notice } from "../components/ui";
-import { proposeDecision } from "./actions";
+import { ProposeForm } from "./propose-form";
 import { VerdictFields } from "./verdict";
 
 /**
@@ -64,7 +64,7 @@ export async function ProposeView({
         </h1>
       </header>
       {answer ? (
-        <form action={proposeDecision} className="work-form">
+        <ProposeForm>
           <input type="hidden" name="id" value={entry.id} />
           <input
             type="hidden"
@@ -123,7 +123,7 @@ export async function ProposeView({
               {t("Cancelar")}
             </Link>
           </div>
-        </form>
+        </ProposeForm>
       ) : (
         <Notice
           tone="critical"

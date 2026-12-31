@@ -68,7 +68,7 @@ Each knowledge base has its own retrieval settings, edited on its settings page 
 | `hybrid.documentLengthPrior` | 0.2                 | Lowers documents split into many more units than the other candidates; 0 turns it off.                                                            |
 | `hybrid.entityGraph`         | off (beta)          | Adds the entity graph channel as its own fused list; needs a `RELATION_EXTRACTOR` model in the space.                                             |
 | `embedding`                  | deployment provider | The embedding model of the knowledge base; changing it builds a new vector index beside the current one and switches when it is complete.         |
-| `rerank`                     | off                 | BGE cross-encoder rerank of the first candidates.                                                                                                 |
+| `rerank`                     | off                 | BGE cross-encoder rerank of the first 30 candidates (100 at most).                                                                                |
 | `queryTransform`             | deployment mode     | `OFF`, `ALWAYS` or `ON_WEAK_RETRIEVAL` use of the deployment's query transformer.                                                                 |
 | `answer`                     | deployment values   | Passages and documents the Writer receives, the minimum trust of cited sources, and whether flagged sources are cited with a warning or excluded. |
 | `agents`                     | no floor            | A minimum trust and flagged-source rule the server enforces on agent principals; an agent may ask for stricter content, never looser.             |
@@ -127,6 +127,12 @@ AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 `AKP_QUERY_TRANSFORM_MODE` decides when Search uses the transformer. `always` (the default) transforms every query. `on-weak-retrieval` runs the original query alone first and transforms only when it admits no evidence; the response then carries `correctiveRetrieval` and a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Answer inherits Search's behaviour; Context transforms every query when a transformer is configured. An unknown language, an empty or oversized variant or a copy of the original is dropped; an error or timeout skips translation with `QUERY_TRANSFORM_SKIPPED` and retrieval continues.
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
+
+### Reordering with a larger model
+
+In whole books AKP finds the right passage almost always, and may place it low. `AKP_BGE_RERANK_ENABLED=true` has a larger multilingual model (BGE reranker v2 m3, 570 MB, downloaded the first time) read the first 30 passages with the question and put them in order, together with the place where each was found. Each passage is read once, with the question in its own language when there is a translation. What was asked for by its name keeps its place, and nothing is confirmed by it.
+
+It costs about three seconds in each search on a laptop processor. `.env.example` and the team node have it on, and each knowledge base can turn it on or off and say how many passages are read (`rerank`). [What it adds](../quality.md#what-each-option-adds) was measured before choosing those numbers. If it fails, the order found stands and the search says so (`RERANKER_FALLBACK:*`).
 
 ### Evidence admission and the Evidence Reader
 

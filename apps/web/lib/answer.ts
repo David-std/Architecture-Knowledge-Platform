@@ -180,7 +180,7 @@ export function answerProblem(
           "El modelo que redacta no está disponible o tardó demasiado. No dice nada sobre si la respuesta existe.",
         ),
         action: t(
-          "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.",
+          "Vuelve a intentarlo en unos minutos. Si sigue igual, avisa a quien administra: puede que haya caducado la clave o ya no esté el modelo. Mientras tanto puedes leer los pasajes en Buscar.",
         ),
       };
     // The page waits for it instead of showing it.

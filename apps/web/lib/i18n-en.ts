@@ -61,8 +61,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "el servicio no pudo responder": "the service could not answer",
   "Trabajó bien {0}.": "It worked well {0}.",
   "Páginas: {0}": "Pages: {0}",
-  "Elígelo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.":
-    "Choose it in Administration → Models → Image reader: this proposal completes itself.",
+  "Quien administra puede elegirlo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.":
+    "Whoever administers can choose it in Administration → Models → Image reader: this proposal completes itself.",
   "Espera a que llegue: si la apruebas ahora, se publica sin eso.":
     "Wait for it: if you approve now, it is published without that.",
   "Compáralo con el original antes de decidir.":
@@ -198,8 +198,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Do you not have it on this computer? Download it first with git clone and its address.",
   "¿No lo tienes en este equipo? Descárgalo antes:":
     "Do you not have it on this computer? Download it first:",
-  "¿Olvidaste la contraseña? Pide otra al administrador":
-    "Forgot your password? Ask the administrator for another",
   "¿Qué dice «{0}»?": "What does “{0}” say?",
   "¿Qué quieres saber?": "What do you want to know?",
   "¿Quitar «{0}»? Las evaluaciones hechas no cambian.":
@@ -429,7 +427,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "afirmaciones extraídas": "extracted claims",
   "Afirmaciones extraídas": "Extracted claims",
   Agente: "Agent",
-  "Agente {0}, ya revocado": "Agent {0}, already revoked",
+  "{0}, ya revocado": "{0}, already revoked",
   "agente activo": "active agent",
   "Agente de {0}": "Agent of {0}",
   "Agente de trabajo": "Work agent",
@@ -662,7 +660,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "There are no topics yet: they are detected on their own once the entity graph exists.",
   "Aunque se apruebe, nadie lo encontrará por lo que dice.":
     "Even if approved, nobody will find it by what it says.",
-  Automático: "Automatic",
   autor: "author",
   Autor: "Author",
   "autor sin nombre": "unnamed author",
@@ -714,10 +711,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Bloqueos: "Blockers",
   Borrador: "Draft",
   "borrador espera": "draft is waiting",
-  "Borrador guardado": "Draft saved",
-  "Borrador guardado y validado. Falta enviarlo a revisión; no se publica hasta que alguien autorizado lo apruebe.":
-    "Draft saved and validated. It still has to be sent for review; it is not published until someone authorised approves it.",
-  "Borrador sin enviar": "Draft not sent",
   "borradores esperan": "drafts are waiting",
   Borrados: "Deletions",
   "Borrados en conectores": "Deletions in connectors",
@@ -923,7 +916,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Comentario que no se verá al publicar:":
     "Comment that will not be visible once published:",
   comentarios: "comments",
-  "Comentarios de revisión": "Review comments",
   "Comentó una revisión": "Commented on a review",
   "Commit esperado": "Expected commit",
   "Cómo aparecen las relaciones": "How relations appear",
@@ -1272,7 +1264,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Keep AKP connected too: the assistant already knows what to do in each.",
   "Dejar constancia": "Record it",
   "Dejar de escribir": "Stop writing",
-  "Dejarlo guardado y escribir otro": "Leave it saved and write another",
   "Dejarlos fuera": "Leave them out",
   "Dejó de funcionar": "Stopped working",
   "del original": "of the original",
@@ -1289,7 +1280,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Depende de": "Depends on",
   Dependencia: "Dependency",
   Dependencias: "Dependencies",
-  desactivada: "disabled",
   Desactivada: "Off",
   Desactivado: "Off",
   Desactualizada: "Out of date",
@@ -1433,11 +1423,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The store of originals is not available; tell the operator.",
   "El archivo está vacío.": "The file is empty.",
   "El asistente de cada persona": "Each person's assistant",
-  "El borrador no se guardó": "The draft was not saved",
-  "El borrador sigue guardado. Puedes volver a intentarlo.":
-    "The draft is still saved. You can try again.",
-  "El borrador ya está guardado en la base; se borró la copia de este navegador.":
-    "The draft is already saved in the base; the copy in this browser was deleted.",
   "el código llega a la rama destino a petición de un agente. Protege la rama en GitHub.":
     "the code reaches the target branch at an agent's request. Protect the branch on GitHub.",
   "El código ya no sirve": "The code no longer works",
@@ -1760,8 +1745,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Enumeración: "Enumeration",
   "Enviado a la herramienta": "Sent to the tool",
   "Enviado a revisión": "Sent for review",
-  "Enviado a revisión. Se publicará cuando alguien autorizado lo apruebe.":
-    "Sent for review. It will be published when someone authorised approves it.",
   "Enviado por un cliente, sin verificar con la herramienta de origen":
     "Sent by a client, not verified with the tool of origin",
   "Enviando…": "Sending…",
@@ -1904,8 +1887,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "This base has no entity graph yet: switching it on changes nothing for now.",
   "Esta cuenta no ve ninguno. Revisa los permisos del token.":
     "This account sees none. Check the permissions of the token.",
-  "Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie.":
-    "It is saved apart from the published knowledge. Nobody has received it yet.",
   "Esta imagen no se envió a describir: quien la subió puso límites que ese modelo no cumple.":
     "This picture was not sent to be described: whoever added it set limits that the model does not meet.",
   "Esta invitación no se puede usar": "This invitation cannot be used",
@@ -1941,8 +1922,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Este servidor no redacta respuestas": "This server does not write answers",
   "Este servidor no tiene activada la lectura.":
     "Reading is not turned on in this server.",
-  "Este servidor no tiene ninguno. Instala Ollama, descarga un modelo y vuelve a esta página.":
-    "This server has none. Install Ollama, download a model and come back to this page.",
+  "Este servidor no encuentra ninguno. Instala Ollama, descarga un modelo y vuelve a esta página. Si AKP está en contenedores, quien lo instaló tiene que indicar dónde está Ollama con AKP_OLLAMA_FORWARD.":
+    "This server finds none. Install Ollama, download a model and come back to this page. If AKP runs in containers, whoever installed it has to say where Ollama is with AKP_OLLAMA_FORWARD.",
   "Este servidor no transcribe audio.":
     "This server does not transcribe audio.",
   "Este servidor no usa Lector de evidencia, así que no hay modelo que probar.":
@@ -1998,8 +1979,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "A model is missing for the task “Theme writer”: without it no reports are written.",
   "Falta ensayarlo para saber a cuántos documentos afecta.":
     "It has to be rehearsed to know how many documents it affects.",
-  "Falta enviarlo a revisión: no se publica hasta que alguien autorizado lo apruebe.":
-    "It still has to be sent for review: it is not published until someone authorised approves it.",
   "Falta evidencia de que una cosa provoque la otra.":
     "There is no evidence that one thing brings about the other.",
   "Falta guardarla como evidencia y enviarla a revisión.":
@@ -2073,11 +2052,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Guardada: "Saved",
   "Guardada como evidencia": "Saved as evidence",
   "Guardada y cifrada en AKP": "Kept in AKP, encrypted",
-  "Guardando…": "Saving…",
   Guardar: "Save",
-  "Guardar borrador": "Save draft",
   "Guardar como evidencia": "Save as evidence",
-  "Guardar el borrador": "Save the draft",
   "Guardar estado": "Save state",
   "Guardar tipos": "Save kinds",
   "Guardarla como evidencia de la sesión.": "Save it as session evidence.",
@@ -2908,7 +2884,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No se pudo dibujar la página": "The page could not be drawn",
   "No se pudo emitir el agente": "The agent could not be issued",
   "No se pudo enviar:": "It could not be sent:",
-  "No se pudo guardar:": "It could not be saved:",
   "No se pudo invitar": "The person could not be invited",
   "No se pudo leer el contenido": "The content could not be read",
   "No se pudo leer el contenido. Ábrela para volver a intentarlo.":
@@ -3758,8 +3733,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Paid by use, and it waits for nobody.",
   "Se pidió al publicar y consta su estado.":
     "It was requested on publication and its state is recorded.",
-  "Se pidió al publicar y todavía no consta resultado.":
-    "It was requested on publication and no result is recorded yet.",
   "Se preparó un plan de cambios": "A plan of changes was prepared",
   "Se procesaron bien. Se publicarán cuando una persona los apruebe.":
     "They were processed correctly. They will be published when a person approves them.",
@@ -4388,8 +4361,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Vale para {0}.": "Applies to {0}.",
   "Vale para todo el espacio. Cada persona puede elegir menos al conectar una aplicación, nunca más.":
     "It applies to the whole space. Each person can choose less when connecting an application, never more.",
-  "Vale solo para esta base y manda sobre su rol en el espacio.":
-    "It is only for this base and takes precedence over their role in the space.",
+  "Vale solo para esta base, y puede quitar permisos de su rol en el espacio, no añadirlos. Para que pueda más, cambia su rol en el espacio.":
+    "It holds for this base only, and can take away permissions of their role in the space, not add them. To let them do more, change their role in the space.",
   "Valen por encima de lo que dice la tabla.":
     "They count over what the table says.",
   "Válida desde": "Valid from",
@@ -4499,7 +4472,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Versión de los documentos": "Version of the documents",
   "Versión de origen": "Source version",
   "Versión de partida": "Starting version",
-  "Versión del borrador": "Draft version",
   "Versión del código": "Code version",
   "Versión del conocimiento": "Version of the knowledge",
   "Versión del contenido": "Version of the content",
@@ -4534,7 +4506,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Visto: "Seen",
   "Visto en el origen": "Seen at the origin",
   Volver: "Back",
-  "Volver a automático": "Back to automatic",
   "Volver a conectar": "Connect again",
   "Volver a la lista": "Back to the list",
   "Volver a leer": "Read again",
@@ -4549,8 +4520,11 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Vuelve a enviar desde {0} el cambio que falta.":
     "Send the missing change again from {0}.",
   "Vuelve a intentarlo con un código nuevo.": "Try again with a new code.",
-  "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.":
-    "Try again in a few minutes. Meanwhile you can read the passages in Search.",
+  "Vuelve a intentarlo en unos minutos. Si sigue igual, avisa a quien administra: puede que haya caducado la clave o ya no esté el modelo. Mientras tanto puedes leer los pasajes en Buscar.":
+    "Try again in a few minutes. If it goes on, tell whoever administers: the key may have expired or the model may be gone. Meanwhile you can read the passages in Search.",
+  "{0}: el modelo falla": "{0}: the model fails",
+  "Falló {0}": "It failed {0}",
+  "Ver el modelo": "See the model",
   "Vuelve a la aplicación: ya puede trabajar en tu nombre.":
     "Go back to the application: it can now work on your behalf.",
   "Vuelve a mirar dentro de unos minutos.": "Look again in a few minutes.",
@@ -4666,4 +4640,120 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Lo reemplaza": "It replaces it",
   "Qué pasa con lo ya aprobado": "What happens to what is approved",
   "La razón": "The reason",
+  "Se publicará cuando alguien autorizado lo apruebe.":
+    "It will be published when someone authorised approves it.",
+  "Corregir «{0}»": "Correct “{0}”",
+  "Retirar «{0}»": "Take out “{0}”",
+  "Qué piden cambiar": "What they ask to change",
+  "Proponer retirarlo": "Propose taking it out",
+  "No has cambiado nada.": "You have not changed anything.",
+  "El texto tiene algo que corregir.":
+    "There is something to correct in the text.",
+  "Ya no se puede corregir: otra persona la decidió, o no la propusiste tú.":
+    "It can no longer be corrected: someone else decided it, or you did not propose it.",
+  "Alguien la corrigió mientras tanto. Vuelve a abrirla para ver cómo quedó.":
+    "Someone corrected it meanwhile. Open it again to see how it is now.",
+  "Tu acceso no llega a este documento.":
+    "Your access does not reach this document.",
+  "El id de un documento aprobado no se puede cambiar.":
+    "The id of an approved document cannot be changed.",
+  "No se pudo enviar ({0}). Tu texto sigue aquí.":
+    "It could not be sent ({0}). Your text is still here.",
+  "Corregir el documento": "Correct the document",
+  "Lo aprobado sigue igual hasta que alguien apruebe el cambio.":
+    "What is approved stays the same until someone approves the change.",
+  Corregir: "Correct",
+  "Corregir la propuesta": "Correct the proposal",
+  "Corregir y volver a enviar": "Correct and send again",
+  "Qué decía antes": "What it said before",
+  "Hasta el {0}": "Until {0}",
+  "Lo más reciente": "Most recent",
+  "Ver anteriores": "See earlier ones",
+  "Piden cambios": "Changes requested",
+  "En el historial": "In the history",
+  "Lo que ya se hizo o se decidió sobre esto. Nadie lo ha aprobado como regla.":
+    "What was already done or decided about this. Nobody has approved it as a rule.",
+  "Ese archivo trae varias conversaciones. Exporta solo la que quieres guardar.":
+    "That file has several conversations. Export only the one you want to keep.",
+  "Trabajos en segundo plano": "Background work",
+  "Sin ellos no se procesan los archivos ni aparece en las búsquedas lo que se aprueba. Arranca el proceso «worker».":
+    "Without it no file is processed and what is approved does not appear in searches. Start the “worker” process.",
+  "Los trabajos en segundo plano están parados": "Background work has stopped",
+  "Lo que se suba o se apruebe no aparecerá en las búsquedas hasta que vuelvan.":
+    "What is uploaded or approved will not appear in searches until it is back.",
+  Parado: "Stopped",
+  "Ya estaba en la base": "It was already in the base",
+  "Aprobó {0}, con el rol": "Approved by {0}, with the role",
+  "Otra propuesta cambió los mismos documentos después de escribirse esta. Revísala sobre lo que hay ahora.":
+    "Another proposal changed the same documents after this one was written. Review it against what there is now.",
+  Recomendado: "Recommended",
+  "Volver al recomendado": "Go back to the recommended one",
+  "Traductor incluido en AKP": "Translator included in AKP",
+  "Recomendado: {0}": "Recommended: {0}",
+  "Qué puede hacer «{0}»": "What “{0}” may do",
+  "Cambiar permisos": "Change permissions",
+  "No la hace: {0}.": "It is not doing it: {0}.",
+  Comentar: "Comment",
+  "Escribe algo sin decidir": "Write something without deciding",
+  Conversación: "Conversation",
+  "En este momento se está publicando esta propuesta u otra, y se publican de una en una. Si la aprobaste, tu aprobación ya cuenta.":
+    "This proposal or another one is being published right now, and they are published one at a time. If you approved it, your approval already counts.",
+  "Trae varias conversaciones. ¿Cuál?":
+    "It has several conversations. Which one?",
+  "Elige una": "Choose one",
+  "¿Olvidaste la contraseña? Pide un enlace a quien dirige tu organización":
+    "Forgot your password? Ask whoever runs your organisation for a link",
+  "Si la diriges tú, en el servidor:": "If you run it, on the server:",
+  archivada: "put away",
+  "Sí, archivar": "Yes, put away",
+  Recuperar: "Bring back",
+  "¿Archivar «{0}»? Nadie la verá ni la encontrará hasta que la recuperes. No se borra nada.":
+    "Put “{0}” away? Nobody will see or find it until you bring it back. Nothing is deleted.",
+  "Base archivada. Puedes recuperarla cuando quieras.":
+    "Base put away. You can bring it back whenever you want.",
+  "Base recuperada.": "Base brought back.",
+  "El enlace no sirve: ya se usó, se cambió por otro o caducó. Pide otro a quien dirige tu organización.":
+    "The link does not work: it was used, replaced by another one or has expired. Ask whoever runs your organisation for another.",
+  "No se puede con esta cuenta: también es de otra organización, dirige esta o entra con el acceso de una empresa.":
+    "Not possible with this account: it also belongs to another organisation, runs this one or signs in through a company.",
+  "Enlace para otra contraseña": "Link for another password",
+  "el enlace": "the link",
+  "Olvidó su contraseña: crear enlace":
+    "They forgot their password: make a link",
+  "Este enlace no se puede usar": "This link cannot be used",
+  "Abriendo el enlace…": "Opening the link…",
+  "Elige otra contraseña": "Choose another password",
+  "Se cerrarán las sesiones que tengas abiertas.":
+    "The sessions you have open will be closed.",
+  "No se pudo cambiar": "It could not be changed",
+  "Cambiarla y entrar": "Change it and sign in",
+  "Ya hay una base con ese nombre en este espacio.":
+    "There is already a base with that name in this space.",
+  "se alcanzó el límite de este mes": "the limit of this month was reached",
+  "Modelos de pago": "Paid models",
+  "{0} llamadas este mes, sin límite": "{0} calls this month, with no limit",
+  "{0} de {1} llamadas este mes": "{0} of {1} calls this month",
+  "Límite de llamadas al mes": "Limit of calls a month",
+  "AKP no sabe cuánto cobra cada servicio, así que cuenta llamadas. Al llegar al límite, esas tareas esperan al mes siguiente. Vacío: sin límite.":
+    "AKP does not know what each service charges, so it counts calls. Once it is reached, those tasks wait for the next month. Empty: no limit.",
+  "Sin límite": "No limit",
+  "Límite guardado.": "Limit saved.",
+  "1 propuesta aprobada": "1 proposal approved",
+  "{0} propuestas aprobadas": "{0} proposals approved",
+  "Motivo para las elegidas": "Reason for the chosen ones",
+  "Aprobar las elegidas": "Approve the chosen ones",
+  "¿Aprobar y publicar todas las que marcaste? Cada una queda con este motivo.":
+    "Approve and publish all those you marked? Each one keeps this reason.",
+  "Sí, aprobarlas": "Yes, approve them",
+  Guardado: "Saved",
+  "Corregir la entrada": "Correct the entry",
+  "Anotar en el historial": "Write in the history",
+  Anotar: "Write",
+  "Qué se decidió": "What was decided",
+  "Añadir una decisión": "Add a decision",
+  "Mi equipo": "My team",
+  "Solo yo": "Only me",
+  "No se pudo guardar": "It could not be saved",
+  "Una de esas decisiones ya se propuso o se aprobó: deja su texto como estaba y escribe el cambio como otra decisión.":
+    "One of those decisions was already proposed or approved: leave its text as it was and write the change as another decision.",
 };

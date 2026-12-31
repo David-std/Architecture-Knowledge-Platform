@@ -18,6 +18,7 @@ import {
   type Organization,
 } from "../../../lib/organizations";
 import {
+  archiveBase,
   changeOrganizationMember,
   createBase,
   createOrganization,
@@ -25,6 +26,7 @@ import {
   renameOrganization,
   renameSpace,
 } from "./actions";
+import { PasswordLinkButton } from "./password-link";
 
 type Vault = {
   id: string;
@@ -296,9 +298,7 @@ export default async function SpacesPage({
                                 vault.visibility === "PRIVATE"
                                   ? t("solo quien se añada")
                                   : null,
-                                vault.enabled === false
-                                  ? t("desactivada")
-                                  : null,
+                                vault.enabled === false ? t("archivada") : null,
                               ]
                                 .filter(Boolean)
                                 .join(", ")}
@@ -323,6 +323,34 @@ export default async function SpacesPage({
                             </Link>
                             {administered ? (
                               <BaseForm base={vault} from="organization" />
+                            ) : null}
+                            {administered ? (
+                              <form action={archiveBase}>
+                                <input
+                                  type="hidden"
+                                  name="vaultId"
+                                  value={vault.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="archived"
+                                  value={String(vault.enabled !== false)}
+                                />
+                                {vault.enabled === false ? (
+                                  <button
+                                    type="submit"
+                                    className="button-quiet"
+                                  >
+                                    {t("Recuperar")}
+                                  </button>
+                                ) : (
+                                  <ConfirmSubmit
+                                    label={t("Archivar")}
+                                    question={t`¿Archivar «${vault.name}»? Nadie la verá ni la encontrará hasta que la recuperes. No se borra nada.`}
+                                    confirmLabel={t("Sí, archivar")}
+                                  />
+                                )}
+                              </form>
                             ) : null}
                           </nav>
                         </li>
@@ -418,6 +446,12 @@ export default async function SpacesPage({
                                 value="remove"
                               />
                             </form>
+                            {member.role === "OWNER" ? null : (
+                              <PasswordLinkButton
+                                organizationId={organization.id}
+                                userId={member.userId}
+                              />
+                            )}
                           </Drawer>
                         ) : null}
                       </td>

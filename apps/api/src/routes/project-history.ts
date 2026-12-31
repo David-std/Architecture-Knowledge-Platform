@@ -15,7 +15,9 @@ import {
   withoutCredentials,
 } from "@akp/contracts";
 import {
+  ProposedDecisionChanged,
   correctHistoryEntry,
+  replaceReturnedProposals,
   deleteHistoryConversation,
   deleteHistoryEntry,
   keepHistoryConversation,
@@ -28,6 +30,7 @@ import {
   readVaultSpace,
   noteHistoryNewsSeen,
   readHistoryNews,
+  readHistoryVersions,
   readWholeHistory,
   shareHistoryConversation,
   writeHistoryEntry,
@@ -42,6 +45,7 @@ import {
   requirePrincipalAction,
 } from "../auth.js";
 import { withinAgentFloor } from "../agent-content-policy.js";
+import { authorizedVaultIds } from "./knowledge.js";
 import { forwardedCredentials } from "../forwarded-credentials.js";
 import { findInHistory, historyReader } from "../history-search.js";
 import { proposedChanges, type Related } from "../history-proposal.js";
@@ -81,6 +85,16 @@ const markdownOf = (
     level,
   );
 
+/**
+ * What a proposal has to be for another of the same decision to be made. When
+ * changes were asked for, the corrected one takes its place.
+ */
+const NOT_STANDING: ReadonlySet<string> = new Set([
+  "REJECTED",
+  "ROLLED_BACK",
+  "CHANGES_REQUESTED",
+]);
+
 type Route = { Params: { id: string } };
 
 export function registerProjectHistoryRoutes(
@@ -108,6 +122,16 @@ export function registerProjectHistoryRoutes(
       }
     );
   }
+  /** The bases whose administrator may take out what others wrote in them. */
+  const administeredBy = async (request: FastifyRequest): Promise<string[]> =>
+    (await authorizedVaultIds(db, actorOf(request), "admin", true)).vaultIds;
+  const mayDelete = async (
+    request: FastifyRequest,
+    one: { mine: boolean; visibility: string; vaultId: string },
+  ): Promise<boolean> =>
+    one.mine ||
+    (one.visibility === "TEAM" &&
+      (await administeredBy(request)).includes(one.vaultId));
   const invalid = (reply: FastifyReply, error: z.ZodError) =>
     reply.code(400).send({
       code: "INVALID_REQUEST",
@@ -273,7 +297,13 @@ export function registerProjectHistoryRoutes(
 
   app.get<Route>("/v1/history/:id", reading, async (request, reply) => {
     const found = await entryOf(request);
-    return found ? { entry: found.entry, reviewed: false } : missing(reply);
+    return found
+      ? {
+          entry: found.entry,
+          reviewed: false,
+          mayDelete: await mayDelete(request, found.entry),
+        }
+      : missing(reply);
   });
 
   app.get<Route>("/v1/history/:id/export", reading, async (request, reply) => {
@@ -289,18 +319,42 @@ export function registerProjectHistoryRoutes(
       .send(markdownOf(entry, language.data));
   });
 
+  // What an entry said before each time it was written again.
+  app.get<Route>(
+    "/v1/history/:id/versions",
+    reading,
+    async (request, reply) => {
+      const found = await entryOf(request);
+      return found
+        ? { versions: await readHistoryVersions(db, found.entry.id) }
+        : missing(reply);
+    },
+  );
+
   app.patch<Route>("/v1/history/:id", writing, async (request, reply) => {
     const parsed = HistoryEntryChange.safeParse(request.body);
     if (!parsed.success) return invalid(reply, parsed.error);
     if (refused(reply, parsed.data)) return reply;
     const who = await readerOf(request);
     if (!who || !Id.safeParse(request.params.id).success) return missing(reply);
-    const id = await correctHistoryEntry(
-      db,
-      who.reader,
-      request.params.id,
-      parsed.data,
-    );
+    let id: string | null;
+    try {
+      id = await correctHistoryEntry(
+        db,
+        who.reader,
+        request.params.id,
+        parsed.data,
+      );
+    } catch (error) {
+      if (error instanceof ProposedDecisionChanged)
+        return reply.code(409).send({
+          code: "HISTORY_DECISION_PROPOSED",
+          decision: error.decision,
+          detail:
+            "This decision is proposed or approved: leave its text as it is, and write what changed as another decision.",
+        });
+      throw error;
+    }
     if (!id) return missing(reply);
     await audit(db, request, "history.correct", "history_entry", id, {
       visibility: parsed.data.visibility ?? null,
@@ -316,6 +370,7 @@ export function registerProjectHistoryRoutes(
       (await deleteHistoryEntry(db, {
         id: request.params.id,
         principalId: actor.principalId,
+        administers: await administeredBy(request),
       }));
     if (!gone) return missing(reply);
     await audit(
@@ -444,21 +499,31 @@ export function registerProjectHistoryRoutes(
       if (!found) return missing(reply);
       const { entry } = found;
       const { kind, evaluation } = parsed.data;
-      const decisions = chosen(entry, parsed.data.decisions);
+      const standing = (decision: number, of: typeof kind) =>
+        entry.proposals.find(
+          (one) =>
+            one.decision === decision &&
+            one.kind === of &&
+            !NOT_STANDING.has(one.status),
+        );
+      const decisions = chosen(
+        entry,
+        parsed.data.decisions ??
+          entry.content.decisions.flatMap((_, index) =>
+            standing(index, kind) ||
+            (kind === "policy" &&
+              standing(index, "decision")?.status !== "APPROVED")
+              ? []
+              : [index],
+          ),
+      );
       if (!decisions)
         return reply.code(404).send({ code: "HISTORY_DECISION_NOT_FOUND" });
       // What only its writer reads is not taken to the review of the team.
       if (entry.visibility !== "TEAM")
         return reply.code(409).send({ code: "HISTORY_NOT_SHARED" });
       for (const decision of decisions) {
-        const before = entry.proposals.filter(
-          (one) => one.decision === decision,
-        );
-        const open = before.find(
-          (one) =>
-            one.kind === kind &&
-            !["REJECTED", "ROLLED_BACK"].includes(one.status),
-        );
+        const open = standing(decision, kind);
         if (open)
           return reply.code(409).send({
             code: "HISTORY_ALREADY_PROPOSED",
@@ -467,9 +532,7 @@ export function registerProjectHistoryRoutes(
           });
         if (
           kind === "policy" &&
-          !before.some(
-            (one) => one.kind === "decision" && one.status === "APPROVED",
-          )
+          standing(decision, "decision")?.status !== "APPROVED"
         )
           return reply
             .code(409)
@@ -528,6 +591,13 @@ export function registerProjectHistoryRoutes(
       const body = created.json<{ reviewId?: string; status?: string }>();
       if (created.statusCode !== 201 || !body.reviewId)
         return reply.code(created.statusCode).send(body);
+      // The one that came back to be changed is this one now.
+      await replaceReturnedProposals(db, {
+        entryId: entry.id,
+        decisions,
+        kind,
+        by: body.reviewId,
+      });
       await noteHistoryProposal(db, {
         reviewId: body.reviewId,
         entryId: entry.id,
@@ -551,9 +621,12 @@ export function registerProjectHistoryRoutes(
   );
 
   app.get("/v1/history-conversations", reading, async (request, reply) => {
-    const parsed = ListQuery.pick({ vaultId: true, limit: true }).safeParse(
-      request.query,
-    );
+    const parsed = ListQuery.pick({
+      vaultId: true,
+      limit: true,
+      q: true,
+      before: true,
+    }).safeParse(request.query);
     if (!parsed.success) return invalid(reply, parsed.error);
     const who = await readerOf(request);
     return {
@@ -656,7 +729,14 @@ export function registerProjectHistoryRoutes(
         }
         const messages = reader.end();
         if (!messages.length)
-          return reply.code(422).send({ code: "NOT_A_CONVERSATION" });
+          return reply.code(422).send(
+            reader.conversations() > 1
+              ? {
+                  code: "SEVERAL_CONVERSATIONS",
+                  conversations: reader.conversations(),
+                }
+              : { code: "NOT_A_CONVERSATION" },
+          );
         if (
           messages.reduce((sum, { text }) => sum + text.length, 0) >
           HISTORY_CONVERSATION_CHARACTERS
@@ -698,7 +778,12 @@ export function registerProjectHistoryRoutes(
     reading,
     async (request, reply) => {
       const conversation = await conversationOf(request);
-      return conversation ? { conversation } : missing(reply);
+      return conversation
+        ? {
+            conversation,
+            mayDelete: await mayDelete(request, conversation),
+          }
+        : missing(reply);
     },
   );
 
@@ -762,6 +847,7 @@ export function registerProjectHistoryRoutes(
         (await deleteHistoryConversation(db, {
           id: request.params.id,
           principalId: actor.principalId,
+          administers: await administeredBy(request),
         }));
       if (!gone) return missing(reply);
       await audit(

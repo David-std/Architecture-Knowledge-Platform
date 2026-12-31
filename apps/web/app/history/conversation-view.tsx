@@ -15,10 +15,12 @@ const AT_ONCE = 40;
 export function ConversationView({
   back,
   conversation,
+  mayDelete,
   page,
 }: {
   back: string;
   conversation: HistoryConversation;
+  mayDelete: boolean;
   page: number;
 }) {
   const { messages } = conversation;
@@ -82,28 +84,36 @@ export function ConversationView({
           ) : null}
         </nav>
       ) : null}
-      {conversation.mine ? (
+      {conversation.mine || mayDelete ? (
         <div className="history-own">
-          <ImportConversation vaultId={conversation.vaultId} again />
-          <form action={shareConversation}>
-            <input type="hidden" name="id" value={conversation.id} />
-            <input
-              type="hidden"
-              name="visibility"
-              value={team ? "ME" : "TEAM"}
-            />
-            <button type="submit" className="button">
-              {team ? t("Dejarla solo para mí") : t("Compartir con mi equipo")}
-            </button>
-          </form>
-          <form action={deleteConversation}>
-            <input type="hidden" name="id" value={conversation.id} />
-            <ConfirmSubmit
-              label={t("Eliminar")}
-              question={t("No se puede deshacer.")}
-              confirmLabel={t("Sí, eliminarla")}
-            />
-          </form>
+          {conversation.mine ? (
+            <>
+              <ImportConversation vaultId={conversation.vaultId} again />
+              <form action={shareConversation}>
+                <input type="hidden" name="id" value={conversation.id} />
+                <input
+                  type="hidden"
+                  name="visibility"
+                  value={team ? "ME" : "TEAM"}
+                />
+                <button type="submit" className="button">
+                  {team
+                    ? t("Dejarla solo para mí")
+                    : t("Compartir con mi equipo")}
+                </button>
+              </form>
+            </>
+          ) : null}
+          {mayDelete ? (
+            <form action={deleteConversation}>
+              <input type="hidden" name="id" value={conversation.id} />
+              <ConfirmSubmit
+                label={t("Eliminar")}
+                question={t("No se puede deshacer.")}
+                confirmLabel={t("Sí, eliminarla")}
+              />
+            </form>
+          ) : null}
         </div>
       ) : null}
     </section>

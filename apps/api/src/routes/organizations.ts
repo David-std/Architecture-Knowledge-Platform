@@ -12,6 +12,11 @@ import {
   createOwnAccount,
   createOrganization,
   createSpace,
+  baseNameTaken,
+  createPasswordLink,
+  readPasswordLink,
+  setLocalAccountPassword,
+  takePasswordLink,
   freeVaultKey,
   hashPassword,
   listInvitations,
@@ -360,6 +365,89 @@ export function registerOrganizationRoutes(
     },
   );
 
+  // For a person who forgot their password. It is shown once.
+  app.post<{ Params: { organizationId: string; userId: string } }>(
+    "/v1/organizations/:organizationId/members/:userId/password-link",
+    async (request, reply) => {
+      const allowed = await roleIn(request, reply, ["OWNER"]);
+      if (!allowed) return;
+      const { organizationId, userId } = request.params;
+      if (!Uuid.safeParse(userId).success)
+        return reply.code(404).send({ code: "ORGANIZATION_MEMBER_NOT_FOUND" });
+      const token = randomBytes(32).toString("base64url");
+      try {
+        const { expiresAt } = await createPasswordLink(db, {
+          userId,
+          organizationId,
+          createdBy: allowed.actor.id,
+          tokenHash: sha256(token),
+        });
+        await auditInOrganization(
+          db,
+          request,
+          organizationId,
+          "account.password_link.create",
+          "user",
+          userId,
+          {},
+        );
+        return await reply
+          .code(201)
+          .header("cache-control", "no-store")
+          .send({ token, expiresAt });
+      } catch (error) {
+        return refused(reply, error);
+      }
+    },
+  );
+
+  app.post("/v1/auth/password-link/preview", async (request, reply) => {
+    const input = Token.safeParse(request.body);
+    if (!input.success)
+      return reply.code(404).send({ code: "PASSWORD_LINK_NOT_VALID" });
+    try {
+      return await readPasswordLink(db, sha256(input.data.token));
+    } catch (error) {
+      return refused(reply, error);
+    }
+  });
+
+  app.post("/v1/auth/password-link", async (request, reply) => {
+    const input = Token.extend({ password: z.string().min(1).max(1024) })
+      .strict()
+      .safeParse(request.body);
+    if (!input.success) return invalid(reply, input.error);
+    const tokenHash = sha256(input.data.token);
+    try {
+      // Checked first: hashing a password is work only a real link may ask for.
+      const { email } = await readPasswordLink(db, tokenHash);
+      const violations = passwordPolicyViolations(input.data.password, {
+        email,
+      });
+      if (violations.length)
+        return await reply
+          .code(422)
+          .send({ code: "PASSWORD_NOT_ACCEPTED", violations });
+      const passwordHash = await hashPassword(input.data.password);
+      const taken = await takePasswordLink(db, tokenHash);
+      // It also ends every session there was, and forgets the failed attempts.
+      await setLocalAccountPassword(db, { email: taken.email, passwordHash });
+      await auditInOrganization(
+        db,
+        request,
+        taken.organizationId,
+        "account.password_link.use",
+        "user",
+        taken.userId,
+        {},
+        taken.userId,
+      );
+      return { email: taken.email };
+    } catch (error) {
+      return refused(reply, error);
+    }
+  });
+
   app.delete<{ Params: { organizationId: string; userId: string } }>(
     "/v1/organizations/:organizationId/members/:userId",
     async (request, reply) => {
@@ -463,9 +551,13 @@ export function registerOrganizationRoutes(
       if (!spaceId || !hasUnrestrictedPathAccess(actor, spaceId, "admin"))
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
       const input = z
-        .object({ name: Name.optional(), visibility: Visibility.optional() })
+        .object({
+          name: Name.optional(),
+          visibility: Visibility.optional(),
+          archived: z.boolean().optional(),
+        })
         .strict()
-        .refine((change) => change.name || change.visibility)
+        .refine((change) => Object.keys(change).length > 0)
         .safeParse(request.body);
       if (!input.success) return invalid(reply, input.error);
       try {
@@ -499,6 +591,9 @@ export function registerOrganizationRoutes(
       const input = BaseInput.safeParse(request.body);
       if (!input.success) return invalid(reply, input.error);
       try {
+        // Two with one name cannot be told apart where a base is chosen.
+        if (await baseNameTaken(db, spaceId, input.data.name))
+          return await reply.code(409).send({ code: "VAULT_NAME_TAKEN" });
         const vaultKey =
           input.data.key ?? (await freeVaultKey(db, input.data.name));
         // The key names one base in the whole node; registering again would

@@ -26,6 +26,7 @@ import {
 } from "../components/ui";
 import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
 import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { plainTitle } from "../../lib/history";
 import { noAnswerText } from "../../lib/labels";
 import type { UnderstoodQuery } from "../../lib/search-words";
 import {
@@ -106,6 +107,8 @@ export interface SearchResponse {
   exploratoryHits?: SearchHit[];
   asOf?: { requested: string; revision: string; committedAt: string };
   understood?: UnderstoodQuery;
+  /** What people and assistants wrote of what they did. Nobody approved it. */
+  history?: Array<{ id: string; title: string; excerpt?: string }>;
   noAnswer: {
     status?: string;
     reason: string;
@@ -404,7 +407,7 @@ export default async function SearchPage({
   const registry = await akpVaults<VaultOption>();
   const selection = selectVault(
     registry.vaults ?? [],
-    params.vaultId ?? registry.chosen,
+    params.vaultId || registry.chosen,
   );
   const selected = selection.vault;
   const commonRequest =
@@ -679,6 +682,27 @@ export default async function SearchPage({
             {noAnswerText(result.noAnswer).meaning}{" "}
             {noAnswerText(result.noAnswer).action}
           </Empty>
+        </Section>
+      ) : null}
+
+      {result?.history?.length ? (
+        <Section
+          id="search-history"
+          title={t("En el historial")}
+          help={t(
+            "Lo que ya se hizo o se decidió sobre esto. Nadie lo ha aprobado como regla.",
+          )}
+        >
+          <ul className="reading-links">
+            {result.history.map((one) => (
+              <li key={one.id}>
+                <Link href={`/history?ver=${one.id}`}>
+                  {plainTitle(one.title)}
+                </Link>
+                {one.excerpt ? <p className="muted">{one.excerpt}</p> : null}
+              </li>
+            ))}
+          </ul>
         </Section>
       ) : null}
 

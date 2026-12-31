@@ -67,11 +67,19 @@ export function RoleSection({
   ];
   const servers = new Set(choices.map((choice) => choice.baseUrl)).size;
   const isReader = role.role === "EVIDENCE_READER";
+  // The translator that comes with AKP has no name a person would know.
+  const included =
+    role.role === "QUERY_TRANSLATOR" &&
+    deployment.queryTranslator?.model === "opus-mt"
+      ? t("Traductor incluido en AKP")
+      : undefined;
   const fallback =
     role.source === "DEPLOYMENT"
       ? role.role === "EVIDENCE_READER"
         ? (deployment.evidenceReader?.model ?? deployment.answerWriter?.model)
-        : deployment.answerWriter?.model
+        : role.role === "QUERY_TRANSLATOR"
+          ? (included ?? deployment.queryTranslator?.model)
+          : deployment.answerWriter?.model
       : undefined;
   const work = modelWork(current, role.state);
   const without = role.state?.without ?? 0;
@@ -235,7 +243,9 @@ export function RoleSection({
           <input type="hidden" name="spaceId" value={spaceId} />
           <input type="hidden" name="role" value={role.role} />
           <input type="hidden" name="returnTo" value={returnTo ?? ""} />
-          <button type="submit">{t("Quitar este modelo")}</button>
+          <button type="submit">
+            {included ? t("Volver al recomendado") : t("Quitar este modelo")}
+          </button>
         </form>
       ) : null}
     </>
@@ -287,6 +297,9 @@ export function RoleSection({
                   ? t("El asistente de cada persona")
                   : (current?.model ?? fallback)}
               </strong>
+              {included && !current ? (
+                <Status tone="ok">{t("Recomendado")}</Status>
+              ) : null}
               {current && "credentialEnv" in current ? (
                 <span className="muted">
                   {providerLabel(current, services)}

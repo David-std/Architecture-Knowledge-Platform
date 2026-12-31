@@ -263,7 +263,7 @@ export function modelWorkWarnings(compilation: unknown): ReviewWarning[] {
     message: null,
   });
   const choose = t(
-    "Elígelo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.",
+    "Quien administra puede elegirlo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.",
   );
   const comes = t(
     "Espera a que llegue: si la apruebas ahora, se publica sin eso.",

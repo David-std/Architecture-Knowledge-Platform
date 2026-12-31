@@ -1082,6 +1082,26 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/history/{id}/versions:
+    get:
+      tags: [History]
+      operationId: listHistoryVersions
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history versions
+      x-akp-command-summary: "What an entry said before each time it was corrected"
+      x-akp-permission: knowledge:read
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/history/{id}/related:
     parameters:
       - name: id
@@ -1155,8 +1175,6 @@ paths:
                     type: integer
                     minimum: 0
                     maximum: 39
-                  default:
-                    - 0
                 kind:
                   type: string
                   enum:
@@ -1225,6 +1243,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - {
+            name: q,
+            in: query,
+            required: false,
+            description: "Words of its title or of what was said",
+            schema: { type: string, maxLength: 500 },
+          }
+        - {
+            name: before,
+            in: query,
+            required: false,
+            description: "Older than this",
+            schema: { type: string, format: date-time },
+          }
         - name: limit
           in: query
           required: false
@@ -2520,6 +2552,10 @@ paths:
                   minLength: 1
                   maxLength: 200
                   description: Exact work key or terminal /** recursive scope.
+                objectRefId:
+                  type: string
+                  format: uuid
+                  description: The ticket of the session that this work is about; the team policy says whether it moves with it
                 leaseSeconds:
                   { type: integer, minimum: 15, maximum: 900, default: 120 }
       responses:
@@ -2973,6 +3009,25 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/documents/{id}/file:
+    get:
+      tags: [Knowledge]
+      operationId: getDocumentFile
+      x-akp-command: document file
+      x-akp-command-summary: "The whole file of a document, to correct it"
+      x-akp-permission: knowledge:propose
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/documents/{id}/evidence:
     get:
       tags: [Knowledge]
@@ -3032,6 +3087,41 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 5, default: 2 }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}/paid-model-limit:
+    put:
+      tags: [Governance]
+      operationId: setPaidModelLimit
+      x-akp-command: model limit
+      x-akp-command-summary: "How many calls to paid models a space makes in a month"
+      description: >-
+        Null for no limit. AKP does not know what a service charges, so it
+        counts calls. Once they are made, those tasks wait or go on without
+        their model until the next month (UTC).
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: spaceId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [limit]
+              properties:
+                limit:
+                  { type: [integer, "null"], minimum: 0, maximum: 10000000 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -3229,6 +3319,33 @@ paths:
           required: true,
           schema: { type: string, format: uuid },
         }
+    patch:
+      tags: [Connections]
+      operationId: changeConnection
+      x-akp-command: agent change
+      x-akp-command-summary: "Change what a connected application may do"
+      summary: Change what a connected agent of the person may do, at once
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actions]
+              properties:
+                actions:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [Connections]
       operationId: revokeConnection
@@ -3718,6 +3835,76 @@ paths:
         "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/organizations/{organizationId}/members/{userId}/password-link:
+    post:
+      tags: [Organizations]
+      operationId: createPasswordLink
+      x-akp-command: org member password-link
+      x-akp-command-summary: "A link, for one use, to a person who forgot their password"
+      description: >-
+        Only an owner, for a member of this organization alone who signs in
+        with a password. It lasts a day and a new one takes its place.
+      x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
+      x-akp-idempotency-exempt: true
+      parameters:
+        - {
+            name: organizationId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: userId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/auth/password-link/preview:
+    post:
+      tags: [Organizations]
+      operationId: previewPasswordLink
+      x-akp-no-command: The page of the link asks for it.
+      x-akp-idempotency-exempt: true
+      summary: Whose account a link is for
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/auth/password-link:
+    post:
+      tags: [Organizations]
+      operationId: usePasswordLink
+      x-akp-no-command: A person chooses it at the page of the link.
+      x-akp-idempotency-exempt: true
+      summary: Choose another password with a link, which ends the sessions there were
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                password: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
   /v1/invitations/preview:
     post:
       tags: [Organizations]
@@ -4009,6 +4196,9 @@ paths:
               minProperties: 1
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
+                archived:
+                  type: boolean
+                  description: Put away, nobody finds it nor reads it until it is brought back
                 visibility: { type: string, enum: [PRIVATE, TEAM, CENTRAL] }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -5607,6 +5797,25 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/reviews/{id}/files:
+    get:
+      tags: [Reviews]
+      operationId: getReviewFiles
+      x-akp-command: review files
+      x-akp-command-summary: "The proposed files whole, to correct them"
+      x-akp-permission: knowledge:propose
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/reviews/{id}/submit:
     post:
       tags: [Reviews]
@@ -5737,7 +5946,8 @@ paths:
       operationId: addReviewComment
       x-akp-command: review comment
       x-akp-command-summary: "Comment on a proposal without deciding"
-      x-akp-permission: knowledge:review
+      description: Whoever may review it, and its author.
+      x-akp-permission: knowledge:propose
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -5882,10 +6092,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [query]
+              required: [query, spaceId, vaultIds]
               properties:
                 query: { type: string, minLength: 1 }
                 spaceId: { type: string, format: uuid }
+                vaultIds:
+                  {
+                    type: array,
+                    minItems: 1,
+                    items: { type: string, format: uuid },
+                  }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -5933,9 +6149,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [errorType]
+              required: [errorType, spaceId, vaultId]
               properties:
                 spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
                 errorType:
                   type: string
                   enum:
@@ -9857,6 +10074,10 @@ components:
             required: [agentPrincipalId, action, decision]
             properties:
               agentPrincipalId: { type: string, format: uuid }
+              agentName: { type: [string, "null"] }
+              agentActive:
+                type: boolean
+                description: Whether its application is still connected
               action: { $ref: "#/components/schemas/GovernedAction" }
               decision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
               updatedAt: { type: string, format: date-time }
@@ -10837,6 +11058,12 @@ components:
                 applies only where it does)
               properties:
                 model: { type: string }
+            queryTranslator:
+              type: [object, "null"]
+              description: What says a question in other languages where no model was chosen
+              properties:
+                id: { type: string }
+                model: { type: string }
     VaultRetrievalSettings:
       type: object
       additionalProperties: false
@@ -10878,7 +11105,7 @@ components:
           required: [enabled, candidates]
           properties:
             enabled: { type: boolean }
-            candidates: { type: integer, minimum: 1, maximum: 32 }
+            candidates: { type: integer, minimum: 1, maximum: 100 }
         answer:
           type: object
           additionalProperties: false

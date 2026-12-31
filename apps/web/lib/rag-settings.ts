@@ -41,6 +41,9 @@ const DRAFT_FIELDS = [
   "agentFlaggedSources",
 ] as const;
 
+/** As many as the server reads when nothing else is said. */
+export const RERANK_CANDIDATES = 30;
+
 export type RagField = (typeof DRAFT_FIELDS)[number];
 /** Every field as typed; an empty one keeps the deployment's value. */
 export type RagDraft = Record<RagField, string>;
@@ -92,7 +95,7 @@ export function draftFromSettings(settings: RetrievalSettings): RagDraft {
 /** Accepted range of each numeric field, as the API contract states it. */
 export const NUMBER_RANGES = {
   embeddingDimensions: { min: 1, max: 2000, integer: true },
-  rerankCandidates: { min: 1, max: 32, integer: true },
+  rerankCandidates: { min: 1, max: 100, integer: true },
   documentLengthPrior: { min: 0, max: 2, integer: false },
   weight_exact: { min: 0.01, max: 10, integer: false },
   weight_lexical: { min: 0.01, max: 10, integer: false },
@@ -121,7 +124,7 @@ function group<T extends object>(values: T): T | undefined {
  */
 export function settingsFromDraft(
   draft: RagDraft,
-  rerankCandidatesDefault = 4,
+  rerankCandidatesDefault = RERANK_CANDIDATES,
 ): { settings: RetrievalSettings; errors: RagErrors } {
   const errors: RagErrors = {};
   const number = (field: RagNumberField): number | undefined => {
@@ -262,7 +265,7 @@ export interface RagProfile {
 const BALANCED: RagProfile["values"] = {
   lexicalRanking: "BM25",
   rerank: "off",
-  rerankCandidates: "4",
+  rerankCandidates: "30",
   fusion: "WEIGHTED_RRF",
   adaptiveAlpha: "off",
   documentLengthPrior: "0.2",
@@ -333,7 +336,7 @@ export function applyProfile(draft: RagDraft, id: ProfileId): RagDraft {
  * deployment cannot run that step (so the field changes nothing).
  */
 export function deploymentValue(
-  field: ProfileField,
+  field: RagField,
   capabilities: RetrievalCapabilities,
 ): string | null {
   const { deployment, deploymentHybrid } = capabilities;
@@ -343,7 +346,9 @@ export function deploymentValue(
     case "rerank":
       return capabilities.rerankAvailable ? "on" : "off";
     case "rerankCandidates":
-      return String(capabilities.deploymentRerankCandidates ?? 4);
+      return String(
+        capabilities.deploymentRerankCandidates ?? RERANK_CANDIDATES,
+      );
     case "fusion":
       return deploymentHybrid.fusion;
     case "adaptiveAlpha":
@@ -372,6 +377,8 @@ export function deploymentValue(
       return String(deployment.answer.contextChars);
     case "focusedRetry":
       return "on";
+    default:
+      return null;
   }
 }
 

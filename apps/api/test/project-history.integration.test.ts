@@ -536,6 +536,165 @@ describe("the history of a project", () => {
   });
 });
 
+describe("what comes after a proposal", () => {
+  const two = (first: string, second: string) => ({
+    decisions: [first, second].map((decision) => ({
+      decision,
+      why: "Because.",
+      decidedBy: "PERSON",
+      leftAside: [],
+    })),
+  });
+  const unrelated = async (id: string) =>
+    (await call(agent, "GET", `/v1/history/${id}/related`)).body.related.map(
+      ({ documentId }: { documentId: string }) => ({
+        documentId,
+        verdict: "UNRELATED",
+        why: "It speaks of something else.",
+      }),
+    );
+  const setStatus = (reviewId: string, status: string, reason = "") =>
+    db.pool.query(
+      "update reviews set status=$2,decision_reason=$3,updated_at=now() where id=$1",
+      [reviewId, status, reason],
+    );
+
+  it("comes back with its reason, is corrected and takes the place of the first", async () => {
+    const { id } = (
+      await call(agent, "POST", "/v1/history", {
+        ...entry(
+          { title: "Two decisions" },
+          two("Use one queue", "Keep a log"),
+        ),
+      })
+    ).body;
+    const url = `/v1/history/${id}`;
+    // Without saying which, both of them.
+    const first = await call(agent, "POST", `${url}/proposals`, {
+      evaluation: await unrelated(id),
+    });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.decisions).toEqual([0, 1]);
+    await setStatus(
+      first.body.reviewId,
+      "CHANGES_REQUESTED",
+      "Say which queue",
+    );
+    const news = (
+      await call(agent, "GET", `/v1/history-news?vaultId=${vaultId}`)
+    ).body;
+    expect(news.toCorrect).toEqual([
+      expect.objectContaining({ entryId: id, reason: "Say which queue" }),
+    ]);
+    const { proposals } = (await call(agent, "GET", url)).body.entry;
+    expect(proposals[0].reason).toBe("Say which queue");
+    // What was asked to change is changed, in the entry too.
+    const told = (await call(agent, "GET", url)).body.entry.content;
+    const rewritten = await call(agent, "PATCH", url, {
+      content: { ...told, ...two("Use one queue of payments", "Keep a log") },
+    });
+    expect(rewritten.status, JSON.stringify(rewritten.body)).toBe(200);
+    const second = await call(agent, "POST", `${url}/proposals`, {
+      evaluation: await unrelated(id),
+    });
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    const { rows } = await db.pool.query(
+      "select status from reviews where id=$1",
+      [first.body.reviewId],
+    );
+    expect(rows[0].status).toBe("REJECTED");
+    await setStatus(second.body.reviewId, "APPROVED");
+    const content = (await call(agent, "GET", url)).body.entry.content;
+    // While it is being reviewed or once approved, its text is what was read.
+    const changed = await call(agent, "PATCH", url, {
+      content: { ...content, ...two("Use two queues", "Keep a log") },
+    });
+    expect(changed.body).toMatchObject({
+      code: "HISTORY_DECISION_PROPOSED",
+      decision: "Use one queue of payments",
+    });
+    // One more in front: each approval stays with its own decision.
+    const more = two("Use one queue of payments", "Keep a log").decisions;
+    const moved = await call(agent, "PATCH", url, {
+      content: {
+        ...content,
+        decisions: [{ ...more[0], decision: "Write it down" }, ...more],
+      },
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const after = (await call(agent, "GET", url)).body.entry.proposals.filter(
+      (one: { status: string }) => one.status === "APPROVED",
+    );
+    expect(
+      after.map((one: { decision: number }) => one.decision).sort(),
+    ).toEqual([1, 2]);
+    const policy = await call(agent, "POST", `${url}/proposals`, {
+      kind: "policy",
+      decisions: [0],
+      evaluation: await unrelated(id),
+    });
+    expect(policy.body.code).toBe("HISTORY_DECISION_NOT_APPROVED");
+    const versions = (await call(mate, "GET", `${url}/versions`)).body.versions;
+    expect(versions).toHaveLength(2);
+    expect(versions[0].content.decisions).toHaveLength(2);
+    await call(owner, "DELETE", url);
+  });
+
+  it("does not take for read what it did not give, and says what stopped holding", async () => {
+    const news = async (more = "") =>
+      (
+        await call(
+          agent,
+          "GET",
+          `/v1/history-news?vaultId=${vaultId}&limit=2${more}`,
+        )
+      ).body;
+    const seen = (until: string) =>
+      call(agent, "POST", "/v1/history-news/seen", { vaultId, until });
+    await seen(new Date().toISOString());
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three"])
+      ids.push(
+        (await call(mate, "POST", "/v1/history", entry({ title }))).body.id,
+      );
+    const first = await news();
+    expect(first.entries.map((one: { title: string }) => one.title)).toEqual([
+      "One",
+      "Two",
+    ]);
+    expect(first.more).toBe(true);
+    await seen(first.until);
+    const rest = await news();
+    expect(rest.entries.map((one: { title: string }) => one.title)).toEqual([
+      "Three",
+    ]);
+    expect(rest.more).toBe(false);
+    // The rules that hold come each time: a new conversation knows none.
+    expect(rest.inForce).toEqual([expect.objectContaining({ id: approvedId })]);
+    await seen(rest.until);
+    await db.pool.query(
+      "update knowledge_documents set lifecycle='ARCHIVED',updated_at=now() where id=$1",
+      [approvedId],
+    );
+    const gone = await news();
+    expect(gone.withdrawn).toEqual([
+      expect.objectContaining({ title: "Backoff of payments" }),
+    ]);
+    expect(gone.inForce).toEqual([]);
+    await db.pool.query(
+      "update knowledge_documents set lifecycle='ACTIVE' where id=$1",
+      [approvedId],
+    );
+    // Whoever administers the base takes out what somebody shared by mistake;
+    // what is only of its writer is not even seen.
+    const url = `/v1/history/${ids[0]}`;
+    expect((await call(owner, "GET", url)).body.mayDelete).toBe(true);
+    expect((await call(owner, "DELETE", url)).status).toBe(200);
+    for (const id of ids.slice(1))
+      await call(mate, "DELETE", `/v1/history/${id}`);
+  });
+});
+
 describe("a whole conversation", () => {
   it("is brought up to date when it goes on, and never written over by another", async () => {
     const say = (...texts: string[]) =>
@@ -565,6 +724,24 @@ describe("a whole conversation", () => {
       visibility: "TEAM",
       messageCount: 4,
     });
+    // Asked to be shared the next time, it is.
+    await call(owner, "PATCH", url, { visibility: "ME" });
+    const shared = await call(agent, "POST", "/v1/history-conversations", {
+      vaultId,
+      title: "chat",
+      visibility: "TEAM",
+      messages: say("Hello", "Hi", "One and more", "Two"),
+    });
+    expect(shared.body.state).toBe("UP_TO_DATE");
+    expect((await call(mate, "GET", url)).status).toBe(200);
+    expect(
+      (await call(mate, "GET", "/v1/history-conversations?q=one+more")).body
+        .conversations,
+    ).toHaveLength(1);
+    expect(
+      (await call(mate, "GET", "/v1/history-conversations?q=nowhere")).body
+        .conversations,
+    ).toEqual([]);
     // An older copy of it takes nothing away.
     expect((await keep(say("Hello", "Hi"))).body).toMatchObject({
       id: first.body.id,
@@ -676,6 +853,11 @@ describe("a whole conversation", () => {
     expect((await send("only some notes")).body.code).toBe(
       "NOT_A_CONVERSATION",
     );
+    const one = { messages: [{ role: "user", content: "Hi" }] };
+    expect((await send(JSON.stringify([one, one]))).body).toEqual({
+      code: "SEVERAL_CONVERSATIONS",
+      conversations: 2,
+    });
     await call(owner, "DELETE", url);
   });
 

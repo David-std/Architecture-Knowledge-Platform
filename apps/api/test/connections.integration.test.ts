@@ -490,6 +490,30 @@ describe("the end of a connection", () => {
       expect((await call(owner, "GET", route)).status, route).toBe(200);
   });
 
+  it("changes what it may do at once, and only for its person", async () => {
+    const connection = await connect(owner);
+    const first = (await exchange(connection)).body;
+    const { id } = (await call(owner, "GET", "/v1/connections")).body
+      .connections[0];
+    const change = (who: ConsoleSession | string, actions: string[]) =>
+      call(who, "PATCH", `/v1/connections/${id}`, { actions });
+    const reads = ["workspace:read", "knowledge:read"];
+    // An agent does not give itself permissions.
+    expect((await change(first.token, reads)).status).toBe(403);
+    expect((await change(owner, [])).status).toBe(400);
+    expect((await change(owner, ["admin"])).status).toBe(400);
+    expect((await change(owner, reads)).status).toBe(200);
+    expect((await call(first.token, "GET", "/v1/auth/session")).status).toBe(
+      401,
+    );
+    const second = (await exchange(connection)).body;
+    expect(second.allowedActions.sort()).toEqual([...reads].sort());
+    expect((await propose(second.token, base, "no-more")).status).toBe(403);
+    await change(owner, [...reads, "knowledge:propose"]);
+    const third = (await exchange(connection)).body;
+    expect((await propose(third.token, base, "again")).status).toBe(201);
+  });
+
   it("is immediate when its person revokes it", async () => {
     const connection = await connect(owner);
     const { body } = await exchange(connection);

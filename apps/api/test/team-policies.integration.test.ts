@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { resolveGovernedActionDecision } from "@akp/contracts";
 import {
   Postgres,
   grantVaultMembership,
+  vaultGovernancePolicyRules,
   registerSourceConnector,
 } from "@akp/postgres";
 import { personWebSessionHeaders } from "./support/person-web-session.js";
@@ -271,6 +273,60 @@ describe("team governance policies", () => {
           )
         ).statusCode,
       ).toBe(403);
+  });
+
+  it("holds for the application whatever session it works in", async () => {
+    const connectionId = randomUUID();
+    const first = await issueAgent(["workspace:read", "knowledge:read"]);
+    const second = await issueAgent(["workspace:read", "knowledge:read"]);
+    await db.pool.query(
+      `insert into agent_connections(id,user_id,kind,client_name,token_hash,lifetime_days)
+       values($1,$2,'AGENT','Editor',$3,30)`,
+      [connectionId, adminId, randomUUID().replaceAll("-", "").repeat(2)],
+    );
+    await db.pool.query(
+      "update principals set connection_id=$2 where id=any($1::uuid[])",
+      [[first.id, second.id], connectionId],
+    );
+    const decided = async (agentId: string) =>
+      resolveGovernedActionDecision(
+        await vaultGovernancePolicyRules(db.pool, vaultId),
+        "REVIEW_DECISION",
+        agentId,
+      );
+    const said = (agentPrincipalId: string, decision: string) =>
+      setPolicy({
+        vaultId,
+        agentPrincipalId,
+        action: "REVIEW_DECISION",
+        decision,
+      });
+    expect((await said(first.id, "ALLOW")).statusCode).toBe(200);
+    expect(await decided(second.id)).toBe("ALLOW");
+    expect(await decided(agent.id)).toBe("DENY");
+    // Said again of its new session, there is one rule and not two.
+    expect((await said(second.id, "DENY")).statusCode).toBe(200);
+    expect(await decided(first.id)).toBe("DENY");
+    const view = (
+      await request(
+        "GET",
+        `/v1/team-policies?spaceId=${spaceId}&vaultId=${vaultId}`,
+        web,
+      )
+    ).json();
+    expect(view.agentRules).toEqual([
+      expect.objectContaining({ decision: "DENY", agentActive: true }),
+    ]);
+    // The application is offered once, not each of its sessions.
+    expect(
+      view.agents.filter(({ id }: { id: string }) =>
+        [first.id, second.id].includes(id),
+      ),
+    ).toHaveLength(1);
+    await db.pool.query(
+      "delete from team_governance_policies where vault_id=$1",
+      [vaultId],
+    );
   });
 
   it("sets, overrides per agent, resets and audits a policy", async () => {

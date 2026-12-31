@@ -1,3 +1,4 @@
+import { z } from "zod";
 /**
  * Team model choices per space. Members can see which provider and model each
  * role uses (and whether its credential is present, never the value). Only an
@@ -15,6 +16,8 @@ import {
   credentialStoreAvailable,
   forgetUnusedCredentials,
   readModelRoleStates,
+  readPaidModelCalls,
+  setPaidModelCallsLimit,
   saveModelRole,
   saveProviderCredential,
   spaceModelResidency,
@@ -50,6 +53,8 @@ export interface DeploymentModelRoles {
    * no Reader of its own.
    */
   evidenceReader?: { model: string } | null;
+  /** What says a question in other languages where no model was chosen. */
+  queryTranslator?: { id: string; model: string } | null;
   /** Whether the Reader a space chooses is the one its searches run with. */
   spaceReaders?: boolean;
   /** Hosted Reader endpoints a space may choose; never sent to clients. */
@@ -96,13 +101,15 @@ export function registerModelRoleRoutes(
 ): void {
   const describe = async (spaceId: string) => {
     const configured = await loadModelRoles(db, spaceId);
-    const [modelResidency, states] = await Promise.all([
+    const [modelResidency, states, paidCalls] = await Promise.all([
       spaceModelResidency(db, spaceId),
       readModelRoleStates(db, spaceId),
+      readPaidModelCalls(db, spaceId),
     ]);
     return {
       spaceId,
       modelResidency,
+      paidCalls,
       roles: await Promise.all(
         MODEL_ROLES.filter(
           (role) => role !== "EVIDENCE_READER" || deployment.spaceReaders,
@@ -116,7 +123,8 @@ export function registerModelRoleRoutes(
             source: setting
               ? "SPACE"
               : (role === "ANSWER_WRITER" && deployment.answerWriter) ||
-                  (role === "EVIDENCE_READER" && deployment.evidenceReader)
+                  (role === "EVIDENCE_READER" && deployment.evidenceReader) ||
+                  (role === "QUERY_TRANSLATOR" && deployment.queryTranslator)
                 ? "DEPLOYMENT"
                 : "OFF",
             credentialPresent: setting
@@ -135,6 +143,7 @@ export function registerModelRoleRoutes(
       deployment: {
         answerWriter: deployment.answerWriter,
         evidenceReader: deployment.evidenceReader ?? null,
+        queryTranslator: deployment.queryTranslator ?? null,
       },
     };
   };
@@ -142,6 +151,34 @@ export function registerModelRoleRoutes(
     unrestrictedSpaceIdsForPermission(actorOf(request), "admin").includes(
       spaceId,
     );
+
+  // How many calls to paid models the space allows itself each month.
+  app.put<{ Params: { spaceId: string }; Body: unknown }>(
+    "/v1/spaces/:spaceId/paid-model-limit",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const { spaceId } = request.params;
+      if (!isAdmin(request, spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      const asked = z
+        .object({ limit: z.number().int().min(0).max(10_000_000).nullable() })
+        .strict()
+        .safeParse(request.body);
+      if (!asked.success)
+        return reply.code(400).send({ code: "INVALID_PAID_MODEL_LIMIT" });
+      await setPaidModelCallsLimit(db, { spaceId, limit: asked.data.limit });
+      await audit(
+        db,
+        request,
+        "space.paid_model_limit",
+        "space",
+        spaceId,
+        { limit: asked.data.limit },
+        spaceId,
+      );
+      return { paidCalls: await readPaidModelCalls(db, spaceId) };
+    },
+  );
 
   app.get<{ Params: { spaceId: string } }>(
     "/v1/spaces/:spaceId/model-roles",

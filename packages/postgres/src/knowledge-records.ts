@@ -376,6 +376,7 @@ export async function listVaultDocuments(
           left join sources s on s.vault_id=d.vault_id
                 and s.id::text=d.frontmatter->>'source_id'
          where d.space_id=any($1::uuid[]) and d.vault_id=$2
+           and d.lifecycle<>'DELETED_TOMBSTONE'
            and ($3='' or position(lower($3) in lower(d.path))>0
                 or position(lower($3) in lower(d.title))>0)
          order by d.path

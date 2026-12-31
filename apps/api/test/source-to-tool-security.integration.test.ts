@@ -442,7 +442,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       method: "PUT",
       url,
       headers: humanHeaders,
-      payload: { rerank: { enabled: true, candidates: 64 } },
+      payload: { rerank: { enabled: true, candidates: 164 } },
     });
     expect(invalid.statusCode).toBe(400);
     const saved = await app.inject({

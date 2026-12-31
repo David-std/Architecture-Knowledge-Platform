@@ -1,0 +1,88 @@
+"use server";
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { akpRaw } from "../../lib/api";
+import { fileParts, retired, withBody } from "./file-text";
+
+export interface CorrectState {
+  code?: string;
+  /** What the check of the text says is wrong, in its words. */
+  issues?: string[];
+}
+
+interface Refusal {
+  code?: string;
+  reviewId?: string;
+  issues?: Array<{ severity?: string; message?: string }>;
+}
+
+async function post(
+  route: string,
+  body: unknown,
+): Promise<{ body: Refusal; refused?: CorrectState }> {
+  const response = await akpRaw(route, {
+    method: "POST",
+    headers: { "idempotency-key": `web-correct-${randomUUID()}` },
+    body: JSON.stringify(body),
+  });
+  const said = (await response.json().catch(() => ({}))) as Refusal;
+  return response.ok
+    ? { body: said }
+    : {
+        body: said,
+        refused: {
+          code: said.code ?? String(response.status),
+          issues: (said.issues ?? []).flatMap(({ severity, message }) =>
+            severity === "ERROR" && message ? [message] : [],
+          ),
+        },
+      };
+}
+
+/**
+ * Takes to review what was corrected: the proposal that came back, once more,
+ * or an approved document with another text.
+ */
+export async function sendCorrection(
+  _before: CorrectState,
+  form: FormData,
+): Promise<CorrectState> {
+  const text = (name: string) => String(form.get(name) ?? "");
+  const reason = text("reason").trim();
+  const takeOut = text("what") === "RETIRE";
+  const originals = form.getAll("original").map(String);
+  const bodies = form.getAll("body").map(String);
+  const changes = form.getAll("path").map((path, index) => {
+    const original = originals[index]!;
+    return {
+      path: String(path),
+      reason,
+      content: takeOut
+        ? retired(original)
+        : withBody(fileParts(original), bodies[index]!.replace(/\r\n/gu, "\n")),
+    };
+  });
+  const returned = text("reviewId");
+  let reviewId = returned;
+  if (returned) {
+    const url = `/v1/reviews/${encodeURIComponent(returned)}`;
+    const revised = await post(`${url}/revise`, { changes });
+    if (revised.refused) return revised.refused;
+    const sent = await post(`${url}/submit`, {});
+    if (sent.refused) return sent.refused;
+  } else {
+    if (changes.every(({ content }, index) => content === originals[index]))
+      return { code: "NOTHING_CHANGED" };
+    const made = await post("/v1/proposals", {
+      spaceId: text("spaceId"),
+      vaultId: text("vaultId"),
+      summary: `${takeOut ? text("retireSummary") : text("correctSummary")}`,
+      changes,
+    });
+    if (made.refused) return made.refused;
+    reviewId = made.body.reviewId ?? "";
+  }
+  revalidatePath("/reviews");
+  redirect(`/reviews/${reviewId}`);
+}

@@ -1125,7 +1125,9 @@ function AccessForms({
         </button>
         <p className="muted">
           {grant
-            ? t("Vale solo para esta base y manda sobre su rol en el espacio.")
+            ? t(
+                "Vale solo para esta base, y puede quitar permisos de su rol en el espacio, no añadirlos. Para que pueda más, cambia su rol en el espacio.",
+              )
             : `${t("Sustituye a los permisos actuales al momento")}${
                 member.path_prefix
                   ? t(

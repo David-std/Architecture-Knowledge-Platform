@@ -1,3 +1,4 @@
+import { MODEL_ROLE_INFO, modelFailure } from "../../../lib/settings";
 import { can } from "../../../lib/can";
 import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
@@ -31,7 +32,15 @@ interface HealthResponse {
     database?: { ok?: boolean };
     rawStore?: { ok?: boolean; status?: number | null };
     extractor?: { ok?: boolean; status?: number | null };
+    worker?: { ok?: boolean; lastSeenAt?: string | null };
   };
+  failingModels?: Array<{
+    spaceId: string;
+    role: string;
+    model: string;
+    lastFailedAt: string;
+    lastError: string | null;
+  }>;
   providers?: {
     capabilities?: Array<Record<string, unknown>>;
     adapters?: Array<{
@@ -237,6 +246,14 @@ export default async function HealthPage() {
       ),
       code: health.services.extractor?.status,
     },
+    {
+      name: t("Trabajos en segundo plano"),
+      ok: health.services.worker?.ok,
+      impact: t(
+        "Sin ellos no se procesan los archivos ni aparece en las búsquedas lo que se aprueba. Arranca el proceso «worker».",
+      ),
+      code: null,
+    },
   ];
   const down = services.filter((service) => !service.ok);
   const waiting = health.stuckJobs.filter((job) => waitsForPerson(job.state));
@@ -281,8 +298,10 @@ export default async function HealthPage() {
       }, new Map<string, typeof serious>())
       .values(),
   ];
+  const failingModels = health.failingModels ?? [];
   const problems =
     down.length +
+    failingModels.length +
     stuckGroups.length +
     outdated.length +
     connectors.length +
@@ -300,6 +319,16 @@ export default async function HealthPage() {
       status: <Status tone="critical">{t("Interrumpido")}</Status>,
       summary: service.impact,
       meta: service.code ? [t`Respuesta HTTP ${service.code}`] : [],
+    })),
+    ...failingModels.map((one): Item => ({
+      key: `${one.spaceId}:${one.role}`,
+      icon: "health",
+      title: t`${MODEL_ROLE_INFO[one.role as keyof typeof MODEL_ROLE_INFO]?.label ?? one.role}: el modelo falla`,
+      status: <Status tone="attention">{one.model}</Status>,
+      summary: t`No la hace: ${modelFailure(one.lastError)}.`,
+      meta: [t`Falló ${timeAgo(one.lastFailedAt)}`],
+      href: `/admin/models?space=${one.spaceId}`,
+      action: t("Ver el modelo"),
     })),
     ...outdated.map((index): Item => ({
       key: index.vault_id,

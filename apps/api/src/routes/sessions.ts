@@ -1909,6 +1909,8 @@ export function registerSessionRoutes(
       ) {
         return reply.code(400).send({ code: "INVALID_WORKSPACE_EVENT_CLAIM" });
       }
+      if (["COMPLETED", "ABANDONED"].includes(session.workStatus))
+        return reply.code(409).send({ code: "SESSION_FINISHED" });
       const event = await appendWorkspaceEvent(db, {
         sessionId: session.id,
         actorId: actor.id,

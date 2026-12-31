@@ -28,6 +28,8 @@ export interface HistoryProposal {
   decision: number;
   kind: "decision" | "policy";
   status: string;
+  /** What whoever decided it said. */
+  reason?: string | null;
 }
 export interface HistoryEntry extends HistoryEntrySummary {
   corrections: number;
@@ -86,6 +88,12 @@ export const HISTORY_ERRORS: Readonly<Record<string, string>> = localized(
     ),
     KNOWLEDGE_PROFILE_KIND_NOT_ALLOWED: t(
       "Esta base no admite ese tipo de documento.",
+    ),
+    SEVERAL_CONVERSATIONS: t(
+      "Ese archivo trae varias conversaciones. Exporta solo la que quieres guardar.",
+    ),
+    HISTORY_DECISION_PROPOSED: t(
+      "Una de esas decisiones ya se propuso o se aprobó: deja su texto como estaba y escribe el cambio como otra decisión.",
     ),
     NOT_A_CONVERSATION: t("Ese archivo no tiene una conversación."),
     CONVERSATION_TOO_LONG: t("La conversación es demasiado larga."),

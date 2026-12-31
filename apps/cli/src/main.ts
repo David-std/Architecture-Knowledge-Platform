@@ -581,6 +581,18 @@ program
     printJson(await api("/v1/vaults"));
   });
 
+/** `--base` takes a name, a key or an id, as in the rest of commands. */
+const isBaseId = (base: string | undefined) =>
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(base ?? "");
+const baseIds = (options: { vaultId?: string[]; base?: string }) =>
+  isBaseId(options.base)
+    ? [...(options.vaultId ?? []), options.base!]
+    : options.vaultId;
+const baseSelectors = (options: { vault?: string[]; base?: string }) =>
+  options.base && !isBaseId(options.base)
+    ? [...(options.vault ?? []), options.base]
+    : options.vault;
+
 program
   .command("search")
   .description("Find passages of the approved knowledge")
@@ -588,6 +600,7 @@ program
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
   .option("--vault <name-or-key...>", "Target authorized vault name/key(s)")
+  .option("--base <name-or-id>", "The same, as the other commands say it")
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--limit <number>", "Maximum hits", positiveInteger, 10)
   .option("--mode <mode>", "Retrieval mode", "SOURCE_BACKED")
@@ -607,6 +620,7 @@ program
         spaceId?: string;
         vaultId?: string[];
         vault?: string[];
+        base?: string;
         federated: boolean;
         limit: number;
         mode: string;
@@ -616,8 +630,8 @@ program
     ) => {
       const scope = await resolveCliVaultSelection({
         spaceId: options.spaceId,
-        vaultIds: options.vaultId,
-        vaultSelectors: options.vault,
+        vaultIds: baseIds(options),
+        vaultSelectors: baseSelectors(options),
         listVisibleVaults: async () => {
           const response = await api<{ vaults?: unknown[] }>("/v1/vaults");
           return response.vaults ?? [];
@@ -651,6 +665,7 @@ program
   .option("--space-id <uuid>", "Authorized space UUID; optional with --vault")
   .option("--vault-id <uuid...>", "Target vault UUID(s), retained for scripts")
   .option("--vault <name-or-key...>", "Target authorized vault name/key(s)")
+  .option("--base <name-or-id>", "The same, as the other commands say it")
   .option("--federated", "Explicitly allow multiple-vault synthesis", false)
   .option("--intent <intent>", "Retrieval intent", "CONCEPTUAL")
   .option("--max-tokens <number>", "Context budget", positiveInteger, 6000)
@@ -665,6 +680,7 @@ program
         spaceId?: string;
         vaultId?: string[];
         vault?: string[];
+        base?: string;
         federated: boolean;
         intent: string;
         maxTokens: number;
@@ -673,8 +689,8 @@ program
     ) => {
       const scope = await resolveCliVaultSelection({
         spaceId: options.spaceId,
-        vaultIds: options.vaultId,
-        vaultSelectors: options.vault,
+        vaultIds: baseIds(options),
+        vaultSelectors: baseSelectors(options),
         listVisibleVaults: async () => {
           const response = await api<{ vaults?: unknown[] }>("/v1/vaults");
           return response.vaults ?? [];
@@ -930,7 +946,7 @@ benchmark
             intent: options.intent,
             mode: options.mode,
             spaceId: options.spaceId,
-            vaultIds: options.vaultId,
+            vaultIds: baseIds(options),
             ...(options.vaultId.length === 1
               ? { vaultId: options.vaultId[0] }
               : {}),

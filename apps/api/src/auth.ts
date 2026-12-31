@@ -903,6 +903,9 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   // Whoever makes an account on their own, where the operator allows it.
   "POST /v1/auth/sign-up",
   // The holder of an invitation has no account yet.
+  // Nor has a way in whoever forgot their password.
+  "POST /v1/auth/password-link/preview",
+  "POST /v1/auth/password-link",
   "POST /v1/invitations/preview",
   "POST /v1/invitations/accept",
   // A program that signs in shows a code and has no credential yet; with a

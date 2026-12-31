@@ -213,9 +213,12 @@ export interface ModelRolesResponse {
   spaceId: string;
   modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
+  /** Calls to paid models this month; without a limit when it is null. */
+  paidCalls?: { calls: number; limit: number | null };
   deployment: {
     answerWriter: { id: string; model: string } | null;
     evidenceReader?: { model: string } | null;
+    queryTranslator?: { id: string; model: string } | null;
   };
 }
 
@@ -416,6 +419,7 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   READ_AGAIN: t(
     "En marcha. Lo que el modelo añada llegará a Propuestas para que lo apruebes.",
   ),
+  LIMIT_SAVED: t("Límite guardado."),
   NOTHING_TO_READ_AGAIN: t("No queda ningún documento por pasarle."),
   CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
   MODEL_KEY_REQUIRED: t("Falta la clave de ese servicio: pégala y guarda."),
@@ -503,6 +507,7 @@ export function isSuccessCode(code: string | undefined): boolean {
     code === "MODEL_SEES_PICTURES" ||
     code === "ASSISTANT_WHEN_CONNECTED" ||
     code === "READ_AGAIN" ||
+    code === "LIMIT_SAVED" ||
     code === "NOTHING_TO_READ_AGAIN"
   );
 }
@@ -515,10 +520,15 @@ const MODEL_FAILURES: Record<string, string> = localized(() => ({
   MODEL_PROVIDER_429: t("el servicio rechaza más peticiones por ahora"),
   MODEL_KEY_UNAVAILABLE: t("falta la clave"),
   MODEL_DIGEST_MISMATCH: t("el modelo instalado cambió"),
+  MODEL_LIMIT_REACHED: t("se alcanzó el límite de este mes"),
   MODEL_TIMEOUT: t("tardó demasiado"),
   MODEL_UNREACHABLE: t("no se pudo contactar con el servicio"),
   MODEL_ANSWER_NOT_JSON: t("respondió en un formato que no sirve"),
 }));
+
+/** Why a model failed, in words that whoever administers can act on. */
+export const modelFailure = (lastError: string | null): string =>
+  MODEL_FAILURES[lastError ?? ""] ?? t("el servicio no pudo responder");
 
 /** Whether a task is being done, in one line; null when there is no word yet. */
 export function modelWork(
@@ -546,7 +556,7 @@ export function modelWork(
   )
     return {
       tone: "attention",
-      text: t`Falló ${timeAgo(lastFailedAt)}: ${MODEL_FAILURES[lastError ?? ""] ?? t("el servicio no pudo responder")}.`,
+      text: t`Falló ${timeAgo(lastFailedAt)}: ${modelFailure(lastError)}.`,
     };
   return lastOkAt
     ? { tone: "ok", text: t`Trabajó bien ${timeAgo(lastOkAt)}.` }

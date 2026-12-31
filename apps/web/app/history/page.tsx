@@ -17,9 +17,13 @@ import { Icon } from "../components/icons";
 import { NoBase } from "../components/no-base";
 import { Empty, Notice, PageHeader } from "../components/ui";
 import { ConversationView } from "./conversation-view";
+import { EntryForm } from "./entry-form";
 import { EntryView } from "./entry-view";
+import { HistoryVersions } from "./history-versions";
 import { ProposeView } from "./propose-view";
 import { ImportConversation } from "./import-conversation";
+
+const AT_ONCE = 60;
 
 type Item = HistoryEntrySummary | HistoryConversationSummary;
 
@@ -31,8 +35,12 @@ export default async function HistoryPage({
     ver?: string;
     buscar?: string;
     proponer?: string;
+    versiones?: string;
     politica?: string;
     pagina?: string;
+    antes?: string;
+    anotar?: string;
+    corregir?: string;
     notice?: string;
     error?: string;
   }>;
@@ -50,6 +58,7 @@ export default async function HistoryPage({
     ? await akpOptional<{
         entry?: HistoryEntry;
         conversation?: HistoryConversation;
+        mayDelete?: boolean;
       }>(`/v1/${route}/${encodeURIComponent(query.ver)}`)
     : null;
   const of = read?.entry?.vaultId ?? read?.conversation?.vaultId;
@@ -60,7 +69,17 @@ export default async function HistoryPage({
       help={t(
         "Lo que se hizo en el proyecto y por qué: lo escriben tus agentes mientras trabajan y lo encuentran los de todo tu equipo. Nada de esto está aprobado.",
       )}
-      actions={base ? <ImportConversation vaultId={base.id} /> : null}
+      actions={
+        base ? (
+          <>
+            <Link className="button" href="/history?anotar=1">
+              <Icon name="draft" />
+              {t("Anotar")}
+            </Link>
+            <ImportConversation vaultId={base.id} />
+          </>
+        ) : null
+      }
     />
   );
   if (!base)
@@ -70,17 +89,37 @@ export default async function HistoryPage({
         <NoBase scene="ways" />
       </main>
     );
+  if (query.anotar || (query.corregir && read?.entry?.mine))
+    return (
+      <>
+        <InBase id={of} />
+        <EntryForm
+          vaultId={base.id}
+          entry={query.anotar ? undefined : read?.entry}
+          back={read?.entry ? `/history?ver=${read.entry.id}` : "/history"}
+        />
+      </>
+    );
   const list = await akpOptional<{
     entries?: HistoryEntrySummary[];
     conversations?: HistoryConversationSummary[];
   }>(
     `/v1/${route}?${new URLSearchParams({
       vaultId: base.id,
-      limit: "60",
-      ...(words && !talks ? { q: words } : {}),
+      limit: String(AT_ONCE + 1),
+      ...(words ? { q: words } : {}),
+      ...(query.antes ? { before: query.antes } : {}),
     })}`,
   );
-  const items: Item[] = list?.entries ?? list?.conversations ?? [];
+  const all: Item[] = list?.entries ?? list?.conversations ?? [];
+  const items = all.slice(0, AT_ONCE);
+  const last = items.at(-1);
+  const older =
+    last && all.length > AT_ONCE
+      ? "happenedAt" in last
+        ? last.happenedAt
+        : last.updatedAt
+      : null;
   const first = items[0]?.id;
   const shown =
     read ??
@@ -88,13 +127,15 @@ export default async function HistoryPage({
       ? await akpOptional<{
           entry?: HistoryEntry;
           conversation?: HistoryConversation;
+          mayDelete?: boolean;
         }>(`/v1/${route}/${first}`)
       : null);
   const open = shown?.entry?.id ?? shown?.conversation?.id;
   const href = (change: Record<string, string>) =>
     `/history?${new URLSearchParams({
       ...(talks ? { vista: "conversaciones" } : {}),
-      ...(words && !talks ? { buscar: words } : {}),
+      ...(words ? { buscar: words } : {}),
+      ...(query.antes ? { antes: query.antes } : {}),
       ...change,
     })}`;
   const mayPropose = await can("knowledge:propose", base.space_id);
@@ -164,18 +205,19 @@ export default async function HistoryPage({
             </ul>
           </Drawer>
         )}
-        {talks ? null : (
-          <form action="/history" role="search">
-            <input
-              type="search"
-              name="buscar"
-              defaultValue={words}
-              key={words}
-              aria-label={t("Buscar en el historial")}
-              placeholder={t("Buscar en el historial")}
-            />
-          </form>
-        )}
+        <form action="/history" role="search">
+          {talks ? (
+            <input type="hidden" name="vista" value="conversaciones" />
+          ) : null}
+          <input
+            type="search"
+            name="buscar"
+            defaultValue={words}
+            key={words}
+            aria-label={t("Buscar en el historial")}
+            placeholder={t("Buscar en el historial")}
+          />
+        </form>
       </div>
       {!items.length && !shown ? (
         words ? (
@@ -235,17 +277,39 @@ export default async function HistoryPage({
                 </li>
               ))}
             </ul>
+            {older || query.antes ? (
+              <nav className="pages" aria-label={t("Páginas")}>
+                {query.antes ? (
+                  <Link className="button" href={href({ antes: "" })}>
+                    {t("Lo más reciente")}
+                  </Link>
+                ) : null}
+                {older ? (
+                  <Link className="button" href={href({ antes: older })}>
+                    {t("Ver anteriores")}
+                  </Link>
+                ) : null}
+              </nav>
+            ) : null}
           </div>
-          {shown?.entry ? (
+          {shown?.entry && query.versiones ? (
+            <HistoryVersions
+              entry={shown.entry}
+              back={href({ ver: shown.entry.id })}
+            />
+          ) : shown?.entry ? (
             <EntryView
               back={href({})}
               entry={shown.entry}
               mayPropose={mayPropose}
+              mayDelete={Boolean(shown.mayDelete)}
+              versions={href({ ver: shown.entry.id, versiones: "1" })}
             />
           ) : shown?.conversation ? (
             <ConversationView
               back={href({})}
               conversation={shown.conversation}
+              mayDelete={Boolean(shown.mayDelete)}
               page={Number(query.pagina) || 1}
             />
           ) : null}

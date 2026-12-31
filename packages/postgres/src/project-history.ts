@@ -64,6 +64,8 @@ export interface HistoryProposalState {
   decision: number;
   kind: "decision" | "policy";
   status: string;
+  /** What whoever decided it said. */
+  reason: string | null;
   evaluation: Evaluation;
 }
 
@@ -186,6 +188,77 @@ export async function writeHistoryEntry(
   return rows[0]!.id;
 }
 
+/** A decision that was proposed is the one its reviewers read. */
+export class ProposedDecisionChanged extends Error {
+  constructor(readonly decision: string) {
+    super("HISTORY_DECISION_PROPOSED");
+  }
+}
+
+/**
+ * Keeps each proposal with its decision when an entry is written again: they
+ * are told by what they decide and not by their place, so that nothing nobody
+ * approved is taken for approved.
+ */
+async function followProposals(
+  client: {
+    query: (
+      sql: string,
+      values: unknown[],
+    ) => Promise<{
+      rows: Array<{ review_id: string; decision: number; returned: boolean }>;
+    }>;
+  },
+  id: string,
+  before: HistoryEntryContent,
+  after: HistoryEntryContent,
+): Promise<void> {
+  const { rows } = await client.query(
+    `select h.review_id,h.decision,r.status='CHANGES_REQUESTED' returned
+       from history_proposals h
+       join reviews r on r.id=h.review_id
+      where h.entry_id=$1 and r.status not in ('REJECTED','ROLLED_BACK')`,
+    [id],
+  );
+  const placeOf = (decision: number) => {
+    const text = before.decisions[decision]?.decision ?? "";
+    return {
+      text,
+      place: after.decisions.findIndex((one) => one.decision === text),
+    };
+  };
+  const moved = rows.map(({ review_id, decision, returned }) => {
+    const { text, place } = placeOf(decision);
+    if (place >= 0) return { review_id, decision, place };
+    // Sent back to be changed: that its text is another is what was asked.
+    if (!returned) throw new ProposedDecisionChanged(text);
+    return { review_id, decision, place: decision };
+  });
+  // Two of one review cannot be the same decision.
+  for (const one of moved)
+    while (
+      moved.some(
+        (other) =>
+          other !== one &&
+          other.review_id === one.review_id &&
+          other.place === one.place,
+      )
+    )
+      one.place += 1;
+  if (moved.every(({ decision, place }) => decision === place)) return;
+  // Out of the way first: two of a proposal may change places.
+  await client.query(
+    "update history_proposals set decision=decision+1000 where entry_id=$1",
+    [id],
+  );
+  for (const { review_id, decision, place } of moved)
+    await client.query(
+      `update history_proposals set decision=$3
+        where review_id=$1 and decision=$2`,
+      [review_id, decision + 1000, place],
+    );
+}
+
 /**
  * Corrects an entry of whoever writes, or of one of their assistants, and
  * keeps what it said. Null when it is not theirs.
@@ -219,6 +292,8 @@ export async function correctHistoryEntry(
     }
     const title = change.title ?? before.title;
     const content = change.content ?? before.content;
+    if (change.content)
+      await followProposals(client, id, before.content, content);
     if (change.title !== undefined || change.content !== undefined)
       await client.query(
         `insert into history_entry_versions(entry_id,version,principal_id,title,content)
@@ -260,7 +335,8 @@ export async function readHistoryEntry(
          where v.entry_id=e.id) corrections,
        coalesce((select jsonb_agg(jsonb_build_object(
            'reviewId',h.review_id,'decision',h.decision,'kind',h.kind,
-           'status',r.status,'evaluation',h.evaluation) order by h.created_at)
+           'status',r.status,'reason',r.decision_reason,
+           'evaluation',h.evaluation) order by h.created_at)
          from history_proposals h join reviews r on r.id=h.review_id
         where h.entry_id=e.id),'[]'::jsonb) proposals
        from history_entries e ${PEOPLE}
@@ -268,6 +344,25 @@ export async function readHistoryEntry(
     [reader.principalId, reader.vaultIds, id],
   );
   return rows[0] ?? null;
+}
+
+export async function readHistoryVersions(
+  db: Postgres,
+  entryId: string,
+): Promise<
+  Array<{
+    version: number;
+    title: string;
+    content: HistoryEntryContent;
+    replacedAt: Date;
+  }>
+> {
+  const { rows } = await db.pool.query(
+    `select version,title,content,replaced_at "replacedAt"
+       from history_entry_versions where entry_id=$1 order by version desc`,
+    [entryId],
+  );
+  return rows as never;
 }
 
 export async function listHistoryEntries(
@@ -387,15 +482,19 @@ export async function searchHistoryEntries(
   return rows;
 }
 
-/** Only the person whose it is deletes it, not an assistant of theirs. */
+/**
+ * The person whose it is deletes it, not an assistant of theirs; or who
+ * administers its base, when the team can see it.
+ */
 export async function deleteHistoryEntry(
   db: Postgres,
-  input: { id: string; principalId: string },
+  input: { id: string; principalId: string; administers: readonly string[] },
 ): Promise<boolean> {
   const gone = await db.pool.query(
-    `delete from history_entries where id=$2 and principal_id in (
-       select id from principals where id=$1 or parent_principal_id=$1)`,
-    [input.principalId, input.id],
+    `delete from history_entries where id=$2 and (principal_id in (
+       select id from principals where id=$1 or parent_principal_id=$1)
+       or visibility='TEAM' and vault_id=any($3::uuid[]))`,
+    [input.principalId, input.id, input.administers],
   );
   return Boolean(gone.rowCount);
 }
@@ -480,6 +579,14 @@ export async function keepHistoryConversation(
         order by (e.session=$4) desc nulls last,e.updated_at desc limit 50`,
       [input.principalId, input.vaultId, beginning, session],
     );
+    // Asked to be shared, it is; keeping it to oneself again is said apart.
+    const share = async (id: string) => {
+      if (input.visibility === "TEAM")
+        await client.query(
+          "update history_conversations set visibility='TEAM' where id=$1",
+          [id],
+        );
+    };
     for (const known of rows) {
       // The same code and another text: somebody went back in it. The one
       // with more said is the later one.
@@ -487,8 +594,10 @@ export async function keepHistoryConversation(
         !!session &&
         known.session === session &&
         messages.length >= known.messages.length;
-      if (goesOnWith(known.messages, messages))
+      if (goesOnWith(known.messages, messages)) {
+        await share(known.id);
         return { id: known.id, state: "UP_TO_DATE" as const, added: 0 };
+      }
       if (!same && !goesOnWith(messages, known.messages)) {
         if (session && known.session === session)
           return { id: known.id, state: "UP_TO_DATE" as const, added: 0 };
@@ -501,6 +610,7 @@ export async function keepHistoryConversation(
           where id=$1`,
         [known.id, JSON.stringify(messages), beginning, session],
       );
+      await share(known.id);
       return {
         id: known.id,
         state: "UPDATED" as const,
@@ -534,13 +644,30 @@ export async function keepHistoryConversation(
 export async function listHistoryConversations(
   db: Postgres,
   reader: HistoryReader,
-  input: { vaultId?: string | undefined; limit: number },
+  input: {
+    vaultId?: string | undefined;
+    /** Words of its title or of what was said. */
+    q?: string | undefined;
+    before?: string | undefined;
+    limit: number;
+  },
 ): Promise<HistoryConversationSummary[]> {
   const { rows } = await db.pool.query<HistoryConversationSummary>(
     `select ${CONVERSATION} from history_conversations e ${PEOPLE}
       where ${mayRead(reader)} and ($3::uuid is null or e.vault_id=$3)
+        and ($5::timestamptz is null or e.updated_at<$5)
+        and not exists(select 1 from unnest($6::text[]) word
+              where position(word in lower(e.title))=0
+                and position(word in lower(e.messages::text))=0)
       order by e.updated_at desc,e.id limit $4`,
-    [reader.principalId, reader.vaultIds, input.vaultId ?? null, input.limit],
+    [
+      reader.principalId,
+      reader.vaultIds,
+      input.vaultId ?? null,
+      input.limit,
+      input.before ?? null,
+      (input.q ?? "").toLowerCase().split(/\s+/u).filter(Boolean),
+    ],
   );
   return rows;
 }
@@ -574,14 +701,36 @@ export async function shareHistoryConversation(
 
 export async function deleteHistoryConversation(
   db: Postgres,
-  input: { id: string; principalId: string },
+  input: { id: string; principalId: string; administers: readonly string[] },
 ): Promise<boolean> {
   const gone = await db.pool.query(
-    `delete from history_conversations where id=$2 and principal_id in (
-       select id from principals where id=$1 or parent_principal_id=$1)`,
-    [input.principalId, input.id],
+    `delete from history_conversations where id=$2 and (principal_id in (
+       select id from principals where id=$1 or parent_principal_id=$1)
+       or visibility='TEAM' and vault_id=any($3::uuid[]))`,
+    [input.principalId, input.id, input.administers],
   );
   return Boolean(gone.rowCount);
+}
+
+/** Closes the proposals that came back to be changed: another one is made. */
+export async function replaceReturnedProposals(
+  db: Postgres,
+  input: {
+    entryId: string;
+    decisions: readonly number[];
+    kind: "decision" | "policy";
+    by: string;
+  },
+): Promise<void> {
+  await db.pool.query(
+    `update reviews r set status='REJECTED',updated_at=now(),
+            decision_reason=concat_ws(E'\\n',r.decision_reason,'→ '||$4::text)
+      where r.status='CHANGES_REQUESTED' and r.id<>$4::uuid
+        and exists(select 1 from history_proposals h
+              where h.review_id=r.id and h.entry_id=$1
+                and h.kind=$3 and h.decision=any($2::int[]))`,
+    [input.entryId, [...input.decisions], input.kind, input.by],
+  );
 }
 
 export async function noteHistoryProposal(
@@ -640,12 +789,26 @@ export interface HistoryNews {
   }>;
   /** What others wrote in the history, or corrected. */
   entries: HistoryEntrySummary[];
-  /** The first time: the rules and decisions there were already. */
+  /** The rules and decisions there are, whether they are new or not. */
   inForce: Array<{ id: string; title: string; type: string; path: string }>;
   firstTime: boolean;
+  /** What stopped holding: undone, or taken out of the base. */
+  withdrawn: Array<{ title: string; path: string; type: string | null }>;
+  /** Proposals of this person that somebody asked to change. */
+  toCorrect: Array<{
+    entryId: string;
+    reviewId: string;
+    title: string;
+    reason: string | null;
+  }>;
+  /** There is more after `until`: ask again. */
+  more: boolean;
   /** Approved just now and not readable yet: ask again in a moment. */
   onItsWay: number;
 }
+
+/** A short list: whoever wants the rest looks for it. */
+const RULES_SHOWN = 60;
 
 /** What is approved can be read well before this. */
 const INDEXING_MS = 10 * 60_000;
@@ -653,6 +816,12 @@ const INDEXING_MS = 10 * 60_000;
 /** The person, whichever of their assistants asks. */
 const PERSON = `(select coalesce(parent_principal_id,id) from principals
   where id=$1)`;
+
+/**
+ * To the millisecond, as a client gives it back: with more, what was the last
+ * of a list would be the first of the next.
+ */
+const moment = (of: string) => `date_trunc('milliseconds',${of}.updated_at)`;
 
 /** What is new in a base since its reader was last up to date. */
 export async function readHistoryNews(
@@ -675,16 +844,14 @@ export async function readHistoryNews(
     [reader.principalId, input.vaultId, input.since ?? null],
   );
   const { since, until, first } = rows[0]!;
-  const [inForce, approved, entries] = await Promise.all([
-    first
-      ? db.pool.query<HistoryNews["inForce"][number]>(
-          `select id,title,type,path from knowledge_documents
+  const [inForce, approved, entries, withdrawn, toCorrect] = await Promise.all([
+    db.pool.query<HistoryNews["inForce"][number]>(
+      `select id,title,type,path from knowledge_documents
             where vault_id=$1 and lifecycle in ('ACTIVE','DISPUTED')
               and type in ('decision','policy','rule','standard','guideline')
-            order by type,title limit 60`,
-          [input.vaultId],
-        )
-      : null,
+            order by type,title limit ${RULES_SHOWN + 1}`,
+      [input.vaultId],
+    ),
     db.pool.query<HistoryNews["approved"][number]>(
       `select r.id "reviewId",coalesce(r.impact_manifest->>'summary','') summary,
               u.display_name author,r.updated_at "approvedAt",
@@ -697,7 +864,10 @@ export async function readHistoryNews(
                      join knowledge_documents old on old.id=l.to_document_id
                     where l.from_document_id=d.id
                       and l.relation_type='supersedes'),'[]'::jsonb),
-                  'start',left(coalesce(d.body_cache,change->>'content',''),1200)))
+                  'start',left(coalesce(
+                    -- Of what was read from a file, what it says and not its card.
+                    nullif(split_part(d.body_cache,E'\\n## Machine extract\\n',2),''),
+                    d.body_cache,change->>'content',''),1200)))
                 from jsonb_array_elements(case
                   when jsonb_typeof(r.impact_manifest->'proposedChanges')='array'
                   then r.impact_manifest->'proposedChanges' else '[]' end) change
@@ -708,26 +878,59 @@ export async function readHistoryNews(
                 '[]'::jsonb) documents
          from reviews r left join users u on u.id=r.author_id
         where r.vault_id=$1 and r.status='APPROVED'
-          and r.updated_at>$2 and r.updated_at<=$3
-        order by r.updated_at limit $4`,
-      [input.vaultId, since, until, input.limit],
+          and ${moment("r")}>$2 and ${moment("r")}<=$3
+        order by ${moment("r")} fetch first $4 rows with ties`,
+      [input.vaultId, since, until, input.limit + 1],
     ),
     db.pool.query<HistoryEntrySummary>(
       `select ${SUMMARY} from history_entries e ${PEOPLE}
         where ${mayRead(reader)} and e.vault_id=$3
           and e.principal_id not in ${FAMILY}
-          and e.updated_at>$4 and e.updated_at<=$5
-        order by e.updated_at limit $6`,
+          and ${moment("e")}>$4 and ${moment("e")}<=$5
+        order by ${moment("e")} fetch first $6 rows with ties`,
       [
         reader.principalId,
         reader.vaultIds,
         input.vaultId,
         since,
         until,
-        input.limit,
+        input.limit + 1,
       ],
     ),
+    db.pool.query<HistoryNews["withdrawn"][number]>(
+      `select distinct d.title,d.path,d.type from knowledge_documents d
+        where d.vault_id=$1 and d.lifecycle not in ('ACTIVE','DISPUTED','SUPERSEDED')
+          and (d.updated_at>$2 and d.updated_at<=$3
+               or exists(select 1 from reviews r,
+                    jsonb_array_elements(case
+                      when jsonb_typeof(r.impact_manifest->'proposedChanges')='array'
+                      then r.impact_manifest->'proposedChanges' else '[]' end) c
+                   where r.vault_id=$1 and r.status='ROLLED_BACK'
+                     and r.updated_at>$2 and r.updated_at<=$3
+                     and d.path in (c->>'path','managed/'||(c->>'path'))))
+        order by d.title limit 50`,
+      [input.vaultId, since, until],
+    ),
+    db.pool.query<HistoryNews["toCorrect"][number]>(
+      `select distinct on (r.id) e.id "entryId",r.id "reviewId",e.title,
+              r.decision_reason reason
+         from history_proposals h join reviews r on r.id=h.review_id
+         join history_entries e on e.id=h.entry_id
+        where e.vault_id=$2 and r.status='CHANGES_REQUESTED'
+          and e.principal_id in ${FAMILY}
+        order by r.id limit 20`,
+      [reader.principalId, input.vaultId],
+    ),
   ]);
+  // Only what is given counts as read: the rest comes the next time.
+  const cut = [
+    ...(approved.rows.length > input.limit
+      ? [approved.rows[input.limit - 1]!.approvedAt]
+      : []),
+    ...(entries.rows.length > input.limit
+      ? [entries.rows[input.limit - 1]!.updatedAt]
+      : []),
+  ].map((at) => at.getTime());
   // Approved a moment ago and still on its way to the index: it is news the
   // next time, so nobody is up to date beyond it yet.
   const onItsWay = approved.rows.filter(
@@ -737,6 +940,7 @@ export async function readHistoryNews(
   );
   const seen = Math.min(
     until.getTime(),
+    ...cut,
     ...onItsWay.map(({ approvedAt }) => approvedAt.getTime() - 1),
   );
   return {
@@ -749,8 +953,13 @@ export async function readHistoryNews(
         ? [{ ...one, documents }]
         : [];
     }),
-    entries: entries.rows,
-    inForce: inForce?.rows ?? [],
+    entries: entries.rows.filter(
+      ({ updatedAt }) => updatedAt.getTime() <= seen,
+    ),
+    inForce: inForce.rows,
+    withdrawn: withdrawn.rows,
+    toCorrect: toCorrect.rows,
+    more: cut.length > 0,
     firstTime: first,
     onItsWay: onItsWay.length,
   };

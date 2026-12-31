@@ -530,6 +530,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       inputSchema: {
         sessionId: z.string().guid(),
         workKey: z.string().min(1).max(200),
+        objectRefId: z
+          .string()
+          .guid()
+          .optional()
+          .describe(
+            "The ticket of the session this work is about: where the team lets it, it moves with the claim.",
+          ),
         leaseSeconds: z.number().int().min(15).max(900).default(120),
         idempotencyKey: z.string().min(8).max(200),
       },
@@ -711,7 +718,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     "akp_answer",
     {
       description:
-        "Answer a question with statements that each cite an exact span of an authorized document. Every citation reports the document's trust tier and source screening; the warning CITES_UNREVIEWED_SOURCES marks answers that rest on unreviewed documents, and when a reviewed and an unreviewed cited document are recorded as contradicting each other the answer text ends by saying so (CITES_CONFLICTING_SOURCES, sourceConflicts). Defaults to reviewed knowledge only (minimumTrust HUMAN_REVIEWED) and keeps out documents the source screening flagged as trying to control agents (flaggedSources EXCLUDE), because agents act on answers; relax them only to explore.",
+        "Answer one question (two things asked at once are two calls: only one of them would be answered) with statements that each cite an exact span of an authorized document. Every citation reports the document's trust tier and source screening; the warning CITES_UNREVIEWED_SOURCES marks answers that rest on unreviewed documents, and when a reviewed and an unreviewed cited document are recorded as contradicting each other the answer text ends by saying so (CITES_CONFLICTING_SOURCES, sourceConflicts). Defaults to reviewed knowledge only (minimumTrust HUMAN_REVIEWED) and keeps out documents the source screening flagged as trying to control agents (flaggedSources EXCLUDE), because agents act on answers; relax them only to explore.",
       inputSchema: {
         spaceId: z.string().guid(),
         vaultId: z.string().guid().optional(),
@@ -875,22 +882,45 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       inputSchema: {
         entryId: z.string().guid().optional(),
         words: z.string().trim().max(500).optional(),
-        vaultId: z.string().guid().optional(),
+        vaultId: z
+          .string()
+          .guid()
+          .optional()
+          .describe("Only of this base; of all you can read without it."),
         limit: z.number().int().min(1).max(50).default(10),
       },
     },
-    async ({ entryId, words, vaultId, limit }) =>
-      textResult(
-        await api(
-          entryId
-            ? `/v1/history/${encodeURIComponent(entryId)}`
-            : `/v1/history?${new URLSearchParams({
+    async ({ entryId, words, vaultId, limit }) => {
+      if (entryId)
+        return textResult(
+          await api(`/v1/history/${encodeURIComponent(entryId)}`),
+        );
+      const { vaults } = (await api("/v1/vaults")) as {
+        vaults: Array<{ id: string; name: string }>;
+      };
+      // Each base by itself: an agent is of one at a time, and an empty list
+      // of the first says nothing of the others.
+      const found = await Promise.all(
+        vaults
+          .filter(({ id }) => !vaultId || id === vaultId)
+          .map(async ({ id, name }) => {
+            const { entries } = (await api(
+              `/v1/history?${new URLSearchParams({
                 limit: String(limit),
+                vaultId: id,
                 ...(words ? { q: words } : {}),
-                ...(vaultId ? { vaultId } : {}),
               }).toString()}`,
-        ),
-      ),
+            )) as { entries: object[] };
+            return entries.map((entry) => ({ base: name, ...entry }));
+          }),
+      );
+      return textResult({
+        lookedIn: vaults
+          .filter(({ id }) => !vaultId || id === vaultId)
+          .map(({ name }) => name),
+        entries: found.flat().slice(0, limit * Math.max(1, found.length)),
+      });
+    },
   );
 
   /** The base asked for, or the only one there is. */
@@ -947,6 +977,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         vaultId: HistoryEntryWrite.shape.vaultId
           .optional()
           .describe("Its base; not needed when there is only one."),
+        visibility: HistoryEntryWrite.shape.visibility
+          .removeDefault()
+          .optional()
+          .describe(
+            "TEAM (the usual): whoever reads the base. ME: only your person and their assistants. Correcting an entry leaves it as it is unless you say it.",
+          ),
         entryId: z
           .string()
           .guid()
@@ -986,7 +1022,6 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       inputSchema: {
         entryId: z.string().guid(),
         ...HistoryProposal.shape,
-        decisions: HistoryProposal.shape.decisions.removeDefault().optional(),
         evaluation: HistoryProposal.shape.evaluation.removeDefault().optional(),
         idempotencyKey: IDEMPOTENCY_KEY.optional(),
       },
@@ -1781,7 +1816,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     "akp_list_decisions",
     {
       description:
-        "List the decisions of a workspace session, with their status and options.",
+        "Decisions of a work session only: those of the history are in akp_history, and the approved ones are documents, found with akp_search. List the decisions of a workspace session, with their status and options.",
       inputSchema: { sessionId: z.string().guid() },
     },
     async ({ sessionId }) =>

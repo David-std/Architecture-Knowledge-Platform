@@ -26,7 +26,13 @@ export async function POST(request: Request) {
       { code: "INVALID_UPLOAD_REQUEST" },
       { status: 400 },
     );
-  const query = new URLSearchParams({ spaceId, vaultId, fileName });
+  const query = new URLSearchParams({
+    spaceId,
+    vaultId,
+    fileName,
+    // The same file twice would be two proposals that say the same.
+    skipExisting: "true",
+  });
   // Optional data boundary for this source; the API validates the values.
   for (const name of ["modelResidency", "costPolicy"]) {
     const value = url.searchParams.get(name);

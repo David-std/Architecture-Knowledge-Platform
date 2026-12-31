@@ -13,7 +13,8 @@ function required(formData: FormData, name: string): string {
   return value;
 }
 
-export async function saveAuthorDraft(
+/** Saved and in the queue of whoever reviews, in one step. */
+export async function sendAuthorDocument(
   _previous: AuthorActionState,
   formData: FormData,
 ): Promise<AuthorActionState> {
@@ -32,7 +33,7 @@ export async function saveAuthorDraft(
     }>("/v1/proposals", {
       method: "POST",
       headers: {
-        "idempotency-key": `web-author-save-${randomUUID()}`,
+        "idempotency-key": `web-author-send-${randomUUID()}`,
       },
       body: JSON.stringify({
         spaceId,
@@ -43,52 +44,14 @@ export async function saveAuthorDraft(
     });
     revalidatePath("/reviews");
     return {
-      phase: "SAVED",
-      reviewId: created.reviewId,
-      headCommit: created.headCommit,
-      message: t(
-        "Borrador guardado y validado. Falta enviarlo a revisión; no se publica hasta que alguien autorizado lo apruebe.",
-      ),
-    };
-  } catch (error) {
-    unstable_rethrow(error);
-    return {
-      phase: "ERROR",
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-export async function submitAuthorReview(
-  _previous: AuthorActionState,
-  formData: FormData,
-): Promise<AuthorActionState> {
-  const reviewId = String(formData.get("reviewId") ?? "").trim();
-  if (!reviewId) {
-    return { phase: "ERROR", message: "AUTHOR_REVIEW_ID_REQUIRED" };
-  }
-  try {
-    await akp(`/v1/reviews/${encodeURIComponent(reviewId)}/submit`, {
-      method: "POST",
-      headers: {
-        "idempotency-key": `web-author-submit-${randomUUID()}`,
-      },
-      body: JSON.stringify({}),
-    });
-    revalidatePath("/reviews");
-    revalidatePath(`/reviews/${reviewId}`);
-    return {
       phase: "SUBMITTED",
-      reviewId,
-      message: t(
-        "Enviado a revisión. Se publicará cuando alguien autorizado lo apruebe.",
-      ),
+      reviewId: created.reviewId,
+      message: t("Se publicará cuando alguien autorizado lo apruebe."),
     };
   } catch (error) {
     unstable_rethrow(error);
     return {
       phase: "ERROR",
-      reviewId,
       message: error instanceof Error ? error.message : String(error),
     };
   }

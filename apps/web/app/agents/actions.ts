@@ -92,3 +92,14 @@ export async function newConnection(
   );
   return found ? { clientName: found.clientName } : null;
 }
+
+/** What a connected application may do from now on. */
+export async function changeConnection(formData: FormData): Promise<void> {
+  const actions = formData.getAll("actions").map(String);
+  if (actions.length)
+    await akp(
+      `/v1/connections/${encodeURIComponent(String(formData.get("connectionId")))}`,
+      { method: "PATCH", body: JSON.stringify({ actions }) },
+    );
+  revalidatePath("/agents");
+}

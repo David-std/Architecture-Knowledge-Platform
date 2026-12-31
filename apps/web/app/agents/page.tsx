@@ -46,12 +46,15 @@ export default async function MyAgentsPage() {
   const [asked, owned, connected, vaults] = await Promise.all([
     headers(),
     akpOptional<OwnedAgentsResponse>("/v1/agent-processes"),
-    akpOptional<{ connections: Connection[] }>("/v1/connections"),
+    akpOptional<{ connections: Connection[]; actions: string[] }>(
+      "/v1/connections",
+    ),
     akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
   ]);
   const connections = (
     <Connections
       connections={connected?.connections ?? []}
+      actions={connected?.actions ?? []}
       baseName={(id) =>
         vaults?.vaults.find((vault) => vault.id === id)?.name ??
         t("una base que ya no ves")

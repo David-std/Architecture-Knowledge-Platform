@@ -2134,7 +2134,7 @@ section.lead > h2 {
   display: grid;
   gap: 16px;
 }
-:is(.history-import, .history-propose) .form-actions {
+.form-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -2338,6 +2338,92 @@ section.lead > h2 {
 .why-aside p {
   margin: 3px 0 0;
   color: var(--text-secondary);
+}
+/* What was asked of a proposal, over the text that answers it. */
+.correct-form {
+  max-width: 900px;
+}
+.correct-form textarea {
+  min-height: 300px;
+}
+.correct-asked {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 18px 22px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  white-space: pre-line;
+}
+.review-pick {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+/* It follows the list: what is chosen may be far up. */
+.review-several {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-top: 18px;
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.review-several .field {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.history-write {
+  max-width: 820px;
+}
+.entry-decision {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.entry-decision > button {
+  justify-self: start;
+}
+.paid-limit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  align-items: end;
+}
+.paid-limit > p {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 4px;
+  margin: 0;
+}
+.review-comment {
+  max-width: 720px;
+  margin-top: 18px;
+}
+.history-versions {
+  display: grid;
+  gap: 32px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.history-versions h3,
+.history-versions h4,
+.history-versions p {
+  margin: 0;
+}
+.history-versions h4 {
+  margin: 16px 0 6px;
+}
+.split-list .pages {
+  padding: 12px;
 }
 .history-propose .form-actions {
   margin-top: 26px;
