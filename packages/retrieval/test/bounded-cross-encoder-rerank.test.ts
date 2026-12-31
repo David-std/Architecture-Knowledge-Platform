@@ -56,6 +56,34 @@ describe("bounded live candidate-only BGE reranking", () => {
     expect(original[0]?.rerankTrace).toBeUndefined();
     expect(result.hits[4]).toBe(original[4]);
   });
+  it("reads each passage with the end of what comes before it, and shows it as it was", async () => {
+    let supplied: string[] = [];
+    const result = await rerankBoundedHitsWithCrossEncoder(
+      "Who approved the document?",
+      [hit(1), hit(2)],
+      {
+        scoreMany: async (_query, passages) => {
+          supplied = [...passages];
+          return [0.2, 0.9];
+        },
+      },
+      2,
+      [],
+      new Map([
+        [
+          hit(2).unitId!,
+          `${"far away ".repeat(80)}<!-- a mark --> The board met.`,
+        ],
+      ]),
+    );
+    expect(supplied[0]).toBe("Technical source. Evidence passage 1");
+    expect(supplied[1]).toMatch(
+      /^Technical source\. (?:far|away) .*The board met\. Evidence passage 2$/u,
+    );
+    expect(supplied[1]).not.toContain("a mark");
+    expect(supplied[1]!.length).toBeLessThan(400);
+    expect(result.hits[0]?.excerpt).toBe("Evidence passage 2");
+  });
   it("does not admit, filter or score by entailment: contradictory excerpts are retained", async () => {
     const hits = [hit(1), hit(2)];
     const result = await rerankBoundedHitsWithCrossEncoder(
