@@ -3,8 +3,10 @@ import {
   assertionRecallSelectionReason,
   boundedAssertionRecallQuery,
   boundedUnitLexicalRecallQuery,
+  queryTerms,
 } from "@akp/retrieval";
 import {
+  readEmptyWords,
   searchBm25KnowledgeUnits,
   searchExactKnowledgeDocuments,
   searchLexicalKnowledgeDocuments,
@@ -16,7 +18,8 @@ import {
   type LexicalSearchRow,
 } from "./channel-rows.js";
 import type { ChannelContext, UnitChannelBounds } from "./channel-context.js";
-import type { AssistedRetrievalQuery } from "./query-variants.js";
+import { voicesOf, type AssistedRetrievalQuery } from "./query-variants.js";
+import { vocabularyOf } from "./search-words.js";
 import { observedRetrieval, recordRetrievalCandidates } from "./telemetry.js";
 
 /** Exact identifier and title matches, including a query acronym locator. */
@@ -60,6 +63,10 @@ export async function collectExactRows(context: ChannelContext) {
   return exact;
 }
 
+/** Every word is somewhere in the document, and not in one place of it. */
+const isSpreadOverTheDocument = (row: LexicalSearchRow): boolean =>
+  row.match_reason?.endsWith("lexical:body-terms") === true;
+
 /**
  * The lexical channel: every-term matches, assertion recall, BM25 units and
  * the opt-in bounded unit recall, for the original query and its variants.
@@ -81,6 +88,7 @@ export async function collectLexicalRows(
     boundedUnitDepth,
     structuredRowLexicalContext,
   } = bounds;
+  const voices = voicesOf(assistedQueries);
   const lexicalRows: LexicalSearchRow[] = [];
   const bm25Rows: LexicalSearchRow[] = [];
   const lexicalBm25 =
@@ -91,11 +99,21 @@ export async function collectLexicalRows(
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   if (channels.has("lexical") || channels.has("graph")) {
+    const vocabulary = await vocabularyOf(db, context.vaultIds);
     for (const assisted of assistedQueries) {
+      const terms = queryTerms(assisted.query, vocabulary);
+      // "por", "que" or "the" say nothing of the subject. Where the documents
+      // are in another language they are rare, and passed for its best clue.
+      const empty = await readEmptyWords(
+        db,
+        terms.map(({ term }) => term),
+      );
+      const telling = terms.filter(({ term }) => !empty.has(term));
       const queryLexical = (orTerms: string | null, unitOnly = false) =>
         observedRetrieval("lexical", () =>
           searchLexicalKnowledgeDocuments(db, retrievalScope, {
             query: assisted.query,
+            terms,
             limit: internalCandidateLimit,
             orTerms,
             unitOnly,
@@ -107,7 +125,7 @@ export async function collectLexicalRows(
       if (lexicalBm25) {
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
-            query: assisted.query,
+            terms: telling.length ? telling : terms,
             limit: unitChannelFetchLimit,
           }),
         );
@@ -201,12 +219,21 @@ export async function collectLexicalRows(
       }
     }
   }
-  const strictLexicalRows = mergeLexicalRows(lexicalRows).slice(
+  const wholeQuestionRows = mergeLexicalRows(lexicalRows, voices).slice(
     0,
     internalCandidateLimit,
   );
+  // A document can have every word of the question spread over sections that
+  // have nothing to do with it: it follows the passages that speak of it.
+  const spreadRows = wholeQuestionRows.filter(isSpreadOverTheDocument);
+  const strictLexicalRows = wholeQuestionRows
+    .filter((row) => !isSpreadOverTheDocument(row))
+    .map((row) => ({ ...row, has_every_word: true }));
   const strictLexicalKeys = new Set(strictLexicalRows.map(lexicalRowKey));
-  const directAssertionRecallRows = mergeLexicalRows(assertionRecallRows)
+  const directAssertionRecallRows = mergeLexicalRows(
+    assertionRecallRows,
+    voices,
+  )
     .filter((row) => !strictLexicalKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
   // Every-term and assertion matches keep their place; BM25 then ranks the
@@ -215,7 +242,7 @@ export async function collectLexicalRows(
   const assertionKeys = new Set(
     [...strictLexicalRows, ...directAssertionRecallRows].map(lexicalRowKey),
   );
-  const bm25LexicalRows = mergeLexicalRows(bm25Rows)
+  const bm25LexicalRows = mergeLexicalRows(bm25Rows, voices)
     .filter((row) => !assertionKeys.has(lexicalRowKey(row)))
     .slice(0, internalCandidateLimit);
   const precedingKeys = new Set(
@@ -225,7 +252,7 @@ export async function collectLexicalRows(
       ...directAssertionRecallRows,
     ].map(lexicalRowKey),
   );
-  const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows)
+  const additionalUnitRows = mergeLexicalRows(boundedUnitRecallRows, voices)
     .filter((row) => !precedingKeys.has(lexicalRowKey(row)))
     .slice(0, Math.min(32, internalCandidateLimit));
   const lexical = {
@@ -234,6 +261,7 @@ export async function collectLexicalRows(
       ...directAssertionRecallRows,
       ...bm25LexicalRows,
       ...additionalUnitRows,
+      ...spreadRows.filter((row) => !precedingKeys.has(lexicalRowKey(row))),
     ],
   };
   recordRetrievalCandidates("lexical", lexical.rows.length);

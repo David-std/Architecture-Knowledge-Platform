@@ -211,7 +211,8 @@ export function Empty({
     <div className={scene ? "empty is-page" : "empty"} role="status">
       {scene ? <Scene name={scene} /> : null}
       <p>{children}</p>
-      {action ? <p>{action}</p> : null}
+      {/* An action may bring a whole form, which cannot be in a paragraph. */}
+      {action ? <div>{action}</div> : null}
     </div>
   );
 }

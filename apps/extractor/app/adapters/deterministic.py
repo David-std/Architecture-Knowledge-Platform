@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -40,6 +40,7 @@ from ..ports import (
     UnsupportedMediaType,
 )
 from .base import infer_media_type, sha256_path
+from .epub import EPUB_MEDIA_TYPE, epub_chapters
 from .html_blocks import html_blocks
 from .office import (
     docx_blocks,
@@ -48,6 +49,7 @@ from .office import (
     pptx_slide_parts,
     xlsx_sheets,
 )
+from .pdf_pages import page_plans
 from .pdf_text_geometry import locate_units, page_text_lines
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -505,6 +507,81 @@ def artifact_from_text(
     )
 
 
+def extract_pdf_text(
+    request: DocumentExtractionRequest,
+    *,
+    extractor: str = "deterministic-pypdf",
+    version: str = DETERMINISTIC_EXTRACTOR_VERSION,
+    seen: Mapping[int, tuple[PageArtifact, list[ArtifactItem]]] | None = None,
+) -> DocumentArtifact:
+    """The text layer of a PDF. ``seen`` has the pages that were read as an
+    image, each with what was read of it, in place of their text layer."""
+
+    digest = sha256_path(request.source_path)
+    source_ref = request.source_uri or request.source_id
+    reader = PdfReader(str(request.source_path))
+    units: list[_ParsedUnits] = []
+    pages: list[PageArtifact] = []
+    warnings: list[str] = []
+    for plan, page in zip(page_plans(request.source_path), reader.pages, strict=True):
+        number = plan.page
+        if seen and number in seen:
+            page_artifact, items = seen[number]
+            page_artifact.text = "\n\n".join(item.text for item in items if item.text) or None
+            pages.append(page_artifact)
+            units.append(
+                _ParsedUnits(
+                    blocks=list(items),
+                    paragraphs=[item for item in items if item.kind == "paragraph"],
+                    figures=[item for item in items if item.kind == "figure"],
+                    reading_order=[item.id for item in items if item.id],
+                    locators=[item.locator for item in items],
+                )
+            )
+            continue
+        text = plan.text
+        if not text.strip():
+            warnings.append(f"PAGE_{number}_NO_TEXT_EXTRACTED")
+        pages.append(
+            PageArtifact(
+                id=f"page-{number}",
+                kind="page",
+                page=number,
+                text=text,
+                locator=_new_locator(digest, source_ref, kind="page", page=number),
+            )
+        )
+        page_units = _parse_text_units(
+            text,
+            source_hash=digest,
+            source_ref=source_ref,
+            id_prefix=f"page-{number}",
+            page=number,
+        )
+        lines = page_text_lines(page) if page_units.blocks else []
+        if lines:
+            for item, boxes in zip(
+                page_units.blocks,
+                locate_units(lines, [item.text or "" for item in page_units.blocks]),
+                strict=True,
+            ):
+                item.locator.page_boxes = boxes
+        units.append(page_units)
+    if warnings and not seen:
+        warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
+    return _artifact_from_units(
+        request,
+        digest,
+        extractor=extractor,
+        version=version,
+        media_type="application/pdf",
+        units=units,
+        pages=pages,
+        warnings=warnings,
+        quality="MACHINE_EXTRACTED",
+    )
+
+
 class DeterministicTextAdapter(DocumentIntelligencePort):
     name = "deterministic-baseline"
     version = DETERMINISTIC_EXTRACTOR_VERSION
@@ -531,6 +608,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         ".docx",
         ".pptx",
         ".xlsx",
+        ".epub",
         ".png",
         ".jpg",
         ".jpeg",
@@ -552,6 +630,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 "docx",
                 "pptx",
                 "xlsx",
+                "epub",
                 "image-metadata",
             ],
             complexities=["simple", "digital", "complex", "scanned", "formula", "table-heavy"],
@@ -576,6 +655,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 ".docx",
                 ".pptx",
                 ".xlsx",
+                ".epub",
                 ".png",
                 ".jpg",
                 ".jpeg",
@@ -601,6 +681,13 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             )
         if suffix == ".pdf" or media == "application/pdf":
             return self._extract_pdf(request)
+        if suffix == ".epub" or media == EPUB_MEDIA_TYPE:
+            return artifact_from_text(
+                request,
+                "\n\n".join(block for page in epub_chapters(path) for block in page),
+                extractor="deterministic-epub",
+                media_type=EPUB_MEDIA_TYPE,
+            )
         if suffix == ".docx":
             return self._extract_docx(request)
         if suffix == ".pptx":
@@ -626,59 +713,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         )
 
     def _extract_pdf(self, request: DocumentExtractionRequest) -> DocumentArtifact:
-        digest = sha256_path(request.source_path)
-        reader = PdfReader(str(request.source_path))
-        units: list[_ParsedUnits] = []
-        pages: list[PageArtifact] = []
-        warnings: list[str] = []
-        for page_number, page in enumerate(reader.pages, start=1):
-            text = _whole_characters(page.extract_text() or "")
-            if not text.strip():
-                warnings.append(f"PAGE_{page_number}_NO_TEXT_EXTRACTED")
-            page_locator = _new_locator(
-                digest,
-                request.source_uri or request.source_id,
-                kind="page",
-                page=page_number,
-            )
-            pages.append(
-                PageArtifact(
-                    id=f"page-{page_number}",
-                    kind="page",
-                    page=page_number,
-                    text=text,
-                    locator=page_locator,
-                )
-            )
-            page_units = _parse_text_units(
-                text,
-                source_hash=digest,
-                source_ref=request.source_uri or request.source_id,
-                id_prefix=f"page-{page_number}",
-                page=page_number,
-            )
-            lines = page_text_lines(page) if page_units.blocks else []
-            if lines:
-                for item, boxes in zip(
-                    page_units.blocks,
-                    locate_units(lines, [item.text or "" for item in page_units.blocks]),
-                    strict=True,
-                ):
-                    item.locator.page_boxes = boxes
-            units.append(page_units)
-        if any(not (page.text or "").strip() for page in pages):
-            warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
-        return _artifact_from_units(
-            request,
-            digest,
-            extractor="deterministic-pypdf",
-            version=self.version,
-            media_type="application/pdf",
-            units=units,
-            pages=pages,
-            warnings=warnings,
-            quality="MACHINE_EXTRACTED",
-        )
+        return extract_pdf_text(request, version=self.version)
 
     def _extract_docx(self, request: DocumentExtractionRequest) -> DocumentArtifact:
         digest = sha256_path(request.source_path)

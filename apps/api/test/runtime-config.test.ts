@@ -31,11 +31,24 @@ describe("API runtime configuration", () => {
       evidenceAdmissionMinDistinctDocuments: 1,
       evidenceAdmissionAbstainOnConflict: false,
       evidenceReader: null,
+      evidenceReaderDefaults: {
+        shortlistStrategy: "score",
+        shortlistSize: 4,
+        adaptiveMaxCandidates: 4,
+        confirmQuoteSufficiency: true,
+        retryUnboundValueOnce: false,
+        timeoutMs: 30_000,
+        maxOutputTokens: 256,
+        reasoningEffort: null,
+        jsonResponseFormat: true,
+        structuredResponseSchema: false,
+      },
       readerRankingMode: "OFF",
       readerAllowedEndpoints: [],
       queryTransformProvider: "disabled",
       bgeRerankEnabled: false,
       passageReaderEnabled: false,
+      passageReaderConfirms: false,
       modelWarmUp: true,
       bgeRerankMaxCandidates: 4,
       queryTranslation: null,
@@ -337,6 +350,14 @@ describe("API runtime configuration", () => {
       loadApiRuntimeConfig({ AKP_QUERY_TRANSFORM_ENABLED: "true" }),
     ).toMatchObject({
       queryTransformProvider: "deterministic-decomposer",
+      queryTranslation: null,
+    });
+    expect(
+      loadApiRuntimeConfig({
+        AKP_QUERY_TRANSFORM_PROVIDER: "local-translation",
+      }),
+    ).toMatchObject({
+      queryTransformProvider: "local-translation",
       queryTranslation: null,
     });
     expect(() =>

@@ -1,9 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { Postgres } from "@akp/postgres";
 import {
   embeddingPassageInputHash,
   embeddingPassageText,
+  LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  SOURCE_E5_PROFILE_SHA256,
   withEmbeddingPassageContext,
 } from "@akp/retrieval";
 import type {
@@ -288,7 +290,122 @@ async function cleanupFixture(fixture: Fixture): Promise<void> {
   await fixture.db.pool.end();
 }
 
+/** A source whose only passage already has its vector. */
+async function readSource(
+  fixture: Fixture,
+  passage: string,
+  embedding: readonly number[],
+): Promise<void> {
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  const [sourceId, artifactId, hash] = [
+    randomUUID(),
+    randomUUID(),
+    sha(randomUUID()),
+  ];
+  const { pool } = fixture.db;
+  await pool.query(
+    `insert into sources(id,space_id,source_uri,sha256,byte_size,object_key)
+     values($1,$2,'file:///g.md',$3,10,'o')`,
+    [sourceId, fixture.spaceId, hash],
+  );
+  await pool.query(
+    `insert into source_artifacts(
+       id,source_id,kind,object_key,source_hash,extractor,extractor_version,
+       quality,artifact_schema_version,configuration_hash,
+       structured_content_hash,document_artifact,source_markdown,
+       source_markdown_hash,source_markdown_renderer_version)
+     values($1,$2,'document-artifact','k',$3,'e','1','HIGH','1.0',$3,$3,$4,$5,
+            $6,'1.0')`,
+    [
+      artifactId,
+      sourceId,
+      hash,
+      JSON.stringify({
+        source_id: sourceId,
+        source_hash: hash,
+        configuration: {},
+        media_type: "text/markdown",
+        extractor: "e",
+        extractor_version: "1",
+      }),
+      passage,
+      sha(passage),
+    ],
+  );
+  await pool.query(
+    `insert into source_projection_units(
+       source_artifact_id,source_id,source_sha256,markdown_sha256,unit_key,
+       unit_type,heading_path,body,body_sha256,source_span_sha256,locator,
+       structural_order)
+     values($1,$2,$3,$5,'u1','SECTION','{}',$4,$5,$3,'{}',0)`,
+    [artifactId, sourceId, hash, passage, sha(passage)],
+  );
+  await pool.query(
+    `insert into source_projection_embeddings(
+       source_artifact_id,unit_key,body_sha256,profile_sha256,embedding)
+     values($1,'u1',$2,$3,$4::vector)`,
+    [
+      artifactId,
+      sha(passage),
+      SOURCE_E5_PROFILE_SHA256,
+      JSON.stringify(embedding),
+    ],
+  );
+}
+
 describe("buildEmbeddingIndex PostgreSQL integration", () => {
+  it.skipIf(!databaseUrl)(
+    "does not compute again the vector that the source of a passage has",
+    async () => {
+      const fixture = await createFixture(databaseUrl!);
+      try {
+        const known = vector(384, 0.7);
+        await readSource(fixture, "A unit about publishing content.", known);
+        const build = (provider: StubProvider) =>
+          buildEmbeddingIndex(fixture.db, {
+            spaceId: fixture.spaceId,
+            vaultId: fixture.vaultId,
+            corpusRevision: "embedding-index-revision-1",
+            provider,
+          });
+        // Another model has everything to say.
+        const other = stubProvider({ descriptor: descriptor() });
+        expect(await build(other)).toMatchObject({ embeddingsCreated: 2 });
+
+        const same = stubProvider({
+          descriptor: LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+        });
+        const built = await build(same);
+        expect(built).toMatchObject({
+          embeddingsReused: 1,
+          embeddingsCreated: 1,
+          finished: true,
+        });
+        expect(same.inputs).toEqual([["A unit about enrolment rules."]]);
+        const stored = await fixture.db.pool.query<{ distance: number }>(
+          `select embedding <=> $3::vector distance from unit_embeddings
+            where generation_id=$1 and unit_id=$2`,
+          [
+            built.generation.generationId,
+            fixture.unitIds[0],
+            JSON.stringify(known),
+          ],
+        );
+        expect(stored.rows[0]!.distance).toBeCloseTo(0, 5);
+      } finally {
+        await fixture.db.pool.query(
+          `delete from source_artifacts a using sources s
+            where s.id=a.source_id and s.space_id=$1`,
+          [fixture.spaceId],
+        );
+        await fixture.db.pool.query("delete from sources where space_id=$1", [
+          fixture.spaceId,
+        ]);
+        await cleanupFixture(fixture);
+      }
+    },
+  );
+
   it.skipIf(!databaseUrl)(
     "computes the vectors of a large vault in slices and then drops the previous copy",
     async () => {

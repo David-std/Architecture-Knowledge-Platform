@@ -142,8 +142,10 @@ export interface RetrievalRuntimeDependencies {
    * an LLM provider; promotion requires explicit dependency wiring.
    */
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
-  /** Reads the best placed passages; it orders and holds back, never admits. */
+  /** Reads the best placed passages: it orders them and holds back. */
   passageReader?: PassageReader;
+  /** Whether it also confirms the passage where it reads the answer. */
+  passageReaderConfirms?: boolean;
   /** Injected verifiers default to SHADOW so evaluation cannot silently gate. */
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
@@ -162,8 +164,8 @@ export interface RetrievalRuntimeDependencies {
   readerRankingMode?: ReaderRankingMode;
   /**
    * Resolves the Reader one request runs with: the space's EVIDENCE_READER
-   * model and the knowledge base's read-passage budget. Absent when the
-   * deployment runs no Reader or one was injected.
+   * model, also where the deployment has no Reader of its own, and the
+   * knowledge base's read-passage budget. Absent when one was injected.
    */
   resolveRequestReader?: (input: {
     spaceId: string;
@@ -177,7 +179,7 @@ export interface RetrievalRuntimeDependencies {
 export type RequestReaderOverrides = Partial<
   Pick<
     RetrievalRuntimeDependencies,
-    "evidenceVerifier" | "evidenceAdmissionPipeline"
+    "evidenceVerifier" | "evidenceAdmissionPipeline" | "evidenceVerifierMode"
   >
 >;
 
@@ -278,11 +280,52 @@ export function evidenceVerifierActivation(verifierId: string): {
 }
 
 /**
+ * What another document replaced is found, so that a question about that
+ * edition can be answered, and never confirmed as what holds: whichever way
+ * confirms passes through here.
+ */
+function onlyInForce(
+  assessment: RetrievalAnswerabilityAssessment,
+  pool: readonly SearchHit[],
+): RetrievalAnswerabilityAssessment {
+  const replaced = new Set(
+    pool
+      .filter(({ lifecycle }) => lifecycle === "SUPERSEDED")
+      .map(retrievalAnswerabilityCandidateKey),
+  );
+  const supportedCandidateKeys = assessment.supportedCandidateKeys.filter(
+    (key) => !replaced.has(key),
+  );
+  return supportedCandidateKeys.length ===
+    assessment.supportedCandidateKeys.length
+    ? assessment
+    : {
+        ...assessment,
+        supportedCandidateKeys,
+        ...(supportedCandidateKeys.length
+          ? {}
+          : { supported: false, reason: "SUPPORT_NOT_DEMONSTRATED" as const }),
+      };
+}
+
+export async function assessCandidateAnswerability(
+  dependencies: RetrievalRuntimeDependencies,
+  pool: readonly SearchHit[],
+  query: string,
+  context: RetrievalAnswerabilityContext,
+): Promise<RetrievalAnswerabilityAssessment> {
+  return onlyInForce(
+    await assessWithTelemetry(dependencies, pool, query, context),
+    pool,
+  );
+}
+
+/**
  * Applies the configured admission authority and counts the optional
  * verifier's activation: SELECTED per assessed pool, FAILED when any
  * candidate's verification errored.
  */
-export async function assessCandidateAnswerability(
+async function assessWithTelemetry(
   dependencies: RetrievalRuntimeDependencies,
   pool: readonly SearchHit[],
   query: string,

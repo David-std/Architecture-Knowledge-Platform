@@ -15,7 +15,7 @@ import {
 
 /** What the server reads; other files are left out when a folder is added. */
 const READABLE = new Set(
-  "pdf docx pptx xlsx png jpg jpeg webp tif tiff mp3 wav md markdown txt csv html htm".split(
+  "pdf docx pptx xlsx epub png jpg jpeg webp tif tiff mp3 wav md markdown txt csv html htm".split(
     " ",
   ),
 );

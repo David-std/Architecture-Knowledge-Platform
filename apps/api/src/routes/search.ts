@@ -2,6 +2,7 @@ import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
+  isFoundByPicture,
   visualChannelEnabled,
   visualHits,
   withoutRepeats,
@@ -21,11 +22,13 @@ import {
   planAuthorizedKnowledgeQuery,
   plannerCapabilitiesForIndex,
   RetrievalChannel,
+  correctSearch,
   executeScopedKnowledgeRetrieval,
   RetrievalTruthState,
   telemetry,
   admissionModeOf,
   applyReaderRanking,
+  confirmableByReading,
   readPassages,
   assessCandidateAnswerability,
   retrievalDependenciesForRequest,
@@ -54,6 +57,7 @@ import {
   documentScreenings,
   documentsToLookAt,
   type DocumentScreening,
+  type ToLookAt,
 } from "@akp/postgres";
 import { LookAtOriginal } from "@akp/contracts";
 import {
@@ -228,6 +232,7 @@ export function registerSearchRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
+      const understood = await correctSearch(db, actorScope, parsed.data);
       // Separate the facet only now: the agent trust floor above raises
       // parsed.data.minimumTrust, and the request must carry the raised value.
       const {
@@ -435,6 +440,7 @@ export function registerSearchRoutes(
           {
             allowGraphSupport: plan.intent === "IMPACT_ANALYSIS",
             comparisonHits: pool,
+            alsoAs: parsed.data.alsoAs,
           },
         );
         return {
@@ -525,20 +531,6 @@ export function registerSearchRoutes(
       retrievalWarnings.push(
         ...evidenceVerifierDegradationWarnings(answerability),
       );
-      if (!answerability.supported && answerabilityPool.length > 0) {
-        retrievalWarnings.push(
-          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
-        );
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "REJECTED",
-          reason: answerability.reason,
-        });
-      } else if (answerabilityPool.length > 0) {
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "SUPPORTED",
-          reason: answerability.reason,
-        });
-      }
       // Every hit carries the advisory source screening of its document.
       const screenings = await documentScreenings(db, [
         ...new Set(
@@ -563,7 +555,7 @@ export function registerSearchRoutes(
           .map((hit) => ({
             ...hit,
             screening: screeningSummary(screenings.get(hit.documentId)),
-            ...lookAtSignal(toLookAt.get(hit.documentId)),
+            ...lookAtSignal(toLookAt.get(hit.documentId), hit),
           }));
       const screenedHits = screened(partitioned.hits);
       const screenedExploratory = screened(partitioned.exploratoryHits);
@@ -582,13 +574,31 @@ export function registerSearchRoutes(
       const readStart = performance.now();
       const reading = await readPassages(passageReader, {
         question: parsed.data.query,
-        alsoAs: parsed.data.alsoAs,
+        // Said in the language of the documents too, to find what to read.
+        alsoAs: [...(parsed.data.alsoAs ?? []), ...authorizedAssistedQueries],
         order: found,
         confirmed: new Set(confirmedHits),
+        confirmable: requestDependencies.passageReaderConfirms
+          ? confirmableByReading(found, answerability.candidateSignals)
+          : undefined,
+        alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
       });
       const readMs = performance.now() - readStart;
       retrievalWarnings.push(...reading.warnings);
       const placed = withPlaces(reading.order, reading.confirmed);
+      const supported = answerability.supported || reading.confirmed.size > 0;
+      if (!supported && answerabilityPool.length > 0)
+        retrievalWarnings.push(
+          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
+        );
+      if (answerabilityPool.length > 0)
+        telemetry.counter("retrieval_answerability_gate", 1, {
+          outcome: supported ? "SUPPORTED" : "REJECTED",
+          reason:
+            supported && !answerability.supported
+              ? "READ_SUPPORT"
+              : answerability.reason,
+        });
       const supportNotDemonstrated =
         answerability.reason === "SUPPORT_NOT_DEMONSTRATED" ||
         (placed.hits.length === 0 && confirmedHits.length > 0);
@@ -599,7 +609,7 @@ export function registerSearchRoutes(
       );
       const retrievalOutcome =
         hits.length > 0
-          ? partitioned.retrievalOutcome
+          ? "SUPPORTED"
           : exploratoryHits.length > 0
             ? "EXPLORATORY_ONLY"
             : "NO_CANDIDATES";
@@ -669,6 +679,7 @@ export function registerSearchRoutes(
           federated: parsed.data.federated,
           ...(decidedKinds ? { decidedKinds } : {}),
         },
+        ...(understood ? { understood } : {}),
         intent: plan.intent,
         plan,
         degraded:
@@ -704,6 +715,8 @@ export function registerSearchRoutes(
           candidates: found.length,
           confirmedByRules: confirmedHits.length,
           confirmed: reading.confirmed.size,
+          heldBack: confirmedHits.filter((hit) => !reading.confirmed.has(hit))
+            .length,
           read: reading.read,
           moved: reading.order.filter((hit, index) => hit !== found[index])
             .length,
@@ -769,6 +782,7 @@ export function registerSearchRoutes(
       if (parsed.data.view !== "BRIEF") return response;
       return {
         ...(response.asOf ? { asOf: response.asOf } : {}),
+        ...(understood ? { understood } : {}),
         ...briefSearchResponse(
           response,
           [parsed.data.query, ...authorizedAssistedQueries],
@@ -786,12 +800,21 @@ export function registerSearchRoutes(
   );
 }
 
-/** Why the original of a document has to be looked at, when it says so. */
-export function lookAtSignal(reason: string | undefined): {
-  lookAtOriginal?: LookAtOriginal;
-} {
-  const known = LookAtOriginal.safeParse(reason);
-  return known.success ? { lookAtOriginal: known.data } : {};
+/** Why the original has to be looked at where this passage is, if it has. */
+export function lookAtSignal(
+  known: ToLookAt | undefined,
+  hit: Pick<SearchHit, "sourceLocation" | "fusionContributions">,
+): { lookAtOriginal?: LookAtOriginal } {
+  const page = hit.sourceLocation?.page;
+  const reason =
+    // It was found by what the page shows, not by what its text says.
+    isFoundByPicture(hit)
+      ? "PICTURE"
+      : page && known?.pages
+        ? known.pages.get(page)
+        : known?.reason;
+  const signal = LookAtOriginal.safeParse(reason);
+  return signal.success ? { lookAtOriginal: signal.data } : {};
 }
 
 /** What a client sees of a document's screening; findings stay server-side. */

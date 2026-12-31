@@ -50,6 +50,7 @@ export * from "./knowledge-entity-navigation.js";
 export * from "./knowledge-retrieval-readiness.js";
 export * from "./knowledge-retrieval-as-of.js";
 export * from "./knowledge-retrieval-visual.js";
+export * from "./search-vocabulary.js";
 export * from "./context-packets.js";
 export * from "./extraction-provider-activation.js";
 export * from "./tool-connections.js";
@@ -75,6 +76,7 @@ export * from "./audit-export-records.js";
 export * from "./knowledge-governance.js";
 export * from "./knowledge-records.js";
 export * from "./model-tasks.js";
+export * from "./model-role-state.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";
 export * from "./review-records.js";
@@ -89,7 +91,14 @@ export class Postgres {
 
   constructor(databaseUrl: string, options: PostgresOptions = {}) {
     assertTestDatabaseSafety(databaseUrl);
-    this.pool = new pg.Pool({ connectionString: databaseUrl });
+    this.pool = new pg.Pool({
+      connectionString: databaseUrl,
+      // The planner takes the scope of a person for more rows than it has, and
+      // then compiles queries that run for less time than their compilation.
+      onConnect: async (client) => {
+        await client.query("set jit=off");
+      },
+    });
     this.pool.on("error", (error) => {
       options.onIdleClientError?.(error);
     });

@@ -15,18 +15,164 @@ A university course of 155 documents (slides, scans, photographs, spreadsheets, 
 
 The 95% interval of the 96% goes from 91% to 98%. AKP is cautious when it confirms: it marked a passage as confirmed for 36 of the 104 questions that had an answer. The rest are returned in their place, without that mark.
 
+### Finding it with slips, without accents or with a few words
+
+3,680 paragraphs in English and Spanish and 400 questions kept apart from those used to tune. First result / among the first five; how the other engines do is in [ADR 0011](adr/0011-words-roots-and-slips-in-search.md):
+
+| How it is asked                    | Before    | Now           |
+| ---------------------------------- | --------- | ------------- |
+| As written                         | 81% / 95% | **85% / 97%** |
+| Without accents nor capitals       | 81% / 95% | **85% / 97%** |
+| With one slip ("poltica")          | 72% / 89% | **83% / 95%** |
+| With two slips                     | 63% / 80% | **82% / 95%** |
+| With three or four key words       | 62% / 84% | **66% / 86%** |
+| With key words, one of them a slip | 52% / 71% | **65% / 84%** |
+
+A run of words copied from a passage, on 132 passages kept apart, finds first a passage that has it:
+
+| What is typed           | Before    | Now             |
+| ----------------------- | --------- | --------------- |
+| Four words of a passage | 62% / 89% | **99% / 100%**  |
+| Eight words             | 65% / 89% | **100% / 100%** |
+
+The correction for long documents was lowering it below passages of short ones that share only some of those words.
+
+That is with the words alone. With the search by meaning too, which is how it comes, a passage with half of the words that is also near in meaning had two votes and went before the one that has them all. For who types words, having them all is now a vote of its own. First, and among the first five, of 100 of each kind kept apart:
+
+| What is typed            | Before    | Now             |
+| ------------------------ | --------- | --------------- |
+| Two words of a passage   | 64% / 95% | **100% / 100%** |
+| Four words, in any order | 84% / 99% | **100% / 100%** |
+| Four words in a row      | 52% / 79% | **92% / 98%**   |
+| Eight words in a row     | 90% / 96% | **100% / 100%** |
+| A question               | 93% / 99% | 93% / 99%       |
+| Key words of a question  | 71% / 90% | 70% / 90%       |
+
+For two words and for four in any order, it counts any passage that has them all.
+
+A question keeps the search as it was. On a private shelf of 18 whole documents (18,456 passages), that vote would have lowered the questions from 63 to 53 of 100 in the first place: in a whole book, the words of a question are together in many passages that do not answer it. There, for who types words, the first place went from 47 to 87 with two words, from 61 to 91 with four in any order and from 60 to 84 with four in a row. Key words taken from a question, whose answer is one given passage, went from 61 to 55.
+
+That is the search by words alone. With the example settings, which also search by meaning and read the first passages, on 399 of those questions:
+
+| How it is asked              | Words alone | With meaning  | And reading the first ten |
+| ---------------------------- | ----------- | ------------- | ------------------------- |
+| As written                   | 90% / 98%   | 93% / 99%     | **93% / 99%**             |
+| With three or four key words | 65% / 86%   | **70%** / 91% | 70% / **93%**             |
+
+A few loose words often fit several paragraphs, so the one they were taken from is not always the first. The place found and what was read are added as scores: as two votes, the reader sank good results for key words (61% first instead of 73% on the questions used to tune, 63% instead of 70% on these).
+
+Four of the 400 questions without slips had a word corrected; the search says which, and one click searches what was written.
+
+### Asking in another language than the documents
+
+Words and meaning are joined by the place each gives a passage. When the documents are in another language, the few words that match say nothing, and their first place counted as much as that of the meaning. Each place among the words is now worth the share of the question that the passage has. On the same paragraphs, half of the questions kept apart, looking only at the passages of the other language (first / among five / among ten):
+
+| Question                      | Before       | Now              |
+| ----------------------------- | ------------ | ---------------- |
+| In Spanish, over English      | 66 / 79 / 79 | **72 / 82 / 82** |
+| Its key words                 | 35 / 52 / 59 | **42 / 60 / 63** |
+| In English, over Spanish      | 68 / 94 / 95 | **75 / 95 / 96** |
+| In the same language, Spanish | 90 / 97 / 97 | 92 / 98 / 98     |
+| In the same language, English | 94 / 98 / 99 | 91 / 96 / 99     |
+
+Before the reader orders them. On a private shelf of technical books, nearly all in English, the passage or the one beside it is among the first five for 50 of 100 questions in Spanish instead of 11, and for 81 in English instead of 69.
+
+The question is then also asked in the language of the documents, by a small translator that runs in the API. The same 137 public questions in both languages, over 1,840 paragraphs of only one, without the reader (first / among five / among ten):
+
+| Question                         | English documents | Spanish documents |
+| -------------------------------- | ----------------- | ----------------- |
+| In the language of the documents | 90 / 99 / 100     | 85 / 99 / 99      |
+| In the other, as it is           | 4 / 40 / 56       | 2 / 54 / 72       |
+| In the other, translated here    | **76 / 96 / 97**  | **74 / 96 / 99**  |
+
+On the shelf of books, with the reader, 67 of 100 questions in Spanish have it among the first five, and those in English stay at 81. They are not the same questions: those in Spanish, translated by a large model, reach 72 without the reader. A chat model of seven thousand million parameters did as well as the small one (67 against 61, one or two questions of 36) and took four times as long. Mending the names and terms that the small model spoils changed nothing, and was left out.
+
+### Whether an assistant answers well
+
+A large model answered 90 new questions about that shelf with nothing but the search of an assistant, up to three times each; 18 of them had no answer there. Other instances wrote the questions from passages drawn at random and marked the answers against their key, without knowing who had answered. This was before the change above.
+
+| What is measured                               | Result     |
+| ---------------------------------------------- | ---------- |
+| The main point is right                        | 71 of 72   |
+| Every detail of the key is there too           | 62 of 72   |
+| It says there is no answer when there is none  | 18 of 18   |
+| Quotes that are in the documents word for word | 181 of 181 |
+| The first search was enough                    | 53 of 72   |
+
+The same family of models wrote, answered and marked, which may flatter the result.
+
+### Reading scans and photographs
+
+Pages made with a known text, clean, scanned, crooked, small, faint and photographed, and other 60 damaged on purpose. None were used to tune ([ADR 0010](adr/0010-reading-pages-one-by-one.md)):
+
+| What is measured                                    | Before (Tesseract) | Now (RapidOCR) |
+| --------------------------------------------------- | ------------------ | -------------- |
+| Words of a legible page that are read               | 85.4%              | **99.7%**      |
+| Words read that are right                           | 89.9%              | **99.8%**      |
+| Words read on a photographed page                   | 41.1%              | **99.4%**      |
+| Damaged pages given as well read when they were not | 11 of 60           | **1 of 60**    |
+
+The pages that are not given as well read go to a second look, by a model if the space has one, and are also found by their image.
+
+### Finding a page by what it shows
+
+| What is measured                                          | Result                                  |
+| --------------------------------------------------------- | --------------------------------------- |
+| The page with that drawing, first / among the three shown | 83% / 86% of the questions kept apart   |
+| Pages with a drawing that are told from those with text   | 55 of 56, and none of 180 pages of text |
+| Questions about text that get an image they did not need  | About 1%                                |
+
+### Whether a passage answers
+
+Whole searches over the same 3,680 paragraphs, half of the questions kept apart (150 of each kind, 129 traps). Those without an answer are real questions whose article was taken out of the results; the traps are written to deceive, in English, and their paragraph uses the same words. A question that is not confirmed still shows its passages, with a warning:
+
+| What is confirmed                              | Rules alone | With the former reader (XLM-R, 8 bits) | **With mDeBERTa v3** |
+| ---------------------------------------------- | ----------- | -------------------------------------- | -------------------- |
+| The passage that answers                       | 66%         | 72%                                    | **84%**              |
+| Something, when there is no answer             | 31%         | 15%                                    | **11%**              |
+| Something, in a trap                           | 66%         | 26%                                    | **14%**              |
+| The paragraph three or four loose words are of | 77%         | 31%                                    | **68%**              |
+
+In Spanish it confirms the passage that answers as often as in English (86% and 83%). Reading also orders: that passage goes from first in 91 of 100 questions to 94.
+
+**Which reader.** The same 180 questions kept apart, 60 of each kind, and for each the same five passages. The last row is a large hosted model given the instructions of the Evidence Reader, without knowing which passage was the right one or that some questions had none:
+
+| Reader                                       | The passage that answers | Others, per question | Something, when there is no answer | Something, in a trap |
+| -------------------------------------------- | ------------------------ | -------------------- | ---------------------------------- | -------------------- |
+| Rules alone                                  | 67%                      | 0.67                 | 22%                                | 73%                  |
+| XLM-R distilled, 8 bits (1 GB)               | 82%                      | 0.37                 | 15%                                | 23%                  |
+| **mDeBERTa v3, whole (2 GB)**                | **87%**                  | **0.27**             | **7%**                             | **12%**              |
+| A 7B model on a graphics card, four passages | 48%                      | 0.13                 | 3%                                 | 7%                   |
+| A large model                                | 85%                      | 0.05                 | 0%                                 | 8%                   |
+| A large model, with 800 characters           | 90%                      | 0.07                 | 0%                                 | 10%                  |
+
+Four of the five traps the large model fell for in the shorter passages are answered by their passage after all, and most of what it left out had been cut from the stretch it was given. Over a private shelf of twelve technical books, with 140 questions kept apart, the same comparison is starker: mDeBERTa confirmed the passage each question came from 47 times of 100, and the large model 64 with stretches of 450 characters and 79 with the passages whole. So an Evidence Reader, or an assistant that searches, gets the best passages whole. A longer stretch did not help mDeBERTa (88% before and after, a few more traps), so it still reads 450 characters.
+
+The rules that confirm a passage, on questions of two public sets with their answer or with a trap (lower is better in the second figure):
+
+| Question                                 | Confirms the right one, before / now | Confirms a trap, before / now |
+| ---------------------------------------- | ------------------------------------ | ----------------------------- |
+| In Spanish, how much or how many         | 60% / 57%                            | 13% / **3%**                  |
+| In Spanish, when                         | 19% / 19%                            | 7% / **0%**                   |
+| In Spanish, the rest                     | 55% / 52%                            | 9% / **6%**                   |
+| In English, how much, with written traps | 64% / 68%                            | 55% / **51%**                 |
+| In English, the rest, with written traps | 66% / 65%                            | 62% / **60%**                 |
+
+The rules alone still fall for about half of the traps written to deceive them: the reader of passages, or a model as Evidence Reader, is what tells those apart.
+
 ### What each option adds
 
-| Option                                | Result                                                                                                            | Default                             |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Reading the first ten passages        | On 109 questions with an answer, 105 in the first five instead of 99, and 1 wrong confirmation instead of 7 in 21 | On in the example and the team node |
-| Search by meaning (vectors)           | The source document found for 34 of 34 questions, against 33 of 34 for an agent searching the files by hand       | Off; needs a local model            |
-| Preference for concise documents      | The right document first for 20 of 32 questions instead of 17                                                     | On                                  |
-| Translating the question              | The right document in the first ten for 22 of 26 questions instead of 16                                          | Off; needs a model                  |
-| Entity graph (beta)                   | Passages found for questions that chain several documents: 53.8% instead of 50.7%                                 | Off, per base                       |
-| Overview answers (beta)               | Declined to answer 17 of 36 broad questions; not recommended yet                                                  | Off, per base                       |
-| Reordering with a larger model (BGE)  | A small gain in the first result at 2.6 times the time                                                            | Off                                 |
-| Document relations in ordinary search | Worse order, so they are used for impact and navigation only                                                      | Not used to order                   |
+| Option                                      | Result                                                                                                            | Default                             |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Reading the first ten passages              | On 109 questions with an answer, 105 in the first five instead of 99, and 1 wrong confirmation instead of 7 in 21 | On in the example and the team node |
+| Search by meaning (vectors)                 | The source document found for 34 of 34 questions, against 33 of 34 for an agent searching the files by hand       | On in the example settings          |
+| Preference for concise documents            | The right document first for 20 of 32 questions instead of 17                                                     | On                                  |
+| Translating the question                    | The right document in the first ten for 22 of 26 questions instead of 16                                          | Off; needs a model                  |
+| Entity graph (beta)                         | Passages found for questions that chain several documents: 53.8% instead of 50.7%                                 | Off, per base                       |
+| Overview answers (beta)                     | Declined to answer 17 of 36 broad questions; not recommended yet                                                  | Off, per base                       |
+| All the words (`ALL_TERMS`) instead of BM25 | With key words, 48% in the first five instead of 93%: only for whoever wants every word to be there               | Off, per base                       |
+| Reordering with a larger model (BGE)        | A small gain in the first result at 2.6 times the time                                                            | Off                                 |
+| Document relations in ordinary search       | Worse order, so they are used for impact and navigation only                                                      | Not used to order                   |
 
 ### Answers with citations
 
@@ -52,7 +198,9 @@ With questions about 34 short notes and a key written before any answer, AKP ans
 - The sets are small, and in several the same person wrote the questions and the change.
 - Most of them measure whether the passage is found, not how good the written answer is.
 - Models behind a paid key were evaluated through an assistant with the same instructions. The time and cost of a real service have not been measured.
-- Search by image and the entity graph in Spanish have no result yet.
+- The entity graph in Spanish has no result yet.
+- Pages written by hand, formulas and scripts other than Latin have not been read in any measurement.
+- The scans and the damaged pages are made from known texts; real books are messier.
 
 ## Repeat it
 

@@ -10,6 +10,7 @@ import { observeProviderCall } from "@akp/observability";
 import { ChatJsonModel, type ChatFetch } from "@akp/retrieval";
 import {
   askAssistant,
+  watchedModelCall,
   withStoredCredentials,
   type Postgres,
 } from "@akp/postgres";
@@ -91,6 +92,12 @@ export class AssistantJsonModel implements JsonModel {
   }
 }
 
+/** What a rewritten page of a document takes, and no less for the others. */
+const LONGEST_ANSWER_TOKENS = 8192;
+/** About three signs make a token; a picture takes some two thousand. */
+const roomFor = (text: string, image: boolean) =>
+  image && text.length > 6_000 ? 16_384 : 8192;
+
 /** The exact `/api/chat` body of one structured call to a local model. */
 export function ollamaJsonRequestBody(
   model: string,
@@ -103,7 +110,11 @@ export function ollamaJsonRequestBody(
     model,
     stream: false,
     format: schema,
-    options: { temperature: 0, seed: 7, num_ctx: 8192 },
+    options: {
+      temperature: 0,
+      seed: 7,
+      num_ctx: roomFor(system + user, Boolean(image)),
+    },
     messages: [
       { role: "system", content: system },
       {
@@ -203,7 +214,7 @@ export class AnthropicJsonModel implements JsonModel {
   ): Promise<unknown> {
     const response = await this.client.messages.create({
       model: this.setting.model,
-      max_tokens: 2048,
+      max_tokens: LONGEST_ANSWER_TOKENS,
       system,
       messages: [
         {
@@ -283,7 +294,7 @@ export function createJsonModel(
   if (setting.providerKind === "ASSISTANT")
     return queue ? new AssistantJsonModel(queue) : null;
   if (setting.providerKind === "OLLAMA_LOCAL")
-    return observedJsonModel(new OllamaJsonModel(setting));
+    return observedJsonModel(new OllamaJsonModel(setting), queue);
   const { credentialEnv } = setting;
   const withKey = (apiKey: string): JsonModel =>
     setting.providerKind === "ANTHROPIC"
@@ -292,24 +303,33 @@ export function createJsonModel(
   if (credentialEnv.startsWith("STORED_")) {
     if (!queue) return null;
     // A key pasted in the console is opened only for the call that needs it.
-    return observedJsonModel({
-      identity: { providerKind: setting.providerKind, model: setting.model },
-      complete: async (system, user, schema, image) => {
-        const opened = await withStoredCredentials(queue.db, queue.spaceId, [
-          credentialEnv,
-        ]);
-        const apiKey = opened[credentialEnv];
-        if (!apiKey) throw new Error("MODEL_KEY_UNAVAILABLE");
-        return withKey(apiKey).complete(system, user, schema, image);
+    return observedJsonModel(
+      {
+        identity: { providerKind: setting.providerKind, model: setting.model },
+        complete: async (system, user, schema, image) => {
+          const opened = await withStoredCredentials(queue.db, queue.spaceId, [
+            credentialEnv,
+          ]);
+          const apiKey = opened[credentialEnv];
+          if (!apiKey) throw new Error("MODEL_KEY_UNAVAILABLE");
+          return withKey(apiKey).complete(system, user, schema, image);
+        },
       },
-    });
+      queue,
+    );
   }
   const apiKey = process.env[credentialEnv]?.trim();
-  return apiKey ? observedJsonModel(withKey(apiKey)) : null;
+  return apiKey ? observedJsonModel(withKey(apiKey), queue) : null;
 }
 
-/** Counts each structured call as a model-route activation of its provider. */
-export function observedJsonModel(model: JsonModel): JsonModel {
+/**
+ * Counts each structured call as a model-route activation of its provider,
+ * and keeps whether the model of the task answered, for whoever chose it.
+ */
+export function observedJsonModel(
+  model: JsonModel,
+  task?: { db: Postgres; spaceId: string; role: ModelRole },
+): JsonModel {
   const provider = {
     ANTHROPIC: "anthropic",
     OPENAI_COMPATIBLE: "openai-compatible",
@@ -319,8 +339,19 @@ export function observedJsonModel(model: JsonModel): JsonModel {
   return {
     identity: model.identity,
     complete: (system, user, schema, image) =>
-      observeProviderCall("model-route", provider, () =>
-        model.complete(system, user, schema, image),
-      ),
+      observeProviderCall("model-route", provider, () => {
+        const call = () => model.complete(system, user, schema, image);
+        return task
+          ? watchedModelCall(
+              task.db,
+              {
+                spaceId: task.spaceId,
+                role: task.role,
+                model: model.identity.model,
+              },
+              call,
+            )
+          : call();
+      }),
   };
 }

@@ -35,7 +35,7 @@ import { quantity, reviewState, sentenceList } from "../../../lib/work-labels";
 import {
   changeReasons,
   issueWarnings,
-  pictureWarnings,
+  modelWorkWarnings,
   reasonWarnings,
 } from "../../../lib/validation-issues";
 import { Warnings } from "../warnings";
@@ -314,7 +314,7 @@ export default async function ReviewPage({
       <Warnings
         title={pending ? t("Antes de aprobar") : t("Avisos al revisarla")}
         warnings={[
-          ...(pending ? pictureWarnings(impact.compilation) : []),
+          ...(pending ? modelWorkWarnings(impact.compilation) : []),
           ...issues,
           ...reasonWarnings(changeReasons(impact)),
         ]}

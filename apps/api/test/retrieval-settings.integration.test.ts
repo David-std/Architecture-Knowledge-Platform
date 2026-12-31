@@ -553,7 +553,7 @@ describe.skipIf(!databaseUrl)("knowledge base retrieval settings", () => {
       };
       const absent = await test({ evidenceReader: hosted });
       expect(absent.statusCode).toBe(400);
-      expect(absent.json().code).toBe("EVIDENCE_READER_NOT_DEPLOYED");
+      expect(absent.json().code).toBe("ENDPOINT_NOT_ALLOWED");
 
       const environment = {
         AKP_EVIDENCE_VERIFIER_PROVIDER: "cross-encoder-reader",

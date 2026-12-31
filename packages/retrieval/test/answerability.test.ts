@@ -474,7 +474,7 @@ describe("retrieval answerability", () => {
     expect(result.vectorMargin).toBeCloseTo(0.19, 4);
   });
 
-  it("accepts a passage paraphrase with no shared salient words when answer cues align", () => {
+  it("leaves a paraphrase that shares no word to whoever reads it", () => {
     const query = "How can recurring charges be stopped after redelivery?";
     const candidate = hit(1, {
       title: "Idempotent consumer",
@@ -484,14 +484,10 @@ describe("retrieval answerability", () => {
     });
     const result = assessRetrievalAnswerability([candidate], query);
 
-    expect(
-      result.candidateSignals[0]?.textualSupport.salientOverlapTokens,
-    ).toEqual([]);
-    expect(result).toMatchObject({
-      supported: true,
-      reason: "PASSAGE_CUE_SUPPORT",
-      supportedDocumentIds: [candidate.documentId],
-    });
+    // Rules do not know that a charge is a payment: it is found and shown,
+    // and only a reader or a person can say that it answers.
+    expect(result).toMatchObject({ supported: false });
+    expect(result.candidateSignals).toHaveLength(1);
   });
 
   it("accepts a cross-language answer-bearing passage without relying on a vector margin", () => {
@@ -503,14 +499,22 @@ describe("retrieval answerability", () => {
         "The student files a withdrawal request through the registrar before the deadline.",
       contributions: [contribution("vector", 0.83, 2)],
     });
-    const result = assessRetrievalAnswerability([candidate], query);
+    const result = assessRetrievalAnswerability(
+      [candidate],
+      query,
+      {},
+      {
+        alsoAs: ["How can a student request a withdrawal before the deadline?"],
+      },
+    );
 
-    expect(
-      result.candidateSignals[0]?.textualSupport.salientOverlapTokens,
-    ).toEqual([]);
+    // In Spanish alone, nothing in the passage says so.
+    expect(assessRetrievalAnswerability([candidate], query).supported).toBe(
+      false,
+    );
     expect(result).toMatchObject({
       supported: true,
-      reason: "PASSAGE_CUE_SUPPORT",
+      reason: "PASSAGE_TEXT_SUPPORT",
     });
   });
 
@@ -771,6 +775,12 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [candidate],
       "Do Mediator and Facade patterns define the overall system architecture?",
+      {},
+      {
+        alsoAs: [
+          "¿Determinan Mediator y Facade la dirección global de dependencias del sistema?",
+        ],
+      },
     );
 
     expect(result).toMatchObject({
@@ -793,6 +803,8 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [candidate],
       "Does AtlasKit require every level of diagram?",
+      {},
+      { alsoAs: ["¿Son obligatorias las vistas de AtlasKit?"] },
     );
 
     expect(result).toMatchObject({
@@ -815,6 +827,12 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [candidate],
       "Why do dependencies point inward toward domain policies?",
+      {},
+      {
+        alsoAs: [
+          "¿Por qué las dependencias apuntan hacia las políticas del dominio?",
+        ],
+      },
     );
 
     expect(result).toMatchObject({
@@ -908,7 +926,7 @@ describe("retrieval answerability", () => {
       contributions: [contribution("vector", 0.61, 51)],
     });
     const query =
-      "Do Strategy and Adapter patterns define the overall system architecture?";
+      "Do Strategy and Adapter patterns determine the overall system architecture?";
 
     const result = assessRetrievalAnswerability(
       [correctRelation, wrongRelation],
@@ -980,11 +998,17 @@ describe("retrieval answerability", () => {
       contributions: [contribution("vector", 0.62, 51)],
     });
     const query =
-      "Do Strategy and Adapter patterns define the overall system architecture?";
+      "Do Strategy and Adapter patterns determine the overall system architecture?";
 
     const result = assessRetrievalAnswerability(
       [correctClaim, incidentalProfile],
       query,
+      {},
+      {
+        alsoAs: [
+          "¿Determinan Strategy y Adapter la dirección global de dependencias?",
+        ],
+      },
     );
 
     expect(result.supported).toBe(true);
@@ -1025,26 +1049,29 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [correctClaim, lexicalProfile],
       "Does using Mediator or Facade define the overall architecture?",
+      {},
+      {
+        alsoAs: [
+          "¿Determinan Mediator o Facade la dirección global de dependencias?",
+        ],
+      },
     );
 
     expect(result.supported).toBe(true);
     expect(result.supportedCandidateKeys).toEqual([
       retrievalAnswerabilityCandidateKey(correctClaim),
     ]);
+    // The question in Spanish is the one the Spanish claim answers.
     expect(result.candidateSignals[0]?.passageSupport).toMatchObject({
       supported: true,
-      reason: "CLAIM_RELATION_SUPPORT",
       claimRelationDiagnostics: {
         eligibleClaim: true,
         relationExtracted: true,
         predicateMatched: true,
-        subjectAnchorCount: 2,
-        subjectOverlap: 2,
         subjectMatched: true,
         queryGlobalScope: true,
         excerptGlobalScope: true,
         objectOrScopeMatched: true,
-        supported: true,
       },
     });
     expect(result.candidateSignals[1]?.passageSupport).toMatchObject({
@@ -1079,6 +1106,12 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [correctClaim, otherModelClaim],
       "Does the Orion model require every policy for each deployment?",
+      {},
+      {
+        alsoAs: [
+          "¿Son obligatorias las políticas de Orion para cada despliegue?",
+        ],
+      },
     );
 
     expect(result.supported).toBe(true);
@@ -1118,7 +1151,7 @@ describe("retrieval answerability", () => {
     });
     const result = assessRetrievalAnswerability(
       [wrongClaim],
-      "Do Strategy and Adapter patterns define the overall system architecture?",
+      "Do Strategy and Adapter patterns determine the overall system architecture?",
     );
 
     expect(result.supported).toBe(false);
@@ -1143,6 +1176,8 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [claim],
       "Does Atlas require every level of diagram for each project?",
+      {},
+      { alsoAs: ["¿Son obligatorias las vistas de Atlas?"] },
     );
 
     expect(result).toMatchObject({
@@ -1153,9 +1188,11 @@ describe("retrieval answerability", () => {
       supported: true,
       vectorRank: 34,
     });
-    expect(["PASSAGE_CUE_SUPPORT", "CLAIM_RELATION_SUPPORT"]).toContain(
-      result.candidateSignals[0]?.passageSupport.reason,
-    );
+    expect([
+      "PASSAGE_TEXT_SUPPORT",
+      "PASSAGE_CUE_SUPPORT",
+      "CLAIM_RELATION_SUPPORT",
+    ]).toContain(result.candidateSignals[0]?.passageSupport.reason);
   });
 
   it("supports rationale split across an explicitly linked adjacent sentence", () => {
@@ -1201,6 +1238,12 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [claim],
       "Why should code dependencies point toward policy rather than external details?",
+      {},
+      {
+        alsoAs: [
+          "¿Por qué las dependencias no deben apuntar hacia los detalles externos?",
+        ],
+      },
     );
 
     expect(result).toMatchObject({
@@ -1233,7 +1276,7 @@ describe("retrieval answerability", () => {
 
       const result = assessRetrievalAnswerability(
         [proposition],
-        "Do local filters define the overall system architecture?",
+        "Do local filters determine the overall system architecture?",
       );
 
       expect(result).toMatchObject({
@@ -1314,7 +1357,7 @@ describe("retrieval answerability", () => {
     });
     const result = assessRetrievalAnswerability(
       [unreviewed],
-      "Do Strategy and Adapter patterns define the overall system architecture?",
+      "Do Strategy and Adapter patterns determine the overall system architecture?",
     );
 
     expect(result.supported).toBe(false);
@@ -1331,6 +1374,8 @@ describe("retrieval answerability", () => {
     const result = assessRetrievalAnswerability(
       [candidate],
       "Do Proxy and Gateway define the entire system design?",
+      {},
+      { alsoAs: ["¿Determinan Proxy y Gateway todo el diseño del sistema?"] },
     );
 
     expect(result).toMatchObject({

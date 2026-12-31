@@ -2,14 +2,27 @@ import hashlib
 import json
 import os
 import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Thread
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Response,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
 
 from .adapters.base import flatten_document_artifact
+from .memory import release_memory
 from .models import ExtractRequest, ExtractResponse
 from .ports import (
     CapabilityNotConfigured,
@@ -21,7 +34,16 @@ from .ports import (
 )
 from .registry import default_registry
 
-app = FastAPI(title="AKP Extractor", version="0.3.0")
+
+@asynccontextmanager
+async def _started(_: FastAPI) -> AsyncIterator[None]:
+    from .visual import load_in_background
+
+    Thread(target=load_in_background, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="AKP Extractor", version="0.3.0", lifespan=_started)
 
 
 def _configured_adapter(
@@ -61,6 +83,7 @@ def capabilities() -> dict[str, object]:
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+        "application/epub+zip": "epub",
     }
     media_entries = [
         {
@@ -306,6 +329,7 @@ def extract(
 
 @app.post("/v1/extract-upload", response_model=ExtractResponse)
 async def extract_upload(
+    after: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     source_uri: Annotated[str, Form(...)],
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
@@ -359,6 +383,7 @@ async def extract_upload(
                 status_code=409,
                 detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"},
             )
+        after.add_task(release_memory)
         # Reading a file can take minutes; on the event loop nothing else, not
         # even /health, would be answered meanwhile.
         return await run_in_threadpool(
@@ -409,9 +434,18 @@ def visual_embed_text(
         or not all(isinstance(text, str) and 0 < len(text) <= 2000 for text in texts)
     ):
         raise HTTPException(status_code=400, detail={"code": "INVALID_VISUAL_TEXTS"})
+    from .visual import embed_queries, plain_likeness
+
     encoder = _visual_encoder()
-    vectors = encoder.embed_texts([str(text) for text in texts])
-    return {"descriptor": encoder.descriptor, "vectors": vectors}
+    # Whoever searches does not wait for a download.
+    if not getattr(encoder, "ready", True):
+        raise HTTPException(status_code=503, detail={"code": "VISUAL_MODEL_LOADING"})
+    vectors = embed_queries(encoder, [str(text) for text in texts])
+    return {
+        "descriptor": encoder.descriptor,
+        "vectors": vectors,
+        "plainLikeness": plain_likeness(encoder, vectors),
+    }
 
 
 @app.post("/v1/page-image")
@@ -420,11 +454,15 @@ async def page_image(
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
     media_type: Annotated[str, Form()],
     page: Annotated[int, Form(ge=1, le=100000)],
+    largest_bytes: Annotated[int | None, Form(ge=50_000)] = None,
     x_akp_extractor_token: Annotated[str | None, Header()] = None,
 ) -> Response:
-    """One page of a source as a bounded PNG (see ``page_image``)."""
+    """One page of a source as a bounded PNG (see ``page_image``).
 
-    from .page_image import PAGE_TYPES, PageImageError, page_png
+    A page whose PNG is larger than ``largest_bytes`` comes as a JPEG.
+    """
+
+    from .page_image import PAGE_TYPES, PageImageError, page_picture
 
     _authorize(x_akp_extractor_token)
     if media_type not in PAGE_TYPES:
@@ -447,14 +485,16 @@ async def page_image(
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
         try:
-            png, count = await run_in_threadpool(
-                page_png, temporary_path, media_type, page
+            picture, picture_type, count = await run_in_threadpool(
+                page_picture, temporary_path, media_type, page, largest_bytes
             )
         except PageImageError as error:
             status = 404 if error.code == "PAGE_IMAGE_PAGE_OUT_OF_RANGE" else 422
             raise HTTPException(status_code=status, detail={"code": error.code}) from error
         return Response(
-            content=png, media_type="image/png", headers={"x-akp-page-count": str(count)}
+            content=picture,
+            media_type=picture_type,
+            headers={"x-akp-page-count": str(count)},
         )
     finally:
         if temporary_path is not None:
@@ -463,19 +503,30 @@ async def page_image(
 
 @app.post("/v1/visual/embed-upload")
 async def visual_embed_upload(
+    after: BackgroundTasks,
     file: Annotated[UploadFile, File(...)],
     expected_sha256: Annotated[str, Form(min_length=64, max_length=64)],
     media_type: Annotated[str, Form()],
+    asked_pages: Annotated[str, Form(max_length=40_000)] = "",
+    first_page: Annotated[int, Form(ge=1)] = 1,
+    last_page: Annotated[int, Form(ge=1)] = 100_000,
     x_akp_extractor_token: Annotated[str | None, Header()] = None,
 ) -> dict[str, Any]:
-    """Render a PDF's pages (or take an image) and embed each page image."""
+    """Embed what the pages of a PDF, or an image, show between two pages.
+
+    ``asked_pages`` are pages, separated by commas, wanted though nothing is
+    drawn on them: those whose words could not be read.
+    """
 
     import base64
 
-    from .visual import embed_source
+    from .visual import VISUAL_MEDIA_TYPES, embed_source, page_count
 
     _authorize(x_akp_extractor_token)
-    if media_type not in {"application/pdf", "image/png", "image/jpeg", "image/webp"}:
+    if not all(part.strip().isdecimal() for part in asked_pages.split(",") if part.strip()):
+        raise HTTPException(status_code=400, detail={"code": "INVALID_VISUAL_PAGES"})
+    asked = {int(part) for part in asked_pages.split(",") if part.strip()}
+    if media_type not in VISUAL_MEDIA_TYPES:
         raise HTTPException(status_code=415, detail={"code": "VISUAL_UNSUPPORTED_MEDIA_TYPE"})
     encoder = _visual_encoder()
     maximum_bytes = int(os.getenv("AKP_MAX_SOURCE_BYTES", str(512 * 1024 * 1024)))
@@ -495,12 +546,24 @@ async def visual_embed_upload(
                 handle.write(chunk)
         if digest.hexdigest() != expected_sha256.lower():
             raise HTTPException(status_code=409, detail={"code": "IMMUTABLE_OBJECT_HASH_MISMATCH"})
-        pages = embed_source(temporary_path, media_type, encoder)
+        after.add_task(release_memory)
+        pages = await run_in_threadpool(
+            embed_source,
+            temporary_path,
+            media_type,
+            encoder,
+            asked=asked,
+            first=first_page,
+            last=last_page,
+        )
         return {
             "descriptor": encoder.descriptor,
+            "pageCount": page_count(temporary_path, media_type),
             "pages": [
                 {
                     "page": page.page,
+                    "regionIndex": page.region_index,
+                    "region": page.region,
                     "width": page.width,
                     "height": page.height,
                     "imageSha256": page.image_sha256,

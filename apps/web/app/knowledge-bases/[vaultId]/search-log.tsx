@@ -9,6 +9,8 @@ export interface SearchWork {
   candidates: number;
   confirmedByRules: number;
   confirmed: number;
+  /** Confirmed by the rules and taken back when they were read. */
+  heldBack: number;
   read: number;
   moved: number;
 }
@@ -30,7 +32,9 @@ export function SearchLog({
   const ways = [
     [
       t("Palabras"),
-      ["lexical", "bm25", "exact", "alias"].some((name) => channels.has(name)),
+      ["lexical", "lexical-complete", "exact", "alias"].some((name) =>
+        channels.has(name),
+      ),
     ],
     [t("Significado"), channels.has("vector")],
     [t("Relaciones"), channels.has("graph") || channels.has("entity_graph")],
@@ -84,10 +88,10 @@ export function SearchLog({
       name: t("Leer los primeros"),
       about: work
         ? work.read
-          ? t`Leyó ${work.read} con la pregunta delante: movió ${work.moved} de sitio y retiró ${work.confirmedByRules - work.confirmed} confirmaciones.`
+          ? t`Leyó ${work.read} con la pregunta delante: movió ${work.moved} de sitio, retiró ${work.heldBack} confirmaciones y confirmó ${work.confirmed - work.confirmedByRules + work.heldBack} más.`
           : t("Este servidor no tiene activada la lectura.")
         : t(
-            "Un modelo pequeño los lee con la pregunta, los ordena y duda de los que no responden.",
+            "Un modelo pequeño los lee con la pregunta, los ordena, confirma los que responden y duda de los que no.",
           ),
       ...(work?.read ? { ms: work.readMs } : {}),
     },

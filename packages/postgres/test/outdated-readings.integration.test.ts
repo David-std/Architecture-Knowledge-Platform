@@ -182,16 +182,25 @@ describeDb("files read by an earlier version", () => {
     await add("c-current", { version: "0.3.3" });
     await add("d-later", { version: "0.10.0" });
     await add("e-pdf", { extractor: "deterministic-pypdf" });
+    await add("e-scan", { extractor: "tesseract-ocr", version: "local-cli" });
+    await add("e-scan-now", {
+      extractor: "tesseract-ocr",
+      version: "local-cli-2",
+    });
     await add("f-edited", { body: "# Edited by a person" });
     await add("g-removed", { lifecycle: "ARCHIVED" });
     await add("h-on-disk", { upload: false });
     await add("i-being-read", { state: "ANALYZING" });
 
     expect(await requestOutdatedReadings(db, 1)).toBe(1);
-    expect(await requestOutdatedReadings(db, 25)).toBe(1);
+    expect(await requestOutdatedReadings(db, 25)).toBe(2);
     expect(await requestOutdatedReadings(db, 25)).toBe(0);
     const jobs = await asked();
-    expect(jobs.map((job) => job.source_uri)).toEqual(["a-word", "b-web"]);
+    expect(jobs.map((job) => job.source_uri)).toEqual([
+      "a-word",
+      "b-web",
+      "e-scan",
+    ]);
     expect(jobs[0]!.payload).toMatchObject({
       title: "a-word",
       upload: {},

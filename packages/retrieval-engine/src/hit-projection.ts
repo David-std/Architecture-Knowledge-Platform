@@ -4,6 +4,7 @@ import type {
   SearchRequest as SearchInput,
 } from "@akp/contracts";
 import {
+  COMPLETE_LEXICAL_CHANNEL,
   rehydrateStructuralContext,
   sourceLocationFromUnitLocator,
   type FusedItem,
@@ -149,7 +150,7 @@ export async function projectFusedHits(input: {
     const revision = indexRevisionByVault.get(vaultId);
     const channel = contribution.channel;
     const generation =
-      channel === "lexical"
+      channel === "lexical" || channel === COMPLETE_LEXICAL_CHANNEL
         ? { kind: "LEXICAL" as const, id: revision?.lexical_revision }
         : channel === "graph" || channel === "entity-graph"
           ? { kind: "GRAPH" as const, id: revision?.graph_revision }

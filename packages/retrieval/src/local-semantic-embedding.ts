@@ -3,6 +3,7 @@ import type {
   EmbeddingPort,
   EmbeddingRequestOptions,
 } from "./embeddings.js";
+import { modelSession } from "./model-threads.js";
 
 /**
  * The model revision is pinned to a Hub commit so a generation can be
@@ -245,6 +246,7 @@ export const defaultLocalSemanticPipelineFactory: LocalSemanticPipelineFactory =
         : { cache_dir: options.cacheDir }),
       device: "cpu",
       dtype: "fp32",
+      session_options: modelSession(),
     };
     const extractor = await pipeline(
       "feature-extraction",

@@ -1,4 +1,5 @@
 import { localized, t } from "./i18n";
+import { timeAgo } from "./labels";
 /**
  * Shapes and wording for team settings: knowledge base retrieval defaults
  * (their form is in rag-settings.ts) and the model each space uses per role. The API validates every
@@ -181,12 +182,24 @@ export type ModelRoleSetting =
     }
   | { providerKind: "ASSISTANT"; model: "assistant" };
 
+/** Whether the model of a task does its work; dates as the API writes them. */
+export interface ModelRoleState {
+  lastOkAt: string | null;
+  lastFailedAt: string | null;
+  lastError: string | null;
+  waiting: number;
+  waitingSince: string | null;
+  lastAnsweredAt: string | null;
+  without: number;
+}
+
 export interface ModelRoleView {
   role: string;
   setting: (ModelRoleSetting & { updatedAt?: string }) | null;
   source: "SPACE" | "DEPLOYMENT" | "OFF";
   credentialPresent: boolean | null;
   residencyAllowed: boolean | null;
+  state?: ModelRoleState | null;
 }
 
 /** A service that takes a pasted key, at its official address. */
@@ -316,7 +329,7 @@ export const MODEL_ROLE_INFO: Record<
   EVIDENCE_READER: {
     label: t("Lector de evidencia"),
     description: t(
-      "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el servidor tiene activada la comprobación con Lector; un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
+      "Lee los primeros pasajes encontrados y da por confirmados solo los que responden la pregunta, citando el texto exacto. Sin modelo lo decide una regla fija. Cada búsqueda y cada respuesta lo esperan: con un modelo lento tardan más. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.",
     ),
   },
   DOCUMENT_CLASSIFIER: {
@@ -340,7 +353,7 @@ export const MODEL_ROLE_INFO: Record<
   IMAGE_READER: {
     label: t("Lector de imágenes"),
     description: t(
-      "Mira cada imagen añadida y escribe en su propuesta qué muestra: los elementos de un diagrama y qué une cada flecha, el texto de una foto o los datos de un gráfico.",
+      "Mira las imágenes añadidas y las páginas escaneadas que se leyeron con dudas, no se pudieron leer o muestran algo más que texto. Escribe en la propuesta, junto a lo que ya había, qué dicen y qué muestran. Lo hace solo, antes de que alguien apruebe el documento.",
     ),
   },
   QUERY_TRANSLATOR: {
@@ -383,17 +396,33 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
     "El modelo responde con vectores de otro tamaño. Revisa las dimensiones.",
   ),
   RESET: t("Cambios guardados."),
-  CREDENTIAL_PRESENT: t("Hay una clave guardada para este servicio."),
-  CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
-  MODEL_KEY_WORKS: t(
-    "El servicio reconoce la clave. Todavía no se ha guardado.",
+  MODEL_ANSWERS: t("El modelo respondió bien a una pregunta de prueba."),
+  MODEL_SEES_PICTURES: t(
+    "El modelo respondió bien y leyó una imagen de prueba.",
   ),
+  MODEL_ANSWER_NOT_JSON: t(
+    "El modelo responde, pero no en el formato que necesita AKP. Elige otro.",
+  ),
+  MODEL_DID_NOT_ANSWER: t(
+    "El servicio conoce el modelo, pero no pudo responder. Puede faltar saldo o estar ocupado.",
+  ),
+  MODEL_NOT_IN_SERVICE: t(
+    "El servicio no tiene un modelo con ese nombre. Cópialo tal como lo llama el servicio.",
+  ),
+  ASSISTANT_WHEN_CONNECTED: t(
+    "Lo hará un asistente conectado cuando alguien le pida el trabajo pendiente de AKP.",
+  ),
+  MODEL_ROLE_WITHOUT_MODEL: t("Elige antes un modelo para esa tarea."),
+  READ_AGAIN: t(
+    "En marcha. Lo que el modelo añada llegará a Propuestas para que lo apruebes.",
+  ),
+  NOTHING_TO_READ_AGAIN: t("No queda ningún documento por pasarle."),
+  CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
   MODEL_KEY_REQUIRED: t("Falta la clave de ese servicio: pégala y guarda."),
   MODEL_KEY_REFUSED: t("El servicio no reconoce esa clave. Cópiala otra vez."),
   CREDENTIAL_STORE_UNAVAILABLE: t(
     "A este servidor le falta la clave con la que se cifran los tokens (AKP_CREDENTIALS_KEY).",
   ),
-  MODEL_DIGEST_MATCHES: t("El modelo está instalado y su huella coincide."),
   MODEL_DIGEST_MISMATCH: t(
     "El modelo instalado tiene otra huella. Revisa la huella o vuelve a descargar el modelo.",
   ),
@@ -470,10 +499,58 @@ export function isSuccessCode(code: string | undefined): boolean {
     code === "RESET" ||
     code === "OVERRIDE_SAVED" ||
     code === "CLASSIFICATION_SAVED" ||
-    code === "CREDENTIAL_PRESENT" ||
-    code === "MODEL_KEY_WORKS" ||
-    code === "MODEL_DIGEST_MATCHES"
+    code === "MODEL_ANSWERS" ||
+    code === "MODEL_SEES_PICTURES" ||
+    code === "ASSISTANT_WHEN_CONNECTED" ||
+    code === "READ_AGAIN" ||
+    code === "NOTHING_TO_READ_AGAIN"
   );
+}
+
+const MODEL_FAILURES: Record<string, string> = localized(() => ({
+  MODEL_PROVIDER_401: t("el servicio no reconoce la clave"),
+  MODEL_PROVIDER_402: t("falta saldo en el servicio"),
+  MODEL_PROVIDER_403: t("el servicio no permite usarlo con esa clave"),
+  MODEL_PROVIDER_404: t("el servicio no tiene ese modelo"),
+  MODEL_PROVIDER_429: t("el servicio rechaza más peticiones por ahora"),
+  MODEL_KEY_UNAVAILABLE: t("falta la clave"),
+  MODEL_DIGEST_MISMATCH: t("el modelo instalado cambió"),
+  MODEL_TIMEOUT: t("tardó demasiado"),
+  MODEL_UNREACHABLE: t("no se pudo contactar con el servicio"),
+  MODEL_ANSWER_NOT_JSON: t("respondió en un formato que no sirve"),
+}));
+
+/** Whether a task is being done, in one line; null when there is no word yet. */
+export function modelWork(
+  setting: ModelRoleSetting | null,
+  state: ModelRoleState | null | undefined,
+): { tone: "ok" | "attention" | "quiet"; text: string } | null {
+  if (!setting || !state) return null;
+  if (setting.providerKind === "ASSISTANT") {
+    const last = state.lastAnsweredAt
+      ? t`El último lo hizo un asistente ${timeAgo(state.lastAnsweredAt)}.`
+      : t("Ningún asistente ha hecho ninguno todavía.");
+    return state.waiting
+      ? {
+          tone: "attention",
+          text: `${state.waiting === 1 ? t("Hay 1 trabajo esperando.") : t`Hay ${state.waiting} trabajos esperando.`} ${last} ${t("Pídele a tu asistente que haga el trabajo pendiente de AKP.")}`,
+        }
+      : state.lastAnsweredAt
+        ? { tone: "ok", text: `${t("Nada pendiente.")} ${last}` }
+        : { tone: "quiet", text: t("Todavía no ha tenido trabajo.") };
+  }
+  const { lastOkAt, lastFailedAt, lastError } = state;
+  if (
+    lastFailedAt &&
+    (!lastOkAt || Date.parse(lastFailedAt) > Date.parse(lastOkAt))
+  )
+    return {
+      tone: "attention",
+      text: t`Falló ${timeAgo(lastFailedAt)}: ${MODEL_FAILURES[lastError ?? ""] ?? t("el servicio no pudo responder")}.`,
+    };
+  return lastOkAt
+    ? { tone: "ok", text: t`Trabajó bien ${timeAgo(lastOkAt)}.` }
+    : { tone: "quiet", text: t("Todavía no ha tenido trabajo.") };
 }
 
 /** Extracts the API error code from an `akp()` failure message. */

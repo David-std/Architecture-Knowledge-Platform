@@ -16,6 +16,10 @@ dependencies = [
   "python-docx>=1.1,<2",
   "python-multipart>=0.0.12,<1",
   "python-pptx>=1.0,<2",
+  # Reads scanned pages (ADR 0010). Its models come inside the package, so
+  # nothing is downloaded when it runs.
+  "onnxruntime>=1.20,<2",
+  "rapidocr>=3.10,<4",
   "uvicorn[standard]>=0.30,<1"
 ]
 
@@ -28,10 +32,13 @@ dependencies = [
 docling = ["docling>=2.0,<3"]
 # CPU provider profile keeps the same PyTorch/TorchVision versions.
 docling-cpu = [
-  "docling>=2.0,<3",
+  # The first one that reads scans with RapidOCR 3.10; the ones before find no
+  # engine and give the page back empty.
+  "docling==2.137.0; sys_platform != 'darwin'",
+  "docling>=2.0,<3; sys_platform == 'darwin'",
   "torch==2.13.0",
   "torchvision==0.28.0",
-  "docling-core==2.92.0; sys_platform != 'darwin'",
+  "docling-core==2.99.0; sys_platform != 'darwin'",
 ]
 # Visual page retrieval (ADR 0008): renders PDF pages and embeds pages,
 # figures and images with a SigLIP-family encoder. CPU PyTorch, as above.
@@ -48,7 +55,7 @@ dev = ["pytest>=8.3,<9", "ruff>=0.8,<1", "mypy>=1.13,<2"]
 
 [[tool.mypy.overrides]]
 # Optional "visual" extra: absent from the default install that CI checks.
-module = ["torch", "torch.*", "transformers", "transformers.*", "pypdfium2", "pypdfium2.*"]
+module = ["cv2", "cv2.*", "torch", "torch.*", "transformers", "transformers.*", "pypdfium2", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

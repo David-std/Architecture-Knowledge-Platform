@@ -5,6 +5,7 @@ from docx import Document
 from fastapi import HTTPException
 from pptx import Presentation
 
+from app.adapters.base import infer_media_type
 from app.main import capabilities, extract
 from app.models import ExtractRequest
 
@@ -44,6 +45,14 @@ def test_docx_and_pptx_extract_with_locators(
     assert pptx.extractor == "python-pptx"
     assert "Architecture decision" in (pptx.artifacts[0].content or "")
     assert pptx.artifacts[0].locator["slide"] == 1
+
+
+def test_the_name_of_a_file_says_its_type_on_any_system(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("mimetypes.guess_type", lambda *_: (None, None))
+    for name in ("a.docx", "a.PPTX", "a.xlsx", "a.epub", "a.webp", "a.m4a", "a.md"):
+        assert infer_media_type(Path(name)) != "application/octet-stream", name
 
 
 def test_audio_returns_capability_not_configured(

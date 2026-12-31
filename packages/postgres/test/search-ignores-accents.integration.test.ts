@@ -195,10 +195,18 @@ describeDb("search without accents", () => {
     }
   });
 
+  const termsOf = (query: string) =>
+    query
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .split(" ")
+      .map((form) => ({ forms: [form] }));
   const lexical = async (query: string, orTerms: string | null = null) =>
     (
       await searchLexicalKnowledgeDocuments(db, scope, {
         query,
+        terms: termsOf(query),
         limit: 5,
         orTerms,
         unitOnly: orTerms !== null,
@@ -215,7 +223,7 @@ describeDb("search without accents", () => {
   ] as const)("finds a document asked for as %s", async (query, key) => {
     expect(await lexical(query)).toEqual([documents[key]]);
     const units = await searchBm25KnowledgeUnits(db, scope, {
-      query,
+      terms: termsOf(query),
       limit: 5,
     });
     expect(units.map((row) => row.id)).toEqual([documents[key]]);

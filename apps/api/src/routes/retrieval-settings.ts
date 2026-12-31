@@ -9,7 +9,7 @@ import {
   createConfiguredEmbeddingProvider,
   createOllamaEmbeddingProvider,
 } from "@akp/retrieval";
-import { verifyModelRole } from "../model-roles.js";
+import { loadModelRoles, localModelInstalled } from "../model-roles.js";
 import type { FastifyInstance } from "fastify";
 import {
   VaultRetrievalSettings,
@@ -196,6 +196,12 @@ export interface DeploymentRetrievalSettings {
   maxUnitsPerDocument: number | null;
 }
 
+/** How a Reader reads when only the space chose it. */
+export type SpaceReaderSettings = Omit<
+  NonNullable<DeploymentRetrievalSettings["reader"]>,
+  "model"
+>;
+
 /** The deployment's embedding model, or null when none is configured. */
 export function deploymentEmbedding(): DeploymentRetrievalSettings["embedding"] {
   try {
@@ -355,8 +361,28 @@ export async function canAccessVaultSettings(
 export function registerRetrievalSettingsRoutes(
   app: FastifyInstance,
   db: Postgres,
-  capabilities: RetrievalCapabilities,
+  deployed: RetrievalCapabilities & {
+    spaceReader?: SpaceReaderSettings | null;
+  },
 ): void {
+  const { spaceReader, ...ofDeployment } = deployed;
+  // A Reader chosen for the space is one where the deployment has none.
+  const capabilitiesIn = async (
+    spaceId: string,
+  ): Promise<RetrievalCapabilities> => {
+    const { deployment } = ofDeployment;
+    if (!spaceReader || deployment.reader) return ofDeployment;
+    const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
+    return role
+      ? {
+          ...ofDeployment,
+          deployment: {
+            ...deployment,
+            reader: { ...spaceReader, model: role.model },
+          },
+        }
+      : ofDeployment;
+  };
   app.get<{ Params: { vaultId: string } }>(
     "/v1/vaults/:vaultId/retrieval-settings",
     { preHandler: requirePermission("knowledge:read") },
@@ -376,7 +402,7 @@ export function registerRetrievalSettingsRoutes(
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
       return {
         settings: await loadVaultRetrievalSettings(db, request.params.vaultId),
-        capabilities,
+        capabilities: await capabilitiesIn(spaceId),
         indexedEmbedding: await indexedEmbedding(
           db,
           spaceId,
@@ -422,12 +448,7 @@ export function registerRetrievalSettingsRoutes(
       const embeddingChanged = embeddingChoiceChanged(before, parsed.data);
       const embedding = parsed.data.embedding;
       if (embeddingChanged && embedding?.providerKind === "OLLAMA_LOCAL") {
-        const installed = await verifyModelRole(db, spaceId, {
-          providerKind: "OLLAMA_LOCAL",
-          model: embedding.model,
-          modelDigest: embedding.modelDigest,
-          baseUrl: embedding.baseUrl,
-        });
+        const installed = await localModelInstalled(embedding);
         if (!installed.ok)
           return reply.code(422).send({ code: installed.code });
         try {
@@ -455,7 +476,7 @@ export function registerRetrievalSettingsRoutes(
       );
       return {
         settings: parsed.data,
-        capabilities,
+        capabilities: await capabilitiesIn(spaceId),
         indexedEmbedding: await indexedEmbedding(db, spaceId, vaultId),
         ...(embeddingChanged ? { reindexRequired: true } : {}),
       };

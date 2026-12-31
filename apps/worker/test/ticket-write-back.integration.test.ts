@@ -35,7 +35,11 @@ const describeDb = databaseUrl ? describe : describe.skip;
 const JIRA = "https://sandbox.atlassian.net";
 const READ_REF = "AKP_TEST_JIRA_READ_TOKEN";
 const WRITE_REF = "AKP_TEST_JIRA_WRITE_TOKEN";
-const environment = { [WRITE_REF]: "writer@example.test:write-secret" };
+const environment = {
+  [WRITE_REF]: "writer@example.test:write-secret",
+  // Whatever organizations other tests left in the same database.
+  AKP_CONNECTOR_CREDENTIALS: `${WRITE_REF}=*`,
+};
 const WRITE_SETTINGS = {
   actionSettings: resolveTicketActionSettings("jira", null),
   supportedActions: TICKET_WRITE_ACTIONS.filter((action) =>

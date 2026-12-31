@@ -19,10 +19,11 @@ describe("where approved knowledge is kept", () => {
   });
 
   it("is never the temporary folder nor inside the installation", () => {
-    // A temporary folder of its own: the real one may hold an old repository.
+    // Folders of its own: the real ones may hold a repository already.
     const empty = mkdtempSync(path.join(tmpdir(), "akp-location-"));
     folders.push(empty);
-    for (const name of ["TMPDIR", "TEMP", "TMP"]) vi.stubEnv(name, empty);
+    for (const name of ["TMPDIR", "TEMP", "TMP", "HOME", "USERPROFILE"])
+      vi.stubEnv(name, empty);
     const kept = configuredManagedRepository({});
     expect(kept.startsWith(path.join(homedir(), ".akp"))).toBe(true);
     expect(path.relative(process.cwd(), kept).startsWith("..")).toBe(true);

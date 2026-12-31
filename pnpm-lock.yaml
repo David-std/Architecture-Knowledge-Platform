@@ -6,26 +6,26 @@ settings:
 
 overrides:
   "@grpc/grpc-js": 1.14.5
-  "@hono/node-server": 2.1.9
   adm-zip: 0.6.1
-  brace-expansion: 2.1.7
-  cross-spawn: 7.1.2
-  decode-uri-component: 0.5.1
-  fast-uri: 4.2.3
-  fast-xml-parser: 5.12.1
-  hono: 4.13.27
-  ip-address: 10.7.4
-  js-yaml: 3.15.2
-  nanoid: 3.3.18
   postcss: 8.5.25
-  proxy-addr: 2.0.8
   sharp: 0.35.5
-  source-map-js: 1.2.2
+  fast-uri: 4.2.3
+  js-yaml: 3.15.3
+  nanoid: 3.3.18
+  cross-spawn: 7.1.2
+  brace-expansion: 2.1.7
+  hono: 4.13.27
+  "@hono/node-server": 2.1.9
+  fast-xml-parser: 5.12.1
+  ip-address: 10.7.4
   systeminformation: 5.33.16
   semver@7: 7.8.6
   gaxios@7: 7.3.1
   minio>stream-json: "-"
   vite: 8.1.7
+  proxy-addr: 2.0.8
+  source-map-js: 1.2.2
+  decode-uri-component: 0.5.1
 
 patchedDependencies:
   minio@8.0.7:
@@ -457,6 +457,15 @@ importers:
       "@huggingface/transformers":
         specifier: 4.2.0
         version: 4.2.0(@types/node@24.13.3)
+      "@orama/stemmers":
+        specifier: 3.1.18
+        version: 3.1.18
+      dictionary-en:
+        specifier: 4.0.0
+        version: 4.0.0
+      dictionary-es:
+        specifier: 4.0.0
+        version: 4.0.0
       mdast-util-from-markdown:
         specifier: 2.0.3
         version: 2.0.3
@@ -472,6 +481,9 @@ importers:
       ngraph.leiden:
         specifier: 0.3.0
         version: 0.3.0
+      nspell:
+        specifier: 2.1.5
+        version: 2.1.5
 
   packages/retrieval-engine:
     dependencies:
@@ -2004,6 +2016,13 @@ packages:
     peerDependencies:
       "@opentelemetry/api": ^1.1.0
 
+  "@orama/stemmers@3.1.18":
+    resolution:
+      {
+        integrity: sha512-xXs5fpiUvBs4jJZtnayJmUSomdxxiwwwvTbAzPHSyI6geLM7bxXHgpVlYz4JeMBycHX8bHF7j9m7F35BxhuZ8g==,
+      }
+    engines: { node: ">= 20.0.0" }
+
   "@oxc-project/types@0.139.0":
     resolution:
       {
@@ -2889,6 +2908,18 @@ packages:
         integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==,
       }
 
+  dictionary-en@4.0.0:
+    resolution:
+      {
+        integrity: sha512-3NHnE1uq33ZE/CIwaZ6gqxa4BnglHnxeAcTM0GJ7cmtRGcvX9InMK/IqLtYcUMFCUpUNgybH+DzkqdgAo3F1zg==,
+      }
+
+  dictionary-es@4.0.0:
+    resolution:
+      {
+        integrity: sha512-8J3IYdaHYmkojxqhB+DneQpek6N/s3MwbVk3bPNGQSTBT5kxJtmbuiT0LSDP0Al6K9Vevo1sjspG8AGP9Yvxiw==,
+      }
+
   dotenv@17.4.2:
     resolution:
       {
@@ -3446,6 +3477,13 @@ packages:
       }
     engines: { node: ">= 10" }
 
+  is-buffer@2.0.5:
+    resolution:
+      {
+        integrity: sha512-i2R6zNFDwgEHJyQUtJEk0XFi1i0dPFn/oqjK3/vPCcDeJvW5NQ83V8QbicfF1SupOaB0h8ntgBC2YiE7dfyctQ==,
+      }
+    engines: { node: ">=4" }
+
   is-core-module@2.16.2:
     resolution:
       {
@@ -3505,10 +3543,10 @@ packages:
         integrity: sha512-7TIg10ZE1x82YediN+lcrPNvGMKge9yFHQD+Qho/b8y2adfugU3AsvvHfxV0fzyFllT6l9xCjf4RWY9g/Z9PJQ==,
       }
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     resolution:
       {
-        integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==,
+        integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==,
       }
     hasBin: true
 
@@ -4076,6 +4114,12 @@ packages:
         integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==,
       }
     engines: { node: ^12.20.0 || ^14.13.1 || >=16.0.0 }
+
+  nspell@2.1.5:
+    resolution:
+      {
+        integrity: sha512-PSStyugKMiD9mHmqI/CR5xXrSIGejUXPlo88FBRq5Og1kO5QwQ5Ilu8D8O5I/SHpoS+mibpw6uKA8rd3vXd2Sg==,
+      }
 
   object-assign@4.1.1:
     resolution:
@@ -6284,6 +6328,8 @@ snapshots:
       "@opentelemetry/api": 1.9.1
       "@opentelemetry/core": 2.11.0(@opentelemetry/api@1.9.1)
 
+  "@orama/stemmers@3.1.18": {}
+
   "@oxc-project/types@0.139.0": {}
 
   "@pinojs/redact@0.4.0": {}
@@ -6728,6 +6774,10 @@ snapshots:
     dependencies:
       dequal: 2.0.3
 
+  dictionary-en@4.0.0: {}
+
+  dictionary-es@4.0.0: {}
+
   dotenv@17.4.2: {}
 
   dotparser@1.1.1: {}
@@ -7031,7 +7081,7 @@ snapshots:
 
   gray-matter@4.0.3:
     dependencies:
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       kind-of: 6.0.3
       section-matter: 1.0.0
       strip-bom-string: 1.0.0
@@ -7093,6 +7143,8 @@ snapshots:
 
   ipaddr.js@2.5.0: {}
 
+  is-buffer@2.0.5: {}
+
   is-core-module@2.16.2:
     dependencies:
       hasown: 2.0.4
@@ -7116,7 +7168,7 @@ snapshots:
 
   jose@6.2.13: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
@@ -7520,6 +7572,10 @@ snapshots:
       data-uri-to-buffer: 4.0.1
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
+
+  nspell@2.1.5:
+    dependencies:
+      is-buffer: 2.0.5
 
   object-assign@4.1.1: {}
 

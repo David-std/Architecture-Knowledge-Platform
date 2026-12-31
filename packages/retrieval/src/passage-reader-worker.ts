@@ -1,12 +1,14 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { answerMargin } from "./passage-reader-margin.js";
+import { modelSession } from "./model-threads.js";
 
 const BATCH = 5;
 const MOST_TOKENS = 320;
 
-const { model, revision, localFilesOnly, cacheDir } = workerData as {
+const { model, revision, dtype, localFilesOnly, cacheDir } = workerData as {
   model: string;
   revision: string;
+  dtype: "fp32";
   localFilesOnly: boolean;
   cacheDir?: string;
 };
@@ -23,8 +25,9 @@ async function load() {
     tokenizer: await AutoTokenizer.from_pretrained(model, options),
     reader: await AutoModelForQuestionAnswering.from_pretrained(model, {
       ...options,
-      dtype: "q8",
+      dtype,
       device: "cpu",
+      session_options: modelSession(),
     }),
   };
 }

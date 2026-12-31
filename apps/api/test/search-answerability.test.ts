@@ -6,6 +6,7 @@ import {
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "../src/routes/search.js";
 import {
+  assessCandidateAnswerability,
   partitionSearchHitsByAnswerability,
   internalAnswerabilityCandidateLimit,
 } from "@akp/retrieval-engine";
@@ -34,6 +35,31 @@ function hit(id: string, unitId?: string): SearchHit {
 }
 
 describe("search answerability presentation", () => {
+  it("never confirms what another document replaced, and keeps finding it", async () => {
+    const rule = (id: string, lifecycle: SearchHit["lifecycle"]) => ({
+      ...hit(id, id),
+      lifecycle,
+      type: "rule",
+      title: "Payment retries",
+      excerpt: "A failed payment is retried 3 times.",
+    });
+    const before = rule("11111111-1111-4111-8111-111111111111", "SUPERSEDED");
+    const question = "How many times is a failed payment retried?";
+    const assess = (pool: SearchHit[]) =>
+      assessCandidateAnswerability({}, pool, question, {
+        comparisonHits: pool,
+      });
+    // The same words confirm it while it holds.
+    const inForce = { ...before, lifecycle: "ACTIVE" as const };
+    expect((await assess([inForce])).supported).toBe(true);
+    const now = await assess([before]);
+    expect(now).toMatchObject({ supported: false, supportedCandidateKeys: [] });
+    expect(
+      partitionSearchHitsByAnswerability([before], now.supportedCandidateKeys)
+        .exploratoryHits,
+    ).toEqual([before]);
+  });
+
   it("keeps an internal answerability pool wider than presentation limits", () => {
     expect(internalAnswerabilityCandidateLimit(1)).toBe(64);
     expect(internalAnswerabilityCandidateLimit(10)).toBe(64);

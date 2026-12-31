@@ -31,11 +31,14 @@ import { loadModelRoles, modelRoleRejection } from "./model-roles.js";
 import {
   canAccessVaultSettings,
   type DeploymentRetrievalSettings,
+  type SpaceReaderSettings,
 } from "./routes/retrieval-settings.js";
 
 /** What a settings test needs to know about the deployment. */
 export interface SettingsTestDeployment {
-  settings: Pick<DeploymentRetrievalSettings, "reader" | "answer">;
+  settings: Pick<DeploymentRetrievalSettings, "reader" | "answer"> & {
+    spaceReader?: SpaceReaderSettings | null;
+  };
   /** Hosted Reader endpoints a space may choose; never sent to clients. */
   readerAllowedEndpoints: readonly string[];
 }
@@ -115,7 +118,8 @@ export async function settingsTestReport(
       })
     : [];
   const mode = admissionModeOf(dependencies);
-  const readerRuns = deployment.reader !== null && mode !== "DETERMINISTIC";
+  const readerSettings = deployment.reader ?? deployment.spaceReader;
+  const readerRuns = !!readerSettings && mode !== "DETERMINISTIC";
   const spaceReader: ModelRoleSetting | undefined =
     readerRuns &&
     dependencies.resolveRequestReader &&
@@ -145,7 +149,7 @@ export async function settingsTestReport(
             },
       evidenceReader: readerRuns
         ? {
-            model: reader?.model ?? deployment.reader!.model,
+            model: reader?.model ?? deployment.reader?.model ?? "",
             source: input.test.evidenceReader
               ? "TEST"
               : spaceReader
@@ -157,7 +161,7 @@ export async function settingsTestReport(
             ),
             rankingMode: dependencies.readerRankingMode ?? "OFF",
             readPassages:
-              settings.reader?.readPassages ?? deployment.reader!.readPassages,
+              settings.reader?.readPassages ?? readerSettings.readPassages,
           }
         : null,
       queryTransformer:

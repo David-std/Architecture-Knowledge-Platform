@@ -33,6 +33,18 @@ describe("foundDocuments", () => {
     ).toEqual(["a?", "b?"]);
   });
 
+  it("says on which other pages of a document it was found", () => {
+    const at = (page: number, rank: number) => ({
+      ...hit("book", rank),
+      sourceLocation: { page },
+    });
+    const [book] = foundDocuments({
+      hits: [at(12, 2), at(40, 1)],
+      exploratoryHits: [at(12, 4), at(7, 3), hit("book", 5)],
+    });
+    expect(book).toMatchObject({ hit: at(40, 1), alsoOn: [12, 7] });
+  });
+
   it("puts what was confirmed first when a search gives no places", () => {
     expect(
       ids(foundDocuments({ hits: [hit("a")], exploratoryHits: [hit("b")] }, 1)),

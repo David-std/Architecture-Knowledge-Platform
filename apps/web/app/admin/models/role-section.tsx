@@ -8,13 +8,19 @@ import {
   type LocalModel,
   type ModelService,
   serviceOf,
+  modelWork,
   providerLabel,
   type ModelRoleSetting,
   type ModelRoleView,
   type ModelRolesResponse,
 } from "../../../lib/settings";
 import { Notice, Status, TechDetails } from "../../components/ui";
-import { resetModelRole, saveModelRole, verifyModelRole } from "./actions";
+import {
+  readAgainForRole,
+  resetModelRole,
+  saveModelRole,
+  verifyModelRole,
+} from "./actions";
 
 /**
  * One model-backed task of a space: the model in use and the forms to
@@ -67,6 +73,8 @@ export function RoleSection({
         ? (deployment.evidenceReader?.model ?? deployment.answerWriter?.model)
         : deployment.answerWriter?.model
       : undefined;
+  const work = modelWork(current, role.state);
+  const without = role.state?.without ?? 0;
   const forms = (
     <>
       <div className="boxes model-options">
@@ -301,6 +309,28 @@ export function RoleSection({
             </>
           )}
         </p>
+        {work ? (
+          <p className="model-work">
+            <Status tone={work.tone}>{work.text}</Status>
+          </p>
+        ) : null}
+        {without ? (
+          <form action={readAgainForRole} className="model-without">
+            <p>
+              {without === 1
+                ? t("1 documento aprobado se quedó sin esta tarea.")
+                : t`${without >= 1000 ? "1000+" : without} documentos aprobados se quedaron sin esta tarea.`}
+            </p>
+            {current ? (
+              <>
+                <input type="hidden" name="spaceId" value={spaceId} />
+                <input type="hidden" name="role" value={role.role} />
+                <input type="hidden" name="returnTo" value={returnTo ?? ""} />
+                <button type="submit">{t("Pasárselos ahora")}</button>
+              </>
+            ) : null}
+          </form>
+        ) : null}
         <div className="disclosures">
           {returnTo ? null : (
             <details>

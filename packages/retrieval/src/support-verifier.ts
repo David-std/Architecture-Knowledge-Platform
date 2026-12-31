@@ -7,7 +7,26 @@ import {
   markdownVisibleSource,
 } from "./markdown-visible-source.js";
 
-const ANSWERABILITY_STOPWORDS = new Set([
+import {
+  hasAskedDate,
+  hasAskedQuantity,
+  hasFiguresOf,
+  samePeriod,
+} from "./quantities.js";
+import { comparedAs } from "./words.js";
+
+/** Words of a list and their roots: some texts are compared by the root. */
+const withRoots = (words: readonly string[]): ReadonlySet<string> =>
+  new Set(words.flatMap((word) => [word, comparedAs(word)]));
+
+/**
+ * The share of what is asked that one passage has to speak of. Words are
+ * compared by their root, so more of them match than when they were compared
+ * whole, and less than half proved too little (docs/quality.md).
+ */
+const LEAST_ANCHORS = 0.5;
+
+const ANSWERABILITY_STOPWORDS = withRoots([
   "a",
   "an",
   "and",
@@ -128,6 +147,14 @@ export interface DeterministicPassageSupportSignal {
   claimRelationDiagnostics: ClaimRelationDiagnostics | null;
   boundedAnchorCoverage: number;
   boundedRelationRoleMatched: boolean;
+  /**
+   * Whether the passage keeps to what the question states exactly: its years,
+   * days, figures and identifiers, the header of a table, and a figure or a
+   * date when it asks for one. A model that reads the passage may say that it
+   * answers; it cannot say so against these. A yes or no is not one of the
+   * answers it can read, so it never holds there.
+   */
+  exactFactsMatched: boolean;
 }
 
 function validFraction(value: unknown, field: string): number {
@@ -468,7 +495,7 @@ function identifierLikeQuery(query: string): boolean {
   );
 }
 
-const QUESTION_SHAPE_TOKENS = new Set([
+const QUESTION_SHAPE_TOKENS = withRoots([
   "all",
   "are",
   "can",
@@ -520,53 +547,11 @@ const QUESTION_SHAPE_TOKENS = new Set([
 ]);
 
 /**
- * Words that say the same count as one, by their start. Where another common
- * word starts alike ("message" and "mes", "imported" and "importe", "against"
- * and "again"), only the forms of the word itself count.
+ * The word as it is compared: its root, so that "contratos" is "contrato" and
+ * "message" is never "month". What another language says is not guessed here:
+ * a question can come in both (`alsoAs`), and the readers know both.
  */
-function canonicalSemanticToken(token: string): string {
-  if (/^(architect|arquitect)/u.test(token)) return "architecture";
-  if (/^(pattern|patron)/u.test(token)) return "pattern";
-  if (/^(system|sistema)/u.test(token)) return "system";
-  if (/^(defin(?!ite|itiv)|determin(?!is))/u.test(token)) return "define";
-  if (/^(requir|exig|requier)/u.test(token)) return "require";
-  if (/^(view|vista|diagram|diagrama)/u.test(token)) return "view";
-  if (/^(mandatory|obligat|obligatori)/u.test(token)) return "require";
-  if (/^(dependenc|dependency|dependencies|dependient)/u.test(token))
-    return "dependency";
-  if (/^(polic|politic)/u.test(token)) return "policy";
-  if (/^(student|alumn|estudiant)/u.test(token)) return "student";
-  if (/^(withdraw|baja|retiro|retir)/u.test(token)) return "withdrawal";
-  if (/^(cancel|cancelar|cancelacion)/u.test(token)) return "cancel";
-  if (/^(enroll|registration|matricula|inscripcion)/u.test(token))
-    return "enrollment";
-  if (/^(universit|universidad)/u.test(token)) return "university";
-  if (/^(before|antes)/u.test(token)) return "before";
-  if (/^(deadline|limites?$|vencim)/u.test(token)) return "deadline";
-  if (/^(charge|payment|pago|cobro)/u.test(token)) return "payment";
-  if (/^(recurr|repeat|repet|again$|otras?$)/u.test(token)) return "repeat";
-  if (/^(redeliver|replay|retry|reintent|reenv)/u.test(token)) return "retry";
-  if (/^(idempot|deduplic|suppress|stop|prevent|evit|deten)/u.test(token))
-    return "prevent-repeat";
-  if (
-    /^(cost(?!um|a(?!r))|precio|importes?$|price|overhead|sobrecarga)/u.test(
-      token,
-    )
-  )
-    return "cost";
-  if (/^(operat|operacion)/u.test(token)) return "operational";
-  if (/^(domain|dominio)/u.test(token)) return "domain";
-  if (/^(external|exterior|extern)/u.test(token)) return "external";
-  if (/^(detail|detalle)/u.test(token)) return "detail";
-  if (/^(toward|towards|hacia)/u.test(token)) return "toward";
-  if (/^(month|mensual|mes(?:es)?$)/u.test(token)) return "month";
-  if (/^(year|anos?$)/u.test(token)) return "year";
-  if (/^(reasons?$|razon(?:es)?$|motivo|because|porque|debido)/u.test(token))
-    return "rationale";
-  if (/^(point|apunt)/u.test(token)) return "points";
-  if (/^(call(?!e(?!d|r))|llam(?!at))/u.test(token)) return "call";
-  return token;
-}
+const canonicalSemanticToken = (token: string): string => comparedAs(token);
 
 function semanticTokens(value: string): string[] {
   return [
@@ -578,9 +563,23 @@ function semanticTokens(value: string): string[] {
   ];
 }
 
-const YES_NO_RELATION_PREDICATES = new Set(["define", "require", "points"]);
+const YES_NO_RELATION_PREDICATES = withRoots([
+  "define",
+  "definir",
+  "determine",
+  "determinar",
+  "require",
+  "requiere",
+  "requerir",
+  "exige",
+  "exigir",
+  "mandatory",
+  "obligatorio",
+  "point",
+  "apuntar",
+]);
 
-const RELATION_GRAMMAR_TOKENS = new Set([
+const RELATION_GRAMMAR_TOKENS = withRoots([
   "using",
   "use",
   "uses",
@@ -597,7 +596,7 @@ const RELATION_GRAMMAR_TOKENS = new Set([
   "o",
 ]);
 
-const RELATION_GENERIC_SUBJECT_HEADS = new Set([
+const RELATION_GENERIC_SUBJECT_HEADS = withRoots([
   "model",
   "modelo",
   "pattern",
@@ -646,6 +645,9 @@ function queryYesNoRelationRoles(query: string): QueryRelationRoles | null {
     ),
   ];
 
+  // Spanish asks with the verb first: "¿Exige Orion una revisión?".
+  if (subjectAnchors.length === 0 && objectAnchors.length > 1)
+    subjectAnchors.push(objectAnchors.shift()!);
   if (subjectAnchors.length === 0 || objectAnchors.length === 0) return null;
   return {
     predicates: [predicate],
@@ -721,7 +723,7 @@ function genericYesNoRelationRolesMatch(
   );
   // In an inverted question, do/does precedes the subject; it is not
   // part of the asserted relation in the evidence clause.
-  if (queryTokens[0] === "do" || queryTokens[0] === "does") {
+  if (["do", comparedAs("does")].includes(queryTokens[0] ?? "")) {
     queryTokens.shift();
   }
   if (queryTokens.length < 3) return false;
@@ -982,6 +984,36 @@ function queryExplicitlyRequestsRule(query: string): boolean {
   );
 }
 
+/**
+ * The words that ask for something other than a yes or a no. In Spanish their
+ * written accent tells them from the conjunctions ("que", "como"); without it
+ * they ask where a clause begins, maybe behind a preposition ("¿En que
+ * país...?"). In English "what" always asks, and the others do behind a
+ * preposition too ("a gift from which company?") or at the end.
+ */
+const ASKING_WORD =
+  "(?:what|which|who|whom|whose|when|where|why|how|que|cual|cuales|quien|quienes|cuant[oa]s?|como|cuando|donde)";
+const PREPOSITION =
+  "(?:a|ante|con|contra|de|desde|durante|en|entre|hacia|hasta|para|por|segun|según|sin|sobre|tras)";
+const ENGLISH_PREPOSITION =
+  "(?:about|after|at|before|between|by|during|for|from|in|into|of|on|through|to|toward|towards|under|until|with)";
+const ASKS_FOR_MORE = new RegExp(
+  [
+    "(?<!\\p{L})(?:what|qué|cuáles|cuál|quiénes|quién|cuánt[oa]s?|cómo|cuándo|dónde|adónde)(?!\\p{L})",
+    `(?:^|[¿,;:])\\s*(?:${PREPOSITION}\\s+)?${ASKING_WORD}(?!\\p{L})`,
+    `(?<!\\p{L})${ENGLISH_PREPOSITION}\\s+(?:which|whom|whose|how)(?!\\p{L})`,
+    `(?<!\\p{L})${ASKING_WORD}\\s*\\?\\s*$`,
+  ].join("|"),
+  "iu",
+);
+
+/** Whether it asks something, and is not a few loose words. */
+export function asksSomething(query: string): boolean {
+  return (
+    isInterrogativeEvidence(query) || ASKS_FOR_MORE.test(query.normalize("NFC"))
+  );
+}
+
 export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (identifierLikeQuery(query)) return [];
   const normalized = normalizedMatchText(query);
@@ -1029,7 +1061,8 @@ export function queryAnswerCues(query: string): PassageAnswerCue[] {
   if (
     cues.size === 0 &&
     query.trim().endsWith("?") &&
-    !QUESTION_SHAPE_TOKENS.has(tokens[0] ?? "")
+    !QUESTION_SHAPE_TOKENS.has(tokens[0] ?? "") &&
+    !ASKS_FOR_MORE.test(query.normalize("NFC"))
   ) {
     cues.add("YES_NO");
   }
@@ -1217,12 +1250,12 @@ function passageWindows(passage: string, title?: string): PassageWindow[] {
   });
 }
 
-const CUE_TOKENS_THAT_REMAIN_PREDICATE_ANCHORS = new Set([
+const CUE_TOKENS_THAT_REMAIN_PREDICATE_ANCHORS = withRoots([
   "duplicate",
   "repeat",
 ]);
 
-const PREDICATE_GRAMMAR_TOKENS = new Set([
+const PREDICATE_GRAMMAR_TOKENS = withRoots([
   "using",
   "use",
   "or",
@@ -1276,42 +1309,23 @@ export function quantityMeasureScopeMatches(
   query: string,
   scope: string,
 ): boolean {
-  const normalizedQuery = normalizedMatchText(query);
-  const normalizedWindow = normalizedMatchText(scope);
-  const asksMonthly = /\b(month|monthly|per month|mensual|por mes|mes)\b/u.test(
-    normalizedQuery,
-  );
-  return (
-    !asksMonthly ||
-    /\b(month|monthly|per month|mensual|por mes|mes)\b/u.test(normalizedWindow)
-  );
+  return samePeriod(query, scope);
 }
 
+/** Whether the window has a figure of what the question asks: `quantities`. */
 export function quantitativeEvidenceMatches(
   window: string,
   query: string,
   scope: string = window,
 ): boolean {
-  // Emphasis, brackets and currency may stand before the number and its unit
-  // may be written against it; an identifier or an ordinal is not a quantity.
-  const hasNumber =
-    /(?:^|[\s*(["'«“‘|~≈<>=±])(?:(?:[A-Z]{1,3})?[$€£]\s*|S\/\s*)?\d+(?:[.,]\d+)*(?!\d|(?:st|nd|rd|th)\b|[ºª])/u.test(
-      window,
-    );
-  return hasNumber && quantityMeasureScopeMatches(query, scope);
+  return hasAskedQuantity(query, window, scope);
 }
 
 export function dateYearEvidenceMatches(
   window: string,
   query: string,
 ): boolean {
-  const normalizedQuery = normalizedMatchText(query);
-  const asksYear = /\b(year|ano)\b/u.test(normalizedQuery);
-  if (asksYear) return /\b(?:19|20)\d{2}\b/u.test(window);
-  return (
-    /\b(?:19|20)\d{2}\b/u.test(window) ||
-    /\b\d{1,2}[\/-]\d{1,2}[\/-](?:\d{2}|\d{4})\b/u.test(window)
-  );
+  return hasAskedDate(query, window);
 }
 
 export function explicitYearValues(value: string): string[] {
@@ -1663,7 +1677,7 @@ function boundedPredicateSupport(
     const enoughAnchors =
       anchors.length === 0 ||
       (overlap.length >= requiredAnchorOverlap &&
-        (anchorCoverage >= 0.4 || boundedDefinitionRelation));
+        (anchorCoverage >= LEAST_ANCHORS || boundedDefinitionRelation));
     const supported = answer.allMatched && enoughAnchors;
     if (
       supported ||
@@ -1850,18 +1864,25 @@ export function verifyDeterministicPassageSupport(
     boundedSupport.supported &&
     boundedSupport.semanticAnchorOverlap.length > 0;
 
-  // A yes/no answer must still be about every explicitly named acronym.
+  // A yes/no answer must still be about everything the question names: an
+  // acronym, or a word with a capital inside the sentence.
   // The bounded evidence or its title may identify an entity; neighboring
   // document sections cannot supply an absent entity.
-  const queryAcronyms = requiredAnswerCues.includes("YES_NO")
-    ? (query.match(/\b[A-Z][A-Z0-9]{1,}\b/gu) ?? [])
+  const queryNames = requiredAnswerCues.includes("YES_NO")
+    ? [
+        ...(query.match(/\b[A-Z][A-Z0-9]{1,}\b/gu) ?? []),
+        ...(query === query.toLocaleUpperCase("en-US")
+          ? []
+          : (query.match(/(?<=[\p{L}\p{N},]\s)\p{Lu}\p{Ll}[\p{L}\p{N}]*/gu) ??
+            [])),
+      ].flatMap(normalizedAnswerabilityTokens)
     : [];
   const evidenceScopeTokens = new Set(
     normalizedAnswerabilityTokens(
       `${hit.title?.trim() || hit.document.title?.trim() || ""} ${passage}`,
     ),
   );
-  const explicitAcronymsMatched = queryAcronyms.every((token) =>
+  const namesMatched = queryNames.every((token) =>
     evidenceScopeTokens.has(token.toLocaleLowerCase("en-US")),
   );
   const yesNoRelationEligible =
@@ -1870,14 +1891,19 @@ export function verifyDeterministicPassageSupport(
       claimRelationSupport) &&
     claimRelationDiagnostics?.explicitlyInverseOnly !== true &&
     claimRelationDiagnostics?.unassertedCrossClauseRelation !== true;
+  const figuresMatched = hasFiguresOf(
+    query,
+    `${hit.title?.trim() || hit.document.title?.trim() || ""} ${passage}`,
+  );
+  const hasWords = [...passageTokens].some(
+    (token) => !ANSWERABILITY_STOPWORDS.has(token),
+  );
   let reason: PassageSupportReason;
   // Reference markup may leave punctuation behind. Titles can scope real
   // assertions, but cannot turn a bare period or list marker into evidence.
-  if (
-    ![...passageTokens].some((token) => !ANSWERABILITY_STOPWORDS.has(token))
-  ) {
+  if (!hasWords) {
     reason = "NO_CONCRETE_PASSAGE";
-  } else if (!explicitYearsMatched) {
+  } else if (!explicitYearsMatched || !figuresMatched) {
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
   } else if (!explicitFullCalendarDateBindingsMatch(query, passage)) {
     // A requested full day cannot inherit a different day in the same year.
@@ -1901,7 +1927,7 @@ export function verifyDeterministicPassageSupport(
     requiredAnswerCues.length > matchedAnswerCues.length
   ) {
     reason = "ANSWER_CUE_MISMATCH";
-  } else if (!explicitAcronymsMatched || !yesNoRelationEligible) {
+  } else if (!namesMatched || !yesNoRelationEligible) {
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
   } else if (strongTextSupport) {
     reason = "PASSAGE_TEXT_SUPPORT";
@@ -1919,6 +1945,21 @@ export function verifyDeterministicPassageSupport(
   } else {
     reason = "PASSAGE_SUPPORT_NOT_DEMONSTRATED";
   }
+
+  const exactFactsMatched =
+    hasWords &&
+    explicitYearsMatched &&
+    figuresMatched &&
+    explicitFullCalendarDateBindingsMatch(query, passage) &&
+    explicitSourceEntityIdentifiersMatch(query, passage) &&
+    exactEntityPredicateClauseMatched &&
+    compactHeaderSelectorsMatched &&
+    tableSupportEligible &&
+    !requiredAnswerCues.includes("YES_NO") &&
+    (!requiredAnswerCues.includes("QUANTITY") ||
+      quantitativeEvidenceMatches(passage, query)) &&
+    (!requiredAnswerCues.includes("DATE_YEAR") ||
+      dateYearEvidenceMatches(passage, query));
 
   return {
     supported:
@@ -1944,5 +1985,6 @@ export function verifyDeterministicPassageSupport(
     claimRelationDiagnostics,
     boundedAnchorCoverage: boundedSupport.anchorCoverage,
     boundedRelationRoleMatched: boundedSupport.relationRoleMatched,
+    exactFactsMatched,
   };
 }

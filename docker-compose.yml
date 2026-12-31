@@ -28,7 +28,10 @@ services:
       - akp_minio:/data
 
   extractor:
-    build: ./apps/extractor
+    build:
+      context: ./apps/extractor
+      args:
+        AKP_EXTRACTOR_EXTRAS: ${AKP_EXTRACTOR_EXTRAS-visual}
     environment:
       AKP_RAW_ENDPOINT: http://minio:9000
       AKP_EXTRACTOR_TOKEN: ${AKP_EXTRACTOR_TOKEN:-local-extractor-development-token}
@@ -37,6 +40,15 @@ services:
       AKP_VISION_MODE: ${AKP_VISION_MODE:-remote}
       AKP_VISION_MODEL: ${AKP_VISION_MODEL:-}
       AKP_VISION_API_KEY: ${AKP_VISION_API_KEY:-}
+      # Finds pages by what they show; empty leaves the capability off.
+      AKP_VISUAL_PROVIDER: ${AKP_VISUAL_PROVIDER-siglip}
+      AKP_VISUAL_MODEL: ${AKP_VISUAL_MODEL:-google/siglip2-base-patch16-224}
+      AKP_VISUAL_MODEL_REVISION: ${AKP_VISUAL_MODEL_REVISION:-}
+      AKP_OCR_ENGINE: ${AKP_OCR_ENGINE:-}
+      AKP_OCR_WORKERS: ${AKP_OCR_WORKERS:-}
+      AKP_MODEL_THREADS: ${AKP_MODEL_THREADS:-}
+    volumes:
+      - akp_extractor_models:/var/lib/akp/models
     ports:
       - "127.0.0.1:${AKP_EXTRACTOR_PORT:-8090}:8090"
 
@@ -54,3 +66,4 @@ services:
 volumes:
   akp_postgres:
   akp_minio:
+  akp_extractor_models:

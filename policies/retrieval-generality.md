@@ -21,19 +21,36 @@ AKP retrieval must work across vaults and domains. A failing question is an eval
 
 ## Static gate and existing code
 
-`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, and `packages/retrieval/src/assertion-recall.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
+`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, `packages/retrieval/src/assertion-recall.ts`, `packages/retrieval/src/query-alpha.ts`, `packages/retrieval/src/words.ts`, `packages/retrieval/src/query-words.ts`, `packages/retrieval/src/quantities.ts` and `packages/retrieval/src/lexicon.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
 
 The current baseline also includes a document type (`decision-rule`) and a generic uppercase-acronym pattern. These describe repository structure and explicit entity identity, not a vault concept or an answer synonym. Neither permits a thematic catalog entry to become evidence for a yes/no relationship by itself.
 
-### Narrower word stems and quantity grammar
+### Words by their root, and figures by what they measure
 
-Nine baseline entries of the support verifier were replaced one for one, and none was added. Eight are existing concept stems that also matched unrelated words that start alike ("message" as a month, "another" as a year, "imported" as a cost); each replacement accepts a strict subset of its former words. The ninth is the format of a quantity, which now reads one in bold, in brackets, after a currency code or next to its unit, whatever it counts. `packages/retrieval/test/support-verifier.test.ts` covers accepted and rejected examples in English and Spanish. It is a regression test, not a measure of precision over a held-out set.
+The support verifier no longer has a table of concepts written by hand: 34 lists of stems and their names left the baseline with it. Such a list confuses words that start alike ("message" was a month, "imported" a cost), and each case that is narrowed leaves the next one waiting. Words are now compared by the root that the Snowball stemmer of their language gives (`packages/retrieval/src/words.ts`), and what a figure measures comes from the unit, currency and month names of CLDR through `Intl` (`packages/retrieval/src/quantities.ts`). ADR 0011 has the comparison.
+
+What is left by hand is grammar and not subject matter: how a quantity is asked for in English and Spanish ("how many", "cuánto cuesta"), the numbers written in words, and the auxiliaries of a question. Those modules, the reading of a question (`query-words.ts`) and the dictionaries (`lexicon.ts`) are watched by the static gate like the rest.
+
+The nine entries added to the verifier's baseline are not new words. They are the whole forms of relations it already knew by a stem ("defin" is now "definir").
+
+**How a question asks, reviewed on its own.** The verifier took for a yes or no every question that did not begin with its asking word: one in six in Spanish ("¿En qué país...?", "¿De quién...?") and one in fourteen in English ("a gift from which company?"). Those are never confirmed by what the passage says. The asking words and the prepositions that go before them, both closed classes of the two languages, now tell them apart, by the written accent in Spanish and by where they stand otherwise. No noun, topic or phrase of a question is in those lists. On 1,190 questions of two public sets and as many passages that do not answer, half of them (by article) kept apart:
+
+| Kept apart | Confirms the right one, before / now | Confirms the most alike of the others, before / now |
+| ---------- | ------------------------------------ | --------------------------------------------------- |
+| English    | 58.6% / 67.2%                        | 8.1% / 9.2%                                         |
+| Spanish    | 49.4% / 58.9%                        | 4.5% / 6.0%                                         |
+
+The other entries of `quantities.ts` are the words after which the thing counted ends ("how many miles _of_..."), thousands written with a space, and a year followed by a comma, which was not seen as a year.
 
 ### Structural table grammar
 
 The baseline may include format-level literals required to interpret a versioned structural unit when the admission rule is independent of corpus nouns. GFM table support uses the `TABLE` unit type plus generic condition/situation and decision header roles only to bind cells from the same parsed row. Conditional support is restricted to eligible claim/rule/decision-rule documents, with one unambiguous condition column and one decision column. A decision-count heading or an interrogative decision cell is not a directive. A table role never establishes support by itself: the queried answer anchors must occur in the decision cell, the condition and decision must come from the same exact row, and a title cannot supply missing relation anchors.
 
 This structural exception is covered by answerable and adversarial table cases across unrelated domains and languages. Metric tables remain non-supporting. It does not authorize adding query paraphrases, domain nouns, or answer synonyms to the baseline; those remain subject to query-conditioned verification and held-out calibration.
+
+### Telling two languages apart
+
+`lexicon.ts` names its two dictionaries by their codes (`es`, `en`) and reads only words made of letters. A language is told by the share of the words that one dictionary has and the other has not; no word of either is written by hand, and no topic is. [ADR 0011](../docs/adr/0011-words-roots-and-slips-in-search.md) (point 15) has the reasons, and [the measures](../docs/quality.md#asking-in-another-language-than-the-documents) are of 137 public questions in both languages and of a private shelf of books on another subject.
 
 ### Assertion punctuation grammar
 

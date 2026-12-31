@@ -94,6 +94,7 @@ describe("one knowledge-unit writer", () => {
              and u.corpus_revision=m.lexical_revision
             join knowledge_documents d on d.id=u.document_id
             left join knowledge_units p on p.id=u.parent_unit_id
+             and p.corpus_revision=u.corpus_revision
            where m.space_id=$1 and m.vault_id=$2
            order by d.path,u.unit_key
           `,

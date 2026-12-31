@@ -19,6 +19,16 @@ export interface LexicalCandidateRow {
   document_revision: string;
   score: number;
   match_reason: string;
+  /**
+   * The share of the question that a passage has, from 0 to 1, each word
+   * counted by how much it says where it is searched. Only BM25 gives it.
+   */
+  covered?: number;
+}
+
+/** A word of a question in all the forms it is looked for. */
+export interface SearchTerm {
+  forms: readonly string[];
 }
 
 /**
@@ -110,25 +120,25 @@ export async function searchExactKnowledgeDocuments(
   return result.rows;
 }
 
+/** The tsquery text that asks for every term, each in any of its forms. */
+const everyTerm = (terms: readonly SearchTerm[]): string =>
+  terms
+    .map(
+      ({ forms }) =>
+        `(${forms.map((form) => `'${form.replaceAll("'", "''")}'`).join(" | ")})`,
+    )
+    .join(" & ");
+
 /**
- * Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units.
- * Question words are OR-ed, so a unit needs only some of them. Alphabetic
- * words longer than five characters match by their five-character prefix,
- * a language-neutral stand-in for stemming (aprobó/aprobado, deploy/
- * deployment). Document frequency, unit count and average length come from
- * the same authorized scope, so ranking never depends on unauthorized text.
- * A term found in more than half of the scoped units still scores, but
- * does not select candidates: its weight is at most ln 2, while unpacking
- * every unit it matches makes the query grow with the corpus. With no
- * selective term, every term selects, as before. Unit lengths come from a
- * stored column and document frequency and selection from the GIN index,
- * so only the selected units' vectors are read.
+ * The current passages a scope may read, as `unit_id`, `unit_type`,
+ * `document_id`, `document_revision`, `structural_order` and `unit_length`.
+ * The numbers are those
+ * of the parameters with the raw-source grants and the document paths.
  */
-export async function searchBm25KnowledgeUnits(
-  db: Postgres,
+export function scopedUnitsSql(
   scope: KnowledgeRetrievalScope,
-  input: { query: string; limit: number },
-): Promise<LexicalCandidateRow[]> {
+  parameters: { raw: number; documents: number },
+): string {
   const {
     vaultFilter,
     lifecycleClause,
@@ -137,25 +147,10 @@ export async function searchBm25KnowledgeUnits(
     modeClause,
     rawAuthorizationClause,
   } = knowledgeRetrievalScopeSql(scope);
-  const query = input.query;
-  const result = await db.pool.query<LexicalCandidateRow>(
-    `
-      with query_lexemes as (
-        select distinct
-               case when length(lexeme)>5 and lexeme !~ '[[:digit:]]'
-                    then left(lexeme,5) else lexeme end term,
-               length(lexeme)>5 and lexeme !~ '[[:digit:]]' prefix
-          from unnest(akp_search_vector(
-                 regexp_replace($2, '[^[:alnum:]]+', ' ', 'g')))
-      ), query_terms as (
-        select term,prefix,
-               to_tsquery('simple', quote_literal(term) ||
-                          case when prefix then ':*' else '' end) tsq
-          from query_lexemes
-      ), scoped_units as (
+  return `
         select u.id unit_id,u.unit_type,u.document_id,
                d.current_revision document_revision,
-               u.lexical_bm25_length unit_length
+               u.structural_order,u.lexical_bm25_length unit_length
           from knowledge_documents d
           join vault_index_revisions i
             on i.space_id=d.space_id and i.vault_id=d.vault_id
@@ -168,73 +163,167 @@ export async function searchBm25KnowledgeUnits(
            and d.lifecycle ${lifecycleClause}
            and ${trustClause("d.")}
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
-           ${documentScopeClause("d.", 5)}
+           ${documentScopeClause("d.", parameters.documents)}
            ${modeClause("d.")}
-           ${rawAuthorizationClause("d.", 4)}
+           ${rawAuthorizationClause("d.", parameters.raw)}
            and u.lifecycle ${lifecycleClause}
-           and ${trustClause("u.")}
+           and ${trustClause("u.")}`;
+}
+
+/**
+ * The current documents a scope may read, as `d`; more conditions can follow.
+ * The numbers are those of `scopedUnitsSql`.
+ */
+export function scopedDocumentsSql(
+  scope: KnowledgeRetrievalScope,
+  parameters: { raw: number; documents: number },
+): string {
+  const {
+    vaultFilter,
+    lifecycleClause,
+    trustClause,
+    documentScopeClause,
+    modeClause,
+    rawAuthorizationClause,
+  } = knowledgeRetrievalScopeSql(scope);
+  return `
+        select d.id
+          from knowledge_documents d
+         where d.space_id=$1
+           ${vaultFilter("d.")}
+           and d.lifecycle ${lifecycleClause}
+           and ${trustClause("d.")}
+           and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           ${documentScopeClause("d.", parameters.documents)}
+           ${modeClause("d.")}
+           ${rawAuthorizationClause("d.", parameters.raw)}`;
+}
+
+/**
+ * Okapi BM25 (k1=1.2, b=0.75) over authorized, current knowledge units. The
+ * question comes as terms, each one with the forms of a word the documents
+ * have (contrato, contratos), which count as one word: `queryTerms`. Terms
+ * are OR-ed, so a unit needs only some of them. Document frequency, unit
+ * count and average length come from the same authorized scope, so ranking
+ * never depends on unauthorized text.
+ * A term found in more than half of the scoped units still scores, but
+ * does not select candidates: its weight is at most ln 2, while unpacking
+ * every unit it matches makes the query grow with the corpus. With no
+ * selective term, every term selects, as before. Unit lengths come from a
+ * stored column and document frequency and selection from the GIN index,
+ * so only the selected units' vectors are unpacked, and of them only those
+ * that can still be among the first: with the terms a unit has, its score is
+ * at least that of having each of them once and less than 2.2 times their
+ * weight. The rows are the same as without that.
+ */
+export async function searchBm25KnowledgeUnits(
+  db: Postgres,
+  scope: KnowledgeRetrievalScope,
+  input: { terms: readonly SearchTerm[]; limit: number },
+): Promise<LexicalCandidateRow[]> {
+  if (!input.terms.length) return [];
+  const { vaultFilter } = knowledgeRetrievalScopeSql(scope);
+  const result = await db.pool.query<LexicalCandidateRow>(
+    `
+      with query_forms as (
+        select distinct entry.ordinal::integer term,form
+          from jsonb_array_elements($2::jsonb) with ordinality entry(forms,ordinal)
+          cross join lateral jsonb_array_elements_text(entry.forms) form
+      ), query_terms as (
+        select term,
+               to_tsquery('simple', string_agg(quote_literal(form), ' | ')) tsq
+          from query_forms
+         group by term
+      ), scoped_units as (
+        ${scopedUnitsSql(scope, { raw: 4, documents: 5 })}
       ), corpus as (
         select count(*)::float8 n,
                greatest(avg(unit_length),1)::float8 average_length
           from scoped_units
-      ), document_frequency as (
-        select t.term,
-               (select count(*)
-                  from knowledge_units u
-                  join scoped_units s on s.unit_id=u.id
-                 where u.lexical_bm25_vector @@ t.tsq)::float8 df
+      ), matches as materialized (
+        -- Found by the index before the scope is looked at: the planner takes
+        -- the scope for one row, and would read it again for each term.
+        select t.term,u.id unit_id
           from query_terms t
+          join knowledge_units u on u.lexical_bm25_vector @@ t.tsq
+         where u.space_id=$1 ${vaultFilter("u.")}
+      ), scoped_matches as materialized (
+        select m.term,s.*
+          from matches m
+          join scoped_units s on s.unit_id=m.unit_id
+      ), document_frequency as (
+        select term,count(*)::float8 df from scoped_matches group by term
       ), selective_terms as (
         select f.term
           from document_frequency f cross join corpus c
-         where f.df > 0 and f.df <= c.n * 0.5
-      ), query_tsquery as (
-        select to_tsquery('simple', string_agg(
-                 quote_literal(t.term) || case when t.prefix then ':*' else '' end,
-                 ' | ')) terms
+         where f.df <= c.n * 0.5
+      ), weights as materialized (
+        select f.term,ln(1+(c.n-f.df+0.5)/(f.df+0.5)) weight
+          from document_frequency f cross join corpus c
+      ), asked as (
+        -- With the words that no passage has: they are asked for too.
+        select sum(ln(1+(c.n-coalesce(f.df,0)+0.5)/(coalesce(f.df,0)+0.5)))
+                 weight
           from query_terms t
-         where not exists (select 1 from selective_terms)
-            or t.term in (select term from selective_terms)
-        having count(*) > 0
-      ), matching as (
-        select s.unit_id,s.unit_type,s.document_id,s.document_revision,
-               s.unit_length::float8 unit_length,u.lexical_bm25_vector v
-          from knowledge_units u
-          join scoped_units s on s.unit_id=u.id
-          cross join query_tsquery q
-         where u.lexical_bm25_vector @@ q.terms
+          left join document_frequency f using (term)
+          cross join corpus c
+      ), selected as materialized (
+        select m.unit_id,m.unit_type,m.document_id,m.document_revision,
+               m.structural_order,
+               1.2*(0.25 + 0.75*m.unit_length/c.average_length) damping,
+               sum(w.weight) weight
+          from scoped_matches m
+          join weights w using (term)
+          cross join corpus c
+         group by m.unit_id,m.unit_type,m.document_id,m.document_revision,
+                  m.structural_order,m.unit_length,c.average_length
+        having not exists (select 1 from selective_terms)
+            or bool_or(m.term in (select term from selective_terms))
+      ), reachable as (
+        select coalesce((
+          select s.weight * 2.2 / (1 + s.damping) from selected s
+           order by 1 desc offset $3::integer - 1 limit 1
+        ),0) score
+      ), matching as materialized (
+        select s.*,u.lexical_bm25_vector v
+          from selected s
+          join knowledge_units u on u.id=s.unit_id
+         where s.weight * 2.2 >= (select score from reachable) * 0.999999
       ), term_frequency as (
-        -- Each matched unit's columns travel with its term counts, so scoring
-        -- never joins the matched set back to itself: planner estimates for
-        -- these CTEs are poor, and a nested-loop self join grew quadratically.
+        -- Of each vector only the words asked for leave the function: a
+        -- passage has a hundred others, and they were joined and sorted too.
         select m.unit_id,m.document_id,m.unit_type,m.document_revision,
-               m.unit_length,t.term,
+               m.structural_order,m.damping,m.weight matched,t.term,
                sum(coalesce(array_length(entry.positions,1),1))::float8 tf
           from matching m
-          cross join lateral unnest(m.v) entry
-          join query_terms t
-            on case when t.prefix then starts_with(entry.lexeme,t.term)
-                    else entry.lexeme=t.term end
+          cross join lateral (
+            select each.lexeme,each.positions
+              from unnest(m.v) each
+             where each.lexeme=any(array(select form from query_forms))
+             offset 0
+          ) entry
+          join query_forms t on t.form=entry.lexeme
          group by m.unit_id,m.document_id,m.unit_type,m.document_revision,
-                  m.unit_length,t.term
-      ), scored as (
-        select f.unit_id,f.document_id,f.unit_type,f.document_revision,
-               sum(ln(1+(c.n-df.df+0.5)/(df.df+0.5)) * f.tf * 2.2 /
-                   (f.tf + 1.2*(0.25 + 0.75*f.unit_length/c.average_length))) score
-          from term_frequency f
-          join document_frequency df using (term)
-          cross join corpus c
-         group by f.unit_id,f.document_id,f.unit_type,f.document_revision
+                  m.structural_order,m.damping,m.weight,t.term
       )
-      select s.document_id id,s.unit_id,s.unit_type,s.document_revision,
-             s.score,'lexical:bm25-unit-terms' match_reason
-        from scored s
-       order by s.score desc,s.document_id,s.unit_id
+      select f.document_id id,f.unit_id,f.unit_type,f.document_revision,
+             -- Added in one order, so that equal passages have equal scores.
+             sum(w.weight * f.tf * 2.2 / (f.tf + f.damping)
+                 order by f.term) score,
+             'lexical:bm25-unit-terms' match_reason,
+             (f.matched / nullif(a.weight,0))::float8 covered
+        from term_frequency f
+        join weights w using (term)
+        cross join asked a
+       group by f.matched,a.weight,f.unit_id,f.document_id,f.unit_type,f.document_revision,
+                f.structural_order
+       -- Of equal passages of a document, the one that comes first in it.
+       order by score desc,f.document_id,f.structural_order,f.unit_id
        limit $3
       `,
     [
       scope.spaceId,
-      query,
+      JSON.stringify(input.terms.map(({ forms }) => forms)),
       input.limit,
       scope.rawAuthorizationJson,
       scope.documentScopeJson,
@@ -244,8 +333,9 @@ export async function searchBm25KnowledgeUnits(
 }
 
 /**
- * Weighted full-text ranking of documents and their best unit. With
- * `orTerms` the query is that tsquery instead of every query word; claims
+ * Weighted full-text ranking of documents and their best unit that have every
+ * term of the question, in any of its forms. With `orTerms` the query is that
+ * tsquery instead; claims
  * and rules only, unless `unitOnly` asks for up to `unitsPerDocument`
  * matching units of any document.
  */
@@ -254,6 +344,7 @@ export async function searchLexicalKnowledgeDocuments(
   scope: KnowledgeRetrievalScope,
   input: {
     query: string;
+    terms: readonly SearchTerm[];
     limit: number;
     orTerms: string | null;
     unitOnly: boolean;
@@ -284,14 +375,28 @@ export async function searchLexicalKnowledgeDocuments(
   const result = await db.pool.query<LexicalCandidateRow>(
     `
           with query as (
+            -- As it was typed, so that a hyphenated identifier or a version is
+            -- read as it was in the documents, or by its words in any form.
             select case when $6::text is null
                         then plainto_tsquery('simple', akp_search_text($2))
+                             || to_tsquery('simple', $9)
                         else to_tsquery('simple', akp_search_text($6))
                    end terms,
                    plainto_tsquery(
                      'simple',
                      akp_search_text(akp_lexical_symbol_text($2))
                    ) symbol_terms
+          ), matching_units as materialized (
+            -- Found once by the index. Looked for inside of each document, a
+            -- book had every one of its passages read and ranked.
+            select u.id,u.document_id,u.corpus_revision
+              from query
+              join knowledge_units u
+                on ${unitLexicalSearchVector("u")} @@ query.terms
+                or u.lexical_symbol_vector @@ query.symbol_terms
+             where u.space_id=$1 ${vaultFilter("u.")}
+               and u.lifecycle ${lifecycleClause}
+               and ${trustClause("u.")}
           ), eligible_documents as (
             select d.id,d.current_revision,d.lexical_external_id_vector,
                    d.lexical_alias_vector,d.lexical_title_vector,
@@ -316,19 +421,8 @@ export async function searchLexicalKnowledgeDocuments(
                and (
                  d.lexical_search_vector @@ query.terms
                  or d.lexical_symbol_vector @@ query.symbol_terms
-                 or exists (
-                   select 1
-                     from knowledge_units matching_unit
-                    where matching_unit.document_id=d.id
-                      and matching_unit.space_id=d.space_id
-                      and matching_unit.vault_id=d.vault_id
-                      and matching_unit.corpus_revision=i.lexical_revision
-                      and matching_unit.lifecycle ${lifecycleClause}
-                      and ${trustClause("matching_unit.")}
-                      and (
-                        ${unitLexicalSearchVector("matching_unit")} @@ query.terms
-                        or matching_unit.lexical_symbol_vector @@ query.symbol_terms
-                      )
+                 or (d.id,i.lexical_revision) in (
+                   select document_id,corpus_revision from matching_units
                  )
                )
           ), scored as (
@@ -390,12 +484,23 @@ export async function searchLexicalKnowledgeDocuments(
                        u.lexical_unit_vector @@ d.terms unit_match,
                        ${structuredRowContextMatchSql} context_match,
                        u.lexical_symbol_vector @@ d.symbol_terms symbol_match
-                  from knowledge_units u
-                 where u.document_id=d.id
-                   and u.corpus_revision=d.index_revision
-                   and u.lifecycle ${lifecycleClause}
-                   and ${trustClause("u.")}
-                   and (
+                  from (
+                    select m.id from matching_units m
+                     where m.document_id=d.id
+                       and m.corpus_revision=d.index_revision
+                    union
+                    -- Without a passage of its own, its first one.
+                    (select f.id from knowledge_units f
+                      where not $7::boolean
+                        and f.document_id=d.id
+                        and f.corpus_revision=d.index_revision
+                        and f.lifecycle ${lifecycleClause}
+                        and ${trustClause("f.")}
+                      order by f.container_only,f.structural_order,f.id
+                      limit 1)
+                  ) candidate
+                  join knowledge_units u on u.id=candidate.id
+                 where (
                      not $7::boolean
                      or ${unitLexicalSearchVector("u")} @@ d.terms
                    )
@@ -422,6 +527,7 @@ export async function searchLexicalKnowledgeDocuments(
       input.orTerms,
       input.unitOnly,
       input.unitsPerDocument,
+      everyTerm(input.terms),
     ],
   );
   return result.rows;

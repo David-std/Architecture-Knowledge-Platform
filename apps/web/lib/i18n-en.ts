@@ -1,11 +1,128 @@
 /** The texts of the console in English, by their Spanish. Checked by i18n.test.ts. */
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "Ahora solo lo hace quien pregunta desde su asistente. Para que valga también al buscar aquí, elige un modelo en «Traductor de preguntas».":
+    "For now only those who ask from their assistant get it. For searches made here too, choose a model in “Question translator”.",
+  "Esta base solo busca por palabras: no hay peso del significado que repartir.":
+    "This base searches by words only: there is no weight of meaning to share out.",
+  "Libro EPUB": "EPUB book",
+  "Páginas corregidas por un modelo": "Pages corrected by a model",
+  "Un modelo miró las páginas {0} y escribió lo que dicen, a continuación de lo que se había leído.":
+    "A model looked at pages {0} and wrote what they say, after what had been read.",
+  "Puede haber entendido mal un nombre o una cifra.":
+    "It may have misread a name or a figure.",
+  "1 documento aprobado se quedó sin esta tarea.":
+    "1 approved document went without this task.",
+  "{0} documentos aprobados se quedaron sin esta tarea.":
+    "{0} approved documents went without this task.",
+  "Pasárselos ahora": "Give them to it now",
+  "Mira las imágenes añadidas y las páginas escaneadas que se leyeron con dudas, no se pudieron leer o muestran algo más que texto. Escribe en la propuesta, junto a lo que ya había, qué dicen y qué muestran. Lo hace solo, antes de que alguien apruebe el documento.":
+    "Looks at the pictures that are added and at the scanned pages that were read with doubts, could not be read or show more than text. It writes in the proposal, beside what was there, what they say and show. It does so by itself, before anybody approves the document.",
+  "El modelo respondió bien a una pregunta de prueba.":
+    "The model answered a test question well.",
+  "El modelo respondió bien y leyó una imagen de prueba.":
+    "The model answered well and read a test picture.",
+  "El modelo responde, pero no en el formato que necesita AKP. Elige otro.":
+    "The model answers, but not in the format AKP needs. Choose another.",
+  "El servicio conoce el modelo, pero no pudo responder. Puede faltar saldo o estar ocupado.":
+    "The service knows the model, but it could not answer. It may be busy or out of credit.",
+  "El servicio no tiene un modelo con ese nombre. Cópialo tal como lo llama el servicio.":
+    "The service has no model with that name. Copy it as the service calls it.",
+  "Lo hará un asistente conectado cuando alguien le pida el trabajo pendiente de AKP.":
+    "A connected assistant will do it when somebody asks it for the pending work of AKP.",
+  "Elige antes un modelo para esa tarea.":
+    "Choose a model for that task first.",
+  "En marcha. Lo que el modelo añada llegará a Propuestas para que lo apruebes.":
+    "Under way. What the model adds will come to Proposals for you to approve.",
+  "No queda ningún documento por pasarle.":
+    "There is no document left to give it.",
+  "el servicio no reconoce la clave": "the service does not recognize the key",
+  "falta saldo en el servicio": "the service is out of credit",
+  "el servicio no permite usarlo con esa clave":
+    "the service does not allow it with that key",
+  "el servicio no tiene ese modelo": "the service does not have that model",
+  "el servicio rechaza más peticiones por ahora":
+    "the service takes no more requests for now",
+  "falta la clave": "the key is missing",
+  "el modelo instalado cambió": "the installed model changed",
+  "tardó demasiado": "it took too long",
+  "no se pudo contactar con el servicio": "the service could not be reached",
+  "respondió en un formato que no sirve":
+    "it answered in a format that is no use",
+  "El último lo hizo un asistente {0}.": "An assistant did the last one {0}.",
+  "Ningún asistente ha hecho ninguno todavía.":
+    "No assistant has done any yet.",
+  "Hay 1 trabajo esperando.": "There is 1 job waiting.",
+  "Hay {0} trabajos esperando.": "There are {0} jobs waiting.",
+  "Pídele a tu asistente que haga el trabajo pendiente de AKP.":
+    "Ask your assistant to do the pending work of AKP.",
+  "Nada pendiente.": "Nothing pending.",
+  "Todavía no ha tenido trabajo.": "It has had no work yet.",
+  "Falló {0}: {1}.": "It failed {0}: {1}.",
+  "el servicio no pudo responder": "the service could not answer",
+  "Trabajó bien {0}.": "It worked well {0}.",
+  "Páginas: {0}": "Pages: {0}",
+  "Elígelo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.":
+    "Choose it in Administration → Models → Image reader: this proposal completes itself.",
+  "Espera a que llegue: si la apruebas ahora, se publica sin eso.":
+    "Wait for it: if you approve now, it is published without that.",
+  "Compáralo con el original antes de decidir.":
+    "Compare it with the original before you decide.",
+  "Páginas sin comprobar": "Pages not checked",
+  "El lector dudó de algunas páginas, y no hay un modelo elegido para mirarlas.":
+    "The reader doubted some pages, and no model was chosen to look at them.",
+  "Las páginas dudosas no se enviaron al modelo: quien subió el documento puso límites que ese modelo no cumple.":
+    "The doubtful pages were not sent to the model: whoever added the document set limits that the model does not meet.",
+  "Páginas en revisión": "Pages being checked",
+  "Las páginas dudosas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.":
+    "The doubtful pages wait for an assistant: ask yours to do the pending work of AKP.",
+  "El modelo todavía está mirando las páginas dudosas.":
+    "The model is still looking at the doubtful pages.",
+  "El modelo no pudo con algunas páginas.":
+    "The model could not deal with some pages.",
+  "Dibujos por describir": "Drawings to describe",
+  "Dibujos descritos por un modelo": "Drawings described by a model",
+  "Un modelo miró los dibujos de las páginas {0} y escribió lo que muestran, a continuación de su texto.":
+    "A model looked at the drawings of pages {0} and wrote what they show, after their text.",
+  "Los dibujos de algunas páginas esperan a un asistente: pídele al tuyo que haga el trabajo pendiente de AKP.":
+    "The drawings of some pages wait for an assistant: ask yours to do the pending work of AKP.",
+  "El modelo todavía está describiendo los dibujos.":
+    "The model is still describing the drawings.",
+  "Hay {0} páginas dudosas más de las que se revisan en un documento.":
+    "There are {0} doubtful pages more than are checked in one document.",
+  "Sin relaciones": "No relations",
+  "El modelo que busca las relaciones del documento no respondió.":
+    "The model that finds the relations of the document did not answer.",
+  "Míralo en Administración → Modelos. Puedes aprobarla igual y pedirlas después allí.":
+    "Look at it in Administration → Models. You can approve it all the same and ask for them there later.",
+  "Relaciones en camino": "Relations on their way",
+  "Un asistente tiene pendiente buscar las relaciones del documento.":
+    "An assistant has yet to find the relations of the document.",
+  "Algunas páginas se leyeron con poca seguridad.":
+    "Some pages were read with little certainty.",
+  "Compáralas con el original, sobre todo nombres y cifras.":
+    "Compare them with the original, above all names and figures.",
+  "Hay páginas con un texto que no se pudo leer.":
+    "Some pages have writing that could not be read.",
   "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.":
     "Another proposal published changes to the same documents after this one was written. It was not published, and it is back with whoever proposed it.",
+  "Páginas leídas con dudas": "Pages read with doubts",
+  "Páginas con algo más": "Pages with something more",
+  "Algunas páginas muestran algo que no está en lo leído: un dibujo, una mancha o letras demasiado borrosas.":
+    "Some pages show something that is not in what was read: a drawing, a stain or letters that are too blurred.",
+  "Quien pregunte por eso no lo encontrará en el texto.":
+    "Whoever asks about it will not find it in the text.",
+  "Míralas en el original. Si falta algo escrito, corrígelo o añade una copia más nítida.":
+    "Look at them in the original. If something written is missing, correct it or add a sharper copy.",
+  "La página muestra algo que su texto no dice":
+    "The page shows something its text does not say",
+  "Páginas sin leer": "Pages not read",
   "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.":
     "Whoever proposed it has to redo it on the present version. You can also reject it.",
   "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.":
     "Another proposal is being published right now, and they are published one at a time. Nothing changed.",
+  "Se guardan como imagen y no se inventa lo que dicen. Se encuentran por su aspecto, si la búsqueda por imagen está encendida.":
+    "They are kept as images and nothing is invented about what they say. They are found by how they look, if search by image is on.",
+  "Son estas: {0}.": "They are these: {0}.",
   "Vuelve a intentarlo dentro de un momento.": "Try again in a moment.",
   "El archivo del que salió esta propuesta tiene una versión más nueva. No se ha publicado.":
     "The file this proposal came from has a newer version. It was not published.",
@@ -65,6 +182,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   ", visto el": ", seen on",
   "; la lectura de documentos sale del historial de procesamiento.":
     "; document reading comes from the processing history.",
+  "lector propio, página por página": "own reader, page by page",
   "¿Anular la invitación de {0}? El enlace dejará de servir.":
     "Cancel {0}'s invitation? The link will stop working.",
   "¿Dejar de procesar este documento?": "Stop processing this document?",
@@ -615,6 +733,13 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Buscando{0}…": "Searching{0}…",
   Buscar: "Search",
   "Buscar contexto de código": "Look for code context",
+  "También en la página": "Also on page",
+  "Se entendió: {0}": "Understood as: {0}",
+  "Buscar tal cual: {0}": "Search exactly: {0}",
+  "Resultados de": "Results for",
+  "Quizá quisiste decir": "Did you mean",
+  "Sugerencias de búsqueda": "Search suggestions",
+  Corregido: "Corrected",
   "Buscar en el historial": "Search the history",
   "Buscar entre sus relaciones": "Search its relations",
   "Buscar por título, código o ruta": "Search by title, code or path",
@@ -1378,8 +1503,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "El mínimo es {0}.": "The minimum is {0}.",
   "El modelo de embeddings nuevo no participa en esta prueba: antes hay que guardarlo y reindexar.":
     "The new embeddings model does not take part in this test: it must first be saved and reindexed.",
-  "El modelo está instalado y su huella coincide.":
-    "The model is installed and its fingerprint matches.",
   "El modelo instalado tiene otra huella. Revisa la huella o vuelve a descargar el modelo.":
     "The installed model has another fingerprint. Check the fingerprint or download the model again.",
   "El modelo Lector {0} ({1})": "The Reader model {0} ({1})",
@@ -1424,8 +1547,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "The validity record does not match its latest version",
   "El servicio no reconoce esa clave. Cópiala otra vez.":
     "The service does not recognise that key. Copy it again.",
-  "El servicio reconoce la clave. Todavía no se ha guardado.":
-    "The service knows the key. It has not been saved yet.",
   "El servidor no devolvió ninguna diferencia. No apruebes un cambio que no puedes leer.":
     "The server returned no difference. Do not approve a change you cannot read.",
   "El servidor no la aceptó. Comprueba los datos y el estado que muestra esta página antes de repetirla.":
@@ -1506,8 +1627,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Elige otra base o pide acceso a quien administra el equipo.":
     "Choose another base or ask whoever administers the team for access.",
   "Elige por dónde empezar": "Choose where to start",
-  "Elige quién describe las imágenes en Administración → Modelos y pulsa «Volver a leer» en la fuente.":
-    "Choose who describes pictures in Administration → Models and press “Read again” in the source.",
   "Elige un agente": "Choose an agent",
   "Elige un documento": "Choose a document",
   "Elige un documento o una fuente": "Choose a document or a source",
@@ -1759,8 +1878,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Espacios: "Spaces",
   Español: "Spanish",
   espera: "awaits",
-  "Espera a que llegue: si la apruebas ahora, se publica sin ella.":
-    "Wait for it: if you approve now, it is published without it.",
   "Espera a que su autor la corrija.": "Waiting for its author to correct it.",
   "Espera a tu asistente": "Waiting for your assistant",
   "Espera aprobación": "Awaiting approval",
@@ -2012,8 +2129,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "There is unchanged text that is not shown",
   "Hay un camino que pasa por {0} elementos.":
     "There is a path that goes through {0} items.",
-  "Hay una clave guardada para este servicio.":
-    "There is a key saved for this service.",
   "Hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.":
     "There is a proposal ready. It is not stuck: it waits for someone to approve or reject it.",
   "Hay valores no válidos: revisa los campos marcados.":
@@ -2303,10 +2418,9 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   lee: "reads",
   "Lee cada documento nuevo o modificado y marca el texto que intenta dar órdenes a los agentes que lo lean (ignorar reglas, aprobar o publicar por sí mismo, pedir secretos). Solo marca: nunca borra ni cambia el documento.":
     "Reads each new or changed document and flags text that tries to give orders to the agents that read it (ignore rules, approve or publish by themselves, ask for secrets). It only flags: it never deletes or changes the document.",
-  "Lee el original antes de decidir.": "Read the original before deciding.",
   "lee escaneados": "reads scans",
-  "Lee los pasajes recuperados y decide cuáles responden la pregunta citando el texto exacto. Solo se usa donde el servidor tiene activada la comprobación con Lector; un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.":
-    "Reads the retrieved passages and decides which answer the question, quoting the exact text. It is used only where the server has the Reader check switched on; an external model never reads passages from sources that only allow local processing.",
+  "Lee los primeros pasajes encontrados y da por confirmados solo los que responden la pregunta, citando el texto exacto. Sin modelo lo decide una regla fija. Cada búsqueda y cada respuesta lo esperan: con un modelo lento tardan más. Un modelo externo nunca lee pasajes de fuentes que solo permiten procesamiento local.":
+    "Reads the first passages found and confirms only those that answer the question, quoting the exact text. Without a model a fixed rule decides. Every search and every answer wait for it: a slow model makes them take longer. An external model never reads passages from sources that only allow local processing.",
   "Léelas en el texto y solicita que se quiten las equivocadas.":
     "Read them in the text and ask for the wrong ones to be removed.",
   "Leer conocimiento": "Read knowledge",
@@ -2329,8 +2443,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "Reading {0} and writing the answer… {1} s",
   "Leyendo el documento": "Reading the document",
   "Leyendo por primera vez": "Reading for the first time",
-  "Leyó {0} con la pregunta delante: movió {1} de sitio y retiró {2} confirmaciones.":
-    "It read {0} with the question in hand: moved {1} and took back {2} confirmations.",
+  "Leyó {0} con la pregunta delante: movió {1} de sitio, retiró {2} confirmaciones y confirmó {3} más.":
+    "It read {0} with the question at hand: it moved {1}, took back {2} confirmations and confirmed {3} more.",
   "Leyó hasta {0} pasajes y confirmó los que contienen la respuesta. Los que no leyó quedan sin confirmar.":
     "It read up to {0} passages and confirmed those that contain the answer. Those it did not read stay unconfirmed.",
   Liberado: "Released",
@@ -2523,8 +2637,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   miércoles: "Wednesday",
   minuto: "minute",
   minutos: "minutes",
-  "Mira cada imagen añadida y escribe en su propuesta qué muestra: los elementos de un diagrama y qué une cada flecha, el texto de una foto o los datos de un gráfico.":
-    "It looks at each picture added and writes in its proposal what it shows: the parts of a diagram and what each arrow joins, the text of a photo or the data of a chart.",
   "Mira el fragmento y comprueba que forma parte de lo que explica.":
     "Look at the fragment and check that it belongs to what is explained.",
   "Mis agentes": "My agents",
@@ -2977,10 +3089,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   Pasos: "Steps",
   "Pasos para publicar": "Steps to publish",
   Pausar: "Pause",
-  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML":
-    "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, text, CSV and HTML",
-  "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML":
-    "PDF, Word, PowerPoint, Excel, images (PNG, JPEG, WebP, TIFF), Markdown, text, CSV and HTML",
+  "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML":
+    "PDF, Word, PowerPoint, Excel, EPUB, images (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, text, CSV and HTML",
+  "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML":
+    "PDF, Word, PowerPoint, Excel, EPUB, images (PNG, JPEG, WebP, TIFF), Markdown, text, CSV and HTML",
   "Pedida hace": "Time since request",
   "Pedida por una persona": "Requested by a person",
   "Pedido. Si la política lo exige, espera aprobación aquí abajo.":
@@ -4118,6 +4230,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Tus asistentes conectados": "Your connected assistants",
   type: "type",
   Ubicación: "Location",
+  "Ábrelas en el original. Si importan, añade una copia más nítida de ellas.":
+    "Open them in the original. If they matter, add a sharper copy of them.",
   "Última actividad": "Last activity",
   "Última comprobación el": "Last check on",
   "Última copia:": "Last copy:",
@@ -4184,8 +4298,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "A local model compares each candidate with the question. It only changes the order: it does not find new passages.",
   "Un modelo miró la imagen y escribió su descripción.":
     "A model looked at the picture and wrote its description.",
-  "Un modelo pequeño los lee con la pregunta, los ordena y duda de los que no responden.":
-    "A small model reads them with the question, orders them and doubts those that do not answer.",
+  "Un modelo pequeño los lee con la pregunta, los ordena, confirma los que responden y duda de los que no.":
+    "A small model reads them with the question, orders them, confirms the ones that answer and doubts the ones that do not.",
   "Un momento…": "One moment…",
   "Un nombre o una cifra mal leídos se citarían como ciertos.":
     "A misread name or figure would be cited as true.",

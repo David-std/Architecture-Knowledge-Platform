@@ -1526,26 +1526,32 @@ strong {
 .list-field-add {
   position: relative;
 }
-.list-field .known-list {
+.list-field .known-list,
+.search-box .known-list {
   position: absolute;
   z-index: 30;
   top: calc(100% + 6px);
   right: 0;
   left: 0;
   gap: 0;
+  margin: 0;
   padding: 6px;
+  list-style: none;
   border: 1px solid var(--border-hover);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
-.list-field .known-list li {
+.list-field .known-list li,
+.search-box .known-list li {
   padding: 8px 10px;
   background: transparent;
   cursor: pointer;
 }
 .list-field .known-list li:hover,
-.list-field .known-list li[aria-selected="true"] {
+.list-field .known-list li[aria-selected="true"],
+.search-box .known-list li:hover,
+.search-box .known-list li[aria-selected="true"] {
   background: var(--fill);
 }
 .known-list small {

@@ -13,6 +13,8 @@ import {
   insertReceivedIngestJob,
   listIngestJobEvents,
   listIngestJobs,
+  loadModelRoleRows,
+  sourcesWithoutModelWork,
   readIngestJob,
   retryIngestJob,
   vaultGovernancePolicyRules,
@@ -239,6 +241,31 @@ async function refuseIngestTarget(
     });
   }
   return null;
+}
+
+/** The documents one request gives to a model; another one goes on. */
+const READ_AGAIN_AT_ONCE = 200;
+
+/** Asks for another reading of a source, as it was asked for last. */
+async function enqueueReadAgain(
+  db: Postgres,
+  request: FastifyRequest,
+  last: { payload: Record<string, unknown>; source_uri: string },
+): Promise<string> {
+  const {
+    upload,
+    readAgain: _again,
+    readAgainFor: _for,
+    idempotencyKey: _key,
+    ...asked
+  } = last.payload;
+  return enqueueIngestJob(
+    db,
+    request,
+    IngestRequest.parse(asked),
+    last.source_uri,
+    { ...(upload ? { upload } : {}), readAgain: true },
+  );
 }
 
 /**
@@ -607,19 +634,7 @@ export function registerIngestRoutes(
               ? "SOURCE_BEING_READ"
               : "SOURCE_PROPOSAL_WAITING",
         });
-      const {
-        upload,
-        readAgain: _again,
-        idempotencyKey: _key,
-        ...asked
-      } = last.payload;
-      const jobId = await enqueueIngestJob(
-        db,
-        request,
-        IngestRequest.parse(asked),
-        last.source_uri,
-        { ...(upload ? { upload } : {}), readAgain: true },
-      );
+      const jobId = await enqueueReadAgain(db, request, last);
       await audit(
         db,
         request,
@@ -630,6 +645,59 @@ export function registerIngestRoutes(
         last.space_id,
       );
       return reply.code(202).send({ jobId, state: "RECEIVED" });
+    },
+  );
+
+  // A model chosen today did nothing for the documents of yesterday. They are
+  // read again for it when somebody asks, because it may be paid for.
+  app.post<{ Params: { spaceId: string; role: string } }>(
+    "/v1/spaces/:spaceId/model-roles/:role/read-again",
+    { preHandler: requirePermission("admin") },
+    async (request, reply) => {
+      const { spaceId, role } = request.params;
+      const spaceIds = unrestrictedSpaceIdsForPermission(
+        actorOf(request),
+        "admin",
+      );
+      if (!spaceIds.includes(spaceId))
+        return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
+      if (!["IMAGE_READER", "RELATION_EXTRACTOR"].includes(role))
+        return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
+      if (!(await loadModelRoleRows(db, spaceId)).some((r) => r.role === role))
+        return reply.code(409).send({ code: "MODEL_ROLE_WITHOUT_MODEL" });
+      let asked = 0;
+      let refused: { status: number; body: unknown } | null = null;
+      for (const { sourceId, vaultId } of await sourcesWithoutModelWork(db, {
+        spaceId,
+        role,
+        limit: READ_AGAIN_AT_ONCE,
+      })) {
+        const last = await readLastIngestJobOfSource(db, {
+          sourceId,
+          spaceIds: [spaceId],
+          vaultIds: [vaultId],
+        });
+        if (!last || last.standing) continue;
+        const no = await refuseIngestTarget(db, request, { spaceId, vaultId });
+        if (no) {
+          refused = no;
+          continue;
+        }
+        await enqueueReadAgain(db, request, last);
+        asked += 1;
+      }
+      if (!asked && refused)
+        return reply.code(refused.status).send(refused.body);
+      await audit(
+        db,
+        request,
+        "space.model_role.read_again",
+        "space",
+        spaceId,
+        { role, asked },
+        spaceId,
+      );
+      return reply.code(202).send({ asked });
     },
   );
 }

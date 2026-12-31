@@ -28,6 +28,7 @@ import {
   Postgres,
   documentModelBoundaries,
   spaceModelResidency,
+  watchedModelCall,
   withStoredCredentials,
   claimContextFabricNode,
   resolveContextFabricIdentity,
@@ -46,6 +47,7 @@ import {
   LayeredEvidenceAdmissionPipeline,
   LocalMultilingualQaEvidenceVerifier,
   LocalPassageReader,
+  LocalQueryTranslator,
   type PassageReader,
   LocalBgeCrossEncoderReranker,
   type BoundedCrossEncoderPort,
@@ -57,8 +59,10 @@ import {
   type QueryConditionedEvidenceVerifierMode,
   type QueryTransformerPort,
   type Tokenizer,
+  loadLexicon,
 } from "@akp/retrieval";
 import { registerSearchRoutes } from "./routes/search.js";
+import { registerSearchSuggestionRoutes } from "./routes/search-suggestions.js";
 import { registerContextRoutes } from "./routes/context.js";
 import {
   type RetrievalRuntimeDependencies,
@@ -125,6 +129,7 @@ export interface ApiServerDependencies {
   crossEncoderReranker?: BoundedCrossEncoderPort;
   evidenceVerifier?: QueryConditionedEvidenceVerifier;
   passageReader?: PassageReader;
+  passageReaderConfirms?: boolean;
   evidenceVerifierMode?: QueryConditionedEvidenceVerifierMode;
   evidenceVerifierMaxCandidates?: number;
   evidenceAdmissionPipeline?: LayeredEvidenceAdmissionEvaluator;
@@ -178,6 +183,12 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           }),
         })
       : undefined);
+  const ownReader =
+    !!evidenceAdmissionPipeline &&
+    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
+    !!readerShortlist;
+  const spaceReaders =
+    !dependencies.evidenceAdmissionPipeline && !dependencies.evidenceVerifier;
   // An Evidence Reader with admission authority reads the passages itself.
   const admissionMode =
     dependencies.evidenceVerifierMode ?? runtimeConfig.evidenceVerifierMode;
@@ -393,8 +404,18 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerConnectionRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.
+  const localTranslator =
+    !dependencies.queryTransformer &&
+    runtimeConfig.queryTransformProvider === "local-translation"
+      ? new LocalQueryTranslator()
+      : undefined;
+  if (localTranslator)
+    app.addHook("onClose", async () => {
+      await localTranslator.dispose();
+    });
   const queryTransformer =
     dependencies.queryTransformer ??
+    localTranslator ??
     (runtimeConfig.queryTransformProvider === "deterministic-decomposer"
       ? new DeterministicQueryDecomposer()
       : runtimeConfig.queryTranslation
@@ -429,6 +450,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
           ? { crossEncoder: crossEncoderReranker }
           : {}),
         ...(passageReader ? { passageReader } : {}),
+        ...(localTranslator ? { translator: localTranslator } : {}),
       }).then((result) =>
         app.log.info({ modelWarmUp: result }, "retrieval models warmed up"),
       );
@@ -455,7 +477,14 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     resolveQueryTransformer: createSpaceTranslatorResolver(db),
-    ...(passageReader ? { passageReader } : {}),
+    ...(passageReader
+      ? {
+          passageReader,
+          passageReaderConfirms:
+            dependencies.passageReaderConfirms ??
+            runtimeConfig.passageReaderConfirms,
+        }
+      : {}),
     ...(runtimeEvidenceVerifier
       ? { evidenceVerifier: runtimeEvidenceVerifier }
       : {}),
@@ -483,22 +512,29 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     readerRankingMode: runtimeConfig.readerRankingMode,
-    // A space's Reader model and a knowledge base's read budget apply to the
-    // Reader this deployment builds; an injected pipeline is used as given.
-    ...(evidenceAdmissionPipeline &&
-    !dependencies.evidenceAdmissionPipeline &&
-    runtimeEvidenceVerifier instanceof ReaderEvidenceVerifier &&
-    readerShortlist &&
-    runtimeConfig.evidenceReader
+    // A space's Reader model works also where the deployment has none; where it
+    // has one, the space's model and the read budget of a base replace its own.
+    // An injected pipeline or verifier is used as given.
+    ...(spaceReaders
       ? {
           resolveRequestReader: createRequestReaderResolver({
-            config: runtimeConfig.evidenceReader,
+            config: ownReader
+              ? runtimeConfig.evidenceReader!
+              : runtimeConfig.evidenceReaderDefaults,
             shortlist: readerShortlist,
             admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
-            deploymentPipeline: evidenceAdmissionPipeline,
+            deploymentPipeline: ownReader
+              ? evidenceAdmissionPipeline
+              : undefined,
             allowedEndpoints: runtimeConfig.readerAllowedEndpoints,
             credentials: (spaceId, names) =>
               withStoredCredentials(db, spaceId, names),
+            watched: (spaceId, model) => (call) =>
+              watchedModelCall(
+                db,
+                { spaceId, role: "EVIDENCE_READER", model },
+                call,
+              ),
             loadReaderRole: async (spaceId) => {
               const role = (await loadModelRoles(db, spaceId)).EVIDENCE_READER;
               if (!role) return undefined;
@@ -512,6 +548,15 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
   };
+  const spaceReader = spaceReaders
+    ? {
+        rankingMode: runtimeConfig.readerRankingMode,
+        readPassages: runtimeConfig.evidenceReaderDefaults.shortlistSize,
+        confirmQuote:
+          runtimeConfig.evidenceReaderDefaults.confirmQuoteSufficiency,
+        admissionTimeoutMs: runtimeConfig.evidenceAdmissionTimeoutMs,
+      }
+    : null;
   const deploymentSettings: DeploymentRetrievalSettings = {
     vectorSearch: process.env.AKP_VECTOR_ENABLED === "true",
     embedding: deploymentEmbedding(),
@@ -519,13 +564,17 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       ? {
           kind: dependencies.queryTransformer
             ? "CUSTOM"
-            : runtimeConfig.queryTranslation
+            : localTranslator || runtimeConfig.queryTranslation
               ? "TRANSLATION"
               : "DECOMPOSITION",
           mode:
             dependencies.queryTransformMode ?? runtimeConfig.queryTransformMode,
-          model: runtimeConfig.queryTranslation?.model ?? null,
-          languages: runtimeConfig.queryTranslation?.corpusLanguages ?? [],
+          model: localTranslator
+            ? "opus-mt"
+            : (runtimeConfig.queryTranslation?.model ?? null),
+          languages: localTranslator
+            ? ["es", "en"]
+            : (runtimeConfig.queryTranslation?.corpusLanguages ?? []),
         }
       : null,
     reader:
@@ -555,8 +604,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
     entityGraph: process.env.AKP_ENTITY_GRAPH_ENABLED === "true",
     maxUnitsPerDocument: resolveMaxUnitsPerDocument(undefined) ?? null,
   };
+  registerSearchSuggestionRoutes(app, db);
   registerSearchRoutes(app, db, retrievalRouteDependencies, {
-    settings: deploymentSettings,
+    settings: { ...deploymentSettings, spaceReader },
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerContextRoutes(app, db, retrievalRouteDependencies);
@@ -637,6 +687,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       evidenceAdmissionPipeline && runtimeConfig.evidenceReader
         ? { model: runtimeConfig.evidenceReader.model }
         : null,
+    spaceReaders,
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
   registerIngestRoutes(app, db, rawObjectStore);
@@ -654,6 +705,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       : null,
     deploymentHybrid: effectiveHybridFusion(undefined),
     deployment: deploymentSettings,
+    spaceReader,
   });
   registerEntityGraphRoutes(app, db);
   registerReviewRoutes(app, db);
@@ -676,6 +728,11 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
 if (process.env.NODE_ENV !== "test") {
   const runtimeConfig = loadApiRuntimeConfig();
   const app = buildServer();
+  // Read once here, or whoever searches first would wait for it. Without it
+  // the search still works, with no word corrected.
+  await loadLexicon().catch((error: unknown) =>
+    app.log.error(error, "The dictionaries could not be read"),
+  );
   const port = runtimeConfig.port;
   // A loopback bind is the right default for SOLO_LOCAL: the API stays
   // unreachable from the network unless an operator opts in. A Team Context

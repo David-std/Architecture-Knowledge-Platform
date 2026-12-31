@@ -1,9 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { dispatchAkpContext } from "../src/context-facade.js";
+import { platformStatus } from "../src/platform-status.js";
 
 describe("akp_context façade", () => {
   it("delegates status and preserves an explicit action envelope", async () => {
-    const api = vi.fn(async () => ({ status: "UP" }));
+    const api = vi.fn(async (path: string) =>
+      path === "/v1/status"
+        ? { status: "UP" }
+        : {
+            tasks: [
+              { role: "IMAGE_READER", taken: false },
+              { role: "IMAGE_READER", taken: false },
+              { role: "SOURCE_SCREENING", taken: true },
+            ],
+          },
+    );
     const writeApi = vi.fn();
 
     await expect(
@@ -16,10 +27,22 @@ describe("akp_context façade", () => {
       action: "STATUS",
       status: "OK",
       delegatedTo: "akp_status",
-      result: { status: "UP" },
+      result: {
+        status: "UP",
+        modelWorkWaiting: { IMAGE_READER: 2 },
+        modelWorkNext: expect.stringContaining("akp_next_model_task"),
+      },
     });
     expect(api).toHaveBeenCalledWith("/v1/status");
     expect(writeApi).not.toHaveBeenCalled();
+  });
+
+  it("says the status alone to who may not do model work", async () => {
+    const api = vi.fn(async (path: string) => {
+      if (path !== "/v1/status") throw new Error("PERMISSION_DENIED");
+      return { status: "UP" };
+    });
+    await expect(platformStatus(api)).resolves.toEqual({ status: "UP" });
   });
 
   it("enriches bootstrap without replacing authorized context or revision provenance", async () => {
