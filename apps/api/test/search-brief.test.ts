@@ -46,6 +46,33 @@ describe("BRIEF search view", () => {
     });
   });
 
+  it("gives the first results with what goes around them, and says nothing twice", () => {
+    const beside = (unitId: string, text: string) => ({ unitId, text });
+    const { hits } = briefSearchResponse({
+      retrievalOutcome: "SUPPORTED",
+      degraded: false,
+      warnings: [],
+      hits: [
+        hit({
+          around: {
+            before: beside("u0", "<!-- akp-locator: page=2 -->\nPeers are."),
+            after: beside("u2", "Beyond that, a relay."),
+          },
+        }),
+        hit({
+          unitId: "u2",
+          excerpt: "Beyond that, a relay.",
+          around: { before: beside("u1", "At most 8 peers.") },
+        }),
+      ],
+      exploratoryHits: [],
+    });
+    expect(hits[0]!.before).toBe("Peers are.");
+    // The one after is a result by itself, and so is the one before that.
+    expect(hits[0]!.after).toBeUndefined();
+    expect(hits[1]!.before).toBeUndefined();
+  });
+
   it("keeps a flagged screening reason, hit warnings and the no-answer report", () => {
     const brief = briefSearchResponse({
       retrievalOutcome: "EXPLORATORY_ONLY",

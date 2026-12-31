@@ -448,6 +448,7 @@ export function buildAnswerContext(
   let budget = options.contextChars ?? LEAD_DOCUMENT_CHARS;
   const top: AnswerContextPassage[] = [];
   const spanKeys = new Set<string>();
+  const foundAt = new Map<string, Span[]>();
   // Documents eligible for expansion, in the order of their best-ranked hit.
   const candidates: string[] = [];
   const otherSlots = Math.min(options.rankedPassages, maxPassages) - 1;
@@ -465,6 +466,10 @@ export function buildAnswerContext(
       continue;
     const found = locatePassage(document.body, hit.excerpt);
     if (!found) continue;
+    // Where it was found, and not what goes around it, says which sections
+    // of an expanded document are supplied.
+    const places = foundAt.get(document.id) ?? [];
+    foundAt.set(document.id, [...places, found]);
     // One already there, of the same place, says it whole.
     if (
       top.some(
@@ -501,7 +506,7 @@ export function buildAnswerContext(
   let committed = 0;
   candidates.forEach((documentId, position) => {
     const document = documents.get(documentId)!;
-    const hits = top.filter((passage) => passage.documentId === documentId);
+    const hits = foundAt.get(documentId) ?? [];
     // Places left once earlier expansions and later documents' excerpts are
     // counted; the leading document's share is exactly as before.
     const pending = top.filter(
