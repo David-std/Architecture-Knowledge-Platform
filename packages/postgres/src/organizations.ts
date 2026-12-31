@@ -93,6 +93,8 @@ export interface OrganizationSummary {
     visibility: string;
     roles: string[];
     bases: number;
+    /** The bases that were put away, for who may bring them back. */
+    archived: Array<{ id: string; name: string }>;
   }>;
 }
 
@@ -119,7 +121,14 @@ export async function listOrganizations(
                        'roles',coalesce(mine.roles,'[]'::jsonb),
                        'bases',case when mine.roles is null then 0 else
                          (select count(*)::int from vaults v
-                           where v.space_id=s.id and v.enabled) end
+                           where v.space_id=s.id and v.enabled) end,
+                       'archived',case when mine.roles @> '["ADMIN"]' then
+                         (select coalesce(jsonb_agg(
+                                   jsonb_build_object('id',v.id,'name',v.name)
+                                   order by v.name,v.id),'[]'::jsonb)
+                            from vaults v
+                           where v.space_id=s.id and not v.enabled)
+                         else '[]'::jsonb end
                      ) order by s.name,s.id)
                 from spaces s
                 left join lateral (

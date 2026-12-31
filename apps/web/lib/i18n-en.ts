@@ -4704,7 +4704,6 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "¿Olvidaste la contraseña? Pide un enlace a quien dirige tu organización":
     "Forgot your password? Ask whoever runs your organisation for a link",
   "Si la diriges tú, en el servidor:": "If you run it, on the server:",
-  archivada: "put away",
   "Sí, archivar": "Yes, put away",
   Recuperar: "Bring back",
   "¿Archivar «{0}»? Nadie la verá ni la encontrará hasta que la recuperes. No se borra nada.":
@@ -4761,4 +4760,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Recuperar «{0}»": "Bring back “{0}”",
   "Proponer recuperarlo": "Propose bringing it back",
   "Preguntar tal cual": "Ask exactly that",
+  "Archivadas ({0})": "Put away ({0})",
+  "Bases archivadas de {0}": "Bases of {0} that were put away",
+  "Las reglas de esta base cambiaron después de que se enviara esta propuesta. No se ha publicado, ni cuenta esta aprobación.":
+    "The rules of this base changed after this proposal was sent. It has not been published, and this approval does not count.",
+  "Solicita cambios: quien la propuso la vuelve a enviar, aunque sea con el mismo texto, y se revisa con las reglas de ahora.":
+    "Request changes: whoever proposed it sends it again, even with the same text, and it is reviewed with the rules of now.",
 };

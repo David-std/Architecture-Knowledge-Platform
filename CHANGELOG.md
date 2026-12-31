@@ -43,6 +43,7 @@ Added:
 Fixed:
 
 - A document approved as no longer in force (`status: ARCHIVED`) was still found.
+- A proposal whose base changed its rules meanwhile said only a code when it was approved. It says why and what to do.
 - An entry of the history that was only of its writer became visible to the team when an assistant corrected it.
 - A cut of the database for a moment stopped the worker, and with `pnpm start` everything. It waits and goes on.
 - An exception given to an agent in the team policies was lost when its session changed.

@@ -7,6 +7,8 @@ export interface OrganizationSpace {
   visibility: string;
   roles: string[];
   bases: number;
+  /** The bases that were put away, for who may bring them back. */
+  archived?: Array<{ id: string; name: string }>;
 }
 
 export interface Organization {

@@ -298,7 +298,6 @@ export default async function SpacesPage({
                                 vault.visibility === "PRIVATE"
                                   ? t("solo quien se añada")
                                   : null,
-                                vault.enabled === false ? t("archivada") : null,
                               ]
                                 .filter(Boolean)
                                 .join(", ")}
@@ -334,22 +333,13 @@ export default async function SpacesPage({
                                 <input
                                   type="hidden"
                                   name="archived"
-                                  value={String(vault.enabled !== false)}
+                                  value="true"
                                 />
-                                {vault.enabled === false ? (
-                                  <button
-                                    type="submit"
-                                    className="button-quiet"
-                                  >
-                                    {t("Recuperar")}
-                                  </button>
-                                ) : (
-                                  <ConfirmSubmit
-                                    label={t("Archivar")}
-                                    question={t`¿Archivar «${vault.name}»? Nadie la verá ni la encontrará hasta que la recuperes. No se borra nada.`}
-                                    confirmLabel={t("Sí, archivar")}
-                                  />
-                                )}
+                                <ConfirmSubmit
+                                  label={t("Archivar")}
+                                  question={t`¿Archivar «${vault.name}»? Nadie la verá ni la encontrará hasta que la recuperes. No se borra nada.`}
+                                  confirmLabel={t("Sí, archivar")}
+                                />
                               </form>
                             ) : null}
                           </nav>
@@ -363,6 +353,33 @@ export default async function SpacesPage({
                         : t("Este espacio no tiene bases que puedas ver.")}
                     </p>
                   )}
+                  {space.archived?.length ? (
+                    <Drawer
+                      label={t`Archivadas (${space.archived.length})`}
+                      title={t`Bases archivadas de ${space.name}`}
+                    >
+                      <ul className="tree-bases">
+                        {space.archived.map((base) => (
+                          <li key={base.id}>
+                            <span>{base.name}</span>
+                            <form action={archiveBase}>
+                              <input
+                                type="hidden"
+                                name="vaultId"
+                                value={base.id}
+                              />
+                              <input
+                                type="hidden"
+                                name="archived"
+                                value="false"
+                              />
+                              <button type="submit">{t("Recuperar")}</button>
+                            </form>
+                          </li>
+                        ))}
+                      </ul>
+                    </Drawer>
+                  ) : null}
                 </section>
               );
             })}

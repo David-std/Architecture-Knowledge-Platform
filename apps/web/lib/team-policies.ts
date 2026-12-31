@@ -159,6 +159,14 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
         "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
       ),
     },
+    REVIEW_PROFILE_STALE: {
+      why: t(
+        "Las reglas de esta base cambiaron después de que se enviara esta propuesta. No se ha publicado, ni cuenta esta aprobación.",
+      ),
+      next: t(
+        "Solicita cambios: quien la propuso la vuelve a enviar, aunque sea con el mismo texto, y se revisa con las reglas de ahora.",
+      ),
+    },
     DOCUMENT_ID_TAKEN: {
       why: t(
         "Otro documento de esta base ya tiene el mismo id, y dos no pueden compartirlo. La propuesta no se ha publicado.",

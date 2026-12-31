@@ -608,11 +608,21 @@ describe("organizations, spaces and people", () => {
       call(owner, "PATCH", `/v1/vaults/${id}`, { archived });
     expect((await put(true)).body.base.archived).toBe(true);
     expect(await bases()).not.toContain(id);
+    // Whoever administers finds it to bring it back, and nobody else.
+    const away = async (headers: typeof owner) =>
+      (
+        await call(headers, "GET", "/v1/organizations")
+      ).body.organizations.flatMap(
+        (each: { spaces: Array<{ archived: Array<{ id: string }> }> }) =>
+          each.spaces.flatMap((space) => space.archived.map((base) => base.id)),
+      );
+    expect(await away(owner)).toContain(id);
     expect(
       (await call(owner, "GET", `/v1/history?vaultId=${id}`)).body.entries,
     ).toEqual([]);
     expect((await put(false)).body.base.archived).toBe(false);
     expect(await bases()).toContain(id);
+    expect(await away(owner)).not.toContain(id);
   });
 
   it("does not let a person's API token manage people", async () => {
