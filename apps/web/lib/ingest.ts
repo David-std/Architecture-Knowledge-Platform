@@ -4,17 +4,17 @@ import { t } from "./i18n";
 import { pageBoxes, type PageBox } from "./source-geometry";
 
 const DOCUMENTS =
-  ".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.md,.markdown,.txt,.csv,.html,.htm";
+  ".pdf,.docx,.pptx,.xlsx,.epub,.png,.jpg,.jpeg,.webp,.tif,.tiff,.md,.markdown,.txt,.csv,.html,.htm";
 
 /** What can be added here; audio, only where something writes it down. */
 export const acceptedUploads = (audio: boolean) => ({
   types: audio ? `${DOCUMENTS},.mp3,.wav` : DOCUMENTS,
   label: audio
     ? t(
-        "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML",
+        "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), audio (MP3, WAV), Markdown, texto, CSV y HTML",
       )
     : t(
-        "PDF, Word, PowerPoint, Excel, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML",
+        "PDF, Word, PowerPoint, Excel, EPUB, imágenes (PNG, JPEG, WebP, TIFF), Markdown, texto, CSV y HTML",
       ),
 });
 

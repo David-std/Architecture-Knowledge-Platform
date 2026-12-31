@@ -9,9 +9,8 @@ providers are not installed.
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
@@ -41,15 +40,28 @@ from ..ports import (
     UnsupportedMediaType,
 )
 from .base import infer_media_type, sha256_path
+from .epub import EPUB_MEDIA_TYPE, epub_chapters
+from .html_blocks import html_blocks
+from .office import (
+    docx_blocks,
+    docx_cell_text,
+    docx_paragraph_text,
+    pptx_slide_parts,
+    xlsx_sheets,
+)
+from .pdf_pages import page_plans
 from .pdf_text_geometry import locate_units, page_text_lines
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _LIST = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
 _IMAGE = re.compile(r"!\[([^]]*)\]\(([^)]+)\)")
-_EQUATION = re.compile(r"^(?:\${1,2}|\\\[|\\\(|\\begin\{).*(?:\${1,2}|\\\]|\\\)|\\end\{.*\})?$")
+# A line that opens with a dollar sign and does not close it is a price.
+_EQUATION = re.compile(
+    r"^(?:\$\$?.*\$|(?:\\\[|\\\(|\\begin\{).*)$"
+)
 # Extraction-semantic changes must not overwrite an older derived projection
 # under the same (source, extractor, version, configuration) persistence key.
-DETERMINISTIC_EXTRACTOR_VERSION = "0.3.2"
+DETERMINISTIC_EXTRACTOR_VERSION = "0.3.3"
 
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 
@@ -71,7 +83,36 @@ class _ParsedUnits:
 def _split_table_row(line: str) -> list[str]:
     value = line.strip()
     value = value.removeprefix("|").removesuffix("|")
-    return [cell.strip() for cell in value.split("|")]
+    return [
+        cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", value)
+    ]
+
+
+def _decode_text(raw: bytes) -> tuple[str, list[str]]:
+    """The text of a file and what was lost in reading it.
+
+    Windows writes a mark at the start that names the encoding; it is not part
+    of the text, and in front of a heading it hides the heading.
+    """
+
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16"), []
+        except UnicodeDecodeError:
+            pass
+    try:
+        return raw.decode("utf-8-sig"), []
+    except UnicodeDecodeError:
+        # Replacing invalid bytes is a lossy extraction, never EXACT_TEXT.
+        return raw.decode("utf-8-sig", errors="replace"), ["INVALID_UTF8_REPLACED"]
+
+
+def _whole_characters(text: str) -> str:
+    """A font can map a glyph to half a character, common in formulas. Two
+    halves in a row are joined; one alone, which no response can carry, is
+    replaced."""
+
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
 def _new_locator(
@@ -466,6 +507,81 @@ def artifact_from_text(
     )
 
 
+def extract_pdf_text(
+    request: DocumentExtractionRequest,
+    *,
+    extractor: str = "deterministic-pypdf",
+    version: str = DETERMINISTIC_EXTRACTOR_VERSION,
+    seen: Mapping[int, tuple[PageArtifact, list[ArtifactItem]]] | None = None,
+) -> DocumentArtifact:
+    """The text layer of a PDF. ``seen`` has the pages that were read as an
+    image, each with what was read of it, in place of their text layer."""
+
+    digest = sha256_path(request.source_path)
+    source_ref = request.source_uri or request.source_id
+    reader = PdfReader(str(request.source_path))
+    units: list[_ParsedUnits] = []
+    pages: list[PageArtifact] = []
+    warnings: list[str] = []
+    for plan, page in zip(page_plans(request.source_path), reader.pages, strict=True):
+        number = plan.page
+        if seen and number in seen:
+            page_artifact, items = seen[number]
+            page_artifact.text = "\n\n".join(item.text for item in items if item.text) or None
+            pages.append(page_artifact)
+            units.append(
+                _ParsedUnits(
+                    blocks=list(items),
+                    paragraphs=[item for item in items if item.kind == "paragraph"],
+                    figures=[item for item in items if item.kind == "figure"],
+                    reading_order=[item.id for item in items if item.id],
+                    locators=[item.locator for item in items],
+                )
+            )
+            continue
+        text = plan.text
+        if not text.strip():
+            warnings.append(f"PAGE_{number}_NO_TEXT_EXTRACTED")
+        pages.append(
+            PageArtifact(
+                id=f"page-{number}",
+                kind="page",
+                page=number,
+                text=text,
+                locator=_new_locator(digest, source_ref, kind="page", page=number),
+            )
+        )
+        page_units = _parse_text_units(
+            text,
+            source_hash=digest,
+            source_ref=source_ref,
+            id_prefix=f"page-{number}",
+            page=number,
+        )
+        lines = page_text_lines(page) if page_units.blocks else []
+        if lines:
+            for item, boxes in zip(
+                page_units.blocks,
+                locate_units(lines, [item.text or "" for item in page_units.blocks]),
+                strict=True,
+            ):
+                item.locator.page_boxes = boxes
+        units.append(page_units)
+    if warnings and not seen:
+        warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
+    return _artifact_from_units(
+        request,
+        digest,
+        extractor=extractor,
+        version=version,
+        media_type="application/pdf",
+        units=units,
+        pages=pages,
+        warnings=warnings,
+        quality="MACHINE_EXTRACTED",
+    )
+
+
 class DeterministicTextAdapter(DocumentIntelligencePort):
     name = "deterministic-baseline"
     version = DETERMINISTIC_EXTRACTOR_VERSION
@@ -492,6 +608,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         ".docx",
         ".pptx",
         ".xlsx",
+        ".epub",
         ".png",
         ".jpg",
         ".jpeg",
@@ -513,6 +630,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 "docx",
                 "pptx",
                 "xlsx",
+                "epub",
                 "image-metadata",
             ],
             complexities=["simple", "digital", "complex", "scanned", "formula", "table-heavy"],
@@ -537,6 +655,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
                 ".docx",
                 ".pptx",
                 ".xlsx",
+                ".epub",
                 ".png",
                 ".jpg",
                 ".jpeg",
@@ -551,13 +670,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             "application/yaml",
         }:
             raw = path.read_bytes()
-            try:
-                content = raw.decode("utf-8")
-                decode_warnings: list[str] = []
-            except UnicodeDecodeError:
-                # Replacing invalid bytes is a lossy extraction, never EXACT_TEXT.
-                content = raw.decode("utf-8", errors="replace")
-                decode_warnings = ["INVALID_UTF8_REPLACED"]
+            content, decode_warnings = _decode_text(raw)
             return artifact_from_text(
                 request,
                 content,
@@ -568,6 +681,13 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
             )
         if suffix == ".pdf" or media == "application/pdf":
             return self._extract_pdf(request)
+        if suffix == ".epub" or media == EPUB_MEDIA_TYPE:
+            return artifact_from_text(
+                request,
+                "\n\n".join(block for page in epub_chapters(path) for block in page),
+                extractor="deterministic-epub",
+                media_type=EPUB_MEDIA_TYPE,
+            )
         if suffix == ".docx":
             return self._extract_docx(request)
         if suffix == ".pptx":
@@ -581,21 +701,9 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
     def _extract_html(self, request: DocumentExtractionRequest) -> DocumentArtifact:
         raw = request.source_path.read_bytes()
         soup = BeautifulSoup(raw, "html.parser")
-        for element in soup(["script", "style", "noscript"]):
+        for element in soup(["script", "style", "noscript", "template", "head"]):
             element.decompose()
-        lines: list[str] = []
-        for element in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "pre"]):
-            text = element.get_text(" ", strip=True)
-            if not text:
-                continue
-            if element.name and element.name.startswith("h"):
-                lines.append(f"{'#' * int(element.name[1:])} {text}")
-            elif element.name == "li":
-                lines.append(f"- {text}")
-            else:
-                lines.append(text)
-        if not lines:
-            lines = [line.strip() for line in soup.get_text("\n").splitlines() if line.strip()]
+        lines = html_blocks(soup.body or soup)
         return artifact_from_text(
             request,
             "\n\n".join(lines),
@@ -605,59 +713,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         )
 
     def _extract_pdf(self, request: DocumentExtractionRequest) -> DocumentArtifact:
-        digest = sha256_path(request.source_path)
-        reader = PdfReader(str(request.source_path))
-        units: list[_ParsedUnits] = []
-        pages: list[PageArtifact] = []
-        warnings: list[str] = []
-        for page_number, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""
-            if not text.strip():
-                warnings.append(f"PAGE_{page_number}_NO_TEXT_EXTRACTED")
-            page_locator = _new_locator(
-                digest,
-                request.source_uri or request.source_id,
-                kind="page",
-                page=page_number,
-            )
-            pages.append(
-                PageArtifact(
-                    id=f"page-{page_number}",
-                    kind="page",
-                    page=page_number,
-                    text=text,
-                    locator=page_locator,
-                )
-            )
-            page_units = _parse_text_units(
-                text,
-                source_hash=digest,
-                source_ref=request.source_uri or request.source_id,
-                id_prefix=f"page-{page_number}",
-                page=page_number,
-            )
-            lines = page_text_lines(page) if page_units.blocks else []
-            if lines:
-                for item, boxes in zip(
-                    page_units.blocks,
-                    locate_units(lines, [item.text or "" for item in page_units.blocks]),
-                    strict=True,
-                ):
-                    item.locator.page_boxes = boxes
-            units.append(page_units)
-        if any(not (page.text or "").strip() for page in pages):
-            warnings.append("LAYOUT_AND_OCR_LIMITED_TO_DETERMINISTIC_BASELINE")
-        return _artifact_from_units(
-            request,
-            digest,
-            extractor="deterministic-pypdf",
-            version=self.version,
-            media_type="application/pdf",
-            units=units,
-            pages=pages,
-            warnings=warnings,
-            quality="MACHINE_EXTRACTED",
-        )
+        return extract_pdf_text(request, version=self.version)
 
     def _extract_docx(self, request: DocumentExtractionRequest) -> DocumentArtifact:
         digest = sha256_path(request.source_path)
@@ -669,10 +725,13 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         warnings: list[str] = []
         # python-docx's separate paragraphs/tables lists lose their original
         # interleaving. Body-order iteration is required for quote replay.
-        for block in document.iter_inner_content():
+        for block in docx_blocks(document):
             if isinstance(block, Table):
                 table_number += 1
-                rows = [[cell.text.strip() for cell in row.cells] for row in block.rows]
+                rows = [
+                    [docx_cell_text(cell).strip() for cell in row.cells]
+                    for row in block.rows
+                ]
                 if not rows:
                     continue
                 # A merged Word cell may appear in multiple grid slots.
@@ -724,7 +783,7 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
 
             paragraph_number += 1
             paragraph = block
-            text = paragraph.text.strip()
+            text = docx_paragraph_text(paragraph).strip()
             if not text:
                 continue
             style = paragraph.style.name if paragraph.style else ""
@@ -772,15 +831,12 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
         units: list[_ParsedUnits] = []
         pages: list[PageArtifact] = []
         for slide_number, slide in enumerate(presentation.slides, start=1):
-            text_parts = [
-                str(shape.text).strip()
-                for shape in slide.shapes
-                if hasattr(shape, "text") and str(shape.text).strip()
-            ]
-            if slide.has_notes_slide:
+            text_parts = pptx_slide_parts(slide.shapes)
+            notes = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
+            if notes is not None:
                 text_parts.extend(
-                    str(paragraph.text).strip()
-                    for paragraph in slide.notes_slide.notes_text_frame.paragraphs
+                    str(paragraph.text).replace("\v", "\n").strip()
+                    for paragraph in notes.paragraphs
                     if str(paragraph.text).strip()
                 )
             text = "\n".join(text_parts).strip()
@@ -855,51 +911,12 @@ class DeterministicTextAdapter(DocumentIntelligencePort):
 
     def _extract_xlsx(self, request: DocumentExtractionRequest) -> DocumentArtifact:
         digest = sha256_path(request.source_path)
-        shared_strings: list[str] = []
         tables: list[TableArtifact] = []
         blocks: list[ArtifactItem | TableArtifact] = []
         locators: list[StructuralLocator] = []
         reading_order: list[str] = []
         with zipfile.ZipFile(request.source_path) as archive:
-            if "xl/sharedStrings.xml" in archive.namelist():
-                root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
-                namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
-                for item in root.findall("x:si", namespace):
-                    shared_strings.append("".join(item.itertext()).strip())
-            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
-            namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
-            sheets = workbook.findall("x:sheets/x:sheet", namespace)
-            for sheet_number, sheet in enumerate(sheets, start=1):
-                sheet_name = sheet.attrib.get("name", f"Sheet{sheet_number}")
-                worksheet_name = f"xl/worksheets/sheet{sheet_number}.xml"
-                if worksheet_name not in archive.namelist():
-                    continue
-                rows: dict[int, dict[int, str]] = {}
-                root = ET.fromstring(archive.read(worksheet_name))
-                for row in root.findall(".//x:sheetData/x:row", namespace):
-                    row_number = int(row.attrib.get("r", "1"))
-                    values: dict[int, str] = {}
-                    for cell in row.findall("x:c", namespace):
-                        reference = cell.attrib.get("r", "A1")
-                        column_match = re.match(r"[A-Za-z]+", reference)
-                        if column_match is None:
-                            continue
-                        column = 0
-                        for character in column_match.group(0):
-                            column = column * 26 + ord(character.upper()) - 64
-                        value = cell.find("x:v", namespace)
-                        inline = cell.find("x:is", namespace)
-                        text = "" if value is None else "".join(value.itertext()).strip()
-                        if inline is not None:
-                            text = "".join(inline.itertext()).strip()
-                        if cell.attrib.get("t") == "s" and text:
-                            text = shared_strings[int(text)]
-                        formula = cell.find("x:f", namespace)
-                        if formula is not None and formula.text:
-                            text = f"={formula.text}" + (f" ({text})" if text else "")
-                        values[column] = text
-                    if values:
-                        rows[row_number] = values
+            for sheet_number, sheet_name, rows in xlsx_sheets(archive):
                 if not rows:
                     continue
                 max_column = max(max(values) for values in rows.values())

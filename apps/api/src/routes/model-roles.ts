@@ -14,6 +14,7 @@ import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
 import {
   credentialStoreAvailable,
   forgetUnusedCredentials,
+  readModelRoleStates,
   saveModelRole,
   saveProviderCredential,
   spaceModelResidency,
@@ -26,11 +27,13 @@ import {
   requirePermission,
   unrestrictedSpaceIdsForPermission,
 } from "../auth.js";
+import { tryModel } from "../model-trial.js";
 import {
   MODEL_ROLES,
   credentialPresent,
   endpointAllowed,
   cannotSeePictures,
+  localModelInstalled,
   installedLocalModels,
   loadModelRoles,
   modelRoleRejection,
@@ -44,9 +47,11 @@ export interface DeploymentModelRoles {
   answerWriter: { id: string; model: string } | null;
   /**
    * The deployment Evidence Reader model, or null when the deployment runs
-   * no Reader admission (a space's EVIDENCE_READER choice applies only then).
+   * no Reader of its own.
    */
   evidenceReader?: { model: string } | null;
+  /** Whether the Reader a space chooses is the one its searches run with. */
+  spaceReaders?: boolean;
   /** Hosted Reader endpoints a space may choose; never sent to clients. */
   readerAllowedEndpoints?: readonly string[];
 }
@@ -58,6 +63,7 @@ const KEY_ANSWERS = {
   WORKS: "MODEL_KEY_WORKS",
   REFUSED: "MODEL_KEY_REFUSED",
   UNREACHABLE: "PROVIDER_UNREACHABLE",
+  NO_SUCH_MODEL: "MODEL_NOT_IN_SERVICE",
 } as const;
 
 /**
@@ -90,14 +96,16 @@ export function registerModelRoleRoutes(
 ): void {
   const describe = async (spaceId: string) => {
     const configured = await loadModelRoles(db, spaceId);
-    const modelResidency = await spaceModelResidency(db, spaceId);
+    const [modelResidency, states] = await Promise.all([
+      spaceModelResidency(db, spaceId),
+      readModelRoleStates(db, spaceId),
+    ]);
     return {
       spaceId,
       modelResidency,
       roles: await Promise.all(
-        // A Reader is chosen only where the deployment lets it admit passages.
         MODEL_ROLES.filter(
-          (role) => role !== "EVIDENCE_READER" || deployment.evidenceReader,
+          (role) => role !== "EVIDENCE_READER" || deployment.spaceReaders,
         ).map(async (role) => {
           const setting = configured[role] ?? null;
           return {
@@ -117,6 +125,8 @@ export function registerModelRoleRoutes(
             residencyAllowed: setting
               ? residencyAllows(modelResidency, modelRoleResidency(setting))
               : null,
+            // Whether it does its work, and what was left without it.
+            state: states[role] ?? null,
           };
         }),
       ),
@@ -182,6 +192,12 @@ export function registerModelRoleRoutes(
         (await cannotSeePictures(asked.setting, fetchImpl))
       )
         return reply.code(422).send({ code: "MODEL_CANNOT_SEE_PICTURES" });
+      if (asked.setting.providerKind === "OLLAMA_LOCAL") {
+        // One that is off may be started later; one it has not got never works.
+        const { code } = await localModelInstalled(asked.setting, fetchImpl);
+        if (code === "MODEL_NOT_INSTALLED" || code === "MODEL_DIGEST_MISMATCH")
+          return reply.code(422).send({ code });
+      }
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       let { setting } = asked;
       if (key && "credentialEnv" in setting) {
@@ -230,6 +246,7 @@ export function registerModelRoleRoutes(
         return reply.code(404).send({ code: "MODEL_ROLE_NOT_FOUND" });
       const before = (await loadModelRoles(db, spaceId))[role] ?? null;
       await saveModelRole(db, spaceId, role, null, actorOf(request)!.id);
+      await forgetUnusedCredentials(db.pool, spaceId);
       await audit(
         db,
         request,
@@ -269,13 +286,16 @@ export function registerModelRoleRoutes(
             endpointAllowed(setting, allowedEndpoints)))
       ) {
         const answer = await serviceKeyWorks(setting, apiKey, fetchImpl);
-        return { role, ok: answer === "WORKS", code: KEY_ANSWERS[answer] };
+        if (answer !== "WORKS")
+          return { role, ok: false, code: KEY_ANSWERS[answer] };
+        return { role, ...(await tryModel(role, setting, apiKey, fetchImpl)) };
       }
       return {
         role,
         ...(await verifyModelRole(
           db,
           spaceId,
+          role,
           setting,
           fetchImpl,
           allowedEndpoints,

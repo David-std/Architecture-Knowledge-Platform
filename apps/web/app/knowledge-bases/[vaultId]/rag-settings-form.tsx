@@ -73,6 +73,8 @@ export interface RagSettingsFormProps extends RetrievalSettingsView {
   hostedAllowed: boolean;
   /** Models on the servers of this machine that a base may choose. */
   installed: readonly LocalModel[];
+  /** Whether some model says the questions in the other language. */
+  translates: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export function RagSettingsForm({
   overview,
   hostedAllowed,
   installed,
+  translates,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
@@ -330,6 +333,13 @@ export function RagSettingsForm({
                 "La pregunta se busca en español y en inglés; lo encontrado se comprueba contra la original. Lo hace tu asistente al preguntar, o el modelo elegido en «Traductor de preguntas».",
               ),
             )}
+            {!translates && draft.queryTransform !== "OFF" ? (
+              <p role="status" className="setting-state">
+                {t(
+                  "Ahora solo lo hace quien pregunta desde su asistente. Para que valga también al buscar aquí, elige un modelo en «Traductor de preguntas».",
+                )}
+              </p>
+            ) : null}
             {choice("lexicalRanking", t("Coincidencia de palabras"), [
               ["", t("Automático")],
               [
@@ -355,7 +365,8 @@ export function RagSettingsForm({
                   t`Peso: ${HYBRID_CHANNEL_LABELS[channel]}`,
                   String(capabilities.deploymentHybrid.weights[channel]),
                   CHANNEL_HELP[channel],
-                  draft.fusion === "RRF",
+                  draft.fusion === "RRF" ||
+                    (channel === "vector" && !indexedEmbedding),
                 ),
               )}
             </>
@@ -370,7 +381,14 @@ export function RagSettingsForm({
               t(
                 "Con códigos, comillas o cifras pesan más las palabras; en preguntas largas, el significado.",
               ),
-              draft.fusion === "RRF",
+              draft.fusion === "RRF" || !indexedEmbedding,
+            )}
+            {indexedEmbedding ? null : (
+              <p role="status" className="setting-state">
+                {t(
+                  "Esta base solo busca por palabras: no hay peso del significado que repartir.",
+                )}
+              </p>
             )}
             {number(
               "documentLengthPrior",

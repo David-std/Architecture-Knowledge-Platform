@@ -779,7 +779,7 @@ describe("governed product flow", () => {
         decisionAuthorityPrincipalId: reviewerPrincipalId,
         title: "Context delivery mode",
         problem:
-          "Choose how the workspace should expose an approved context projection without allowing coordination state to become canonical knowledge.",
+          "Choose how the workspace should expose an approved context projection.\r\n\r\nCoordination state must not become canonical knowledge.",
         context:
           "The team needs local-first context that can remain useful offline while preserving source authorization, provenance, and a single governed publication authority.",
         drivers: [
@@ -812,6 +812,9 @@ describe("governed product flow", () => {
       status: string;
     };
     expect(firstDecision).toMatchObject({
+      // What a person writes in paragraphs is kept in paragraphs.
+      problem:
+        "Choose how the workspace should expose an approved context projection.\n\nCoordination state must not become canonical knowledge.",
       createdByPrincipalId: agent.principal.id,
       decisionAuthorityPrincipalId: reviewerPrincipalId,
       status: "DRAFT",
@@ -1065,8 +1068,7 @@ describe("governed product flow", () => {
         changes: [
           {
             path: `20-knowledge/generated/decision/context-delivery-${vaultId.slice(0, 8)}.md`,
-            content:
-              "---\nid: CONTEXT-DELIVERY\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Context delivery mode\n\nUse an indexed governed projection only when connector capabilities preserve the source authorization boundary. The alternative originated as an agent suggestion, was explicitly considered by the human decision authority, received independent consultation, and resolved its open objection before entering governed review.\n",
+            content: `---\nid: CONTEXT-DELIVERY-${vaultId.slice(0, 8).toUpperCase()}\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Context delivery mode\n\nUse an indexed governed projection only when connector capabilities preserve the source authorization boundary. The alternative originated as an agent suggestion, was explicitly considered by the human decision authority, received independent consultation, and resolved its open objection before entering governed review.\n`,
             reason:
               "Promote only the captured consultative decision through human review.",
           },
@@ -1278,8 +1280,7 @@ describe("governed product flow", () => {
         changes: [
           {
             path: `20-knowledge/generated/decision/rejected-lifecycle-${vaultId.slice(0, 8)}.md`,
-            content:
-              "---\nid: REJECTED-LIFECYCLE\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Rejected lifecycle candidate\n\nThis candidate exists only to prove that review rejection and structured decision rejection remain one durable transition.\n",
+            content: `---\nid: REJECTED-LIFECYCLE-${vaultId.slice(0, 8).toUpperCase()}\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Rejected lifecycle candidate\n\nThis candidate exists only to prove that review rejection and structured decision rejection remain one durable transition.\n`,
             reason:
               "Exercise the negative governance path without publishing canonical knowledge.",
           },
@@ -1436,8 +1437,7 @@ describe("governed product flow", () => {
         changes: [
           {
             path: `20-knowledge/generated/decision/context-delivery-v2-${vaultId.slice(0, 8)}.md`,
-            content:
-              "---\nid: CONTEXT-DELIVERY-V2\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Context delivery mode v2\n\nUse a bounded hybrid cache only where permission fidelity is preserved and stale state is explicitly disclosed. This replacement was consulted independently and is not authoritative until the governed human review publishes it.\n",
+            content: `---\nid: CONTEXT-DELIVERY-V2-${vaultId.slice(0, 8).toUpperCase()}\ntype: decision\nstatus: proposed\nknowledge_layer: project\n---\n# Context delivery mode v2\n\nUse a bounded hybrid cache only where permission fidelity is preserved and stale state is explicitly disclosed. This replacement was consulted independently and is not authoritative until the governed human review publishes it.\n`,
             reason:
               "Publish the replacement through the existing review authority.",
           },

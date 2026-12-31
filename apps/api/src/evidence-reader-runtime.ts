@@ -26,7 +26,10 @@ import {
   type ReaderProcessingBoundary,
   type RequestReaderOverrides,
 } from "@akp/retrieval-engine";
-import type { EvidenceReaderRuntimeConfig } from "./runtime-config.js";
+import type {
+  EvidenceReaderDefaults,
+  EvidenceReaderRuntimeConfig,
+} from "./runtime-config.js";
 import { endpointAllowed } from "./model-roles.js";
 
 /** Model endpoint of one Reader; the rest comes from the deployment config. */
@@ -35,30 +38,59 @@ export interface ReaderEndpoint {
   model: string;
   apiKey: string | null;
   timeoutMs: number;
+  /** Told how each call to it went. */
+  watched?: <T>(call: () => Promise<T>) => Promise<T>;
 }
+
+/** A refused call is one that went wrong, though it was answered. */
+const watchedFetch =
+  (watched: NonNullable<ReaderEndpoint["watched"]>): typeof fetch =>
+  async (input, init) => {
+    let refused: Response | undefined;
+    try {
+      return await watched(async () => {
+        const response = await fetch(input, init);
+        if (response.ok) return response;
+        refused = response;
+        throw new Error(`MODEL_PROVIDER_${response.status}`);
+      });
+    } catch (error) {
+      if (refused) return refused;
+      throw error;
+    }
+  };
 
 /** The single construction path of a Reader verifier. */
 export function buildReaderVerifier(
-  config: EvidenceReaderRuntimeConfig,
-  shortlist: EvidenceShortlistScorer,
+  config: EvidenceReaderRuntimeConfig | EvidenceReaderDefaults,
+  shortlist: EvidenceShortlistScorer | undefined,
   overrides: { endpoint?: ReaderEndpoint; readPassages?: number } = {},
 ): ReaderEvidenceVerifier {
-  const endpoint = overrides.endpoint ?? config;
+  const endpoint =
+    overrides.endpoint ?? ("baseUrl" in config ? config : undefined);
+  if (!endpoint) throw new Error("EVIDENCE_READER_WITHOUT_MODEL");
   const shortlistSize = overrides.readPassages ?? config.shortlistSize;
   return new ReaderEvidenceVerifier({
     reader: new OpenAICompatibleEvidenceReader({
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,
       timeoutMs: endpoint.timeoutMs,
-      maxOutputTokens: config.maxOutputTokens,
+      // A model that thinks before it answers spends them on that first.
+      maxOutputTokens: overrides.endpoint
+        ? Math.max(config.maxOutputTokens, 1024)
+        : config.maxOutputTokens,
       ...(config.reasoningEffort
         ? { reasoningEffort: config.reasoningEffort }
         : {}),
       jsonResponseFormat: config.jsonResponseFormat,
       structuredResponseSchema: config.structuredResponseSchema,
       ...(endpoint.apiKey ? { apiKey: endpoint.apiKey } : {}),
+      ...("watched" in endpoint && endpoint.watched
+        ? { fetch: watchedFetch(endpoint.watched) }
+        : {}),
     }),
-    shortlist,
+    // Without one the passages are read in the order they were found in.
+    ...(shortlist ? { shortlist } : {}),
     shortlistSize,
     adaptiveMaxCandidates: Math.max(
       config.adaptiveMaxCandidates,
@@ -109,17 +141,23 @@ export function spaceReaderEndpoint(
 }
 
 export interface RequestReaderResolverOptions {
-  config: EvidenceReaderRuntimeConfig;
-  shortlist: EvidenceShortlistScorer;
+  /** The deployment's Reader, or how one reads where it has none. */
+  config: EvidenceReaderRuntimeConfig | EvidenceReaderDefaults;
+  shortlist?: EvidenceShortlistScorer | undefined;
   admissionTimeoutMs: number;
   /** The deployment Reader's admission, reused for its default budget. */
-  deploymentPipeline: LayeredEvidenceAdmissionEvaluator;
+  deploymentPipeline?: LayeredEvidenceAdmissionEvaluator | undefined;
   allowedEndpoints: readonly string[];
   /** The variables of the server with the keys pasted in the space opened. */
   credentials?: (
     spaceId: string,
     names: readonly string[],
   ) => Promise<NodeJS.ProcessEnv>;
+  /** Keeps how the calls to the Reader a space chose went. */
+  watched?: (
+    spaceId: string,
+    model: string,
+  ) => NonNullable<ReaderEndpoint["watched"]>;
   loadReaderRole: (spaceId: string) => Promise<ModelRoleSetting | undefined>;
   spaceResidency: (spaceId: string) => Promise<ModelResidency | null>;
   documentBoundaries: (
@@ -150,6 +188,7 @@ export function createRequestReaderResolver(
     endpoint: ReaderEndpoint,
     readPassages: number,
     cache: boolean,
+    spaceId: string,
   ) => {
     const key = JSON.stringify([
       endpoint.baseUrl,
@@ -157,6 +196,8 @@ export function createRequestReaderResolver(
       endpoint.apiKey,
       endpoint.timeoutMs,
       readPassages,
+      // Whose calls are being watched.
+      endpoint.watched ? spaceId : null,
     ]);
     let pipeline = pipelines.get(key);
     if (!pipeline) {
@@ -178,6 +219,12 @@ export function createRequestReaderResolver(
     const choice = readerRole ?? (await options.loadReaderRole(spaceId));
     let endpoint: ReaderEndpoint;
     let boundary: ReaderProcessingBoundary;
+    const runs = (
+      evidenceAdmissionPipeline: LayeredEvidenceAdmissionEvaluator,
+    ): RequestReaderOverrides => ({
+      evidenceAdmissionPipeline,
+      evidenceVerifierMode: "LAYERED",
+    });
     if (choice) {
       const resolved = spaceReaderEndpoint(
         choice,
@@ -187,14 +234,18 @@ export function createRequestReaderResolver(
           ? await options.credentials?.(spaceId, [choice.credentialEnv])
           : undefined,
       );
-      if (!resolved)
-        return { evidenceAdmissionPipeline: new UnavailableReaderAdmission() };
-      endpoint = resolved;
+      if (!resolved) return runs(new UnavailableReaderAdmission());
+      endpoint =
+        options.watched && !readerRole
+          ? { ...resolved, watched: options.watched(spaceId, choice.model) }
+          : resolved;
       boundary =
         modelRoleResidency(choice) === "LOCAL_ONLY"
           ? { residency: "LOCAL_ONLY", paid: false }
           : { residency: "EXTERNAL_ALLOWED", paid: true };
     } else {
+      // Nobody chose one: the support check decides, as it always did.
+      if (!("baseUrl" in options.config)) return {};
       endpoint = options.config;
       boundary = deploymentReaderBoundary(options.config);
       if (
@@ -204,19 +255,21 @@ export function createRequestReaderResolver(
         return {};
     }
     const pipeline =
-      !choice && readPassages === options.config.shortlistSize
+      !choice &&
+      options.deploymentPipeline &&
+      readPassages === options.config.shortlistSize
         ? options.deploymentPipeline
         : // A model under test is not kept: it may never be saved.
-          pipelineFor(endpoint, readPassages, !readerRole);
+          pipelineFor(endpoint, readPassages, !readerRole, spaceId);
     if (boundary.residency === "LOCAL_ONLY" && !boundary.paid)
-      return { evidenceAdmissionPipeline: pipeline };
-    return {
-      evidenceAdmissionPipeline: new ResidencyBoundedAdmission(
+      return runs(pipeline);
+    return runs(
+      new ResidencyBoundedAdmission(
         pipeline,
         boundary,
         await options.spaceResidency(spaceId),
         options.documentBoundaries,
       ),
-    };
+    );
   };
 }

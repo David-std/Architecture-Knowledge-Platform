@@ -13,6 +13,10 @@ const monitoredFiles = [
   "packages/retrieval/src/query-planner.ts",
   "packages/retrieval/src/assertion-recall.ts",
   "packages/retrieval/src/query-alpha.ts",
+  "packages/retrieval/src/words.ts",
+  "packages/retrieval/src/query-words.ts",
+  "packages/retrieval/src/quantities.ts",
+  "packages/retrieval/src/lexicon.ts",
 ];
 
 function sourceLiterals(file, content) {

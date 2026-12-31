@@ -7,6 +7,8 @@ export interface DocumentLengthPriorInput {
   unitCounts: ReadonlyMap<string, number>;
   /** 0 disables the prior. */
   strength: number;
+  /** What has every word asked for is not there by chance: it keeps its score. */
+  hasEveryWord?: (fusionId: string) => boolean;
 }
 
 const median = (values: readonly number[]): number => {
@@ -24,7 +26,9 @@ const median = (values: readonly number[]): number => {
  * document with `n` units, against the median `m` of the candidate documents,
  * keeps `1 / (1 + strength × ln(n / m))` of its fused score; documents at or
  * below the median are unchanged. The median is taken over the candidates,
- * so the correction follows the corpus without a corpus-wide statistic.
+ * so the correction follows the corpus without a corpus-wide statistic. What
+ * has every word asked for is no chance, however long its document is: a
+ * sentence copied from a book came after others that share half of it.
  */
 export function applyDocumentLengthPrior(
   input: DocumentLengthPriorInput,
@@ -44,7 +48,8 @@ export function applyDocumentLengthPrior(
   return input.fused
     .map((item) => {
       const units = input.unitCounts.get(input.documentOf(item.id));
-      if (!units || units <= typical) return item;
+      if (!units || units <= typical || input.hasEveryWord?.(item.id))
+        return item;
       return {
         ...item,
         score: item.score / (1 + strength * Math.log(units / typical)),

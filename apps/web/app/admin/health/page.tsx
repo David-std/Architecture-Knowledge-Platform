@@ -740,7 +740,9 @@ export default async function HealthPage() {
 function readerName(provider: string | null | undefined): string {
   if (!provider) return t("sin lector");
   if (provider === "deterministic-baseline") return t("lector propio");
-  if (provider === "tesseract-ocr") return t("reconocimiento de texto");
+  if (provider === "rapidocr" || provider === "tesseract-ocr")
+    return t("reconocimiento de texto");
+  if (provider === "pdf-by-page") return t("lector propio, página por página");
   return provider;
 }
 

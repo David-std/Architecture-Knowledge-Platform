@@ -324,3 +324,26 @@ it("does not fabricate a contiguous quote across hidden source bytes", () => {
   expect(contextual.body).toBe("ALFA can call BETA.");
   expect(locateEvidenceQuote(contextual, "ALFA can call BETA")).toBeNull();
 });
+
+describe("a quote without the emphasis marks of the passage", () => {
+  const passage =
+    "The **Team** plan costs **$49** a year.\n\n| Plan | Price |\n| --- | --- |\n| Basic | `42` euros |\n";
+  const cited = (quote: string) => {
+    const span = locateEvidenceQuote(
+      contextualEvidenceText({ title: "Plans", passage }),
+      quote,
+    );
+    return span && passage.slice(span.startOffset, span.endOffset);
+  };
+
+  it("is found where the passage says it, marks included", () => {
+    expect(cited("The Team plan costs $49 a year.")).toBe(
+      "The **Team** plan costs **$49** a year",
+    );
+    expect(cited("Price: 42 euros")).toBe("42` euros");
+  });
+
+  it("is still not found when its words are others", () => {
+    expect(cited("The Team plan costs $49 a month.")).toBeNull();
+  });
+});

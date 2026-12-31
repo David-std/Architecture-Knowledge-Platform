@@ -12,6 +12,7 @@ export * from "./document-channels.js";
 export * from "./entity-graph-channel.js";
 export * from "./index-readiness.js";
 export * from "./scope-policy.js";
+export * from "./search-words.js";
 export * from "./evidence-locator.js";
 export * from "./answerability-assessment.js";
 export * from "./reader-ranking.js";

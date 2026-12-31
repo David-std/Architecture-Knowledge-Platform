@@ -115,4 +115,4 @@ def test_rapidocr_models_follow_the_locked_release() -> None:
     """RapidOCR resolves its model URLs under its own release tag, so the lock pins them."""
     lock = (Path(__file__).resolve().parents[1] / "uv.lock").read_text(encoding="utf-8")
     versions = re.findall(r'name = "rapidocr"\nversion = "([^"]+)"', lock)
-    assert versions == ["3.9.2"]
+    assert versions == ["3.10.1"]

@@ -892,6 +892,7 @@ export async function summarizeSourceConnectorInbox(
 export interface SourceConnectorProviderRow {
   id: string;
   source_system: string;
+  space_id: string;
   connector_mode: string;
   credential_ref: string | null;
   provider_config: Record<string, unknown>;
@@ -904,7 +905,7 @@ export async function readSourceConnectorProvider(
   connectorId: string,
 ): Promise<SourceConnectorProviderRow | undefined> {
   const connector = await db.pool.query<SourceConnectorProviderRow>(
-    `select id,source_system,connector_mode,credential_ref,provider_config,state
+    `select id,space_id,source_system,connector_mode,credential_ref,provider_config,state
            from source_connector_registrations
           where id=$1`,
     [connectorId],

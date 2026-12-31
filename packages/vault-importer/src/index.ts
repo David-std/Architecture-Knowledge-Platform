@@ -3,7 +3,11 @@ import { glob, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import matter from "gray-matter";
-import { type KnowledgeUnitDocument, writeKnowledgeUnits } from "@akp/indexing";
+import {
+  type KnowledgeUnitDocument,
+  releaseRemovedPath,
+  writeKnowledgeUnits,
+} from "@akp/indexing";
 import type { Postgres } from "@akp/postgres";
 import {
   configurationHashForEmbeddingDescriptor,
@@ -1423,6 +1427,11 @@ async function activateImportedGenerationIfCurrent(
   }
 }
 
+/** SQL for a document approved in AKP and in force, not one of the folder. */
+const APPROVED_DOCUMENT = `path like 'managed/%' and trust_tier='HUMAN_REVIEWED'
+         and external_id is not null
+         and lifecycle not in ('DELETED_TOMBSTONE','INVALID')`;
+
 interface FinalizeImportOptions {
   runId: string;
   spaceId: string;
@@ -1711,6 +1720,24 @@ export async function importVaultReadOnly(
     );
     preservedVectorRevision = activeGeneration.rows[0]?.corpus_revision ?? null;
 
+    // What was approved in AKP lives in managed Git and shares the table: the
+    // folder neither replaces nor removes it.
+    const approvedDocuments = await client.query<{
+      id: string;
+      externalId: string;
+    }>(
+      `
+      select id,external_id as "externalId"
+        from knowledge_documents
+       where space_id=$1 and vault_id=$2 and ${APPROVED_DOCUMENT}
+       for update
+      `,
+      [spaceId, vaultId],
+    );
+    const approvedIds = new Map(
+      approvedDocuments.rows.map(({ externalId, id }) => [externalId, id]),
+    );
+
     await client.query(
       `
       delete from knowledge_relations r
@@ -1730,7 +1757,7 @@ export async function importVaultReadOnly(
       select id,path,external_id as "externalId",
              content_hash as "contentHash",type,frontmatter
         from knowledge_documents
-       where space_id=$1 and vault_id=$2
+       where space_id=$1 and vault_id=$2 and not (${APPROVED_DOCUMENT})
        for update
       `,
       [spaceId, vaultId],
@@ -1917,6 +1944,7 @@ export async function importVaultReadOnly(
       const assignment = identityAssignments.get(document);
       const existing = assignment?.existing;
       if (!existing || existing.externalId === document.externalId) continue;
+      if (approvedIds.has(document.externalId)) continue;
       const targetOwner = (
         existingByExternalId.get(document.externalId) ?? []
       ).find((candidate) => candidate.id !== existing.id);
@@ -1945,6 +1973,17 @@ export async function importVaultReadOnly(
     const importedIds: string[] = [];
     const databaseIdByExternalId = new Map<string, string>();
     for (const document of inspection.documents) {
+      const approvedId = approvedIds.get(document.externalId);
+      if (approvedId) {
+        databaseIdByExternalId.set(document.externalId, approvedId);
+        inspection.issues.push({
+          severity: "warning",
+          code: "APPROVED_EDITION_KEPT",
+          path: document.relativePath,
+          message: `${document.externalId} has an edition approved in AKP, which stays in use.`,
+        });
+        continue;
+      }
       const pathOwner = await client.query<{
         id: string;
         external_id: string | null;
@@ -1958,7 +1997,11 @@ export async function importVaultReadOnly(
         [spaceId, vaultId, document.relativePath],
       );
       const occupiedPath = pathOwner.rows[0];
-      if (occupiedPath && occupiedPath.external_id !== document.externalId) {
+      if (
+        occupiedPath &&
+        occupiedPath.external_id !== document.externalId &&
+        !(await releaseRemovedPath(client, occupiedPath.id))
+      ) {
         throw new Error(
           `VAULT_DOCUMENT_IDENTITY_CONFLICT:${document.relativePath}:${document.externalId}`,
         );
@@ -2050,6 +2093,7 @@ export async function importVaultReadOnly(
              body_cache='',
              updated_at=now()
        where space_id=$1 and vault_id=$2 and not (id=any($3::uuid[]))
+         and not (${APPROVED_DOCUMENT})
       `,
       [spaceId, vaultId, importedIds],
     );
@@ -2076,9 +2120,10 @@ export async function importVaultReadOnly(
     });
 
     for (const relation of inspection.relations) {
-      const from = databaseIdByExternalId.get(
-        identityRemap.get(relation.from) ?? relation.from,
-      );
+      const fromExternalId = identityRemap.get(relation.from) ?? relation.from;
+      // The links of an approved edition are its own.
+      if (approvedIds.has(fromExternalId)) continue;
+      const from = databaseIdByExternalId.get(fromExternalId);
       const to = databaseIdByExternalId.get(
         identityRemap.get(relation.to) ?? relation.to,
       );

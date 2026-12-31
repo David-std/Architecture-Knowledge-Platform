@@ -389,6 +389,8 @@ const plain = (n: string, l: number): TypeRef => ({ n: [n], a: [], l });
 class JavaParser extends Parser {
   file(): void {
     const { unit } = this;
+    // It says what a module needs and gives, and declares nothing.
+    if (/(?:^|\/)module-info\.java$/u.test(unit.path)) return;
     while (!this.done) {
       if (this.eat(";")) continue;
       this.guard(() => {
@@ -533,7 +535,14 @@ class JavaParser extends Parser {
   /** `int[] a[]`: brackets after the name belong to the type as well. */
   private dims(type: TypeRef): TypeRef {
     let extra = 0;
-    while (this.is("[") && this.is("]", 1)) {
+    for (;;) {
+      // Each dimension may have notes of its own: `String @Nullable []`.
+      const start = this.i;
+      while (this.is("@") && !this.is("interface", 1)) this.note();
+      if (!this.is("[") || !this.is("]", 1)) {
+        this.i = start;
+        break;
+      }
       this.i += 2;
       extra += 1;
     }
@@ -1005,7 +1014,8 @@ class JavaParser extends Parser {
   private ternary(): Node {
     const c = this.binary(0);
     if (!this.eat("?")) return c;
-    const a = this.lambda() ?? this.ternary();
+    // Between the two signs anything fits: `found == null ? found = make() : found`.
+    const a = this.expr();
     this.need(":");
     return { k: "cond", c, a, b: this.lambda() ?? this.ternary() };
   }
@@ -1098,9 +1108,9 @@ class JavaParser extends Parser {
       const hex = /^0x/iu.test(v);
       const type = /l$/iu.test(v)
         ? "long"
-        : !hex && /f$/iu.test(v)
+        : (!hex || /p/iu.test(v)) && /f$/iu.test(v)
           ? "float"
-          : !hex && /[.ed]/iu.test(v)
+          : (hex ? /p/iu : /[.ed]/iu).test(v)
             ? "double"
             : "int";
       return { k: "lit", t: type };
@@ -1128,10 +1138,12 @@ class JavaParser extends Parser {
         return this.switch();
     }
     // Types that stand where a value could: int[]::new, List<String>::new, Foo[].class
+    let ahead = 1;
+    while (this.is(".", ahead) && this.peek(ahead + 1).t === "id") ahead += 2;
     if (
       PRIMITIVES.has(v) ||
-      this.is("<", 1) ||
-      (this.is("[", 1) && this.is("]", 2))
+      this.is("<", ahead) ||
+      (this.is("[", ahead) && this.is("]", ahead + 1))
     ) {
       const start = this.i;
       const type = this.maybeType();
@@ -2250,7 +2262,12 @@ class KotlinParser extends Parser {
         e = { k: "dot", o: e, n, l: line, ...(ta ? { ta } : {}) };
       } else if (this.is("(") && !fresh) e = this.called(e, this.args(), l);
       else if (
-        this.is("{") &&
+        // `foo { }`, or `foo here@{ }` with a label to leave it by.
+        (this.is("{") ||
+          (this.tk.t === "id" &&
+            this.is("@", 1) &&
+            this.glued(1) &&
+            this.is("{", 2))) &&
         !fresh &&
         !this.bare &&
         ["name", "dot", "call"].includes(e.k)

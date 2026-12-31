@@ -262,10 +262,24 @@ export class JiraCloudSourceConnector implements SourceConnectorPort {
     );
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`JIRA_HTTP_${response.status}`);
-    return jiraIssueToObject(
+    const issue = jiraIssueToObject(
       jsonObject(await response.json()),
       this.options.baseUrl,
     );
+    const jql = this.options.jql?.trim();
+    if (!jql) return issue;
+    // The key may still read an issue that left what the connection reads: a
+    // project taken off it, or another one the issue was moved to.
+    const { issues } = await this.request("/rest/api/3/search/jql", {
+      method: "POST",
+      body: JSON.stringify({
+        jql: `(${jql}) AND id = ${JSON.stringify(issue.objectId)}`,
+        maxResults: 1,
+        fields: ["updated"],
+      }),
+    });
+    if (!Array.isArray(issues)) throw new Error("JIRA_ISSUE_READ_INVALID");
+    return issues.length ? issue : null;
   }
 
   async verifyWebhook(
@@ -506,9 +520,7 @@ export class LinearSourceConnector implements SourceConnectorPort {
               ...(from ? { gt: from } : {}),
               lte: input.target.value,
             },
-            ...(this.options.teams?.length
-              ? { team: { id: { in: [...this.options.teams] } } }
-              : {}),
+            ...this.teamFilter(),
           },
         },
       );
@@ -523,17 +535,29 @@ export class LinearSourceConnector implements SourceConnectorPort {
     } while (after);
   }
 
+  /** An issue of a team that is not read any more is missing, as a pull has it. */
+  private teamFilter() {
+    return this.options.teams?.length
+      ? { team: { id: { in: [...this.options.teams] } } }
+      : {};
+  }
+
   async fetchById(
     input: SourceConnectorFetchInput,
   ): Promise<SourceConnectorObject | null> {
+    // As a search: `issue(id:)` answers a deleted issue, or one the key no
+    // longer sees, with an error, which would read as an outage.
     const data = await this.graphql(
-      `query Issue($id:String!){
-        issue(id:$id){${LINEAR_ISSUE_FIELDS}}
+      `query Issue($filter:IssueFilter!){
+        issues(first:1,filter:$filter,includeArchived:true){
+          nodes{${LINEAR_ISSUE_FIELDS}}
+        }
       }`,
-      { id: input.objectId },
+      { filter: { id: { eq: input.objectId }, ...this.teamFilter() } },
     );
-    if (!data.issue) return null;
-    return linearIssueToObject(jsonObject(data.issue));
+    const { nodes } = jsonObject(data.issues);
+    if (!Array.isArray(nodes)) throw new Error("LINEAR_ISSUE_READ_INVALID");
+    return nodes.length ? linearIssueToObject(jsonObject(nodes[0])) : null;
   }
 
   async verifyWebhook(

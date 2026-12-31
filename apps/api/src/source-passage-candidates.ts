@@ -296,7 +296,7 @@ export async function discoverSourcePassageCandidates(
             ${
               vectorMode
                 ? "0::float8 lexical_score"
-                : "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$3)) lexical_score"
+                : "ts_rank_cd(akp_search_vector(u.body),to_tsquery('simple',akp_search_text($3))) lexical_score"
             }
        from source_projection_units u
        join sources s on s.id=u.source_id
@@ -327,7 +327,7 @@ export async function discoverSourcePassageCandidates(
         ${
           vectorMode
             ? ""
-            : "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$3)"
+            : "and akp_search_vector(u.body) @@ to_tsquery('simple',akp_search_text($3))"
         }
       order by ${
         vectorMode

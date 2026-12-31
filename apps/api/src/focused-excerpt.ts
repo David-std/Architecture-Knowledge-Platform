@@ -1,22 +1,22 @@
+import { comparedAs, wordsOf } from "@akp/retrieval";
+
 /**
  * A query-focused part of an excerpt: the sentence that shares the most query
  * terms, widened with its neighbours up to `maxChars`. Terms are compared by
- * their first five letters, as the lexical channel does, and come from the
+ * their root and without accents, as search does, and come from the
  * query and its authorized variants (for example translations), so the focus
  * also works across languages. With no shared term the excerpt's start is
  * kept.
  */
 export const FOCUSED_EXCERPT_CHARS = 480;
 
-const termKey = (word: string) => word.toLowerCase().slice(0, 5);
-
-function queryTerms(queries: readonly string[]): Set<string> {
-  const terms = new Set<string>();
-  for (const query of queries)
-    for (const word of query.match(/[\p{L}\p{N}_]{3,}/gu) ?? [])
-      terms.add(termKey(word));
-  return terms;
-}
+/** The roots of the words of a text, without the shortest ones. */
+const termsOf = (text: string): Set<string> =>
+  new Set(
+    wordsOf(text).flatMap(({ word }) =>
+      word.length > 2 ? [comparedAs(word)] : [],
+    ),
+  );
 
 function sentences(text: string): string[] {
   return text
@@ -25,14 +25,8 @@ function sentences(text: string): string[] {
     .filter(Boolean);
 }
 
-function sharedTerms(sentence: string, terms: Set<string>): number {
-  const seen = new Set<string>();
-  for (const word of sentence.match(/[\p{L}\p{N}_]{3,}/gu) ?? []) {
-    const key = termKey(word);
-    if (terms.has(key)) seen.add(key);
-  }
-  return seen.size;
-}
+const sharedTerms = (sentence: string, terms: Set<string>): number =>
+  [...termsOf(sentence)].filter((term) => terms.has(term)).length;
 
 export function focusedExcerpt(
   excerpt: string,
@@ -42,7 +36,7 @@ export function focusedExcerpt(
   const text = excerpt.replace(/\s+/gu, " ").trim();
   if (text.length <= maxChars) return text;
   const parts = sentences(text);
-  const terms = queryTerms(queries);
+  const terms = termsOf(queries.join(" "));
   let best = 0;
   let bestScore = -1;
   parts.forEach((part, index) => {

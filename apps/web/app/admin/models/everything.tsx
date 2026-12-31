@@ -29,9 +29,15 @@ export function EveryTask({
     );
   };
   const hosted = view.roles.find(({ setting }) => isHosted(setting));
-  const roles = view.roles.map(({ role }) => (
-    <input key={role} type="hidden" name="role" value={role} />
-  ));
+  const roles = view.roles
+    // Every search waits for the Reader: it is chosen on its own, below.
+    .filter(
+      ({ role, setting }) =>
+        role !== "EVIDENCE_READER" || setting || view.deployment.evidenceReader,
+    )
+    .map(({ role }) => (
+      <input key={role} type="hidden" name="role" value={role} />
+    ));
   const choice = (
     kind: string,
     title: string,

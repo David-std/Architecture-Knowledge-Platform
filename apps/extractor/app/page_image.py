@@ -31,6 +31,23 @@ class PageImageError(ValueError):
         self.code = code
 
 
+def page_picture(
+    path: Path, media_type: str, page: int, largest_bytes: int | None = None
+) -> tuple[bytes, str, int]:
+    """``(bytes, media_type, page_count)``: the PNG, or a JPEG when that is too big."""
+
+    png, count = page_png(path, media_type, page)
+    if largest_bytes is None or len(png) <= largest_bytes:
+        return png, "image/png", count
+    with Image.open(io.BytesIO(png)) as image:
+        for quality in (90, 75, 55):
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=quality)
+            if output.tell() <= largest_bytes:
+                break
+    return output.getvalue(), "image/jpeg", count
+
+
 def page_png(path: Path, media_type: str, page: int) -> tuple[bytes, int]:
     """Return ``(png_bytes, page_count)`` for one 1-based page of a source."""
 

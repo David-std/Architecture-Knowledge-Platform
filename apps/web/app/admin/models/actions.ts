@@ -130,6 +130,22 @@ export async function verifyModelRole(form: FormData): Promise<void> {
   return done(code);
 }
 
+/** Gives the model of a task the approved documents that went without it. */
+export async function readAgainForRole(form: FormData): Promise<void> {
+  const { spaceId, role, done } = target(form);
+  let code: string;
+  try {
+    const { asked } = await akp<{ asked: number }>(
+      `${roleUrl(spaceId, role)}/read-again`,
+      { method: "POST" },
+    );
+    code = asked ? "READ_AGAIN" : "NOTHING_TO_READ_AGAIN";
+  } catch (error) {
+    code = errorCode(error);
+  }
+  return done(code);
+}
+
 export async function resetModelRole(form: FormData): Promise<void> {
   const { spaceId, role, done } = target(form);
   let code = "RESET";

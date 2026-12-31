@@ -33,8 +33,9 @@ export interface Token {
 }
 
 const WORD = /[\p{ID_Start}_$][\p{ID_Continue}$]*/uy;
+/** The fraction of "1." may be empty; "1..2" and "1.name" have none. */
 const NUMBER =
-  /0[xX][\da-fA-F_]+[lLuU]*|0[oO][0-7_]+|0[bB][01_]+[lLuU]*|(?:\d[\d_]*)?\.?\d[\d_]*(?:[eE][+-]?\d+)?[fFdDlLuUjJ]*/uy;
+  /0[xX][\da-fA-F_]*(?:\.[\da-fA-F_]*)?[pP][+-]?\d+[fFdD]?|\d[\d_]*\.(?:[eE][+-]?\d+[fFdDjJ]?|(?![\p{ID_Start}_.\d]))|0[xX][\da-fA-F_]+[lLuU]*|0[oO][0-7_]+|0[bB][01_]+[lLuU]*|(?:\d[\d_]*)?\.?\d[\d_]*(?:[eE][+-]?\d+)?[fFdDlLuUjJ]*/uy;
 // ">" always comes alone: "List<List<X>>" closes two lists, it does not shift.
 const JVM_OPERATOR =
   /\.\.\.|\.\.<|===|!==|<<=|->|::|\+\+|--|&&|\|\||==|!=|<=|>=|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|\?\.|\?:|!!|\.\.|[\s\S]/uy;
@@ -204,8 +205,11 @@ class Scanner {
         if (!block) return parts;
         this.line += 1;
         this.at += 1;
-      } else if (sign === "\\" && !(kotlin && block)) this.at += 2;
-      else if (block && text.startsWith('"""', this.at)) {
+      } else if (sign === "\\" && !(kotlin && block)) {
+        // In a text block it may join two lines.
+        if (block && text[this.at + 1] === "\n") this.line += 1;
+        this.at += 2;
+      } else if (block && text.startsWith('"""', this.at)) {
         this.at += 3;
         while (text[this.at] === '"') this.at += 1;
         return parts;
@@ -375,8 +379,13 @@ class Scanner {
         this.line += 1;
         this.at += 1;
       } else if (sign === "\\") {
-        if (text[this.at + 1] === "\n") this.line += 1;
-        this.at += 2;
+        // The new line of Windows is two characters, and the "{" of an
+        // expression keeps its meaning.
+        const next = text.startsWith("\r\n", this.at + 1)
+          ? "\r\n"
+          : (text[this.at + 1] ?? "");
+        if (next.endsWith("\n")) this.line += 1;
+        this.at += template && next === "{" ? 1 : 1 + next.length;
       } else if (
         template &&
         sign === "{" &&

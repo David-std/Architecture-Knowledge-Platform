@@ -158,10 +158,17 @@ export default async function SourcePage({
     resaltar?: string;
     /** An evidence id, as linked from a search result's citation. */
     evidencia?: string;
+    /** The page to open the original at. */
+    pagina?: string;
   }>;
 }) {
   const { id } = await params;
-  const { result: actionResult, resaltar, evidencia } = await searchParams;
+  const {
+    result: actionResult,
+    resaltar,
+    evidencia,
+    pagina,
+  } = await searchParams;
   const result = await akpPage<SourceResponse>(`/v1/operator/sources/${id}`);
   const classification = await akpOptional<ClassificationView>(
     `/v1/sources/${encodeURIComponent(id)}/classification`,
@@ -259,6 +266,7 @@ export default async function SourcePage({
         parts={readingParts(result.artifacts[0]?.document_artifact ?? {})}
         passages={passages}
         initialHighlight={initialHighlight}
+        initialPage={Number.parseInt(pagina ?? "", 10) || undefined}
       />
 
       <div className={classification ? "columns source-below" : undefined}>

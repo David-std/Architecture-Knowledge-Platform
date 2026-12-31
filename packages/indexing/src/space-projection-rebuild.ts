@@ -11,6 +11,28 @@ import {
   vaultIndexRevisionStatus,
 } from "./vault-index-revision.js";
 
+/**
+ * The managed Git revision that the documents of a base already hold, from its
+ * index marker, or null. A rebuild works on those documents and must announce
+ * this one: with the present revision of Git, what was published and still
+ * waits for the worker would count as projected and never be.
+ */
+export async function projectedManagedRevision(
+  db: Postgres,
+  { spaceId, vaultId }: { spaceId: string; vaultId: string },
+): Promise<string | null> {
+  const marker = await db.pool.query<{ lexical_revision: string | null }>(
+    `select lexical_revision from vault_index_revisions
+      where space_id=$1 and vault_id=$2`,
+    [spaceId, vaultId],
+  );
+  return (
+    /(?:^|\+)managed:([0-9a-f]{40})\b/u.exec(
+      marker.rows[0]?.lexical_revision ?? "",
+    )?.[1] ?? null
+  );
+}
+
 async function compositeRevision(
   db: Postgres,
   spaceId: string,

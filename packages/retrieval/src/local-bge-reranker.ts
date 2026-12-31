@@ -1,4 +1,5 @@
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
+import { modelSession } from "./model-threads.js";
 
 export const MULTILINGUAL_BGE_RERANKER_MODEL =
   "onnx-community/bge-reranker-v2-m3-ONNX";
@@ -94,6 +95,7 @@ export const defaultLocalBgeCrossEncoderRuntimeFactory: LocalBgeCrossEncoderRunt
           LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.modelFileName,
         dtype: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.dtype,
         device: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.device,
+        session_options: modelSession(),
       },
     );
 

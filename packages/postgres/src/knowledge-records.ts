@@ -566,10 +566,10 @@ export async function readSourceProjectionUnits(
       "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
       "and s.sha256=$3 and s.status='ACTIVE' " +
       "and ($7::text is null or " +
-      "to_tsvector('simple',u.body) @@ to_tsquery('simple',$7)) " +
+      "akp_search_vector(u.body) @@ to_tsquery('simple',akp_search_text($7))) " +
       "order by " +
       "case when $7::text is null then 0 else " +
-      "ts_rank_cd(to_tsvector('simple',u.body),to_tsquery('simple',$7)) end desc," +
+      "ts_rank_cd(akp_search_vector(u.body),to_tsquery('simple',akp_search_text($7))) end desc," +
       "u.structural_order,u.unit_key limit $5 offset $6",
     [
       input.artifactId,
@@ -620,7 +620,7 @@ export async function countMatchingSourceProjectionUnits(
       "and u.source_sha256=$3 and u.markdown_sha256=$4 " +
       "and a.source_hash=$3 and a.source_markdown_hash=$4 " +
       "and s.sha256=$3 and s.status='ACTIVE' " +
-      "and to_tsvector('simple',u.body) @@ to_tsquery('simple',$5)",
+      "and akp_search_vector(u.body) @@ to_tsquery('simple',akp_search_text($5))",
     [
       input.artifactId,
       input.sourceId,

@@ -47,10 +47,21 @@ def sha256_path(path: Path) -> str:
     return digest.hexdigest()
 
 
+# The rest come from a list of the system, which a small container does not have.
+_MEDIA_TYPES = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".epub": "application/epub+zip",
+    ".webp": "image/webp",
+    ".m4a": "audio/mp4",
+}
+
+
 def infer_media_type(path: Path, declared: str | None = None) -> str:
     if declared and declared != "application/octet-stream":
         return declared
-    guessed, _ = mimetypes.guess_type(path.name)
+    guessed = _MEDIA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
     if guessed:
         return guessed
     if path.suffix.lower() in {".md", ".markdown"}:

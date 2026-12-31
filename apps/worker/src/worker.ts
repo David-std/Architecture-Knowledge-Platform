@@ -2,6 +2,8 @@ import { loadRepositoryEnvironment } from "@akp/observability";
 import {
   VISUAL_MEDIA_TYPES,
   embedVisualPages,
+  retryVisualPages,
+  pagesToSee,
   visualEmbeddingEnabled,
 } from "./visual-pages.js";
 import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
@@ -22,7 +24,9 @@ import {
   claimNextIngestJob,
   resolveContextFabricIdentity,
   managedPathsOfOtherVaults,
+  readTheSameBefore,
   readVaultManagedRoot,
+  requestOutdatedReadings,
   runKnowledgeLint,
   submitAssuranceRun,
   withManagedRepositoryDraftLock,
@@ -83,6 +87,7 @@ import {
   parseUploadedSource,
   resolveAuthorizedLocalSource,
 } from "./source-boundary.js";
+import { longFetch } from "./long-fetch.js";
 import { operationalErrorRecord } from "./operational-error.js";
 import {
   createClaimedJobRunner,
@@ -109,6 +114,15 @@ import {
   type InertPart,
 } from "./draft-warnings.js";
 import { completeWaitingImages } from "./image-reading.js";
+import {
+  completeWaitingPages,
+  pagesToRead,
+  planWithPagesToLookAt,
+} from "./page-reading.js";
+import {
+  closeProposalsWithNothingNew,
+  takeUpLateModels,
+} from "./late-models.js";
 import { completeWaitingRelations } from "./relation-completion.js";
 import { runSourceClassificationPass } from "./source-classification.js";
 import { runThemeDetectionPass, runThemeReportPass } from "./theme-reports.js";
@@ -190,6 +204,7 @@ let nextLintCheckAt = 0;
 let nextProviderSyncAt = 0;
 let nextSourceAnalysisAt = 0;
 let nextThemesAt = 0;
+let nextOutdatedReadingsAt = 0;
 let nextTicketWriteBackAt = 0;
 
 /** Governed ticket write-back: executes approved or allowed intents. */
@@ -228,15 +243,41 @@ async function runSourceAnalysisIfDue(): Promise<void> {
     authorName,
     authorEmail,
   };
-  // One after the other: both may complete the same proposal.
+  // One after the other: all may complete the same proposal.
+  await takeUpLateModels(db, drafts);
   await completeWaitingImages(db, objects, drafts);
+  await completeWaitingPages(db, objects, {
+    ...drafts,
+    extractorUrl,
+    extractorToken:
+      process.env.AKP_EXTRACTOR_TOKEN ?? "local-extractor-development-token",
+  });
   await completeWaitingRelations(db, drafts);
+  await closeProposalsWithNothingNew(db);
+  if (visualEmbeddingEnabled())
+    await retryVisualPages(db, objects, {
+      extractorUrl: process.env.AKP_VISUAL_URL ?? extractorUrl,
+      extractorToken:
+        process.env.AKP_EXTRACTOR_TOKEN ?? "local-extractor-development-token",
+    });
   // A full batch suggests more pending work: continue on the next idle tick.
   if (
     screening.screened >= 5 ||
     classification.classified + classification.unknown >= 5
   )
     nextSourceAnalysisAt = 0;
+}
+
+/** Uploaded files that an earlier version read worse, on idle ticks. */
+async function readOutdatedAgainIfDue(): Promise<void> {
+  if (Date.now() < nextOutdatedReadingsAt) return;
+  const asked = await requestOutdatedReadings(db, 25);
+  // A few at a time, so that new files do not wait behind all of them.
+  nextOutdatedReadingsAt = asked ? Date.now() + 60_000 : Infinity;
+  if (asked)
+    process.stderr.write(
+      `${JSON.stringify({ level: "info", code: "OUTDATED_READINGS_REQUESTED", asked })}\n`,
+    );
 }
 
 /**
@@ -673,7 +714,7 @@ async function processJob(
 
       let canonical: ReturnType<typeof parseCanonicalExtractionResponse>;
       try {
-        const response = await fetch(`${extractorUrl}/v1/extract-upload`, {
+        const response = await longFetch(`${extractorUrl}/v1/extract-upload`, {
           method: "POST",
           headers: {
             "x-akp-extractor-token":
@@ -741,6 +782,7 @@ async function processJob(
             mediaType,
             file: await openAsBlob(immutablePath, { type: mediaType }),
             fileName: String(outputs.originalName ?? basename(sourceUri)),
+            askedPages: pagesToSee(canonical.artifact),
           });
           await recordProviderTaskEvent(id, state, "VISUAL_PAGES_EMBEDDED", {
             attempt,
@@ -1024,6 +1066,29 @@ async function processJob(
     ) {
       throw new Error("SOURCE_MARKDOWN_PROJECTION_REVISION_MISMATCH");
     }
+    // A file AKP reads again by itself, because its reader improved, goes on
+    // only when that changed something: no model is asked for the rest.
+    if (
+      payload.readAgainFor &&
+      (!known ||
+        (await readTheSameBefore(db, {
+          sourceId: String(outputs.sourceId),
+          artifactId: extracted.source_artifact_id,
+        })))
+    ) {
+      await updateState(
+        id,
+        state,
+        "NO_MATERIAL",
+        version,
+        {},
+        {
+          disposition: "NO_MATERIAL",
+          reason: "Read again, the original gives the text it already had.",
+        },
+      );
+      return;
+    }
     const sourceMarkdown: FaithfulSourceMarkdown = {
       content: persisted.source_markdown,
       sha256: persisted.source_markdown_hash,
@@ -1064,7 +1129,11 @@ async function processJob(
     });
     const { plan, madeInert } = withInertDrafts(
       withLookAtOriginal(
-        CompilationPlan.parse(compilationStage.plan),
+        planWithPagesToLookAt(
+          CompilationPlan.parse(compilationStage.plan),
+          String(outputs.sourceId),
+          pagesToRead(artifactResult.artifact),
+        ),
         String(outputs.sourceId),
         lookAtOriginal({
           mediaType: String(outputs.mediaType ?? payload.mediaType ?? ""),
@@ -1074,16 +1143,27 @@ async function processJob(
         }),
       ),
     );
-    const compilation = { ...compilationStage.metadata, madeInert };
-    if (
+    const sameAsDocument = Boolean(
       readAgain &&
       known &&
-      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? "") &&
-      // The same text can still bring the relations nobody had looked for.
+      readsTheSame(plan, String(outputs.sourceId), known.body_cache ?? ""),
+    );
+    const compilation = {
+      ...compilationStage.metadata,
+      madeInert,
+      ...(sameAsDocument ? { sameAsDocument } : {}),
+    };
+    if (
+      sameAsDocument &&
+      known &&
+      // The same text can still bring the relations nobody had looked for,
+      // or what a model will say of its pictures and pages.
       (known.has_relations ||
         !["PROPOSED", "WAITING"].includes(
           compilation.relationExtraction?.status ?? "",
-        ))
+        )) &&
+      compilation.imageReading?.status !== "WAITING" &&
+      compilation.pageReading?.status !== "WAITING"
     ) {
       await updateState(
         id,
@@ -1410,6 +1490,7 @@ async function loop(): Promise<WorkerDrainSummary | undefined> {
       await runTicketWriteBackIfDue();
       await runSourceAnalysisIfDue();
       await runThemesIfDue();
+      await readOutdatedAgainIfDue();
       if (eventHandled || (await continueVectors())) continue;
       await new Promise((resolve) => setTimeout(resolve, 1000));
       continue;

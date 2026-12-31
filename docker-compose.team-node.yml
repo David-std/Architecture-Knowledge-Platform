@@ -77,11 +77,18 @@ services:
       AKP_ENTITY_GRAPH_ENABLED: "true"
       # Reads the first ten passages of a search, to order and to check them.
       AKP_PASSAGE_READER_ENABLED: "true"
+      AKP_PASSAGE_READER_CONFIRMS: ${AKP_PASSAGE_READER_CONFIRMS:-true}
+      # Asks also in the language of the documents, Spanish or English.
+      AKP_QUERY_TRANSFORM_PROVIDER: ${AKP_QUERY_TRANSFORM_PROVIDER:-local-translation}
+      # Also finds the pages that look like what is asked.
+      AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5
       AKP_MODEL_CACHE_DIR: /var/lib/akp/models
       # Opens the tokens and keys pasted in the console: 32 bytes in
       # hexadecimal, such as "openssl rand -hex 32".
       AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # Which organization may use each connector token of the server.
+      AKP_CONNECTOR_CREDENTIALS: ${AKP_CONNECTOR_CREDENTIALS:-}
       # "open" lets anyone who reaches the console make an account.
       AKP_SIGN_UP: ${AKP_SIGN_UP:-}
       AKP_CORS_ORIGINS: http://127.0.0.1:${AKP_WEB_PORT:-3000},http://localhost:${AKP_WEB_PORT:-3000}
@@ -136,11 +143,17 @@ services:
       AKP_VECTOR_ENABLED: "true"
       AKP_SOURCE_VECTOR_ENABLED: "true"
       AKP_ENTITY_GRAPH_ENABLED: "true"
+      # Pages with something drawn, or that were not read well, by their image.
+      AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
+      # How many of those pages of a document the image model reads again.
+      AKP_PAGE_READINGS_MAX: ${AKP_PAGE_READINGS_MAX:-60}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5
       AKP_MODEL_CACHE_DIR: /var/lib/akp/models
       # Opens the tokens and keys pasted in the console: 32 bytes in
       # hexadecimal, such as "openssl rand -hex 32".
       AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # Which organization may use each connector token of the server.
+      AKP_CONNECTOR_CREDENTIALS: ${AKP_CONNECTOR_CREDENTIALS:-}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
       - akp_models:/var/lib/akp/models

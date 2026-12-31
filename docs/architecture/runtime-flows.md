@@ -47,9 +47,9 @@ tables and PPTX slides/notes carry source-hash locators. OCR-capable routes
 produce page and region provenance when the selected local/provider capability
 is configured; an unavailable explicitly requested capability fails closed with
 `CAPABILITY_NOT_CONFIGURED` rather than fabricating an artifact. By default the
-extractor uses its deterministic adapters and Tesseract OCR; Docling is an
-optional extra selected per request or by benchmark, and Marker and Chunkr are
-removed. Audio/video
+extractor uses its deterministic adapters and its own OCR, page by page
+([ADR 0010](../adr/0010-reading-pages-one-by-one.md)); Docling is an optional
+extra selected per request or by benchmark, and Marker and Chunkr are removed. Audio/video
 transcription is optional and requires an administrator-configured transcription
 endpoint; video demux additionally requires local ffmpeg. Visual captioning is
 reported separately and is never implied by transcription. Long stages renew

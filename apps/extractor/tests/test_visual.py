@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app import visual
 from app.main import app
@@ -32,12 +32,40 @@ class FakeEncoder:
         return [[0.0, 1.0, 0.0] for _ in texts]
 
 
-def test_renders_every_pdf_page_and_embeds_it() -> None:
-    pages = visual.embed_source(FIXTURE, "application/pdf", FakeEncoder())
+def test_a_page_of_words_is_embedded_only_when_asked() -> None:
+    assert visual.embed_source(FIXTURE, "application/pdf", FakeEncoder()) == []
+    pages = visual.embed_source(FIXTURE, "application/pdf", FakeEncoder(), asked={1, 2})
     assert [page.page for page in pages] == [1, 2]
     assert all(page.width > 1000 for page in pages)  # 150 DPI letter/A4
     assert Image.open(io.BytesIO(pages[0].image_jpeg)).format == "JPEG"
     assert pages[1].vector == [1.0, 0.0, 1.0]
+
+
+def test_a_drawing_is_embedded_without_the_words_around_it(tmp_path: Path) -> None:
+    page = visual.plain_page(1, 22)
+    draw = ImageDraw.Draw(page)
+    draw.rectangle((0, 440, 1240, 1060), fill="white")
+    draw.rectangle((200, 500, 1000, 1000), outline="black", width=4)
+    draw.rectangle((300, 600, 500, 700), outline="black", width=4)
+    draw.line((500, 650, 800, 850), fill="black", width=4)
+    source = tmp_path / "two.pdf"
+    page.save(source, save_all=True, append_images=[visual.plain_page(2, 22)], resolution=150)
+    pages = visual.embed_source(source, "application/pdf", FakeEncoder())
+    assert [(each.page, each.region_index) for each in pages] == [(1, 1)]
+    left, top, width, height = pages[0].region
+    assert (left, top) == pytest.approx((200 / 1240, 500 / 1754), abs=0.02)
+    assert (width, height) == pytest.approx((800 / 1240, 500 / 1754), abs=0.02)
+    whole = visual.embed_source(source, "application/pdf", FakeEncoder(), asked={1})
+    assert [each.region for each in whole] == [None, pages[0].region]
+
+
+def test_a_picture_is_always_embedded_and_pages_come_in_parts(tmp_path: Path) -> None:
+    picture = tmp_path / "one.png"
+    Image.new("RGB", (300, 200), "white").save(picture)
+    assert len(visual.embed_source(picture, "image/png", FakeEncoder())) == 1
+    second = visual.embed_source(FIXTURE, "application/pdf", FakeEncoder(), asked={1, 2}, first=2)
+    assert [each.page for each in second] == [2]
+    assert visual.page_count(FIXTURE, "application/pdf") == 2
 
 
 def test_channel_is_off_unless_configured(monkeypatch) -> None:
@@ -58,7 +86,11 @@ def test_upload_is_authenticated_hash_checked_and_embedded(monkeypatch) -> None:
     content = FIXTURE.read_bytes()
     digest = hashlib.sha256(content).hexdigest()
     client = TestClient(app)
-    form = {"expected_sha256": digest, "media_type": "application/pdf"}
+    form = {
+        "expected_sha256": digest,
+        "media_type": "application/pdf",
+        "asked_pages": "1,2",
+    }
     files = {"file": ("doc.pdf", content, "application/pdf")}
     assert (
         client.post("/v1/visual/embed-upload", files=files, data=form).status_code == 401
@@ -80,6 +112,7 @@ def test_upload_is_authenticated_hash_checked_and_embedded(monkeypatch) -> None:
     body = response.json()
     assert body["descriptor"]["provider"] == "fake"
     assert [page["page"] for page in body["pages"]] == [1, 2]
+    assert body["pageCount"] == 2
     image = base64.b64decode(body["pages"][0]["imageJpegBase64"])
     assert hashlib.sha256(image).hexdigest() == body["pages"][0]["imageSha256"]
     texts = client.post(
@@ -88,3 +121,14 @@ def test_upload_is_authenticated_hash_checked_and_embedded(monkeypatch) -> None:
         headers={"x-akp-extractor-token": "expected"},
     )
     assert texts.json()["vectors"] == [[0.0, 1.0, 0.0]]
+    assert texts.json()["plainLikeness"] == [0.0]
+
+
+def test_the_image_model_leaves_most_of_the_computer_to_whoever_uses_it(monkeypatch) -> None:
+    monkeypatch.delenv("AKP_MODEL_THREADS", raising=False)
+    monkeypatch.setattr(visual.os, "cpu_count", lambda: 32)
+    assert visual.model_threads() == 4
+    monkeypatch.setattr(visual.os, "cpu_count", lambda: 1)
+    assert visual.model_threads() == 1
+    monkeypatch.setenv("AKP_MODEL_THREADS", "12")
+    assert visual.model_threads() == 12

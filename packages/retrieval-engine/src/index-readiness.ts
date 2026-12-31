@@ -6,11 +6,13 @@ import {
   createEmbeddingProviderForGeneration,
   planQuery,
   type PassageReader,
+  type QueryTransformerPort,
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
   readCurrentActiveEmbeddingGenerations,
   readDistinctActiveEmbeddingConfigurations,
+  readSearchableVaults,
   type ActiveEmbeddingGenerationRow,
   type Postgres,
 } from "@akp/postgres";
@@ -20,6 +22,7 @@ import type {
   SearchRequest as SearchInput,
 } from "@akp/contracts";
 import { createHash } from "crypto";
+import { languagesOf, vocabularyOf } from "./search-words.js";
 
 export function activeDescriptor(
   row: ActiveEmbeddingGenerationRow,
@@ -40,26 +43,51 @@ export function activeDescriptor(
     configurationHash: row.configuration_hash,
   };
 }
+/** The rest of the bases are read when somebody searches them. */
+const MOST_VAULTS_READ = 20;
+
+async function readVocabularies(
+  db: Postgres,
+  errors: string[],
+): Promise<number> {
+  let read = 0;
+  try {
+    for (const vaultId of await readSearchableVaults(db, MOST_VAULTS_READ)) {
+      await vocabularyOf(db, [vaultId]);
+      read += 1;
+    }
+  } catch (error) {
+    errors.push(
+      `vocabulary:${error instanceof Error ? error.message : "unknown"}`,
+    );
+  }
+  return read;
+}
+
 /**
  * Loads the query embedding model of every active vector generation, plus an
- * optional cross-encoder, so the first request does not pay the model load.
- * Uses the process-wide provider cache that Search itself uses. Errors are
- * reported, never thrown: a missing model only means a cold first request.
+ * optional cross-encoder, and reads the words of the bases indexed last, so
+ * the first request does not pay for it. Uses the process-wide provider cache
+ * and words that Search itself uses. Errors are reported, never thrown: a
+ * missing model only means a cold first request.
  */
-
 export async function warmUpRetrievalModels(
   db: Postgres,
   options: {
     embeddings?: boolean;
     crossEncoder?: { load?: () => Promise<void> };
     passageReader?: PassageReader;
+    translator?: QueryTransformerPort;
   } = {},
 ): Promise<{
+  vocabularies: number;
   embeddingConfigurations: number;
   crossEncoder: boolean;
   errors: string[];
 }> {
   const errors: string[] = [];
+  // While the models load: one waits for the disk and the others do not.
+  const reading = readVocabularies(db, errors);
   let embeddingConfigurations = 0;
   if (options.embeddings !== false)
     try {
@@ -99,7 +127,31 @@ export async function warmUpRetrievalModels(
         `passage-reader:${error instanceof Error ? error.message : "unknown"}`,
       );
     }
-  return { embeddingConfigurations, crossEncoder, errors };
+  const vocabularies = await reading;
+  if (options.translator)
+    try {
+      // The way that will be asked for: into the language of the documents.
+      const [last] = await readSearchableVaults(db, 1);
+      const languages = last ? await languagesOf(db, [last]) : [];
+      if (languages.length === 1)
+        await options.translator.transform({
+          originalQuery:
+            languages[0] === "en"
+              ? "¿Cuándo vence el plazo?"
+              : "When does the period end?",
+          languages,
+        });
+    } catch (error) {
+      errors.push(
+        `translator:${error instanceof Error ? error.message : "unknown"}`,
+      );
+    }
+  return {
+    vocabularies,
+    embeddingConfigurations,
+    crossEncoder,
+    errors,
+  };
 }
 export type RetrievalChannel = NonNullable<
   RetrievalExecutionOptions["channels"]

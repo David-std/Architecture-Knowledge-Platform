@@ -19,6 +19,7 @@ import {
 } from "@akp/contracts";
 import {
   loadModelRoleRows,
+  watchedModelCall,
   spaceModelResidency,
   withStoredCredentials,
   type Postgres,
@@ -27,6 +28,7 @@ import {
   OpenAICompatibleQueryTranslator,
   type QueryTransformerPort,
 } from "@akp/retrieval";
+import { tryModel } from "./model-trial.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
 import { ServiceAnswerWriter } from "./answer-writer-service.js";
@@ -136,7 +138,10 @@ export const credentialPresent = async (
   !("credentialEnv" in setting) ||
   Boolean(await credentialOf(db, spaceId, setting));
 
-/** Asks a service whether it knows a key, without sending any knowledge. */
+/**
+ * Asks a service whether it knows a key and has the model, without sending
+ * any knowledge. A service that lists no models is taken at its word.
+ */
 export async function serviceKeyWorks(
   setting: Extract<
     ModelRoleSetting,
@@ -144,23 +149,35 @@ export async function serviceKeyWorks(
   >,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<"WORKS" | "REFUSED" | "UNREACHABLE"> {
+): Promise<"WORKS" | "REFUSED" | "UNREACHABLE" | "NO_SUCH_MODEL"> {
   const anthropic = setting.providerKind === "ANTHROPIC";
   const base = anthropic ? "https://api.anthropic.com/v1" : setting.baseUrl;
   try {
-    const response = await fetchImpl(`${base.replace(/\/+$/u, "")}/models`, {
+    const list = `${base.replace(/\/+$/u, "")}/models${anthropic ? "?limit=1000" : ""}`;
+    const response = await fetchImpl(list, {
       headers: anthropic
         ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
         : { authorization: `Bearer ${apiKey}` },
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
-    return response.ok
-      ? "WORKS"
-      : // Some answer a key they do not know with a plain 400.
-        [400, 401, 403].includes(response.status)
+    if (!response.ok)
+      // Some answer a key they do not know with a plain 400.
+      return [400, 401, 403].includes(response.status)
         ? "REFUSED"
         : "UNREACHABLE";
+    const { data } = (await response.json().catch(() => ({}))) as {
+      data?: Array<{ id?: unknown }>;
+    };
+    const known = Array.isArray(data)
+      ? data.map(({ id }) => String(id).replace(/^models\//u, ""))
+      : [];
+    // Anthropic also takes shorter names than those it lists.
+    const has = (name: string) =>
+      known.some((id) => id === name || (anthropic && id.startsWith(name)));
+    return !known.length || has(setting.model.replace(/^models\//u, ""))
+      ? "WORKS"
+      : "NO_SUCH_MODEL";
   } catch {
     return "UNREACHABLE";
   }
@@ -169,13 +186,32 @@ export async function serviceKeyWorks(
 /** Languages a question is said in when its space has a translator. */
 const TRANSLATED_TO = ["es", "en"] as const;
 
+/** The same object, whose call to its model is kept as good or bad. */
+function watched<
+  K extends string,
+  T extends Record<K, (...input: never[]) => Promise<unknown>>,
+>(
+  target: T,
+  method: K,
+  use: { db: Postgres; spaceId: string; role: ModelRole; model: string },
+): T {
+  return Object.create(target, {
+    [method]: {
+      value: (...input: never[]) =>
+        watchedModelCall(use.db, use, () => target[method](...input)),
+    },
+  }) as T;
+}
+
 /**
  * The translator a space chose, or undefined. A question goes on in its own
  * words when the translator fails, so nothing here stops a search.
  */
 export function createSpaceTranslatorResolver(db: Postgres) {
-  return async (spaceId: string): Promise<QueryTransformerPort | undefined> => {
-    const setting = (await loadModelRoles(db, spaceId)).QUERY_TRANSLATOR;
+  const translator = async (
+    spaceId: string,
+    setting: ModelRoleSetting | undefined,
+  ): Promise<QueryTransformerPort | undefined> => {
     if (
       !setting ||
       !residencyAllows(
@@ -206,6 +242,18 @@ export function createSpaceTranslatorResolver(db: Postgres) {
           jsonResponseFormat: false,
         })
       : undefined;
+  };
+  return async (spaceId: string): Promise<QueryTransformerPort | undefined> => {
+    const setting = (await loadModelRoles(db, spaceId)).QUERY_TRANSLATOR;
+    const chosen = await translator(spaceId, setting);
+    return chosen && setting
+      ? watched(chosen, "transform", {
+          db,
+          spaceId,
+          role: "QUERY_TRANSLATOR",
+          model: setting.model,
+        })
+      : chosen;
   };
 }
 
@@ -238,8 +286,18 @@ export function createSpaceWriterResolver(
     )
       throw new Error("ANSWER_WRITER_UNAVAILABLE");
     const key = JSON.stringify(choice);
+    // An assistant answers later: its work is counted where it waits.
+    const kept = (each: AnswerWriterProvider) =>
+      choice.providerKind === "ASSISTANT"
+        ? each
+        : watched(each, "generate", {
+            db,
+            spaceId,
+            role: "ANSWER_WRITER",
+            model: choice.model,
+          });
     const cached = cache.get(key);
-    if (cached) return cached;
+    if (cached) return kept(cached);
     const writer =
       choice.providerKind === "ASSISTANT"
         ? new AssistantAnswerWriter(codeCommitSha)
@@ -268,7 +326,7 @@ export function createSpaceWriterResolver(
                 ...(choice.effort ? { effort: choice.effort } : {}),
               });
     cache.set(key, writer);
-    return writer;
+    return kept(writer);
   };
 }
 
@@ -330,13 +388,14 @@ export async function installedLocalModels(
 }
 
 /**
- * Checks that a choice can run on this deployment without sending any
- * knowledge: a local model must be installed with the pinned digest, and a
- * hosted provider's credential variable must be set.
+ * Checks that a choice does its task here without sending any knowledge: a
+ * local model must be installed with the pinned digest, a service must have
+ * its key and the model, and either has to answer a small question.
  */
 export async function verifyModelRole(
   db: Postgres,
   spaceId: string,
+  role: ModelRole,
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
   allowedEndpoints: readonly string[] = [],
@@ -344,17 +403,25 @@ export async function verifyModelRole(
   if (setting.providerKind === "OPENAI_COMPATIBLE") {
     if (!endpointAllowed(setting, allowedEndpoints))
       return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
-    return (await credentialPresent(db, spaceId, setting))
-      ? { ok: true, code: "CREDENTIAL_PRESENT" }
-      : { ok: false, code: "CREDENTIAL_MISSING" };
   }
   // There is nothing to call: it works when a person of the team connects one.
   if (setting.providerKind === "ASSISTANT")
     return { ok: true, code: "ASSISTANT_WHEN_CONNECTED" };
-  if (setting.providerKind === "ANTHROPIC")
-    return (await credentialPresent(db, spaceId, setting))
-      ? { ok: true, code: "CREDENTIAL_PRESENT" }
+  if ("credentialEnv" in setting) {
+    const apiKey = await credentialOf(db, spaceId, setting);
+    return apiKey
+      ? tryModel(role, setting, apiKey, fetchImpl)
       : { ok: false, code: "CREDENTIAL_MISSING" };
+  }
+  const installed = await localModelInstalled(setting, fetchImpl);
+  return installed.ok ? tryModel(role, setting, "", fetchImpl) : installed;
+}
+
+/** Whether a local model is on its server, with the pinned digest. */
+export async function localModelInstalled(
+  setting: { baseUrl: string; model: string; modelDigest: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; code: string }> {
   try {
     const response = await fetchImpl(setting.baseUrl + "/api/tags", {
       signal: AbortSignal.timeout(5000),

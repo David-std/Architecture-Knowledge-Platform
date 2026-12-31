@@ -52,6 +52,15 @@ export async function RagSettings({
         key={JSON.stringify(view.settings)}
         vaultId={vault.id}
         installed={installed}
+        // Only who administers the space sees its models: no warning to others.
+        translates={
+          !models ||
+          Boolean(
+            view.capabilities.deployment.queryTransform ??
+            models.roles.find(({ role }) => role === "QUERY_TRANSLATOR")
+              ?.setting,
+          )
+        }
         hostedAllowed={models?.modelResidency === "EXTERNAL_ALLOWED"}
         {...view}
       />

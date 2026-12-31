@@ -1,5 +1,6 @@
 "use server";
 
+import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { akp } from "../../../lib/api";
 import { errorCode } from "../../../lib/settings";
@@ -35,6 +36,7 @@ async function send(
     });
     return { answer };
   } catch (error) {
+    unstable_rethrow(error);
     return { error: refusal(errorCode(error)) };
   }
 }

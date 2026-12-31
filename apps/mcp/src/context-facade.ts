@@ -1,3 +1,4 @@
+import { platformStatus } from "./platform-status.js";
 import { QueryIntent, OtherPhrasings } from "@akp/contracts";
 import { z } from "zod";
 import {
@@ -283,7 +284,11 @@ export async function dispatchAkpContext(
   const input = AkpContextInput.parse(rawInput);
   switch (input.action) {
     case "STATUS":
-      return envelope(input.action, await deps.api("/v1/status"), "akp_status");
+      return envelope(
+        input.action,
+        await platformStatus(deps.api),
+        "akp_status",
+      );
 
     case "BOOTSTRAP": {
       const sessionId = required(

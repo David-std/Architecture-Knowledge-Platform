@@ -1,4 +1,5 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { comparedAs } from "./words.js";
 
 // SOURCE-visible lexical and calendar safeguards are re-exported together.
 export { explicitFullCalendarDateBindingsMatch } from "./explicit-calendar-date.js";
@@ -219,6 +220,7 @@ export function exactSourceEntityPredicateClauseMatches(
   if ([...available].every((id) => requested.includes(id))) return true;
 
   const identifierWords = new Set(letterNumberWords(requested.join(" ")));
+  // The anchors come as roots, so the words of the passage are compared so.
   const anchors = [...new Set(predicateAnchors)].filter(
     (token) =>
       token.length >= 3 &&
@@ -233,7 +235,7 @@ export function exactSourceEntityPredicateClauseMatches(
   return clauseParts(passage).some((clause) => {
     const clauseEntities = new Set(explicitSourceEntityIdentifiers(clause));
     if (!requested.every((id) => clauseEntities.has(id))) return false;
-    const clauseWords = new Set(letterNumberWords(clause));
+    const clauseWords = new Set(letterNumberWords(clause).map(comparedAs));
     return anchors.some((token) => clauseWords.has(token));
   });
 }

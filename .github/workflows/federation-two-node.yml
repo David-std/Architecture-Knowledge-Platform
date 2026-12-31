@@ -23,7 +23,7 @@ jobs:
       AKP_TWO_NODE_REMOTE_URL: http://127.0.0.1:18101
       AKP_TWO_NODE_REMOTE_NODE_ID: federation-node-b
       AKP_TWO_NODE_REMOTE_REVISION: two-node-verification-b-r1
-      AKP_TWO_NODE_REMOTE_TOKEN_REF: AKP_TWO_NODE_B_TOKEN
+      AKP_TWO_NODE_REMOTE_TOKEN_REF: AKP_TWO_NODE_B_PEER_TOKEN
       AKP_TWO_NODE_STATE: reports/ci/two-node-state.json
       AKP_TWO_NODE_FEDERATION_REPORT: reports/ci/two-node-federation.json
     steps:
@@ -77,7 +77,7 @@ jobs:
       - name: Start local federation node
         shell: bash
         run: |
-          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL"           PORT=18100           AKP_API_HOST=127.0.0.1           AKP_CONTEXT_FABRIC_MODE=FEDERATED_ORG           AKP_CONTEXT_FABRIC_NODE_ID=federation-node-a           AKP_BUILD_REVISION=two-node-verification-a-r1           AKP_TWO_NODE_B_TOKEN="$AKP_TWO_NODE_REMOTE_TOKEN"             pnpm --filter @akp/api exec node --import tsx src/server.ts               > reports/ci/federation-node-a.log 2>&1 &
+          DATABASE_URL="$AKP_TWO_NODE_LOCAL_DATABASE_URL"           PORT=18100           AKP_API_HOST=127.0.0.1           AKP_CONTEXT_FABRIC_MODE=FEDERATED_ORG           AKP_CONTEXT_FABRIC_NODE_ID=federation-node-a           AKP_BUILD_REVISION=two-node-verification-a-r1           AKP_TWO_NODE_B_PEER_TOKEN="$AKP_TWO_NODE_REMOTE_TOKEN"             pnpm --filter @akp/api exec node --import tsx src/server.ts               > reports/ci/federation-node-a.log 2>&1 &
           echo $! > reports/ci/federation-node-a.pid
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:18100/health/liveness >/dev/null; then

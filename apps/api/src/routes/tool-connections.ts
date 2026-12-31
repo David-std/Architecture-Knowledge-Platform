@@ -18,12 +18,17 @@ import {
   resolveAuthorizedVaultScope,
   saveProviderCredential,
   updateToolConnection,
-  withStoredCredentials,
+  connectorCredentials,
   type ToolProvider,
   type Postgres,
   type ToolConnection,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  hasUnrestrictedPathAccess,
+  requirePermission,
+} from "../auth.js";
 import {
   jiraSite,
   readToolAccount,
@@ -160,7 +165,9 @@ export function registerToolConnectionRoutes(
     }).catch(() => null);
     if (
       actor.principalKind === "AGENT_PROCESS" ||
-      scope?.accessByVault[vaultId]?.pathPrefix !== null
+      scope?.accessByVault[vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, spaceId, "admin")
     ) {
       await reply.code(403).send({ code: "VAULT_ACCESS_DENIED" });
       return null;
@@ -416,7 +423,7 @@ export function registerToolConnectionRoutes(
         );
         const reference =
           before?.config?.writeCredentialRef || rows[0]!.credential_ref;
-        const known = await withStoredCredentials(db, spaceId, [reference]);
+        const known = await connectorCredentials(db, spaceId, [reference]);
         const secret = known[reference] ?? "";
         const cut = provider === "jira" ? secret.indexOf(":") : -1;
         if (

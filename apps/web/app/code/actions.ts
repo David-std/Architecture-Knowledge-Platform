@@ -1,5 +1,6 @@
 "use server";
 
+import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { akp } from "../../lib/api";
 import { errorCode } from "../../lib/settings";
@@ -15,6 +16,7 @@ async function change(
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch (error) {
+    unstable_rethrow(error);
     return errorCode(error);
   }
   revalidatePath("/code");

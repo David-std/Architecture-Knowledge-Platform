@@ -323,6 +323,41 @@ describe.skipIf(!databaseUrl)("POST /v1/answer", () => {
     }
   });
 
+  it("does not call complete a document that the prompt had to cut", async () => {
+    const long = `${leadBody}\n\n${Array.from(
+      { length: 12 },
+      (_, n) => `## Annex ${n}\n\n${`Annex ${n} lists hosts. `.repeat(170)}`,
+    ).join("\n\n")}`;
+    const set = (body: string, settings: unknown) =>
+      Promise.all([
+        db.pool.query(
+          "update knowledge_documents set body_cache=$2 where id=$1",
+          [leadId, body],
+        ),
+        db.pool.query(
+          "update vaults set retrieval_config=$2::jsonb where id=$1",
+          [vaultId, JSON.stringify(settings)],
+        ),
+      ]);
+    await set(long, {
+      settings: { answer: { focusedRetry: false, contextChars: 48_000 } },
+    });
+    try {
+      replies = [{ statements: [] }];
+      requests = [];
+      const response = await ask(
+        readerToken,
+        "Which team approves a production rollback after the incident?",
+      );
+      expect(response.statusCode).toBe(200);
+      expect(requests[0]).toContain('"source":"notes/rollback.md (');
+      expect(requests[0]).not.toContain("Annex 11 lists hosts");
+      expect(requests[0]).not.toContain("notes/rollback.md (complete");
+    } finally {
+      await set(leadBody, {});
+    }
+  });
+
   it("adds the configured answerability guidance to the Writer prompt", async () => {
     process.env.AKP_ANSWER_PROMPT_GUIDANCE = "SOURCE_ATOMIC_V2";
     const module = await import("../src/server.js");

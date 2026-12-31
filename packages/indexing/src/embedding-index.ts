@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import type { Postgres } from "@akp/postgres";
 import {
   embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
+  LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  SOURCE_E5_PROFILE_SHA256,
   type EmbeddingProvider,
 } from "@akp/retrieval";
 import {
@@ -232,6 +235,64 @@ async function activateCurrentGeneration(
 }
 
 /**
+ * Copies the vectors that the source of a document already has. Its passages
+ * are embedded when it is read, so that it can be found before anybody
+ * approves it, and what is approved is mostly the same text: the same model
+ * would only say the same of it again.
+ */
+async function reuseSourceEmbeddings(
+  db: Postgres,
+  units: readonly PreparedEmbeddingUnit[],
+  generationId: string,
+  descriptor: EmbeddingGenerationDescriptor,
+  spaceId: string,
+): Promise<string[]> {
+  if (
+    !units.length ||
+    embeddingPassageContext(descriptor.inputStrategy) !== "body-v1" ||
+    configurationHashForDescriptor(descriptor) !==
+      configurationHashForDescriptor(LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR)
+  )
+    return [];
+  const bodies = units.map((unit) =>
+    createHash("sha256").update(unit.body, "utf8").digest("hex"),
+  );
+  const copied = await db.pool.query<{ unit_id: string }>(
+    `
+    insert into unit_embeddings(
+      unit_id,generation_id,content_hash,embedding,embedding_dimensions,
+      input_hash
+    )
+    select n.unit_id,$1,n.content_hash,c.embedding,$2,n.input_hash
+      from unnest($3::uuid[],$4::text[],$5::text[],$6::text[])
+             n(unit_id,content_hash,input_hash,body_sha256)
+      join (
+        select distinct on (e.body_sha256) e.body_sha256,e.embedding
+          from source_projection_embeddings e
+          join source_artifacts a on a.id=e.source_artifact_id
+          join sources s on s.id=a.source_id
+         where s.space_id=$7 and e.profile_sha256=$8
+           and e.body_sha256=any($6::text[])
+         order by e.body_sha256,a.created_at desc
+      ) c on c.body_sha256=n.body_sha256
+    on conflict(unit_id,generation_id) do nothing
+    returning unit_id
+    `,
+    [
+      generationId,
+      descriptor.dimensions,
+      units.map((unit) => unit.id),
+      units.map((unit) => unit.content_hash),
+      units.map((unit) => unit.input_hash),
+      bodies,
+      spaceId,
+      SOURCE_E5_PROFILE_SHA256,
+    ],
+  );
+  return copied.rows.map((row) => String(row.unit_id));
+}
+
+/**
  * Build one complete, provider-homogeneous vector generation for the current
  * vault snapshot. Existing active vectors remain selected until the new
  * generation is READY and the optional activation statement succeeds.
@@ -446,10 +507,19 @@ export async function buildEmbeddingIndex(
     const reusedUnitIds = new Set(
       reused.rows.map((row) => String(row.unit_id)),
     );
+    for (const unitId of await reuseSourceEmbeddings(
+      db,
+      missingUnits.filter((unit) => !reusedUnitIds.has(unit.id)),
+      generation.generationId,
+      descriptor,
+      options.spaceId,
+    ))
+      reusedUnitIds.add(unitId);
     embeddingsReused += reusedUnitIds.size;
-    const needsInference = missingUnits.filter(
-      (unit) => !reusedUnitIds.has(unit.id),
-    );
+    // A batch takes as long as its longest text: those of a size go together.
+    const needsInference = missingUnits
+      .filter((unit) => !reusedUnitIds.has(unit.id))
+      .sort((left, right) => left.input_text.length - right.input_text.length);
     const stopAt =
       options.sliceMs === undefined ? Infinity : Date.now() + options.sliceMs;
     for (let start = 0; start < needsInference.length; start += batchSize) {

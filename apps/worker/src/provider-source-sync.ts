@@ -8,7 +8,7 @@ import {
   appendProviderSourceConnectorEvent,
   applyNextSourceConnectorEvent,
   withholdProviderSourceConnectorObject,
-  withStoredCredentials,
+  connectorCredentials,
   type Postgres,
   type ProviderSourceConnectorEventInput,
   type SourceConnectorObjectLifecycle,
@@ -142,7 +142,10 @@ export const PROVIDER_RECHECK_SPACING_MINUTES = 15;
 export const PROVIDER_TOMBSTONE_RECHECK_RETENTION_DAYS = 30;
 
 /**
- * Idempotency key of a provider observation. `episode` separates a restore
+ * Idempotency key of a provider observation: the version and what was seen of
+ * it, because some changes do not move the version (a repository made public,
+ * a renamed status). With the version alone, reading such an object again
+ * conflicted and stopped the connector. `episode` separates a restore
  * observation from the original import of the same provider version: each
  * WITHHELD or tombstoned projection sequence may be restored exactly once.
  */
@@ -152,6 +155,7 @@ function eventIdentity(
     SourceConnectorObject,
     "objectId" | "sourceVersion" | "operation"
   >,
+  seenHash: string,
   episode?: string,
 ): string {
   const digest = createHash("sha256")
@@ -161,6 +165,7 @@ function eventIdentity(
         object.objectId,
         object.sourceVersion,
         object.operation,
+        seenHash,
         ...(episode ? [`RESTORE:${episode}`] : []),
       ].join("\n"),
     )
@@ -216,11 +221,13 @@ function providerObservationEvent(
     metadata,
     ...(restore ? { restoresSourceSequence } : {}),
   };
+  const seenHash = payloadHash(serialized);
   return {
     connectorId,
     eventId: eventIdentity(
       provider,
       object,
+      seenHash,
       restore ? String(restoresSourceSequence) : undefined,
     ),
     // A restore is observed now: the provider version may predate the
@@ -239,7 +246,7 @@ function providerObservationEvent(
     permissionUncertain: object.permissions.uncertain,
     aclFingerprint: object.permissions.aclFingerprint ?? null,
     metadata,
-    payloadHash: payloadHash(serialized),
+    payloadHash: seenHash,
     ...(restore ? { restoresSourceSequence } : {}),
   };
 }
@@ -359,7 +366,7 @@ export async function syncProviderSourceConnector(
     provider = row.source_system;
     const port = (dependencies.providerPort ?? providerPort)(
       row,
-      await withStoredCredentials(
+      await connectorCredentials(
         db,
         row.space_id,
         [row.credential_ref],

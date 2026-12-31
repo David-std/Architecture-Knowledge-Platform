@@ -135,7 +135,7 @@ async function exactAndLexicalCandidates(
   const result = await db.pool.query<CandidateRow>(
     `
     with q as (
-      select websearch_to_tsquery('simple',$4) terms
+      select websearch_to_tsquery('simple',akp_search_text($4)) terms
     )
     select d.id document_id,d.external_id,d.path,d.title,d.type,d.lifecycle,
            d.trust_tier,d.current_revision,

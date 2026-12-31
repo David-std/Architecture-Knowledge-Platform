@@ -3,7 +3,8 @@ import { failureTrace, operationalErrorRecord } from "./operational-error.js";
 
 /**
  * Upper bound for one execution of each ingest stage. Extraction and
- * compilation can legitimately take minutes on a large document; Git, hash
+ * compilation can legitimately take minutes on a large document, and a scanned
+ * book of a thousand pages more than an hour; Git, hash
  * and state-only stages take seconds. A stage that exceeds its bound has
  * stopped making progress (for example a child process waiting on a lock)
  * and fails its attempt with STAGE_TIMEOUT.
@@ -14,7 +15,7 @@ export const DEFAULT_INGEST_STAGE_TIMEOUTS_MS: Readonly<
   RECEIVED: 15 * 60_000,
   HASHED: 5 * 60_000,
   STORED: 60_000,
-  NORMALIZING: 30 * 60_000,
+  NORMALIZING: 3 * 60 * 60_000,
   ANALYZING: 30 * 60_000,
   PLANNED: 10 * 60_000,
   DRAFTED: 10 * 60_000,
@@ -40,6 +41,15 @@ export class StageTimeoutError extends Error {
   ) {
     super("STAGE_TIMEOUT");
     this.name = "StageTimeoutError";
+  }
+}
+
+export class WorkerStoppedError extends Error {
+  readonly code = "WORKER_STOPPED";
+
+  constructor() {
+    super("WORKER_STOPPED");
+    this.name = "WorkerStoppedError";
   }
 }
 
@@ -257,7 +267,10 @@ export function createClaimedJobRunner(
     const jobId = String(job.id);
     const version = Number(job.version);
     const state = String(job.state);
+    // Its attempts ran out by stopping workers, so it is not run once more.
+    const spent = Number(job.attempts ?? 0) >= Number(job.max_attempts ?? 5);
     try {
+      if (spent) throw new WorkerStoppedError();
       await runStageWithDeadline({
         state,
         timeoutMs: options.stageTimeoutMs(state),
@@ -282,7 +295,8 @@ export function createClaimedJobRunner(
       const outcome = await recordIngestFailure(
         options.db,
         options.workerId,
-        job,
+        // The claim already counted that attempt.
+        spent ? { ...job, attempts: Number(job.attempts) - 1 } : job,
         error,
       );
       if (outcome.terminal && options.onTerminalFailure) {

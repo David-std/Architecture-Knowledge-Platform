@@ -295,7 +295,7 @@ describe("document intelligence E2E", () => {
     expect(row, JSON.stringify(result.rows)).toBeDefined();
     expect(row.state).toBe("REVIEW_REQUIRED");
     expect(row.review_status).toBe("PENDING");
-    expect(row.extractor).toBe("tesseract-ocr");
+    expect(row.extractor).toBe("rapidocr");
     expect(row.quality).toBe("OCR_EXECUTED");
     expect(row.source_markdown).toContain("481516");
     expect(row.source_markdown_renderer_version).toBe("1.0");
@@ -314,7 +314,7 @@ describe("document intelligence E2E", () => {
       }>;
     };
     expect(artifact.source_hash).toBe(sha256);
-    expect(artifact.extractor).toBe("tesseract-ocr");
+    expect(artifact.extractor).toBe("rapidocr");
     expect(artifact.configuration?.ocr_executed).toBe(true);
     expect(artifact.paragraphs?.length).toBeGreaterThan(0);
     expect(
@@ -331,7 +331,7 @@ describe("document intelligence E2E", () => {
     ).toBe(true);
 
     const routing = row.metadata.routing as Record<string, unknown>;
-    expect(routing.selected_adapter).toBe("tesseract-ocr");
+    expect(routing.selected_adapter).toBe("rapidocr");
     expect(routing.fallback).toBe(false);
     expect(routing.ocr_required).toBe(true);
     expect(routing.cost_policy).toBe("NO_PAID");

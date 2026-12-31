@@ -285,7 +285,7 @@ describe("external work source connectors", () => {
         },
       },
       { issue: null },
-    ];
+    ].map(({ issue }) => ({ issues: { nodes: issue ? [issue] : [] } }));
     const queries: string[] = [];
     const fetchImpl = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {
@@ -316,6 +316,55 @@ describe("external work source connectors", () => {
       connector.fetchById({ scope: {}, objectId: "lin-gone" }),
     ).resolves.toBeNull();
     expect(queries[0]).toContain("trashed archivedAt");
+    // `issue(id:)` is never null in Linear's schema: absence is an error there.
+    expect(queries[0]).toMatch(/issues\(first:1.*includeArchived:true/u);
+  });
+
+  it("reads as missing an issue of a team or project that is not read any more", async () => {
+    const asked: Array<{ url: string; body: string }> = [];
+    const answering = (answers: unknown[]) =>
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        asked.push({ url: String(url), body: String(init?.body ?? "") });
+        return jsonResponse(answers.shift());
+      }) as unknown as typeof fetch;
+    const linear = new LinearSourceConnector({
+      authorizationHeader: "test-only-key",
+      teams: ["team-a"],
+      fetchImpl: answering([{ data: { issues: { nodes: [] } } }]),
+    });
+    await expect(
+      linear.fetchById({ scope: {}, objectId: "lin-other-team" }),
+    ).resolves.toBeNull();
+    expect(JSON.parse(asked[0]!.body).variables.filter).toEqual({
+      id: { eq: "lin-other-team" },
+      team: { id: { in: ["team-a"] } },
+    });
+
+    const issue = {
+      id: "10042",
+      key: "OLD-1",
+      fields: { summary: "Moved", updated: "2026-09-28T05:00:00.000Z" },
+    };
+    const jira = new JiraCloudSourceConnector({
+      baseUrl: "https://jira.invalid",
+      authorizationHeader: "test-only-key",
+      jql: "project in (NEW)",
+      fetchImpl: answering([
+        issue,
+        { issues: [] },
+        issue,
+        { issues: [{ id: "10042" }] },
+      ]),
+    });
+    await expect(
+      jira.fetchById({ scope: {}, objectId: "10042" }),
+    ).resolves.toBeNull();
+    expect(JSON.parse(asked[2]!.body).jql).toBe(
+      '(project in (NEW)) AND id = "10042"',
+    );
+    await expect(
+      jira.fetchById({ scope: {}, objectId: "10042" }),
+    ).resolves.toMatchObject({ objectId: "10042", operation: "UPSERT" });
   });
 
   it("maps Linear GraphQL issues and advances cursor pagination without write-back", async () => {

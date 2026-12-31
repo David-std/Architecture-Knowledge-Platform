@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { akp } from "../../../lib/api";
 import { errorCode } from "../../../lib/settings";
 
@@ -84,6 +84,7 @@ export async function changeCover(
     });
     return null;
   } catch (error) {
+    unstable_rethrow(error);
     return errorCode(error);
   }
 }

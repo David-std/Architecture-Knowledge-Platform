@@ -1,4 +1,10 @@
 import {
+  pagesDrawn,
+  pagesToRead,
+  requestPageReadings,
+  type PageReadingMetadata,
+} from "./page-reading.js";
+import {
   requestImageReading,
   type ImageReadingMetadata,
 } from "./image-reading.js";
@@ -147,10 +153,13 @@ export interface CompilationStageMetadata {
   /** Present when the space assigned a relation extraction model. */
   relationExtraction?: RelationExtractionMetadata;
   imageReading?: ImageReadingMetadata;
+  pageReading?: PageReadingMetadata;
   knowledgeCandidateCount?: number;
   contradictionCount?: number;
   compilerResult?: KnowledgeCompilerResult;
   reason?: string;
+  /** When each task's model was last taken into account; see late-models. */
+  choiceSeen?: Record<string, string>;
 }
 
 export interface CompilationStageOutput {
@@ -542,6 +551,11 @@ export async function buildCompilationStage(
     ...relationInput,
     mediaType: input.mediaType,
   });
+  const pageReading = await requestPageReadings(db, {
+    ...relationInput,
+    mediaType: input.mediaType,
+    pages: pagesToRead(input.artifact, await pagesDrawn(db, input)),
+  });
   const fallback = (
     reason: string,
     classification?: CompilationStageMetadata["classification"],
@@ -575,6 +589,7 @@ export async function buildCompilationStage(
               ? { relationExtraction: proposed.metadata }
               : {}),
             ...(imageReading ? { imageReading } : {}),
+            ...(pageReading ? { pageReading } : {}),
             sourceMarkdownHash: input.sourceMarkdown.sha256,
             sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
             modelRoute: routeMetadata,
@@ -738,6 +753,7 @@ export async function buildCompilationStage(
       mode: "GENERATIVE",
       ...(proposed.metadata ? { relationExtraction: proposed.metadata } : {}),
       ...(imageReading ? { imageReading } : {}),
+      ...(pageReading ? { pageReading } : {}),
       sourceMarkdownHash: input.sourceMarkdown.sha256,
       sourceMarkdownRendererVersion: input.sourceMarkdown.rendererVersion,
       provider: compiled.provider,

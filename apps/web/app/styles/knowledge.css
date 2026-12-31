@@ -12,6 +12,38 @@
   padding: 0 16px;
   font-size: var(--type-row);
 }
+.search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.search-box input {
+  width: 100%;
+}
+.search-box .known-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+}
+.search-box .known-list[hidden] {
+  display: none;
+}
+.search-box .known-list span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.understood {
+  margin-top: 16px;
+}
+.understood p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.understood strong {
+  color: var(--text);
+}
 .search-line button {
   min-height: 48px;
 }
@@ -74,6 +106,11 @@
 }
 .result h3 a:hover {
   color: var(--accent);
+}
+.result-also {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: var(--type-small);
 }
 .result-where {
   margin: 3px 0 0;

@@ -79,6 +79,12 @@ const BINARY: Array<{
     matches: (b) => startsWith(b, [0x50, 0x4b, 0x03, 0x04]),
   },
   {
+    extensions: ["epub"],
+    mediaType: "application/epub+zip",
+    inline: false,
+    matches: (b) => startsWith(b, [0x50, 0x4b, 0x03, 0x04]),
+  },
+  {
     extensions: ["mp3"],
     mediaType: "audio/mpeg",
     inline: false,

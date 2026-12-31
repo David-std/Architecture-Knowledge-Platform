@@ -61,6 +61,7 @@ import {
 import {
   ManagedRepositoryUnavailableError,
   repositoryPublicationKey,
+  RollbackConflictError,
 } from "@akp/git-store";
 import { assertSafeKnowledgePath } from "@akp/compiler";
 import {
@@ -89,6 +90,10 @@ import {
   vaultProfileContext,
 } from "../review-policy.js";
 import { createReviewDraft } from "../review-draft.js";
+import {
+  DocumentIdentityError,
+  assertDocumentIdentities,
+} from "../document-identity.js";
 
 // Keep review routes importable by lightweight API tests that mock only the
 // Postgres constructor. The helper is resolved lazily when a review is
@@ -1117,6 +1122,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           // canonical revision. Drafting on the original base would keep a review
           // that main has since overtaken unpublishable forever.
           const baseRevision = await store.revision();
+          await assertDocumentIdentities(
+            db,
+            store,
+            String(review.vault_id),
+            changes,
+          );
           const branchName = await store.createDraftBranch(
             `${request.params.id}-r${draftRevision}`,
             baseRevision,
@@ -1560,6 +1571,31 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             }
             throw error;
           }
+          // Another review may have taken the id since this was proposed.
+          try {
+            const head = String(review.head_commit);
+            const changes = await Promise.all(
+              reviewPaths(review).map(async (path) => {
+                // A draft that is gone fails as a publication, below.
+                const content = await store
+                  .showFile(head, path)
+                  .catch(() => null);
+                return content === null ? [] : [{ path, content }];
+              }),
+            );
+            await assertDocumentIdentities(
+              db,
+              store,
+              String(review.vault_id),
+              changes.flat(),
+            );
+          } catch (error) {
+            if (error instanceof DocumentIdentityError)
+              return reply
+                .code(error.statusCode)
+                .send({ code: error.code, path: error.path });
+            throw error;
+          }
           let claimedReview: Record<string, unknown>;
           try {
             claimedReview = await claimReviewForPublication(db, {
@@ -1782,9 +1818,11 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const relatedJobId = (review.impact_manifest as Record<string, unknown>)
         ?.jobId;
       if (typeof relatedJobId === "string") {
+        // While changes are made the job goes on waiting for its review: in
+        // any earlier state the worker would take it and propose it again.
         await recordReviewDecisionOnIngestJob(db, {
           jobId: relatedJobId,
-          state: decision === "REJECT" ? "CANCELLED" : "DRAFTED",
+          state: decision === "REJECT" ? "CANCELLED" : "REVIEW_REQUIRED",
           result: {
             reviewDecision: decision,
             reason: request.body.reason ?? null,
@@ -1969,8 +2007,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           }
         }
         if (recoverySucceeded) {
+          // Nothing was undone: main is where the last publication left it.
           const canonicalRevision =
-            recoveryRevision ?? String(review.merged_commit ?? "");
+            recoveryRevision ?? (await store.revision().catch(() => null));
           if (!canonicalRevision) {
             recoverySucceeded = false;
           } else {
@@ -2018,7 +2057,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             recoverySucceeded,
           },
         );
-        return reply.code(500).send({ code: "ROLLBACK_FAILED" });
+        return error instanceof RollbackConflictError
+          ? reply.code(409).send({ code: error.code })
+          : reply.code(500).send({ code: "ROLLBACK_FAILED" });
       } finally {
         await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
       }
