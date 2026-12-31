@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Postgres } from "@akp/postgres";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   callApi,
   createAccount,
@@ -231,6 +231,14 @@ describe("the history of a project", () => {
   });
 
   it("carries what its writer asked AKP on the way, noted by AKP", async () => {
+    // It is noted right after the search is answered.
+    await vi.waitFor(async () => {
+      const { rowCount } = await db.pool.query(
+        "select 1 from asked_questions where vault_id=$1 and question=$2",
+        [vaultId, "backoff of payments with jitter"],
+      );
+      expect(rowCount).toBeGreaterThan(0);
+    }, 10_000);
     const noted = await call(agent, "POST", "/v1/history", {
       ...entry({ title: "With what was looked at" }),
     });
