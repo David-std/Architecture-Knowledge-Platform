@@ -35,7 +35,7 @@ const SOUNDS = ["bv", "szc", "ckq", "gj", "iy", "wu", "xs", "mn"];
 const VOWELS = "aeiou";
 
 const SWAPPED = 0.7;
-const DOUBLED = 0.4;
+export const DOUBLED = 0.4;
 const SILENT = 0.4;
 const SAME_SOUND = 0.4;
 const KEY_BESIDE = 0.7;

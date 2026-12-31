@@ -8,19 +8,21 @@
  * looks like an identifier, stays as it was typed.
  */
 import { foldWord, rootsOf, sameRoot, wordsOf } from "./words.js";
+import { mistakesBetween, mostMistakes, unfinished } from "./misspelling.js";
 import {
-  mistakesBetween,
-  mostMistakes,
-  oneMistakeAway,
-  unfinished,
-} from "./misspelling.js";
+  languageOfWords,
+  type KnownLanguages,
+  type MeantWord,
+} from "./common-words.js";
+import type { KnownLanguage } from "./lexicon.js";
+import { WordsByLength } from "./words-by-length.js";
 
 /** The words of a set of documents, folded, ready to be looked up. */
 export class SearchVocabulary {
   /** In how many texts each word is. */
   private readonly words = new Map<string, number>();
   private readonly byRoot = new Map<string, string[]>();
-  private readonly byLength = new Map<number, string[]>();
+  private readonly byLength: WordsByLength;
   private readonly sorted: string[];
 
   constructor(words: Iterable<{ word: string; count: number }>) {
@@ -33,11 +35,8 @@ export class SearchVocabulary {
         if (forms) forms.push(word);
         else this.byRoot.set(root, [word]);
       }
-      if (!/^\p{L}+$/u.test(word)) continue;
-      const alike = this.byLength.get(word.length);
-      if (alike) alike.push(word);
-      else this.byLength.set(word.length, [word]);
     }
+    this.byLength = new WordsByLength(this.sorted);
   }
 
   get size(): number {
@@ -68,13 +67,9 @@ export class SearchVocabulary {
   ): Array<{ word: string; slips: number }> {
     const most = mostMistakes(word.length);
     if (!most) return [];
-    const found: Array<{ word: string; slips: number }> = [];
-    const apart = Math.ceil(most);
-    for (let size = word.length - apart; size <= word.length + apart; size += 1)
-      for (const other of this.byLength.get(size) ?? []) {
-        const slips = mistakesBetween(word, other, most);
-        if (slips <= most) found.push({ word: other, slips });
-      }
+    const found = [...this.byLength.within(word, most)].map(
+      ([other, slips]) => ({ word: other, slips }),
+    );
     return found
       .sort(
         (one, two) =>
@@ -112,19 +107,17 @@ export class SearchVocabulary {
     const most = Math.min(1, mostMistakes(start.length));
     if (!most) return [];
     const found: Array<{ word: string; slips: number }> = [];
-    for (const [size, words] of this.byLength)
-      if (size > start.length)
-        for (const word of words) {
-          // The first letter is right nearly always, and it saves the rest.
-          if (word[0] !== start[0]) continue;
-          let slips = Infinity;
-          for (let end = start.length - 1; end <= start.length + 1; end += 1)
-            slips = Math.min(
-              slips,
-              mistakesBetween(start, word.slice(0, end), most),
-            );
-          if (slips <= most) found.push({ word, slips: slips + 0.25 });
-        }
+    for (const word of this.byLength.ofMoreThan(start.length)) {
+      // The first letter is right nearly always, and it saves the rest.
+      if (word[0] !== start[0]) continue;
+      let slips = Infinity;
+      for (let end = start.length - 1; end <= start.length + 1; end += 1)
+        slips = Math.min(
+          slips,
+          mistakesBetween(start, word.slice(0, end), most),
+        );
+      if (slips <= most) found.push({ word, slips: slips + 0.25 });
+    }
     return found
       .sort(
         (one, two) =>
@@ -238,10 +231,11 @@ export interface QueryUnderstanding {
   /** Whether a dictionary has the word, folded. */
   isRealWord: (word: string) => boolean;
   /**
-   * The dictionary of the question, when no document is in its language: a
-   * mistake of it is then not one of the words of the documents.
+   * How common the words of each language are, and the languages of the
+   * documents: a question in another is corrected in its own.
    */
-  ofTheQuestion?: ((word: string) => boolean) | undefined;
+  languages?:
+    { words: KnownLanguages; ofTheDocuments: readonly string[] } | undefined;
   /**
    * How the words are used in what the person may read, and nowhere else: a
    * word of a document they cannot open is neither offered nor given away.
@@ -307,24 +301,50 @@ export function bestNear(
   };
 }
 
-/**
- * The word of a dictionary one likely mistake away. A dictionary does not say
- * which word is used more: it is sure only when no other is as near.
- */
-function inDictionary(
-  word: string,
-  has: (word: string) => boolean,
+/** The likeliest word of a language, sure when no other is about as likely. */
+function meantIn(
+  typed: string,
+  meant: readonly MeantWord[],
 ): { word: string; sure: boolean } | null {
-  const found = oneMistakeAway(word)
-    .filter(([other]) => other.length > 3 && has(other))
-    .sort((one, two) => one[1] - two[1]);
-  const [best] = found;
+  const [best] = meant;
   if (!best) return null;
+  const next = meant.find(({ word }) => !sameRoot(word, best.word));
   return {
-    word: best[0],
-    sure: found.every(
-      ([other, cost]) => cost > best[1] || sameRoot(other, best[0]),
-    ),
+    word: best.written,
+    sure:
+      best.likely - (next?.likely ?? -Infinity) >= CLEARLY ||
+      best.slips <= PLAIN_MISTAKES(typed.length) / 2,
+  };
+}
+
+/**
+ * Words with a space in the middle, put together: "driv en". Only where one
+ * of the parts says nothing by itself and together they are a word.
+ */
+function joined(
+  query: string,
+  isWord: (word: string) => boolean,
+): { query: string; corrections: WordCorrection[] } {
+  const words = queryWordsOf(query);
+  const changes: Array<{ at: number; from: string; to: string }> = [];
+  for (let index = 0; index + 1 < words.length; index += 1) {
+    const one = words[index]!;
+    const two = words[index + 1]!;
+    const between = query.slice(one.at + one.written.length, two.at);
+    if (one.exact || two.exact || between !== " ") continue;
+    if (isWord(one.word) && isWord(two.word)) continue;
+    if (one.word.length + two.word.length < 5) continue;
+    if (!isWord(one.word + two.word)) continue;
+    changes.push({
+      at: one.at,
+      from: `${one.written} ${two.written}`,
+      to: one.written + two.written,
+    });
+    index += 1;
+  }
+  return {
+    query: replaceWords(query, changes),
+    corrections: changes.map(({ from, to }) => ({ from, to })),
   };
 }
 
@@ -376,6 +396,25 @@ export async function understandQuery(
   query: string,
   reading: QueryUnderstanding,
 ): Promise<QueryReading> {
+  const whole = joined(
+    query,
+    (word) => reading.vocabulary.has(word) || reading.isRealWord(word),
+  );
+  const read = await readWords(whole.query, reading);
+  return {
+    ...read,
+    corrections: [...whole.corrections, ...read.corrections],
+    suggestion: read.suggestion && {
+      ...read.suggestion,
+      corrections: [...whole.corrections, ...read.suggestion.corrections],
+    },
+  };
+}
+
+async function readWords(
+  query: string,
+  reading: QueryUnderstanding,
+): Promise<QueryReading> {
   const { vocabulary } = reading;
   const words = queryWordsOf(query);
   const open = words.filter(
@@ -412,19 +451,33 @@ export async function understandQuery(
       terms: queryTerms(query, vocabulary),
     };
 
+  const { languages } = reading;
+  const language: KnownLanguage | null = languages
+    ? languageOfWords(
+        words.filter(({ exact }) => !exact).map(({ word }) => word),
+        languages.words,
+      )
+    : null;
+  /** The question is in a language that no document is in. */
+  const apartLanguage =
+    languages && language && !languages.ofTheDocuments.includes(language)
+      ? languages.words[language]
+      : undefined;
   const near = new Map([
     ...missing.map(
       ({ word }) =>
         [
           word,
-          [
-            ...vocabulary.near(word),
-            // Left halfway: "inscrip".
-            ...vocabulary.startingWith(word).map((whole) => ({
-              word: whole,
-              slips: unfinished(word.length, whole.length),
-            })),
-          ],
+          apartLanguage
+            ? []
+            : [
+                ...vocabulary.near(word),
+                // Left halfway: "inscrip".
+                ...vocabulary.startingWith(word).map((whole) => ({
+                  word: whole,
+                  slips: unfinished(word.length, whole.length),
+                })),
+              ],
         ] as const,
     ),
     ...doubtful.map(
@@ -497,10 +550,12 @@ export async function understandQuery(
   });
   const found = missing.flatMap((each) => {
     const real = reading.isRealWord(each.word);
-    const other = reading.ofTheQuestion;
-    if (other && !real) {
-      const meant = inDictionary(each.word, other);
-      if (meant) return [{ ...each, to: [meant.word], real: !meant.sure }];
+    if (apartLanguage) {
+      if (real) return [];
+      const meant = meantIn(each.word, apartLanguage.meant(each.word));
+      return meant && meant.word !== each.word
+        ? [{ ...each, to: [meant.word], real: !meant.sure }]
+        : [];
     }
     const nearest = bestNear(each.word, near.get(each.word)!, uses);
     const parts = apart.get(each.word);
@@ -526,7 +581,9 @@ export async function understandQuery(
     ...new Set(found.flatMap(({ to }) => to)),
   ]);
   const change = ({ at, written, to }: (typeof found)[number]) => {
-    const text = to.map((word) => spelled.get(word) ?? word).join(" ");
+    const text = to
+      .map((word) => spelled.get(foldWord(word)) ?? word)
+      .join(" ");
     return {
       at,
       from: written,

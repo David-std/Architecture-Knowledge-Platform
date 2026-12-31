@@ -19,6 +19,7 @@ export * from "./local-multilingual-qa-evidence.js";
 export * from "./lexicon.js";
 export * from "./passage-reader.js";
 export * from "./quantities.js";
+export * from "./common-words.js";
 export * from "./misspelling.js";
 export * from "./query-words.js";
 export * from "./words.js";

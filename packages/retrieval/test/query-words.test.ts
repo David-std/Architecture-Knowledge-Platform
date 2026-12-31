@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   completeQuery,
   foldWord,
+  languagesFrom,
   loadLexicon,
   queryTerms,
   SearchVocabulary,
@@ -109,12 +110,39 @@ describe("the words of a question", () => {
     expect(read.suggestion?.query).toBe("dominant");
   });
 
-  it("corrects a word by the language of the question, not by documents in another", async () => {
-    const read = await understandQuery("la politcia de cobro", {
+  it("reads a question in the language it is in, and not as the documents", async () => {
+    const dictionaries = {
+      es: (word: string) =>
+        ["politica", "cobro", "pagos", "de", "la"].includes(word),
+      en: (word: string) => ["police", "cobra", "the", "city"].includes(word),
+    };
+    const words = languagesFrom(
+      [
+        ["▁política", -11],
+        ["▁cobro", -13],
+        ["▁pagos", -12],
+        ["▁police", -11],
+        ["▁cobra", -13],
+        ["▁city", -9],
+      ],
+      dictionaries,
+    );
+    const read = await understandQuery("la politcia de cobr0s pgaos", {
       ...readingOf(["The police of the city", "A cobra"]),
-      ofTheQuestion: (word) => ["politica", "cobro", "de", "la"].includes(word),
+      languages: { words, ofTheDocuments: ["en"] },
     });
-    expect(read.query).toBe("la politica de cobro");
+    // With its accent, for whoever translates it. A figure is not touched.
+    expect(read.query).toBe("la política de cobr0s pagos");
+  });
+
+  it("puts together a word with a space in the middle", async () => {
+    const reading = readingOf(books);
+    expect((await understandQuery("domain driv en", reading)).query).toBe(
+      "domain driven",
+    );
+    expect((await understandQuery("a domestic device", reading)).query).toBe(
+      "a domestic device",
+    );
   });
 
   it.each([
