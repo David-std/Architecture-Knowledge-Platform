@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { fileParts, nameOf, retired, withBody } from "./file-text";
+import {
+  fileParts,
+  isRetired,
+  nameOf,
+  restored,
+  retired,
+  withBody,
+} from "./file-text";
 
 const file =
   '---\nid: RULE-1\ntype: rule\ntitle: "Pagos"\nstatus: ACTIVE\n---\n\n# Pagos\n\nTres intentos.\n';
@@ -35,5 +42,8 @@ it("takes a document out by saying that it no longer holds", () => {
   expect(
     retired(file.replaceAll("\n", "\r\n")).match(/^status:/gmu),
   ).toHaveLength(1);
+  expect([isRetired(file), isRetired(out)]).toEqual([false, true]);
+  expect(isRetired(restored(out))).toBe(false);
+  expect(restored(out).match(/^status:.*$/gmu)).toEqual(["status: ACTIVE"]);
   expect(retired("Texto")).toBe("---\nstatus: ARCHIVED\n---\n\nTexto");
 });

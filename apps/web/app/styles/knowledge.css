@@ -129,7 +129,7 @@
   color: var(--text-muted);
   font-size: var(--type-small);
 }
-.result-state .drawer-open {
+.result-state .drawer-open.drawer-open {
   min-height: 0;
   margin: 0;
   padding: 0;

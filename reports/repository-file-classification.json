@@ -2497,6 +2497,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/web/app/components/inline.tsx",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/web/app/components/language.tsx",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"

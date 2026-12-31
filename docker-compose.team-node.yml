@@ -83,7 +83,7 @@ services:
       # Puts the first passages in order with a larger model.
       # A model of Ollama outside of these containers, as host:port.
       AKP_OLLAMA_FORWARD: ${AKP_OLLAMA_FORWARD:-}
-      AKP_BGE_RERANK_ENABLED: ${AKP_BGE_RERANK_ENABLED:-false}
+      AKP_BGE_RERANK_ENABLED: ${AKP_BGE_RERANK_ENABLED:-true}
       # Asks also in the language of the documents, Spanish or English.
       AKP_QUERY_TRANSFORM_PROVIDER: ${AKP_QUERY_TRANSFORM_PROVIDER:-local-translation}
       # Also finds the pages that look like what is asked.

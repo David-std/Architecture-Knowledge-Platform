@@ -1654,6 +1654,7 @@ section.lead > h2 {
 
 /* An application that is connected: which one, since when, and the way out. */
 .agents-page .boxes {
+  container: apps / inline-size;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
@@ -1680,10 +1681,11 @@ section.lead > h2 {
 .app .drawer-open.drawer-open {
   margin: 0;
 }
-@media (max-width: 640px) {
+/* The list may share the page with a form: its own width decides. */
+@container apps (max-width: 700px) {
   .app > .actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
+    grid-column: 2 / -1;
+    flex-direction: row;
   }
 }
 .connect-code {

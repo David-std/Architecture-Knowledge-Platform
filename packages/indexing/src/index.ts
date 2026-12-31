@@ -442,7 +442,7 @@ async function synchronizeManagedPathsCore(
       insert into knowledge_documents(
         space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,current_revision,
         body_cache,frontmatter,aliases,layer,content_hash,token_estimate,raw_links
-      ) values($1,$2,$3,$4,$5,$6,'ACTIVE','HUMAN_REVIEWED',$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb)
+      ) values($1,$2,$3,$4,$5,$6,$15,'HUMAN_REVIEWED',$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb)
       on conflict(vault_id,external_id)
         where vault_id is not null and external_id is not null
       do update set
@@ -476,6 +476,7 @@ async function synchronizeManagedPathsCore(
               ...parseMarkdownDocumentLinks(parsed.content),
             ]),
           ]),
+          publishedLifecycle(data),
         ],
       );
       const documentId = indexed.rows[0]?.id;
@@ -548,6 +549,16 @@ async function synchronizeManagedPathsCore(
     client.release();
   }
   return { indexedPaths, tombstonedPaths };
+}
+
+/**
+ * What is published holds, whatever its draft said of itself. The exception is
+ * the one that says that it no longer does: approving it takes it out of every
+ * search, with its text kept, until another edition says otherwise.
+ */
+function publishedLifecycle(data: Record<string, unknown>): string {
+  const said = String(data.lifecycle ?? data.status ?? "").trim();
+  return /^archived$/iu.test(said) ? "ARCHIVED" : "ACTIVE";
 }
 
 /**

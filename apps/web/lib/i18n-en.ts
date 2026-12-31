@@ -4756,4 +4756,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "No se pudo guardar": "It could not be saved",
   "Una de esas decisiones ya se propuso o se aprobó: deja su texto como estaba y escribe el cambio como otra decisión.":
     "One of those decisions was already proposed or approved: leave its text as it was and write the change as another decision.",
+  "Hay documentos obligatorios de esta base que no cupieron en el contexto que reciben los agentes.":
+    "There are required documents of this base that did not fit in the context agents receive.",
+  "Recuperar «{0}»": "Bring back “{0}”",
+  "Proponer recuperarlo": "Propose bringing it back",
 };

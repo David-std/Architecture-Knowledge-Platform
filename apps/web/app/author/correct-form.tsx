@@ -5,7 +5,7 @@ import { t } from "../../lib/i18n";
 import { Field } from "../components/field";
 import { Notice } from "../components/ui";
 import { sendCorrection } from "./correct-actions";
-import { fileParts, nameOf } from "./file-text";
+import { fileParts, isRetired, nameOf } from "./file-text";
 import { correctionRefusal } from "./correct-words";
 
 export interface CorrectedFile {
@@ -33,6 +33,7 @@ export function CorrectForm({
   const [bodies, setBodies] = useState(() =>
     files.map(({ content }) => fileParts(content).body),
   );
+  const out = isRetired(files[0]?.content ?? "");
   const title = nameOf(files[0]?.content ?? "", files[0]?.path ?? "");
   return (
     <form
@@ -64,6 +65,11 @@ export function CorrectForm({
             type="hidden"
             name="retireSummary"
             value={t`Retirar «${title}»`}
+          />
+          <input
+            type="hidden"
+            name="restoreSummary"
+            value={t`Recuperar «${title}»`}
           />
         </>
       ) : null}
@@ -130,11 +136,11 @@ export function CorrectForm({
           <button
             type="submit"
             name="what"
-            value="RETIRE"
+            value={out ? "RESTORE" : "RETIRE"}
             className="button-quiet"
             disabled={sending}
           >
-            {t("Proponer retirarlo")}
+            {out ? t("Proponer recuperarlo") : t("Proponer retirarlo")}
           </button>
         ) : null}
       </div>

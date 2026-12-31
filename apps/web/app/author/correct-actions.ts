@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { akpRaw } from "../../lib/api";
 import { formText, formTexts } from "../../lib/form-text";
-import { fileParts, retired, withBody } from "./file-text";
+import { fileParts, restored, retired, withBody } from "./file-text";
 
 export interface CorrectState {
   code?: string;
@@ -51,7 +51,7 @@ export async function sendCorrection(
 ): Promise<CorrectState> {
   const text = (name: string) => formText(form, name);
   const reason = text("reason").trim();
-  const takeOut = text("what") === "RETIRE";
+  const what = text("what");
   const originals = formTexts(form, "original");
   const bodies = formTexts(form, "body");
   const changes = form.getAll("path").map((path, index) => {
@@ -59,9 +59,12 @@ export async function sendCorrection(
     return {
       path: String(path),
       reason,
-      content: takeOut
-        ? retired(original)
-        : withBody(fileParts(original), bodies[index]!),
+      content:
+        what === "RETIRE"
+          ? retired(original)
+          : what === "RESTORE"
+            ? restored(original)
+            : withBody(fileParts(original), bodies[index]!),
     };
   });
   const returned = text("reviewId");
@@ -84,7 +87,13 @@ export async function sendCorrection(
     const made = await post("/v1/proposals", {
       spaceId: text("spaceId"),
       vaultId: text("vaultId"),
-      summary: `${takeOut ? text("retireSummary") : text("correctSummary")}`,
+      summary: text(
+        what === "RETIRE"
+          ? "retireSummary"
+          : what === "RESTORE"
+            ? "restoreSummary"
+            : "correctSummary",
+      ),
       changes,
     });
     if (made.refused) return made.refused;

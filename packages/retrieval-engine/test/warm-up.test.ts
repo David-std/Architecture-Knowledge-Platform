@@ -1,5 +1,6 @@
 import type { Postgres } from "@akp/postgres";
-import { describe, expect, it, vi } from "vitest";
+import { loadDictionaries } from "@akp/retrieval";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { warmUpRetrievalModels } from "../src/index-readiness.js";
 import { vocabularyOf } from "../src/search-words.js";
 
@@ -20,6 +21,11 @@ const database = (words: () => Promise<unknown[]>) => {
 };
 
 describe("what is read when the server starts", () => {
+  // About a second here, and more on a busy computer.
+  beforeAll(async () => {
+    await loadDictionaries();
+  }, 60_000);
+
   it("leaves the words of a base ready for the first search", async () => {
     const { db, readWords } = database(async () => [
       { word: "contrato", count: 3 },

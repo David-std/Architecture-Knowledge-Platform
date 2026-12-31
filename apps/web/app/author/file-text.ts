@@ -27,6 +27,16 @@ export function withBody({ head, body }: FileParts, next: string): string {
   return `${same ? head.replace(TITLE, () => `title: ${JSON.stringify(after)}`) : head}${next.trimEnd()}\n`;
 }
 
+const HELD = /^(?:lifecycle|status):[ \t]*["']?archived["']?[ \t]*$/imu;
+
+/** Whether the file says that it no longer holds. */
+export const isRetired = (content: string): boolean =>
+  HELD.test(fileParts(content).head.replace(/\r/gu, ""));
+
+/** The same file, once it holds again. */
+export const restored = (content: string): string =>
+  retired(content).replace("\nstatus: ARCHIVED\n", "\nstatus: ACTIVE\n");
+
 /** The file as one that no longer holds: it is kept, and not found. */
 export function retired(content: string): string {
   const { head, body } = fileParts(content);
