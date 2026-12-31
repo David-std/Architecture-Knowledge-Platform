@@ -9,7 +9,7 @@ Added:
 - **A history of the project** ([ADR 0012](docs/adr/0012-project-history.md)): what was done and why, its results, the decisions with what was left aside and what is still to do, written by each assistant as it works. A search brings what was done about the same before, apart and marked as not approved. "Historial" in the console, `akp history` in the command line, `akp_history` and `akp_write_history` for assistants. It goes out in Markdown, whole or by parts.
 - Commands in the clients that show those of an MCP server: `/log` writes in the history, `/sync` brings what was approved and done since the last time (also `akp sync`), `/propose` takes decisions or a whole plan to review, `/map` finds code without opening file after file, `/ask` answers from what is approved, `/check` compares the changes here with it, and `/tasks` does the model work that waits. A decision is compared with what is approved before it is proposed, and takes out of force, or corrects, the rule it changes.
 - Whole conversations with an assistant: `akp history import` finds the one of this repository, keeps it only for you and brings it up to date the next time. `--output` writes it as a page to share instead, without sending it. The console takes its file too. What the tools gave back and the lines with a credential are left out.
-- A proposal sent back with changes asked is corrected and sent again from the console, with what was asked in sight, and Home shows it to who proposed it. An approved document is corrected, or proposed to be taken out, from its own page. `GET /v1/reviews/{id}/files` and `GET /v1/documents/{id}/file` give the files whole.
+- A proposal sent back with changes asked is corrected and sent again from the console, with what was asked in sight, and Home shows it to who proposed it. An approved document is corrected, or proposed to be taken out of every search and later brought back, from its own page. `GET /v1/reviews/{id}/files` and `GET /v1/documents/{id}/file` give the files whole.
 - Whoever proposed something answers in its review from the console, and whoever reviews comments without deciding.
 - A piece of work can be claimed with the ticket it is about from MCP and `akp` (`objectRefId`), so that the ticket moves with it where the team lets it.
 - Whoever owns an organization gives a person who forgot their password a link to choose another, for one use and a day ("Espacios" or `akp org member password-link`). Not for an account that also belongs to another organization, that owns this one or that signs in through a company.
@@ -41,6 +41,7 @@ Added:
 
 Fixed:
 
+- A document approved as no longer in force (`status: ARCHIVED`) was still found.
 - An entry of the history that was only of its writer became visible to the team when an assistant corrected it.
 - A cut of the database for a moment stopped the worker, and with `pnpm start` everything. It waits and goes on.
 - An exception given to an agent in the team policies was lost when its session changed.
