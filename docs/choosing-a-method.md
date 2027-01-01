@@ -8,9 +8,22 @@ Not every project needs AKP. An agent works well when it has the right context: 
 | **2. Organized folder** | The same and a wiki: short pages that cite the sources, with an index              | A medium one: the same sources are used many times and have to be related to each other  | Git, with pull requests |
 | **3. Platform**         | AKP: search, relations, code maps, permissions, reviewed knowledge and shared work | A product of months, with several people or repositories, and knowledge someone approves | AKP, beside Git         |
 
-The first two hold **what is written outside the code**: documents, rules, decisions, research, a thesis. They are also a memory: a conversation forgets when it ends or fills up, and they are there for the next one. The platform holds that too, with a search that gives the assistant only what it needs, maps of the code, and what a team asks for: permissions, reviews and shared work.
+The first two hold **what is written outside the code**: documents, rules, decisions, research, a thesis.
+
+They are also **a memory that no conversation has by itself**. One conversation has a limit: when it fills up, what was said first is summarized or lost, and when it ends, all of it is. What is written stays, adds up the rules and decisions of every conversation and every person, and the next one goes on from there without being told again. The platform holds that too, with a search that gives the assistant only what it needs, maps of the code, and what a team asks for: permissions, reviews and shared work.
 
 Each one has what the one before has, so moving up adds and does not move anything.
+
+What they cost, about, in tokens of a large model, from [the trials below](#what-is-known-and-what-is-not):
+
+| Method               | To put in order what there is already                | To keep it                                     | Each answer      |
+| -------------------- | ---------------------------------------------------- | ---------------------------------------------- | ---------------- |
+| A loose folder       | Nothing                                              | Nothing, and nothing is remembered             | 16,000           |
+| **Direct**           | 7 times what the documents take                      | 90,000 to 180,000 each time many arrive        | 16,000           |
+| **Organized folder** | 10 times what the documents take                     | 140,000 to 260,000 each time many arrive       | 13,000 to 22,000 |
+| **Platform**         | Nothing for the search: its models run on the server | Nothing; a server to run, and people to review | 20,000           |
+
+A project that starts with the direct method does not pay the first column: it writes the state, the decisions and the log as it goes.
 
 ## Which one is yours
 
@@ -178,16 +191,18 @@ For code the saving is in the map of the platform, which tells who uses each par
 
 The last one is on their own ground: 24 loose documents of a real project, 62,000 tokens of audits, research, decisions, reports and a diary, which arrived in three rounds and often corrected what an earlier one said. Direct and the wiki were kept by a new conversation in each round, without knowing what would be asked. Then new conversations answered 12 questions with a large model: what joins several documents, what holds today, why something was decided, and two without an answer.
 
-| What was tried                | The loose folder | Direct  | Wiki      | AKP    |
-| ----------------------------- | ---------------- | ------- | --------- | ------ |
-| Right answers, of 12          | 12               | 12      | not asked | 12     |
-| New tokens for each answer    | 15,700           | 15,500  | not asked | 19,600 |
-| Tokens to prepare and keep it | none             | 435,000 | 635,000   | none   |
+| What was tried                                 | The loose folder | Direct  | Wiki      | AKP       |
+| ---------------------------------------------- | ---------------- | ------- | --------- | --------- |
+| A large model: right answers, of 12            | 12               | 12      | not asked | 12        |
+| A large model: new tokens for each answer      | 15,700           | 15,500  | not asked | 19,600    |
+| A 9B model on a laptop: points, of 24          | 7                | 8       | 11        | not asked |
+| Tokens of a large model to prepare and keep it | none             | 435,000 | 635,000   | none      |
 
-The pages of the wiki were read for it instead of asked, since it had cost the most and there was nothing left to improve. The answers were graded by one reader, shuffled.
+The large model was not asked with the wiki: the other three had left nothing to improve. The answers were graded by one reader, shuffled.
 
-- **With documents that fit in one reading, a large model needs no method to answer well,** and putting in order what is already written does not come back in tokens.
+- **These answers came from a large model in new conversations, with room to spare.** It is the best case for a loose folder. A conversation that is already full does not have that room, and has to find again what it forgot; that is where a short state and the decisions are worth most. [With notes left for the next conversation](https://aclanthology.org/2026.emnlp-main.738.pdf), others measured 42 to 63% fewer tokens and 1 to 10 points more tasks solved, over 181 handoffs and three models.
+- **In that best case a large model needs no method to answer well,** and putting in order what is already written does not come back in tokens.
 - **What did matter was that somebody had written the state, the decisions and a diary.** The diary that each conversation had left for the next served for 6 of the 12 questions, and 2 of them had their answer nowhere else. That is what the direct method is for, and it is written once, as the work is done.
-- **The wiki gives something else:** pages for a person to read, and a list of what contradicts what. Choose it for that, or to help a small model.
+- **The wiki helps a small model, and people.** With it, one that runs on a laptop went from 7 points to 11 over documents, and from 7 to 27 of 54 over code. It still missed more than half: what a large model writes guides it, and does not replace one. For people there are pages to read, and a list of what contradicts what.
 - **AKP cost a little more for each answer at this size.** It is for what a folder cannot do: more than fits in one reading, code, permissions, reviews and shared work.
 - AKP has to prove its value [against a plain folder](adr/0004-core-product-scope-and-simplification.md). What has been measured of its search is in [quality](quality.md).
