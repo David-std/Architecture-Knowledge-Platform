@@ -16,10 +16,15 @@ interface BriefTextHit {
   screening?: string;
   screeningReason?: string;
   lookAtOriginal?: string;
+  supersededBy?: Array<{ documentId: string; title: string }>;
   rank?: number;
   warnings?: string[];
+  before?: string;
+  after?: string;
   excerpt: string;
 }
+
+const oneLine = (text: string) => text.split(/\s+/u).join(" ").trim();
 
 interface BriefTextResponse {
   view: "BRIEF";
@@ -30,6 +35,13 @@ interface BriefTextResponse {
   noAnswer?: unknown;
   hits: BriefTextHit[];
   exploratoryHits?: BriefTextHit[];
+  history?: Array<{
+    id: string;
+    title: string;
+    happenedAt: string;
+    writtenBy: { name: string; person: string };
+    excerpt: string;
+  }>;
 }
 
 const LOOK_AT: Readonly<Record<string, string>> = {
@@ -47,7 +59,13 @@ function hitLines(
   shared: ReadonlySet<string>,
 ): string[] {
   const facts = [hit.trust];
-  if (hit.lifecycle !== "ACTIVE") facts.push(hit.lifecycle);
+  if (hit.supersededBy?.length)
+    facts.push(
+      `NO LONGER IN FORCE, replaced by ${hit.supersededBy
+        .map(({ title, documentId }) => `"${title}" (doc ${documentId})`)
+        .join(" and ")}`,
+    );
+  else if (hit.lifecycle !== "ACTIVE") facts.push(hit.lifecycle);
   if (hit.screening && !QUIET_SCREENING.has(hit.screening))
     facts.push(
       `screening ${hit.screening}` +
@@ -68,7 +86,9 @@ function hitLines(
     `[${label}] ${hit.title}${section} | ${hit.path} | doc ${hit.documentId}` +
       (hit.unitId ? ` unit ${hit.unitId}` : "") +
       ` | ${facts.join(" | ")}`,
-    `  ${hit.excerpt.split(/\s+/u).join(" ").trim()}`,
+    ...(hit.before ? [`  (right before) ${oneLine(hit.before)}`] : []),
+    `  ${oneLine(hit.excerpt)}`,
+    ...(hit.after ? [`  (right after) ${oneLine(hit.after)}`] : []),
   ];
 }
 
@@ -116,5 +136,21 @@ export function briefSearchText(response: BriefTextResponse): string {
     .map((entry, order) => ({ ...entry, place: entry.hit.rank ?? order + 1 }))
     .sort((left, right) => left.place - right.place)
     .forEach(({ hit, label }) => lines.push(...hitLines(label, hit, shared)));
+  if (response.history?.length) {
+    lines.push(
+      "From the project history, not approved: what was done before. Read it whole with akp_history.",
+    );
+    for (const {
+      id,
+      title,
+      happenedAt,
+      writtenBy,
+      excerpt,
+    } of response.history)
+      lines.push(
+        `[history] ${title} | ${happenedAt.slice(0, 10)} | ${writtenBy.name} | entry ${id}`,
+        `  ${excerpt.split(/\s+/u).join(" ").trim()}`,
+      );
+  }
   return lines.join("\n");
 }

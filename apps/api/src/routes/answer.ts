@@ -183,6 +183,12 @@ const SYSTEM_PROMPT =
 const LEAD_DOCUMENT_CHARS = 16_000;
 const SECTION_MIN_CHARS = 400;
 const SECTION_MAX_CHARS = 4_000;
+/**
+ * The best placed passages a Writer gets unless told otherwise. Over books,
+ * with what goes around them, six had the one that answers for 68 questions
+ * of 72, four for 66, and eight no more than six.
+ */
+export const CONTEXT_PASSAGES = 6;
 /** The Writer contract accepts at most 16 sections. */
 const MAX_CONTEXT_PASSAGES = 16;
 
@@ -448,6 +454,7 @@ export function buildAnswerContext(
   let budget = options.contextChars ?? LEAD_DOCUMENT_CHARS;
   const top: AnswerContextPassage[] = [];
   const spanKeys = new Set<string>();
+  const foundAt = new Map<string, Span[]>();
   // Documents eligible for expansion, in the order of their best-ranked hit.
   const candidates: string[] = [];
   const otherSlots = Math.min(options.rankedPassages, maxPassages) - 1;
@@ -463,8 +470,23 @@ export function buildAnswerContext(
       document.revision !== hit.revision
     )
       continue;
-    const span = locatePassage(document.body, hit.excerpt);
-    if (!span) continue;
+    const found = locatePassage(document.body, hit.excerpt);
+    if (!found) continue;
+    // Where it was found, and not what goes around it, says which sections
+    // of an expanded document are supplied.
+    const places = foundAt.get(document.id) ?? [];
+    foundAt.set(document.id, [...places, found]);
+    // One already there, of the same place, says it whole.
+    if (
+      top.some(
+        (passage) =>
+          passage.documentId === document.id &&
+          passage.startUtf16 <= found.startUtf16 &&
+          passage.endUtf16 >= found.endUtf16,
+      )
+    )
+      continue;
+    const span = withAround(document.body, found);
     const spanKey = `${document.id}:${span.startUtf16}:${span.endUtf16}`;
     if (spanKeys.has(spanKey)) continue;
     spanKeys.add(spanKey);
@@ -490,7 +512,7 @@ export function buildAnswerContext(
   let committed = 0;
   candidates.forEach((documentId, position) => {
     const document = documents.get(documentId)!;
-    const hits = top.filter((passage) => passage.documentId === documentId);
+    const hits = foundAt.get(documentId) ?? [];
     // Places left once earlier expansions and later documents' excerpts are
     // counted; the leading document's share is exactly as before.
     const pending = top.filter(
@@ -572,6 +594,33 @@ export function buildAnswerContext(
     }
   }
   return context.slice(0, maxPassages);
+}
+
+/** About a passage to each side. */
+const AROUND_CHARACTERS = 1_000;
+
+/**
+ * The passage with what goes around it, in whole paragraphs: an answer often
+ * goes over the place where the document was cut. It is still one exact span
+ * of the document, so what cites it is checked as before.
+ */
+export function withAround(
+  body: string,
+  span: { startUtf16: number; endUtf16: number },
+): { startUtf16: number; endUtf16: number; text: string } {
+  const from = Math.max(0, span.startUtf16 - AROUND_CHARACTERS);
+  const to = Math.min(body.length, span.endUtf16 + AROUND_CHARACTERS);
+  const cutBefore = from === 0 ? 0 : body.indexOf("\n\n", from);
+  const startUtf16 =
+    cutBefore < 0 || cutBefore > span.startUtf16
+      ? span.startUtf16
+      : from === 0
+        ? 0
+        : cutBefore + 2;
+  const cutAfter =
+    to === body.length ? body.length : body.lastIndexOf("\n\n", to);
+  const endUtf16 = Math.max(span.endUtf16, cutAfter);
+  return { startUtf16, endUtf16, text: body.slice(startUtf16, endUtf16) };
 }
 
 const escapeRegExp = (text: string) =>
@@ -678,7 +727,9 @@ export function registerAnswerRoutes(
       const answerSettings = vaultSettings.answer ?? {};
       const overviewMode = input.mode === "OVERVIEW";
       const contextPassages =
-        input.contextPassages ?? answerSettings.contextPassages ?? 4;
+        input.contextPassages ??
+        answerSettings.contextPassages ??
+        CONTEXT_PASSAGES;
       // Agents never receive less than their knowledge base's floor.
       const agentFloor = await agentContentFloor(db, actor);
       const trustFloor = raiseTrust(
@@ -1059,13 +1110,19 @@ export function registerAnswerRoutes(
         if (error instanceof AnswerAwaitsAssistant)
           return reply.code(202).send({
             status: "AWAITING_ASSISTANT",
+            ...(understood ? { understood } : {}),
             taskId: error.taskId,
             answer: null,
             claims: [],
             evidence: [],
-            next: "Take it with POST /v1/model-tasks/next, answer it, and ask the same question again.",
+            next: "Take it with akp_next_model_task (POST /v1/model-tasks/next), answer it with akp_answer_model_task, and ask the same question again.",
           });
-        return reply.code(503).send({ code: "ANSWER_WRITER_UNAVAILABLE" });
+        return reply.code(503).send({
+          code:
+            (error as Error).message === "MODEL_LIMIT_REACHED"
+              ? "MODEL_LIMIT_REACHED"
+              : "ANSWER_WRITER_UNAVAILABLE",
+        });
       }
       const { citations, observation } = attempt;
 

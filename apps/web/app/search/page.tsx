@@ -26,6 +26,7 @@ import {
 } from "../components/ui";
 import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
 import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { plainTitle } from "../../lib/history";
 import { noAnswerText } from "../../lib/labels";
 import type { UnderstoodQuery } from "../../lib/search-words";
 import {
@@ -70,6 +71,7 @@ interface FusionContribution {
 
 interface SearchHit {
   documentId: string;
+  around?: { before?: { text: string }; after?: { text: string } };
   title: string;
   type: string;
   trust: string;
@@ -85,6 +87,7 @@ interface SearchHit {
   citations: string[];
   warnings?: string[];
   /** Its text may not say what the original shows, and why. */
+  supersededBy?: Array<{ documentId: string; title: string }>;
   lookAtOriginal?:
     "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
   fusionContributions?: FusionContribution[];
@@ -105,6 +108,8 @@ export interface SearchResponse {
   exploratoryHits?: SearchHit[];
   asOf?: { requested: string; revision: string; committedAt: string };
   understood?: UnderstoodQuery;
+  /** What people and assistants wrote of what they did. Nobody approved it. */
+  history?: Array<{ id: string; title: string; excerpt?: string }>;
   noAnswer: {
     status?: string;
     reason: string;
@@ -238,6 +243,28 @@ function Result({
           headingPath={hit.headingPath}
           query={query}
         />
+        {hit.around ? (
+          <details className="result-around">
+            <summary>{t("Ver lo que hay alrededor")}</summary>
+            {(["before", "excerpt", "after"] as const).map((part) => {
+              const text =
+                part === "excerpt" ? hit.excerpt : hit.around?.[part]?.text;
+              return text ? (
+                <div
+                  key={part}
+                  className={part === "excerpt" ? undefined : "muted"}
+                >
+                  <Passage
+                    excerpt={text}
+                    title={hit.title}
+                    headingPath={hit.headingPath}
+                    query={query}
+                  />
+                </div>
+              ) : null;
+            })}
+          </details>
+        ) : null}
         {at && alsoOn.length ? (
           <p className="result-also">
             {t("También en la página")}{" "}
@@ -250,15 +277,24 @@ function Result({
           </p>
         ) : null}
         <div className="result-state">
-          <Authority
-            kind={isReviewed(hit.trust) ? "approved" : "draft"}
-            label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
-          />
+          {hit.lifecycle === "ACTIVE" ? (
+            <Authority
+              kind={isReviewed(hit.trust) ? "approved" : "draft"}
+              label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+            />
+          ) : null}
           {unconfirmed ? (
             <Status tone="attention">{t("Sin confirmar")}</Status>
           ) : null}
           {hit.lifecycle !== "ACTIVE" ? (
-            <Status tone="critical">{t("Ya no está vigente")}</Status>
+            <>
+              <Status tone="critical">{t("Ya no está vigente")}</Status>
+              {hit.supersededBy?.map(({ documentId, title }) => (
+                <Link key={documentId} href={`/documents/${documentId}`}>
+                  {t`Lo reemplaza: ${title}`}
+                </Link>
+              ))}
+            </>
           ) : hit.refreshStatus === "CURRENT" ? null : (
             <Status tone="attention">{t("Puede estar anticuado")}</Status>
           )}
@@ -396,7 +432,7 @@ export default async function SearchPage({
   const registry = await akpVaults<VaultOption>();
   const selection = selectVault(
     registry.vaults ?? [],
-    params.vaultId ?? registry.chosen,
+    params.vaultId || registry.chosen,
   );
   const selected = selection.vault;
   const commonRequest =
@@ -671,6 +707,27 @@ export default async function SearchPage({
             {noAnswerText(result.noAnswer).meaning}{" "}
             {noAnswerText(result.noAnswer).action}
           </Empty>
+        </Section>
+      ) : null}
+
+      {result?.history?.length ? (
+        <Section
+          id="search-history"
+          title={t("En el historial")}
+          help={t(
+            "Lo que ya se hizo o se decidió sobre esto. Nadie lo ha aprobado como regla.",
+          )}
+        >
+          <ul className="reading-links">
+            {result.history.map((one) => (
+              <li key={one.id}>
+                <Link href={`/history?ver=${one.id}`}>
+                  {plainTitle(one.title)}
+                </Link>
+                {one.excerpt ? <p className="muted">{one.excerpt}</p> : null}
+              </li>
+            ))}
+          </ul>
         </Section>
       ) : null}
 

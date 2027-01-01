@@ -40,9 +40,12 @@ services:
     restart: "no"
 
   api:
+    restart: unless-stopped
     build:
       context: .
       target: api
+    # So that AKP_OLLAMA_FORWARD can name the computer that runs this.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -78,6 +81,10 @@ services:
       # Reads the first ten passages of a search, to order and to check them.
       AKP_PASSAGE_READER_ENABLED: "true"
       AKP_PASSAGE_READER_CONFIRMS: ${AKP_PASSAGE_READER_CONFIRMS:-true}
+      # Puts the first passages in order with a larger model.
+      # A model of Ollama outside of these containers, as host:port.
+      AKP_OLLAMA_FORWARD: ${AKP_OLLAMA_FORWARD:-}
+      AKP_BGE_RERANK_ENABLED: ${AKP_BGE_RERANK_ENABLED:-true}
       # Asks also in the language of the documents, Spanish or English.
       AKP_QUERY_TRANSFORM_PROVIDER: ${AKP_QUERY_TRANSFORM_PROVIDER:-local-translation}
       # Also finds the pages that look like what is asked.
@@ -116,6 +123,8 @@ services:
     build:
       context: .
       target: worker
+    # So that AKP_OLLAMA_FORWARD can name the computer that runs this.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -126,6 +135,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      AKP_OLLAMA_FORWARD: ${AKP_OLLAMA_FORWARD:-}
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
@@ -160,6 +170,7 @@ services:
     restart: unless-stopped
 
   mcp:
+    restart: unless-stopped
     build:
       context: .
       target: mcp
@@ -170,6 +181,7 @@ services:
       AKP_API_URL: http://api:8080
 
   web:
+    restart: unless-stopped
     build:
       context: .
       target: web

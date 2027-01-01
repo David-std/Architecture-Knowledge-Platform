@@ -886,6 +886,54 @@ export async function claimWorkspaceWork(
       principalId: input.actorPrincipalId,
     });
 
+    // Work handed to a person, without saying to which assistant, is for any
+    // of theirs: the one that asks for it goes on with it.
+    const handed = await client.query<Record<string, unknown>>(
+      `update workspace_claims c
+          set owner_principal_id=$4,
+              fencing_token=c.fencing_token+1,
+              lease_expires_at=now()+make_interval(secs => $5),
+              version=c.version+1,
+              updated_at=now()
+        where c.session_id=$1 and c.work_key=$2 and c.owner_id=$3
+          and c.owner_principal_id<>$4
+          and c.status='ACTIVE' and c.lease_expires_at>now()
+          and exists(select 1 from principals p
+                      where p.id=c.owner_principal_id and p.kind='HUMAN')
+          and exists(select 1 from workspace_events e
+                      where e.claim_id=c.id and e.event_type='CLAIM_HANDOFF'
+                        and e.payload->>'toUserId'=$3::text
+                        and (e.payload->>'fencingToken')::bigint=c.fencing_token)
+        returning *`,
+      [
+        input.sessionId,
+        input.workKey,
+        input.actorId,
+        actorPrincipalId,
+        input.leaseSeconds,
+      ],
+    );
+    const taken = handed.rows[0];
+    if (taken) {
+      await appendCoordinationEvent(client, {
+        sessionId: input.sessionId,
+        actorId: input.actorId,
+        actorPrincipalId,
+        claimId: String(taken.id),
+        eventType: "CLAIM_ACQUIRED",
+        payload: {
+          workKey: input.workKey,
+          objectRefId: taken.object_ref_id ?? null,
+          scopeMode: requestedScope.mode,
+          scopeKey: requestedScope.key,
+          fencingToken: Number(taken.fencing_token),
+          leaseExpiresAt: taken.lease_expires_at,
+        },
+      });
+      await client.query("commit");
+      return normalizeClaim(taken);
+    }
+
     // The session row lock serializes claim acquisition in this workspace. Without
     // it, two overlapping prefixes could both observe an empty set and commit.
     const liveClaims = await client.query<{ work_key: string }>(

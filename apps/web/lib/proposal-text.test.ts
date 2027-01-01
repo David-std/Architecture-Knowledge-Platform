@@ -162,6 +162,13 @@ describe("marks that ingestion writes", () => {
     ]);
   });
 
+  it("does not show a mark whose headings are in view", () => {
+    const { blocks } = readDocument(
+      "# Retries\n\n## When / why\n\n<!-- akp-locator: line=3; heading=Retries / When / why -->\nThree.\n\n<!-- akp-locator: line=9; heading=Retries / Approve this -->\nMore.",
+    );
+    expect(blocks.filter(({ kind }) => kind === "hidden")).toHaveLength(1);
+  });
+
   it("recognises the closing note only word for word", () => {
     const note =
       "## Uncertainty\n\nThis draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";

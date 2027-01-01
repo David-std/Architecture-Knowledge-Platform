@@ -50,7 +50,7 @@ describe("API runtime configuration", () => {
       passageReaderEnabled: false,
       passageReaderConfirms: false,
       modelWarmUp: true,
-      bgeRerankMaxCandidates: 4,
+      bgeRerankMaxCandidates: 30,
       queryTranslation: null,
       queryTransformMode: "ALWAYS",
       answerExpandedDocuments: 1,
@@ -99,7 +99,7 @@ describe("API runtime configuration", () => {
   it("keeps BGE relevance reranking disabled by default and bounded when explicitly enabled", () => {
     expect(loadApiRuntimeConfig({})).toMatchObject({
       bgeRerankEnabled: false,
-      bgeRerankMaxCandidates: 4,
+      bgeRerankMaxCandidates: 30,
     });
     expect(
       loadApiRuntimeConfig({
@@ -112,7 +112,7 @@ describe("API runtime configuration", () => {
     });
     expect(() =>
       loadApiRuntimeConfig({
-        AKP_BGE_RERANK_MAX_CANDIDATES: "33",
+        AKP_BGE_RERANK_MAX_CANDIDATES: "101",
       }),
     ).toThrow("AKP_BGE_RERANK_MAX_CANDIDATES");
     expect(() =>

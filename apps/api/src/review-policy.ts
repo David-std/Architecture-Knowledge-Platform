@@ -437,12 +437,14 @@ export async function reviewApprovalStatus(
   const round = reviewRound(review);
   const result = await db.pool.query<{
     reviewer_id: string;
+    reviewer_name: string | null;
     reviewer_role: string;
     reason: string;
     created_at: Date;
   }>(
     `
-    select reviewer_id,reviewer_role,reason,created_at
+    select reviewer_id,reviewer_role,reason,created_at,
+           (select display_name from users where id=reviewer_id) reviewer_name
       from review_approvals
      where review_id=$1 and review_round=$2 and head_commit=$3
        and policy_fingerprint=$4
@@ -462,6 +464,7 @@ export async function reviewApprovalStatus(
     ),
     approvals: result.rows.map((row) => ({
       reviewerId: row.reviewer_id,
+      reviewerName: row.reviewer_name,
       reviewerRole: row.reviewer_role,
       reason: row.reason,
       createdAt: row.created_at,

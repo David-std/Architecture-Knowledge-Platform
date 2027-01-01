@@ -127,8 +127,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               <Icon name="key" />
               <details>
                 <summary>
-                  {t("¿Olvidaste la contraseña? Pide otra al administrador")}
+                  {t(
+                    "¿Olvidaste la contraseña? Pide un enlace a quien dirige tu organización",
+                  )}
                 </summary>
+                <p>{t("Si la diriges tú, en el servidor:")}</p>
                 <CopyValue
                   label={t("la orden")}
                   value="akp-operator user set-password --email tu@correo"

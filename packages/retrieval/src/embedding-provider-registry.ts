@@ -5,7 +5,7 @@ import {
   type EmbeddingProvider,
 } from "./embeddings.js";
 import {
-  LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  INCLUDED_EMBEDDING_MODELS,
   LocalSemanticEmbeddingAdapter,
 } from "./local-semantic-embedding.js";
 import {
@@ -13,6 +13,9 @@ import {
   type OpenAICompatibleInputStrategy,
 } from "./openai-compatible-embedding.js";
 
+import type { ServiceCall } from "./service-call.js";
+import { SERVICE_INDEX_PREFIX } from "@akp/contracts";
+import { serviceEmbeddingProvider } from "./service-embedding.js";
 import {
   baseEmbeddingInputStrategy,
   EMBEDDING_PASSAGE_CONTEXTS,
@@ -22,7 +25,10 @@ import {
 } from "./embedding-input.js";
 
 export type ConfiguredEmbeddingProviderKind =
-  "local-multilingual-e5" | "openai-compatible" | "deterministic-test";
+  | "local-multilingual-e5"
+  | "local-bge-m3"
+  | "openai-compatible"
+  | "deterministic-test";
 
 export interface EmbeddingProviderEnvironment {
   readonly AKP_EMBEDDING_PROVIDER?: string;
@@ -371,6 +377,25 @@ export function createOllamaEmbeddingProvider(
   });
 }
 
+export type IncludedEmbeddingModel = keyof typeof INCLUDED_EMBEDDING_MODELS;
+
+/** One of the models of meaning that run inside AKP, without any service. */
+export function createIncludedEmbeddingProvider(
+  model: IncludedEmbeddingModel,
+  env: EmbeddingProviderEnvironment = process.env,
+): LocalSemanticEmbeddingAdapter {
+  return new LocalSemanticEmbeddingAdapter({
+    model: INCLUDED_EMBEDDING_MODELS[model],
+    ...(env.AKP_MODEL_CACHE_DIR ? { cacheDir: env.AKP_MODEL_CACHE_DIR } : {}),
+    localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
+    maxBatchSize: positiveInteger(
+      env.AKP_EMBEDDING_MAX_BATCH_SIZE,
+      "AKP_EMBEDDING_MAX_BATCH_SIZE",
+      16,
+    ),
+  });
+}
+
 /**
  * Resolve the explicitly selected indexing provider. There is deliberately no
  * production default: an unset provider means that vector generation is not
@@ -383,22 +408,14 @@ export function createConfiguredEmbeddingProvider(
     ConfiguredEmbeddingProviderKind | undefined;
   if (!kind) return null;
   const context = configuredPassageContext(env);
-  if (kind === "local-multilingual-e5") {
+  if (kind === "local-multilingual-e5" || kind === "local-bge-m3")
     return withEmbeddingPassageContext(
-      new LocalSemanticEmbeddingAdapter({
-        ...(env.AKP_MODEL_CACHE_DIR
-          ? { cacheDir: env.AKP_MODEL_CACHE_DIR }
-          : {}),
-        localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
-        maxBatchSize: positiveInteger(
-          env.AKP_EMBEDDING_MAX_BATCH_SIZE,
-          "AKP_EMBEDDING_MAX_BATCH_SIZE",
-          16,
-        ),
-      }),
+      createIncludedEmbeddingProvider(
+        kind === "local-bge-m3" ? "bge-m3" : "multilingual-e5-small",
+        env,
+      ),
       context,
     );
-  }
   if (kind === "openai-compatible")
     return withEmbeddingPassageContext(configuredOpenAIProvider(env), context);
   if (kind === "deterministic-test") {
@@ -421,22 +438,36 @@ export function createConfiguredEmbeddingProvider(
   );
 }
 
-/** Resolve the exact provider/configuration recorded by an active generation. */
+/** Whether a hosted service with a key of the base made an index. */
+export const madeByService = (generation: {
+  configurationVersion: string;
+}): boolean => generation.configurationVersion.startsWith(SERVICE_INDEX_PREFIX);
+
+/**
+ * Resolve the exact provider/configuration recorded by an active generation.
+ * One of a hosted service needs `callService`, which has the key of the base:
+ * without it the provider is only described and refuses to embed.
+ */
 export function createEmbeddingProviderForGeneration(
   generation: ActiveEmbeddingGenerationDescriptor,
   env: EmbeddingProviderEnvironment = process.env,
+  callService: ServiceCall = () =>
+    Promise.reject(
+      new EmbeddingProviderUnavailableError(
+        "The key of the service of this index was not given",
+      ),
+    ),
 ): EmbeddingProvider {
   let provider: EmbeddingProvider;
-  if (generation.provider === LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR.provider) {
-    provider = new LocalSemanticEmbeddingAdapter({
-      ...(env.AKP_MODEL_CACHE_DIR ? { cacheDir: env.AKP_MODEL_CACHE_DIR } : {}),
-      localFilesOnly: env.AKP_LOCAL_FILES_ONLY === "1",
-      maxBatchSize: positiveInteger(
-        env.AKP_EMBEDDING_MAX_BATCH_SIZE,
-        "AKP_EMBEDDING_MAX_BATCH_SIZE",
-        16,
-      ),
-    });
+  const included = (
+    Object.keys(INCLUDED_EMBEDDING_MODELS) as IncludedEmbeddingModel[]
+  ).find(
+    (name) =>
+      INCLUDED_EMBEDDING_MODELS[name].provider === generation.provider &&
+      INCLUDED_EMBEDDING_MODELS[name].model === generation.model,
+  );
+  if (included) {
+    provider = createIncludedEmbeddingProvider(included, env);
   } else if (
     generation.provider === "openai-compatible-http" &&
     generation.configurationVersion.startsWith(OLLAMA_CONFIGURATION_PREFIX)
@@ -452,6 +483,22 @@ export function createEmbeddingProviderForGeneration(
         dimensions: generation.dimensions,
       },
       env,
+    );
+  } else if (
+    generation.provider === "openai-compatible-http" &&
+    madeByService(generation)
+  ) {
+    provider = serviceEmbeddingProvider(
+      {
+        model: generation.model,
+        baseUrl: generation.configurationVersion.slice(
+          SERVICE_INDEX_PREFIX.length,
+        ),
+        dimensions: generation.dimensions,
+      },
+      callService,
+      // Somebody is waiting for the search.
+      { timeoutMs: 10_000, maxRetries: 0 },
     );
   } else if (generation.provider === "openai-compatible-http") {
     provider = configuredOpenAIProvider(env, {
@@ -528,7 +575,8 @@ export function cachedEmbeddingProviderResolver(
 }
 
 /** Process-wide resolver behind the default QueryEmbeddingService. */
-const sharedEmbeddingProviderResolver = cachedEmbeddingProviderResolver();
+export const sharedEmbeddingProviderResolver =
+  cachedEmbeddingProviderResolver();
 
 /** Embeds queries with the exact provider and preprocessing of a generation. */
 export class QueryEmbeddingService {

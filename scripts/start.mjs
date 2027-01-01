@@ -41,6 +41,10 @@ const parts = [
       PORT: webPort,
       HOSTNAME: "127.0.0.1",
       AKP_API_URL: api.origin,
+      // The console moves to its own folder when it starts.
+      AKP_CLI_PACKAGE:
+        process.env.AKP_CLI_PACKAGE ??
+        path.resolve("apps/cli/dist/akp-cli.tgz"),
       AKP_MCP_URL: process.env.AKP_MCP_URL ?? `http://127.0.0.1:${mcpPort}`,
     },
     port: webPort,

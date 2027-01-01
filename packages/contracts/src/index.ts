@@ -4,9 +4,17 @@ export * from "./code-graph.js";
 export * from "./connector-capabilities.js";
 export * from "./model-role-policy.js";
 export * from "./credential-screen.js";
+export * from "./project-history.js";
 export * from "./person-token-governance.js";
+export * from "./search-services.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
+import {
+  HostedBaseUrl,
+  HostedModelName,
+  SERVICE_EMBEDDING_DIMENSIONS,
+  VaultRerankService,
+} from "./search-services.js";
 
 // Zod 4's `.uuid()` rejects versionless GUIDs already persisted by AKP's
 // original PostgreSQL migrations. `.guid()` retains the historical lexical
@@ -377,12 +385,20 @@ export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
 /**
  * The embedding model a knowledge base indexes and searches with (like a
  * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
- * the server's configured provider; OLLAMA_LOCAL is a loopback Ollama model
- * pinned by digest. Changing it requires re-indexing the knowledge base: the
+ * the server's configured provider; INCLUDED is one of the models that run
+ * inside AKP; OLLAMA_LOCAL is a loopback Ollama model
+ * pinned by digest; OPENAI_COMPATIBLE is a hosted service, whose key is kept
+ * apart and never returned. Changing it requires re-indexing the knowledge base: the
  * new vector index is built beside the current one and activated when whole.
  */
 export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
   z.object({ providerKind: z.literal("DEPLOYMENT_DEFAULT") }).strict(),
+  z
+    .object({
+      providerKind: z.literal("INCLUDED"),
+      model: z.enum(["multilingual-e5-small", "bge-m3"]),
+    })
+    .strict(),
   z
     .object({
       providerKind: z.literal("OLLAMA_LOCAL"),
@@ -392,6 +408,20 @@ export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
         .enum(["http://127.0.0.1:11434", "http://127.0.0.1:11439"])
         .default("http://127.0.0.1:11434"),
       dimensions: z.number().int().min(1).max(2000),
+    })
+    .strict(),
+  z
+    .object({
+      providerKind: z.literal("OPENAI_COMPATIBLE"),
+      model: HostedModelName,
+      baseUrl: HostedBaseUrl,
+      /** What the service answers with; it is found out when it is saved. */
+      dimensions: z
+        .number()
+        .int()
+        .min(1)
+        .max(2000)
+        .default(SERVICE_EMBEDDING_DIMENSIONS),
     })
     .strict(),
 ]);
@@ -416,7 +446,9 @@ export const VaultRetrievalSettings = z
     rerank: z
       .object({
         enabled: z.boolean(),
-        candidates: z.number().int().min(1).max(32),
+        candidates: z.number().int().min(1).max(100),
+        /** A hosted model instead of the one of the deployment. */
+        service: VaultRerankService.optional(),
       })
       .strict()
       .optional(),
@@ -567,7 +599,8 @@ export function storedVaultRetrievalSettings(
  * between the entities they name. COMMUNITY_SUMMARY (beta) writes the short
  * report of each theme of a knowledge base's entity graph, for overview
  * answers. QUERY_TRANSLATOR says a question in the other languages of the
- * documents, and IMAGE_READER what an ingested picture or diagram shows.
+ * documents, IMAGE_READER what an ingested picture or diagram shows, and
+ * QUERY_CORRECTOR what a word of a search that nobody understood was.
  */
 export const ModelRole = z.enum([
   "ANSWER_WRITER",
@@ -578,6 +611,7 @@ export const ModelRole = z.enum([
   "COMMUNITY_SUMMARY",
   "QUERY_TRANSLATOR",
   "IMAGE_READER",
+  "QUERY_CORRECTOR",
 ]);
 export type ModelRole = z.infer<typeof ModelRole>;
 export const LOCAL_MODEL_BASE_URLS = [
@@ -619,13 +653,8 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
   z
     .object({
       providerKind: z.literal("OPENAI_COMPATIBLE"),
-      model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u),
-      baseUrl: z
-        .string()
-        .max(512)
-        .regex(
-          /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
-        ),
+      model: HostedModelName,
+      baseUrl: HostedBaseUrl,
       credentialEnv: z
         .string()
         .regex(/^(AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u),
@@ -646,7 +675,8 @@ export type ModelRoleSetting = z.infer<typeof ModelRoleSetting>;
 /**
  * Roles a connected assistant can take: they wait for an answer without
  * holding anything up. The Evidence Reader answers about each passage while
- * somebody waits for a search, and the translator before it starts.
+ * somebody waits for a search, and the translator and the corrector before it
+ * starts.
  */
 const ASSISTANT_ROLES: ReadonlySet<ModelRole> = new Set([
   "ANSWER_WRITER",
@@ -859,7 +889,12 @@ export const UnderstoodQuery = z
     corrections: WordCorrections,
     /** Another question to offer: some of its words are not in the documents. */
     suggestion: z
-      .object({ query: z.string(), corrections: WordCorrections })
+      .object({
+        query: z.string(),
+        corrections: WordCorrections,
+        /** The same with the next likeliest words. */
+        others: z.array(z.string()).optional(),
+      })
       .strict()
       .nullable(),
   })
@@ -1191,10 +1226,25 @@ export const SearchHit = z.object({
   structuralOrder: z.number().int().nonnegative().optional(),
   sourceLocation: SourceLocation.optional(),
   parentContext: z.string().optional(),
+  /** What goes before and after it in its document, to read it whole. */
+  around: z
+    .object({
+      before: z
+        .object({ unitId: z.string().guid(), text: z.string() })
+        .optional(),
+      after: z
+        .object({ unitId: z.string().guid(), text: z.string() })
+        .optional(),
+    })
+    .optional(),
   /** Its place among all the results, confirmed and exploratory together. */
   rank: z.number().int().min(1).optional(),
   /** Its text may not say what the original shows: look at it. */
   lookAtOriginal: LookAtOriginal.optional(),
+  /** For a document that is no longer in force: what holds now. */
+  supersededBy: z
+    .array(z.object({ documentId: z.string().guid(), title: z.string() }))
+    .optional(),
   /** Advisory source screening of the hit's document. */
   screening: SourceScreeningSignal.optional(),
   document: z.object({

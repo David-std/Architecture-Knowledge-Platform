@@ -21,7 +21,8 @@ interface Access {
 }
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const SELF_FOR = 30_000;
+/** Short: a base that its person no longer reaches is not named either. */
+const SELF_FOR = 5_000;
 
 /** Status in the message of a failed call, as createAkpApi writes it. */
 const statusOf = (error: unknown): number =>
@@ -171,6 +172,12 @@ export class ConnectionApi implements AkpApi {
     const thing = url.pathname.split("/").slice(0, 4).join("/");
     const place = this.places.get(thing);
     if (place) return this.callIn(place, undefined, route, init);
+    if (!reads && thing.split("/")[3]) {
+      // Reading it says where it is; what may not be read is asked for below.
+      await this.raw(thing).catch(() => undefined);
+      const found = this.places.get(thing);
+      if (found) return this.callIn(found, undefined, route, init);
+    }
     if (!reads)
       throw new Error(
         `AKP_VAULT_REQUIRED: say which vault with vaultId, or read the item first. They are: ${self.bases.map(({ id, name }) => `${name} (${id})`).join(", ")}.`,

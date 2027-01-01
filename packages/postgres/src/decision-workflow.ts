@@ -953,9 +953,11 @@ export async function selectDecisionAlternative(
     if (!alternative.rowCount) {
       throw decisionError("DECISION_ALTERNATIVE_NOT_CONSIDERED", 409);
     }
+    // One that was rejected was weighed too: leaving a single good one is how
+    // a choice ends, and not a lack of options.
     const considered = await client.query<{ count: number }>(
       `select count(*)::int count from workspace_decision_alternatives
-        where candidate_id=$1 and status='CONSIDERED'`,
+        where candidate_id=$1 and status in ('CONSIDERED','REJECTED')`,
       [input.candidateId],
     );
     if ((considered.rows[0]?.count ?? 0) < 2) {

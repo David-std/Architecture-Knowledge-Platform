@@ -1,6 +1,6 @@
 import { canTranscribe } from "../extractor-capabilities.js";
 import { wantedVault } from "../wanted-vault.js";
-import { documentBodyAt } from "@akp/retrieval-engine";
+import { documentBodyAt, documentFileAt } from "@akp/retrieval-engine";
 import { knowledgeStoreOf } from "../managed-repository.js";
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
@@ -118,7 +118,7 @@ function readableLocator(
   locator: unknown,
   actor: ReturnType<typeof actorOf>,
   spaceId: string,
-  permission: "knowledge:read" | "source:read",
+  permission: "knowledge:read" | "source:read" | "knowledge:propose",
   pathPrefix: string | null | undefined,
 ): boolean {
   if (!locator || typeof locator !== "object" || Array.isArray(locator)) {
@@ -166,7 +166,7 @@ function sanitizeLocatorForResponse(value: unknown): unknown {
 function readableDocument(
   actor: ReturnType<typeof actorOf>,
   row: Record<string, unknown>,
-  permission: "knowledge:read" | "source:read",
+  permission: "knowledge:read" | "source:read" | "knowledge:propose",
   accessByVault: Record<
     string,
     { pathPrefix: string | null; permissions: string[] }
@@ -189,7 +189,12 @@ function readableDocument(
 export async function authorizedVaultIds(
   db: Postgres,
   actor: ReturnType<typeof actorOf>,
-  permission: "knowledge:read" | "source:read" | "knowledge:curate",
+  permission:
+    | "knowledge:read"
+    | "source:read"
+    | "knowledge:curate"
+    | "knowledge:propose"
+    | "admin",
   unrestricted: boolean,
 ): Promise<{
   spaces: string[];
@@ -327,6 +332,56 @@ export function registerKnowledgeRoutes(
       if (!(await withinAgentFloor(db, actor!, [id])).has(id))
         return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
       return accessible[0];
+    },
+  );
+
+  // The file as it is kept, to write it again: its frontmatter is not text to
+  // read, and a correction that loses it is another document.
+  app.get<{ Params: { id: string } }>(
+    "/v1/documents/:id/file",
+    { preHandler: requirePermission("knowledge:propose") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const scope = await authorizedVaultIds(
+        db,
+        actor,
+        "knowledge:propose",
+        false,
+      );
+      const documents = (
+        await findKnowledgeDocuments(db, {
+          id: request.params.id,
+          spaces: scope.spaces,
+          vaultIds: scope.vaultIds,
+        })
+      ).filter((row) =>
+        readableDocument(actor, row, "knowledge:propose", scope.accessByVault),
+      );
+      const document = documents[0];
+      if (!document || documents.length > 1)
+        return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });
+      if (
+        !(await withinAgentFloor(db, actor!, [String(document.id)])).has(
+          String(document.id),
+        )
+      )
+        return reply.code(403).send({ code: "AGENT_TRUST_FLOOR_DENIED" });
+      const path = String(document.path);
+      const store = path.startsWith("managed/")
+        ? await knowledgeStoreOf(db, String(document.vault_id))
+        : null;
+      const content = store
+        ? await documentFileAt(store, await store.revision(), path)
+        : null;
+      // What was brought from a folder is corrected where it is written.
+      if (content === null)
+        return reply.code(409).send({ code: "DOCUMENT_NOT_WRITTEN_HERE" });
+      return {
+        path: path.replace(/^managed\//u, ""),
+        content,
+        spaceId: document.space_id,
+        vaultId: document.vault_id,
+      };
     },
   );
 

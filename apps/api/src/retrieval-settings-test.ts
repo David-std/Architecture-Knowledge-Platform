@@ -17,6 +17,7 @@ import {
   type Postgres,
 } from "@akp/postgres";
 import { BOUNDED_CROSS_ENCODER_RERANKER } from "@akp/retrieval";
+import { CONTEXT_PASSAGES } from "./routes/answer.js";
 import {
   UnavailableReaderAdmission,
   admissionModeOf,
@@ -106,6 +107,8 @@ export async function settingsTestReport(
     deployment: SettingsTestDeployment["settings"];
     channels: readonly string[];
     rerankCandidates: number | undefined;
+    /** The model of a service; absent for the local one. */
+    rerankModel: string | undefined;
     transformerUsed: boolean;
     latencyMs: { total: number; admission: number };
   },
@@ -144,7 +147,7 @@ export async function settingsTestReport(
         input.rerankCandidates === undefined
           ? null
           : {
-              model: BOUNDED_CROSS_ENCODER_RERANKER,
+              model: input.rerankModel ?? BOUNDED_CROSS_ENCODER_RERANKER,
               candidates: input.rerankCandidates,
             },
       evidenceReader: readerRuns
@@ -170,7 +173,7 @@ export async function settingsTestReport(
           : null,
     },
     answer: {
-      contextPassages: settings.answer?.contextPassages ?? 4,
+      contextPassages: settings.answer?.contextPassages ?? CONTEXT_PASSAGES,
       expandedDocuments:
         settings.answer?.expandedDocuments ??
         deployment.answer.expandedDocuments,

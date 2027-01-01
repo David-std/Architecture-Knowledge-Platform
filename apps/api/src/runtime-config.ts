@@ -1,3 +1,5 @@
+import { MOST_RERANKED, RERANKED_BY_DEFAULT } from "@akp/retrieval";
+
 export type EvidenceVerifierProvider =
   | "disabled"
   | "local-multilingual-qa"
@@ -485,9 +487,9 @@ export function loadApiRuntimeConfig(
     bgeRerankMaxCandidates: integerSetting(
       env,
       "AKP_BGE_RERANK_MAX_CANDIDATES",
-      4,
+      RERANKED_BY_DEFAULT,
       1,
-      32,
+      MOST_RERANKED,
     ),
     queryTranslation:
       transformProvider === "openai-compatible-translation"

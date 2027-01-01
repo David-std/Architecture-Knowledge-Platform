@@ -20,6 +20,8 @@ export {
 } from "./vault-managed-root.js";
 export * from "./agent-connections.js";
 export * from "./asked-questions.js";
+export * from "./project-history.js";
+export * from "./replacements.js";
 export * from "./graph-records.js";
 export * from "./organizations.js";
 export * from "./own-account.js";
@@ -77,6 +79,8 @@ export * from "./knowledge-governance.js";
 export * from "./knowledge-records.js";
 export * from "./model-tasks.js";
 export * from "./model-role-state.js";
+export * from "./vault-services.js";
+export * from "./password-links.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";
 export * from "./review-records.js";

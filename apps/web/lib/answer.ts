@@ -8,6 +8,8 @@ export type AnswerStatus =
   | "NO_CANDIDATES"
   | "WRITER_REJECTED"
   | "WRITER_UNAVAILABLE"
+  /** The space made all the paid calls it allows itself in a month. */
+  | "LIMIT_REACHED"
   /** This server does not write answers. */
   | "TURNED_OFF"
   | "OVERVIEW_UNAVAILABLE"
@@ -173,6 +175,16 @@ export function answerProblem(
         meaning: t("Quien lo instaló las dejó apagadas."),
         action: t("Puedes leer los pasajes en Buscar."),
       };
+    case "LIMIT_REACHED":
+      return {
+        title: t("Se alcanzó el límite de este mes"),
+        meaning: t(
+          "Este espacio ya hizo todas las llamadas a modelos de pago que se permite al mes.",
+        ),
+        action: t(
+          "Puedes leer los pasajes en Buscar. Quien administra puede subir el límite en Modelos.",
+        ),
+      };
     case "WRITER_UNAVAILABLE":
       return {
         title: t("Ahora mismo no se puede redactar la respuesta"),
@@ -180,7 +192,7 @@ export function answerProblem(
           "El modelo que redacta no está disponible o tardó demasiado. No dice nada sobre si la respuesta existe.",
         ),
         action: t(
-          "Vuelve a intentarlo en unos minutos. Mientras tanto puedes leer los pasajes en Buscar.",
+          "Vuelve a intentarlo en unos minutos. Si sigue igual, avisa a quien administra: puede que haya caducado la clave o ya no esté el modelo. Mientras tanto puedes leer los pasajes en Buscar.",
         ),
       };
     // The page waits for it instead of showing it.

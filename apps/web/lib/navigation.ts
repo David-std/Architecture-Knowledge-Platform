@@ -31,6 +31,7 @@ export const navigation: readonly NavArea[] = localized(() => [
           { href: "/", label: t("Inicio"), icon: "home" },
           { href: "/reviews", label: t("Revisiones"), icon: "review" },
           { href: "/decisions", label: t("Decisiones"), icon: "decision" },
+          { href: "/history", label: t("Historial"), icon: "record" },
           { href: "/agents", label: t("Mis agentes"), icon: "agent" },
         ],
       },

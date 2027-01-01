@@ -4,7 +4,7 @@ import type {
   QueryTransformationVariant,
   QueryTransformerPort,
 } from "./query-transform.js";
-import { chatCompletionsUrl, postChat } from "./chat-completions.js";
+import { chatCompletionsUrl, completeChat } from "./chat-completions.js";
 
 export const QUERY_TRANSLATION_PROMPT_VERSION = "query-translation-v1";
 
@@ -205,66 +205,14 @@ export class OpenAICompatibleQueryTranslator implements QueryTransformerPort {
     return { transformerId: this.id, originalQuery, variants };
   }
 
-  private async complete(query: string): Promise<string> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      let response: Response;
-      try {
-        response = await postChat(this.fetchImpl, this.url, {
-          apiKey: this.apiKey,
-          signal: controller.signal,
-          body: {
-            model: this.model,
-            messages: queryTranslationMessages(query, this.corpusLanguages),
-            temperature: 0,
-            max_tokens: 512,
-            stream: false,
-            ...(this.jsonResponseFormat
-              ? { response_format: { type: "json_object" } }
-              : {}),
-          },
-        });
-      } catch {
-        throw new Error(
-          controller.signal.aborted
-            ? "QUERY_TRANSLATION_TIMEOUT"
-            : "QUERY_TRANSLATION_NETWORK_ERROR",
-        );
-      }
-      if (!response.ok) {
-        throw new Error(`QUERY_TRANSLATION_HTTP_${response.status}`);
-      }
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        throw new Error(
-          controller.signal.aborted
-            ? "QUERY_TRANSLATION_TIMEOUT"
-            : "QUERY_TRANSLATION_RESPONSE_INVALID",
-        );
-      }
-      const choice = (
-        payload as {
-          choices?: Array<{
-            finish_reason?: unknown;
-            message?: { content?: unknown };
-          }>;
-        } | null
-      )?.choices?.[0];
-      const content = choice?.message?.content;
-      if (
-        typeof content !== "string" ||
-        (choice?.finish_reason !== undefined &&
-          choice.finish_reason !== null &&
-          choice.finish_reason !== "stop")
-      ) {
-        throw new Error("QUERY_TRANSLATION_RESPONSE_INVALID");
-      }
-      return content;
-    } finally {
-      clearTimeout(timer);
-    }
+  private complete(query: string): Promise<string> {
+    return completeChat(this.fetchImpl, this.url, {
+      apiKey: this.apiKey,
+      model: this.model,
+      messages: queryTranslationMessages(query, this.corpusLanguages),
+      timeoutMs: this.timeoutMs,
+      jsonResponseFormat: this.jsonResponseFormat,
+      failure: "QUERY_TRANSLATION",
+    });
   }
 }

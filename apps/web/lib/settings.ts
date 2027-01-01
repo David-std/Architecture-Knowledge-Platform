@@ -8,18 +8,37 @@ import { timeAgo } from "./labels";
 
 export type EmbeddingModelChoice =
   | { providerKind: "DEPLOYMENT_DEFAULT" }
+  | { providerKind: "INCLUDED"; model: "multilingual-e5-small" | "bge-m3" }
   | {
       providerKind: "OLLAMA_LOCAL";
       model: string;
       modelDigest: string;
       baseUrl: string;
       dimensions: number;
+    }
+  | {
+      providerKind: "OPENAI_COMPATIBLE";
+      model: string;
+      baseUrl: string;
+      /** The API finds it out when a model is chosen. */
+      dimensions?: number;
     };
+
+/** A hosted model that puts the first results in order. */
+export interface RerankServiceChoice {
+  baseUrl: string;
+  model: string;
+  format?: string;
+}
 
 export interface RetrievalSettings {
   embedding?: EmbeddingModelChoice;
   lexicalRanking?: "BM25" | "ALL_TERMS";
-  rerank?: { enabled: boolean; candidates: number };
+  rerank?: {
+    enabled: boolean;
+    candidates: number;
+    service?: RerankServiceChoice;
+  };
   answer?: {
     contextPassages?: number;
     minimumTrust?: string;
@@ -111,6 +130,10 @@ export interface RetrievalSettingsView {
   entityGraph: EntityGraphState | null;
   /** Themes and theme reports for overview answers (beta). */
   overview?: OverviewState;
+  /** Services this base has a key for, and since when; never the keys. */
+  serviceKeys?: Array<{ baseUrl: string; savedAt: string }>;
+  /** Passages that are not sent to the service that makes the vectors. */
+  keptHere?: number;
 }
 
 export interface OverviewState {
@@ -208,14 +231,46 @@ export interface ModelService {
   baseUrl: string;
 }
 
+/** One that a base may give a part of its search to; the best model, first. */
+export interface SearchService extends ModelService {
+  models: string[];
+}
+
+export interface SearchServices {
+  embedding: SearchService[];
+  rerank: SearchService[];
+}
+
+/** A part of the search of a base that a service does. */
+export interface SearchServiceUse {
+  vaultId: string;
+  vaultName: string;
+  role: string;
+  model: string;
+  baseUrl: string;
+  failing: boolean;
+  lastOkAt: string | null;
+  lastError: string | null;
+}
+
+/** The parts of a search, named like the tasks of the models. */
+export const SEARCH_TASK_LABELS: Record<string, string> = localized(() => ({
+  EMBEDDING: t("Búsqueda por significado"),
+  RERANKER: t("Orden de los resultados"),
+}));
+
 export interface ModelRolesResponse {
   services: ModelService[];
+  searchServices?: SearchServices & { inUse: SearchServiceUse[] };
   spaceId: string;
   modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
+  /** Calls to paid models this month; without a limit when it is null. */
+  paidCalls?: { calls: number; limit: number | null };
   deployment: {
     answerWriter: { id: string; model: string } | null;
     evidenceReader?: { model: string } | null;
+    queryTranslator?: { id: string; model: string } | null;
   };
 }
 
@@ -237,7 +292,19 @@ export interface LocalModel {
   baseUrl?: string;
   /** Absent when its server does not say. */
   seesPictures?: boolean;
+  /** What it is for: writing, or only making vectors; absent when not said. */
+  uses?: Array<"WRITING" | "VECTORS">;
 }
+
+/** Those that may do it, and those whose server does not say. */
+export const modelsFor = (
+  use: "WRITING" | "VECTORS",
+  models: readonly LocalModel[],
+): LocalModel[] => models.filter(({ uses }) => !uses || uses.includes(use));
+
+/** BGE-M3, whoever packs it: "bge-m3:latest", "BAAI/bge-m3", "x/bge-m3:fp16". */
+export const isBgeM3 = (model: string | undefined): boolean =>
+  /(?:^|\/)bge-m3(?::|$)/iu.test(model ?? "");
 
 const DEFAULT_LOCAL_SERVER = "http://127.0.0.1:11434";
 
@@ -248,7 +315,7 @@ export const localModelValue = ({ model, modelDigest, baseUrl }: LocalModel) =>
 /** Back to its parts; the API checks each of them again. */
 export function localModelFrom(
   value: string,
-): Required<Omit<LocalModel, "seesPictures">> {
+): Required<Omit<LocalModel, "seesPictures" | "uses">> {
   const [baseUrl = "", modelDigest = "", ...model] = value.split(" ");
   return { baseUrl, modelDigest, model: model.join(" ") };
 }
@@ -362,6 +429,12 @@ export const MODEL_ROLE_INFO: Record<
       "Dice cada pregunta también en el otro idioma, español o inglés, para encontrar documentos escritos en él. Si preguntas desde tu asistente, lo hace él.",
     ),
   },
+  QUERY_CORRECTOR: {
+    label: t("Corrector de búsquedas"),
+    description: t(
+      "AKP entiende lo mal escrito por los errores más probables y el resto de la pregunta, al momento y sin modelo. Un modelo puede completar solo las palabras que se queden sin entender; tarda algo más en esas búsquedas.",
+    ),
+  },
   SOURCE_SCREENING: {
     label: t("Revisor de fuentes"),
     description: t(
@@ -416,6 +489,7 @@ const RESULT_MESSAGES: Record<string, string> = localized(() => ({
   READ_AGAIN: t(
     "En marcha. Lo que el modelo añada llegará a Propuestas para que lo apruebes.",
   ),
+  LIMIT_SAVED: t("Límite guardado."),
   NOTHING_TO_READ_AGAIN: t("No queda ningún documento por pasarle."),
   CREDENTIAL_MISSING: t("Falta la clave del servicio: pégala y guarda."),
   MODEL_KEY_REQUIRED: t("Falta la clave de ese servicio: pégala y guarda."),
@@ -503,6 +577,7 @@ export function isSuccessCode(code: string | undefined): boolean {
     code === "MODEL_SEES_PICTURES" ||
     code === "ASSISTANT_WHEN_CONNECTED" ||
     code === "READ_AGAIN" ||
+    code === "LIMIT_SAVED" ||
     code === "NOTHING_TO_READ_AGAIN"
   );
 }
@@ -515,10 +590,17 @@ const MODEL_FAILURES: Record<string, string> = localized(() => ({
   MODEL_PROVIDER_429: t("el servicio rechaza más peticiones por ahora"),
   MODEL_KEY_UNAVAILABLE: t("falta la clave"),
   MODEL_DIGEST_MISMATCH: t("el modelo instalado cambió"),
+  MODEL_LIMIT_REACHED: t("se alcanzó el límite de este mes"),
   MODEL_TIMEOUT: t("tardó demasiado"),
   MODEL_UNREACHABLE: t("no se pudo contactar con el servicio"),
   MODEL_ANSWER_NOT_JSON: t("respondió en un formato que no sirve"),
+  MODEL_ANSWER_NOT_VALID: t("respondió en un formato que no sirve"),
+  MODEL_RESIDENCY_FORBIDS_PROVIDER: t("el espacio exige procesar en local"),
 }));
+
+/** Why a model failed, in words that whoever administers can act on. */
+export const modelFailure = (lastError: string | null): string =>
+  MODEL_FAILURES[lastError ?? ""] ?? t("el servicio no pudo responder");
 
 /** Whether a task is being done, in one line; null when there is no word yet. */
 export function modelWork(
@@ -546,7 +628,7 @@ export function modelWork(
   )
     return {
       tone: "attention",
-      text: t`Falló ${timeAgo(lastFailedAt)}: ${MODEL_FAILURES[lastError ?? ""] ?? t("el servicio no pudo responder")}.`,
+      text: t`Falló ${timeAgo(lastFailedAt)}: ${modelFailure(lastError)}.`,
     };
   return lastOkAt
     ? { tone: "ok", text: t`Trabajó bien ${timeAgo(lastOkAt)}.` }

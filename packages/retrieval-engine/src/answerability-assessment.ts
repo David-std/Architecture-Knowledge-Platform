@@ -19,6 +19,7 @@ import {
   assessRetrievalAnswerabilityWithVerifier,
   assessRetrievalAnswerabilityWithLayeredAdmission,
   assessRetrievalAnswerability,
+  type QueryCorrectorPort,
 } from "@akp/retrieval";
 import {
   recordProviderActivation,
@@ -124,6 +125,10 @@ export interface RetrievalRuntimeDependencies {
   contextTokenizer?: Tokenizer;
   /** Optional experimental query transformer, normally controlled by feature flag. */
   queryTransformer?: QueryTransformerPort;
+  /** The model a space chose for the words of a search nobody understood. */
+  resolveQueryCorrector?: (
+    spaceId: string,
+  ) => Promise<QueryCorrectorPort | undefined>;
   /** The translator a space chose, or undefined when it chose none. */
   resolveQueryTransformer?: (
     spaceId: string,

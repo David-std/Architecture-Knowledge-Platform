@@ -5,6 +5,9 @@ import { fieldProblem } from "../../lib/field-problem";
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+/** What the message takes, under the bar of the page. */
+const ROOM_ABOVE = 110;
+
 /**
  * Says what a form still needs beside the field, in the console's own words,
  * in place of the browser's bubble. The checks stay the browser's.
@@ -12,7 +15,8 @@ type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 export function FieldProblems() {
   const [problem, setProblem] = useState<{
     text: string;
-    top: number;
+    top?: number;
+    bottom?: number;
     left: number;
   } | null>(null);
 
@@ -38,7 +42,10 @@ export function FieldProblems() {
         const box = target.getBoundingClientRect();
         setProblem({
           text: fieldProblem(target as HTMLInputElement),
-          top: box.bottom + 6,
+          // Over the field: what comes next, often its button, stays free.
+          ...(box.top > ROOM_ABOVE
+            ? { bottom: innerHeight - box.top + 6 }
+            : { top: box.bottom + 6 }),
           left: Math.max(8, Math.min(box.left, innerWidth - 296)),
         });
         // Scrolling into view may still be settling; listen from here on.
@@ -70,7 +77,11 @@ export function FieldProblems() {
     <div
       className="field-problem"
       role="alert"
-      style={problem ? { top: problem.top, left: problem.left } : undefined}
+      style={
+        problem
+          ? { top: problem.top, bottom: problem.bottom, left: problem.left }
+          : undefined
+      }
     >
       {problem?.text}
     </div>

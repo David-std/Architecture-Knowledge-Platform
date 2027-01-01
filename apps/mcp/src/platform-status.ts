@@ -7,7 +7,11 @@ export async function platformStatus(
   api: (path: string) => Promise<unknown>,
 ): Promise<unknown> {
   const [status, work] = await Promise.all([
-    api("/v1/status"),
+    // The state of the server is for who runs it; an assistant gets its own.
+    api("/v1/status").catch((error: unknown) => {
+      if (/^AKP API 403:/u.test((error as Error).message)) return {};
+      throw error;
+    }),
     api("/v1/model-tasks").catch(() => null),
   ]);
   const tasks = (work as { tasks?: Array<{ role: string; taken: boolean }> })

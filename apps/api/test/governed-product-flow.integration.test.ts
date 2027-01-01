@@ -1246,6 +1246,14 @@ describe("governed product flow", () => {
     });
     expect(rejectedConsultationAnswer.statusCode).toBe(200);
 
+    // Turning down the other option does not leave this one without choice.
+    await db.pool.query(
+      `update workspace_decision_alternatives
+          set status='REJECTED',decided_by_principal_id=$2,decided_at=now()
+        where id=$1`,
+      [(rejectedAltBResponse.json() as { id: string }).id, reviewerPrincipalId],
+    );
+
     const rejectedSelection = await app.inject({
       method: "POST",
       url: `/v1/sessions/${secondSessionId}/decisions/${rejectedCandidate.id}/selection`,

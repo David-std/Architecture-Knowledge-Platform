@@ -156,3 +156,21 @@ export async function resetModelRole(form: FormData): Promise<void> {
   }
   return done(code);
 }
+
+/** How many calls to paid models the space makes in a month; empty, any. */
+export async function savePaidLimit(form: FormData): Promise<void> {
+  const spaceId = String(form.get("spaceId") ?? "");
+  const typed = String(form.get("limit") ?? "").trim();
+  let code = "LIMIT_SAVED";
+  try {
+    await akp(`/v1/spaces/${encodeURIComponent(spaceId)}/paid-model-limit`, {
+      method: "PUT",
+      body: JSON.stringify({ limit: typed ? Number(typed) : null }),
+    });
+  } catch (error) {
+    code = errorCode(error);
+  }
+  redirect(
+    `/admin/models?${new URLSearchParams({ space: spaceId, result: code })}`,
+  );
+}

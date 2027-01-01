@@ -6,13 +6,18 @@ import type {
 import {
   languageShares,
   loadDictionaries,
+  loadKnownLanguages,
   loadLexicon,
   SearchVocabulary,
   understandQuery,
   usualSpelling,
   completeQuery,
+  fillWordsLeft,
+  wordsLeft,
   wordsOf,
+  type QueryCorrectorPort,
   type QueryReading,
+  type QueryUnderstanding,
 } from "@akp/retrieval";
 import {
   readLexicalRevisions,
@@ -228,25 +233,64 @@ export async function spellingsOf(
   );
 }
 
+/** What the words of a question are read against: what the person may read. */
+async function readingFor(
+  db: Postgres,
+  scope: KnowledgeRetrievalScope,
+): Promise<QueryUnderstanding> {
+  const [vocabulary, isRealWord, known, ofTheDocuments] = await Promise.all([
+    vocabularyOf(db, scope.vaultIds),
+    loadLexicon(),
+    loadKnownLanguages(),
+    languagesOf(db, scope.vaultIds),
+  ]);
+  return {
+    vocabulary,
+    isRealWord,
+    languages:
+      known && ofTheDocuments.length
+        ? { words: known, ofTheDocuments }
+        : undefined,
+    wordsInReach: (words) => readWordsInScope(db, scope, words),
+    emptyWords: (words) => readEmptyWords(db, words),
+    usesOf: (words, beside) => readWordUses(db, scope, words, beside),
+    spellingsOf: (words) => spellingsOf(db, scope, words),
+  };
+}
+
 /** Reads the words of a question against what the person may read. */
 export async function understandSearch(
   db: Postgres,
   authority: AuthorizedRetrievalScope,
   request: Pick<SearchRequest, "query" | "mode" | "minimumTrust">,
 ): Promise<QueryReading> {
-  const scope = wordScope(authority, request);
-  const [vocabulary, isRealWord] = await Promise.all([
-    vocabularyOf(db, authority.vaultIds),
-    loadLexicon(),
-  ]);
-  return understandQuery(request.query, {
-    vocabulary,
-    isRealWord,
-    wordsInReach: (words) => readWordsInScope(db, scope, words),
-    emptyWords: (words) => readEmptyWords(db, words),
-    usesOf: (words, beside) => readWordUses(db, scope, words, beside),
-    spellingsOf: (words) => spellingsOf(db, scope, words),
-  });
+  return understandQuery(
+    request.query,
+    await readingFor(db, wordScope(authority, request)),
+  );
+}
+
+/** What a model adds, when some word was left; without it, all stays as read. */
+async function withModel(
+  read: QueryReading,
+  reading: QueryUnderstanding,
+  corrector: () => Promise<QueryCorrectorPort | undefined>,
+): Promise<QueryReading> {
+  try {
+    const left = await wordsLeft(read.query, reading);
+    const model = left.length ? await corrector() : undefined;
+    return model
+      ? await fillWordsLeft(
+          read,
+          left,
+          await model.propose(read.query),
+          reading,
+        )
+      : read;
+  } catch {
+    telemetry.counter("retrieval_corrector_failed", 1, {});
+    return read;
+  }
 }
 
 /**
@@ -260,12 +304,16 @@ export async function correctSearch(
     SearchRequest,
     "query" | "mode" | "minimumTrust" | "exactWords"
   >,
+  /** The model that a space chose for the words nobody else understood. */
+  corrector?: () => Promise<QueryCorrectorPort | undefined>,
 ): Promise<UnderstoodQuery | null> {
   if (request.exactWords) return null;
   const asked = request.query;
   let read: QueryReading;
   try {
-    read = await understandSearch(db, authority, request);
+    const reading = await readingFor(db, wordScope(authority, request));
+    read = await understandQuery(asked, reading);
+    if (corrector) read = await withModel(read, reading, corrector);
   } catch {
     telemetry.counter("retrieval_words_not_read", 1, {});
     return null;
@@ -292,18 +340,11 @@ export async function suggestSearches(
   },
 ): Promise<SearchSuggestions> {
   const scope = wordScope(authority, request);
-  const [vocabulary, isRealWord] = await Promise.all([
-    vocabularyOf(db, authority.vaultIds),
-    loadLexicon(),
-  ]);
-  const found = await completeQuery(request.text, request.limit, {
-    vocabulary,
-    isRealWord,
-    wordsInReach: (words) => readWordsInScope(db, scope, words),
-    emptyWords: (words) => readEmptyWords(db, words),
-    usesOf: (words, beside) => readWordUses(db, scope, words, beside),
-    spellingsOf: (words) => spellingsOf(db, scope, words),
-  });
+  const found = await completeQuery(
+    request.text,
+    request.limit,
+    await readingFor(db, scope),
+  );
   const titles = await searchTitles(db, scope, {
     words: found.titleWords,
     limit: 3,

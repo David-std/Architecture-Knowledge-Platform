@@ -172,6 +172,8 @@ export function registerTeamPolicyRoutes(
           .filter((rule) => rule.agentPrincipalId !== null)
           .map((rule) => ({
             agentPrincipalId: rule.agentPrincipalId,
+            agentName: rule.agentName,
+            agentActive: rule.agentActive,
             action: rule.action,
             decision: rule.decision,
             updatedAt: rule.updatedAt.toISOString(),

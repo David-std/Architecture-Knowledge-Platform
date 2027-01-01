@@ -442,7 +442,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       method: "PUT",
       url,
       headers: humanHeaders,
-      payload: { rerank: { enabled: true, candidates: 64 } },
+      payload: { rerank: { enabled: true, candidates: 164 } },
     });
     expect(invalid.statusCode).toBe(400);
     const saved = await app.inject({
@@ -618,6 +618,7 @@ describe.skipIf(!databaseUrl)("source-to-tool security", () => {
       expect.objectContaining({ role: "COMMUNITY_SUMMARY", source: "OFF" }),
       expect.objectContaining({ role: "QUERY_TRANSLATOR", source: "OFF" }),
       expect.objectContaining({ role: "IMAGE_READER", source: "OFF" }),
+      expect.objectContaining({ role: "QUERY_CORRECTOR", source: "OFF" }),
     ]);
     const hosted = {
       providerKind: "ANTHROPIC",

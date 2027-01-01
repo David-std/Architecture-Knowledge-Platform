@@ -29,7 +29,7 @@ describe("installedLocalModels", () => {
     );
   });
 
-  it("leaves out those that only make vectors and says which can see", async () => {
+  it("says what each is for, and which can see", async () => {
     const digest = (letter: string) => letter.repeat(64);
     const fetchImpl = (async (url: string) =>
       Response.json({
@@ -56,11 +56,12 @@ describe("installedLocalModels", () => {
       })) as unknown as typeof fetch;
     const found = await installedLocalModels(fetchImpl);
     expect(
-      found.map(({ model, seesPictures }) => [model, seesPictures]),
+      found.map(({ model, seesPictures, uses }) => [model, seesPictures, uses]),
     ).toEqual([
-      ["words", false],
-      ["eyes", true],
-      ["older-server", undefined],
+      ["vectors", false, ["VECTORS"]],
+      ["words", false, ["WRITING"]],
+      ["eyes", true, ["WRITING"]],
+      ["older-server", undefined, undefined],
     ]);
     const blind = await Promise.all(
       found.map(({ model, modelDigest, baseUrl }) =>
@@ -70,6 +71,6 @@ describe("installedLocalModels", () => {
         ),
       ),
     );
-    expect(blind).toEqual([true, false, false]);
+    expect(blind).toEqual([true, true, false, false]);
   });
 });

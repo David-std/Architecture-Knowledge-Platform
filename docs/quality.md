@@ -162,17 +162,45 @@ The rules alone still fall for about half of the traps written to deceive them: 
 
 ### What each option adds
 
-| Option                                      | Result                                                                                                            | Default                             |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Reading the first ten passages              | On 109 questions with an answer, 105 in the first five instead of 99, and 1 wrong confirmation instead of 7 in 21 | On in the example and the team node |
-| Search by meaning (vectors)                 | The source document found for 34 of 34 questions, against 33 of 34 for an agent searching the files by hand       | On in the example settings          |
-| Preference for concise documents            | The right document first for 20 of 32 questions instead of 17                                                     | On                                  |
-| Translating the question                    | The right document in the first ten for 22 of 26 questions instead of 16                                          | Off; needs a model                  |
-| Entity graph (beta)                         | Passages found for questions that chain several documents: 53.8% instead of 50.7%                                 | Off, per base                       |
-| Overview answers (beta)                     | Declined to answer 17 of 36 broad questions; not recommended yet                                                  | Off, per base                       |
-| All the words (`ALL_TERMS`) instead of BM25 | With key words, 48% in the first five instead of 93%: only for whoever wants every word to be there               | Off, per base                       |
-| Reordering with a larger model (BGE)        | A small gain in the first result at 2.6 times the time                                                            | Off                                 |
-| Document relations in ordinary search       | Worse order, so they are used for impact and navigation only                                                      | Not used to order                   |
+| Option                                      | Result                                                                                                                      | Default                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Reading the first ten passages              | On 109 questions with an answer, 105 in the first five instead of 99, and 1 wrong confirmation instead of 7 in 21           | On in the example and the team node |
+| Search by meaning (vectors)                 | The source document found for 34 of 34 questions, against 33 of 34 for an agent searching the files by hand                 | On in the example settings          |
+| Preference for concise documents            | The right document first for 20 of 32 questions instead of 17                                                               | On                                  |
+| Translating the question                    | The right document in the first ten for 22 of 26 questions instead of 16                                                    | Off; needs a model                  |
+| Entity graph (beta)                         | Passages found for questions that chain several documents: 53.8% instead of 50.7%                                           | Off, per base                       |
+| Overview answers (beta)                     | Declined to answer 17 of 36 broad questions; not recommended yet                                                            | Off, per base                       |
+| All the words (`ALL_TERMS`) instead of BM25 | With key words, 48% in the first five instead of 93%: only for whoever wants every word to be there                         | Off, per base                       |
+| Reordering with a larger model (BGE)        | On 72 questions over whole books, the main point in the first five passages for 64 instead of 55, in 6 seconds instead of 3 | On in the example and the team node |
+| Document relations in ordinary search       | Worse order, so they are used for impact and navigation only                                                                | Not used to order                   |
+
+#### Reordering with a larger model
+
+72 questions, half in Spanish and half in English, over 18 books in 18,456 passages, most of them in English. The whole search of AKP, with the translator and the reader of passages, on four threads of a laptop processor.
+
+|                                            | Without | With |
+| ------------------------------------------ | ------: | ---: |
+| The passage the question came from, first  |     26% |  44% |
+| The same, or the one beside, in first five |     74% |  82% |
+| Main point of the answer in the first five |     76% |  89% |
+| The whole answer in the first five         |     67% |  81% |
+| Main point, questions in Spanish           |     69% |  81% |
+| Main point, questions in English           |     83% |  97% |
+| Seconds of a search, half of them below    |     2.8 |  6.1 |
+
+The main point and the whole answer were judged blind by four readers with a key written before. The passage was already among the first hundred for 94% of the questions in both languages: what failed was its place. A hundred passages instead of thirty, or both wordings of the question for each, cost two or three times as much and gained nothing clear; shorter stretches of each passage lost Spanish questions. Two smaller models were tried: one was four times as fast and did not improve the order, and the other fell between both. Giving each passage with the end of the one before it seemed to help by the place of the passage a question came from (first for 40 instead of 32), and read blind it did not: the main point among the first five for 54 of 67 questions instead of 55, in 1.7 seconds more. It was left out.
+
+**With what is around it.** A passage has some 720 letters, and an answer often goes over the cut. Read blind, with BGE-M3 and five results, each with the passage before and the one after: the main point for 67 of 72 questions instead of 64, and the whole answer for 66 instead of 61. The same amount of text in more passages, without neighbours, gave 66 and 64. The titles of the chapters added to what is indexed gave nothing in Spanish and lost five questions in English, so they only say where each passage is.
+
+**A badly written search.** Of 120 public questions in each way, half of them in the other language than the documents, the passage is among the first five for 116 when well written, 114 with one slip, 112 with two slips in each of two words, 109 with a slip in every word, 114 as it sounds, 113 with words left halfway and 112 with two words stuck together. No word that was right was changed. Of single words with one slip, none seen while it was adjusted, AKP reads 86% by itself and has the right one among those it offers for 90%.
+
+**How many results to read whole.** With BGE-M3 and BGE, the passage each question was written from, or the one beside it, is among the first 5 results for 64 of those 72 questions (31 of 36 in Spanish, 33 in English), among the first 10 for 66 and among the first 12 for 69 (34 and 35). Assistants get twelve whole, the first five with what goes around them. What did not help, on the 27 questions that are double or were failing: to search each part of a double question by itself, in five ways of joining them, and to put 60 passages in order instead of 30.
+
+**Questions and answers, whole.** 30 questions written for this from passages that had never been used, 15 in Spanish and 15 in English, nearly all about books in English, six of them about things that the books do not say. Assistants answered only with this search, BGE-M3 and BGE, twelve results and up to three searches for each question; they used 45. Another one marked them with a key written before: 30 right, none invented. With so few, the true figure may be anything above 88%. The same done before with 24 questions, one search and five results gave 22 right, 1 partial and 1 wrong.
+
+**A model that reads the first twenty.** On the same 72 questions, after BGE, a model on a laptop card with 6 GB is asked which passages answer. What answers comes first for 61 questions with Qwen 3.5 9B (5.7 seconds), for 57 with Qwen 2.5 7B (3.7) and for 47 with Gemma 3 4B (1.9), instead of 43; among the first five, for 66, 65 and 55 instead of 67. It helps whoever reads only the first result, and an assistant reads them all anyway, so it is not part of the search.
+
+**Which model of meaning.** The same questions with bge-m3 (1,024 numbers for each passage) instead of multilingual E5 small (384), the rest alike and 512 passages read blind: the main point among the first five for 62 of 72 instead of 59, the whole answer for 61 instead of 58; four questions gained and one lost. By meaning alone, without words or reordering, the difference is larger: the passage or the one beside among the first five for 66 of 72 instead of 52. A base can choose it in its settings where there is Ollama; it was indexed with a graphics card, 30 passages a second.
 
 ### Answers with citations
 

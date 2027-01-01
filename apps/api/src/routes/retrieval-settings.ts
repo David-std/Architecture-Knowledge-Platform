@@ -10,9 +10,15 @@ import {
   createOllamaEmbeddingProvider,
 } from "@akp/retrieval";
 import { loadModelRoles, localModelInstalled } from "../model-roles.js";
+import {
+  askedSettings,
+  checkSearchServices,
+  keepSearchServices,
+} from "../search-services.js";
 import type { FastifyInstance } from "fastify";
 import {
-  VaultRetrievalSettings,
+  type VaultRerankService,
+  type VaultRetrievalSettings,
   storedVaultRetrievalSettings,
 } from "@akp/contracts";
 import {
@@ -22,7 +28,10 @@ import {
   readOverviewThemeState,
   readThemeReportProgress,
   listModelRoleAssignments,
+  passagesKeptHere,
   readVaultRetrievalSettings,
+  readVaultServiceKeys,
+  withPostgresTransaction,
   resolveAuthorizedVaultScope,
   writeVaultRetrievalSettings,
   type Postgres,
@@ -226,9 +235,9 @@ export function embeddingChoiceChanged(
   // An absent choice and DEPLOYMENT_DEFAULT are the same model.
   const choice = (settings: VaultRetrievalSettings) =>
     JSON.stringify(
-      settings.embedding?.providerKind === "OLLAMA_LOCAL"
-        ? settings.embedding
-        : null,
+      settings.embedding?.providerKind === "DEPLOYMENT_DEFAULT"
+        ? null
+        : (settings.embedding ?? null),
     );
   return choice(before) !== choice(after);
 }
@@ -275,6 +284,9 @@ export function vaultRetrievalDefaults(
   deployment: {
     crossEncoderReranker?: BoundedCrossEncoderPort | undefined;
     crossEncoderRerankMaxCandidates?: number | undefined;
+    /** The model of a hosted service that the base chose for this. */
+    serviceReranker?:
+      ((service: VaultRerankService) => BoundedCrossEncoderPort) | undefined;
   },
 ): {
   hybridPolicy: RetrievalPolicyInput | undefined;
@@ -286,7 +298,9 @@ export function vaultRetrievalDefaults(
   const hybridPolicy = hybridRetrievalPolicy(settings, input.query);
   const reranker =
     settings.rerank?.enabled !== false
-      ? deployment.crossEncoderReranker
+      ? settings.rerank?.service && deployment.serviceReranker
+        ? deployment.serviceReranker(settings.rerank.service)
+        : deployment.crossEncoderReranker
       : undefined;
   const rerankCandidates =
     settings.rerank?.candidates ?? deployment.crossEncoderRerankMaxCandidates;
@@ -364,6 +378,7 @@ export function registerRetrievalSettingsRoutes(
   deployed: RetrievalCapabilities & {
     spaceReader?: SpaceReaderSettings | null;
   },
+  fetchImpl: typeof fetch = (...input) => fetch(...input),
 ): void {
   const { spaceReader, ...ofDeployment } = deployed;
   // A Reader chosen for the space is one where the deployment has none.
@@ -383,6 +398,17 @@ export function registerRetrievalSettingsRoutes(
         }
       : ofDeployment;
   };
+  /** What the services of a base have, and what is not sent to them. */
+  const servicesOf = async (
+    vaultId: string,
+    settings: VaultRetrievalSettings,
+  ) => ({
+    serviceKeys: await readVaultServiceKeys(db, vaultId),
+    keptHere:
+      settings.embedding?.providerKind === "OPENAI_COMPATIBLE"
+        ? await passagesKeptHere(db, vaultId)
+        : 0,
+  });
   app.get<{ Params: { vaultId: string } }>(
     "/v1/vaults/:vaultId/retrieval-settings",
     { preHandler: requirePermission("knowledge:read") },
@@ -400,8 +426,13 @@ export function registerRetrievalSettingsRoutes(
         ))
       )
         return reply.code(404).send({ code: "VAULT_NOT_FOUND" });
+      const settings = await loadVaultRetrievalSettings(
+        db,
+        request.params.vaultId,
+      );
       return {
-        settings: await loadVaultRetrievalSettings(db, request.params.vaultId),
+        settings,
+        ...(await servicesOf(request.params.vaultId, settings)),
         capabilities: await capabilitiesIn(spaceId),
         indexedEmbedding: await indexedEmbedding(
           db,
@@ -430,8 +461,8 @@ export function registerRetrievalSettingsRoutes(
     "/v1/vaults/:vaultId/retrieval-settings",
     { preHandler: requirePermission("admin") },
     async (request, reply) => {
-      const parsed = VaultRetrievalSettings.safeParse(request.body);
-      if (!parsed.success)
+      const asked = askedSettings(request.body);
+      if (!asked)
         return reply.code(400).send({ code: "INVALID_RETRIEVAL_SETTINGS" });
       const actor = actorOf(request)!;
       const vaultId = request.params.vaultId;
@@ -445,8 +476,8 @@ export function registerRetrievalSettingsRoutes(
       // A knowledge base's own embedding model must be installed with the
       // pinned digest and produce vectors of the declared size before it is
       // stored; using it then needs a re-index of the knowledge base.
-      const embeddingChanged = embeddingChoiceChanged(before, parsed.data);
-      const embedding = parsed.data.embedding;
+      const embeddingChanged = embeddingChoiceChanged(before, asked.settings);
+      const embedding = asked.settings.embedding;
       if (embeddingChanged && embedding?.providerKind === "OLLAMA_LOCAL") {
         const installed = await localModelInstalled(embedding);
         if (!installed.ok)
@@ -461,9 +492,27 @@ export function registerRetrievalSettingsRoutes(
             .send({ code: "EMBEDDING_MODEL_DIMENSIONS_MISMATCH" });
         }
       }
-      await writeVaultRetrievalSettings(db, {
+      const checked = await checkSearchServices(db, {
+        spaceId,
         vaultId,
-        settingsJson: JSON.stringify(parsed.data),
+        before,
+        asked,
+        fetchImpl,
+      });
+      if ("code" in checked)
+        return reply.code(checked.status).send({ code: checked.code });
+      const { settings } = checked;
+      await withPostgresTransaction(db, async (client) => {
+        await writeVaultRetrievalSettings(client, {
+          vaultId,
+          settingsJson: JSON.stringify(settings),
+        });
+        await keepSearchServices(client, {
+          spaceId,
+          vaultId,
+          userId: actor.id,
+          checked,
+        });
       });
       await audit(
         db,
@@ -471,14 +520,17 @@ export function registerRetrievalSettingsRoutes(
         "vault.retrieval_settings.update",
         "vault",
         vaultId,
-        { vaultId, before, after: parsed.data },
+        { vaultId, before, after: settings },
         spaceId,
       );
       return {
-        settings: parsed.data,
+        settings,
+        ...(await servicesOf(vaultId, settings)),
         capabilities: await capabilitiesIn(spaceId),
         indexedEmbedding: await indexedEmbedding(db, spaceId, vaultId),
-        ...(embeddingChanged ? { reindexRequired: true } : {}),
+        ...(embeddingChoiceChanged(before, settings)
+          ? { reindexRequired: true }
+          : {}),
       };
     },
   );

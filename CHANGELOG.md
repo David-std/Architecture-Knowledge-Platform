@@ -7,6 +7,44 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 Added:
 
 - [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough. `akp recommend` looks at a project, without a server or an account, and says the simplest method that is enough and what would change it. `akp init` prepares the folder: rules, state of the work, decisions, log and commands for the assistant (`/sync`, `/log`, `/propose`, `/check`, `/share`, `/reshape`), and with `--method folder` a wiki with `/add` and `/ask`. It never changes a file that is there.
+- **A history of the project** ([ADR 0012](docs/adr/0012-project-history.md)): what was done and why, its results, the decisions with what was left aside and what is still to do, written by each assistant as it works. A search brings what was done about the same before, apart and marked as not approved. "Historial" in the console, `akp history` in the command line, `akp_history` and `akp_write_history` for assistants. It goes out in Markdown, whole or by parts.
+- Commands in the clients that show those of an MCP server: `/log` writes in the history, `/sync` brings what was approved and done since the last time (also `akp sync`), `/propose` takes decisions or a whole plan to review, `/map` finds code without opening file after file, `/ask` answers from what is approved, `/check` compares the changes here with it, and `/tasks` does the model work that waits. A decision is compared with what is approved before it is proposed, and takes out of force, or corrects, the rule it changes.
+- Whole conversations with an assistant: `akp history import` finds the one of this repository, keeps it only for you and brings it up to date the next time. `--output` writes it as a page to share instead, without sending it. The console takes its file too. What the tools gave back and the lines with a credential are left out.
+- A proposal sent back with changes asked is corrected and sent again from the console, with what was asked in sight, and Home shows it to who proposed it. An approved document is corrected, or proposed to be taken out of every search and later brought back, from its own page. `GET /v1/reviews/{id}/files` and `GET /v1/documents/{id}/file` give the files whole.
+- Whoever proposed something answers in its review from the console, and whoever reviews comments without deciding.
+- A piece of work can be claimed with the ticket it is about from MCP and `akp` (`objectRefId`), so that the ticket moves with it where the team lets it.
+- Whoever owns an organization gives a person who forgot their password a link to choose another, for one use and a day ("Espacios" or `akp org member password-link`). Not for an account that also belongs to another organization, that owns this one or that signs in through a company.
+- A base is put away from "Espacios" and brought back whenever one wants. Two bases of a space cannot have the same name.
+- Of an exported file with many conversations, one is chosen; only that one leaves the computer.
+- A space sets how many calls to paid models it makes in a month ("Modelos" or `akp model limit`); at the limit those tasks wait for the next month. AKP counts calls, as it does not know what a service charges.
+- Several proposals are approved at once from their list, with one reason, where their text is read; each keeps its own decision and its rules.
+- The history is written and corrected from the console too, without an assistant.
+- A local model of Ollama can be used with AKP in containers: `AKP_OLLAMA_FORWARD=host.docker.internal:11434`.
+- What a connected assistant may do is changed from "Mis agentes", without connecting it again.
+- "Salud" and "Inicio" say when the process that reads files and prepares the search has stopped, and "Salud" which chosen models fail and why.
+- The settings of a base say what is recommended and its value instead of "Automático", and "Modelos" shows the translator that comes with AKP, which it said was missing.
+- The first 30 passages of a search are put in order by a larger model that runs here (BGE), with the question in the language of each passage: over whole books, the main point of the answer is in the first five for 89 questions of 100 instead of 76. **Upgrade:** `AKP_BGE_RERANK_ENABLED=true`, set in `.env.example` and in the team node, downloads 570 MB once, takes some 1.7 GB of memory and adds about three seconds to each search; `false` goes without it.
+- The map of the code says when the repository has changes it does not have, and can be asked for from the console. `akp project auto` keeps it up to date after each commit.
+- **A change of role holds at once**, also in a session that was already open; before, whoever got a wider role had to sign in again.
+- Work handed to a person, without saying to which assistant, is taken by any of theirs with a normal claim. Home says when it was left to you.
+- A rule that was replaced goes after the one that replaced it, and no longer says "Approved" beside "No longer in force".
+- Whoever may propose comments on the proposals of others, without deciding them.
+- Two proposals approved at the same moment are published one after the other, and none is left waiting.
+- The search of the history forgives slips too. An entry with a decision the team approved cannot be made private.
+- Ask gives the model six passages instead of four, unless the base says another number.
+- Assistants get the first twelve results of a search whole instead of five: over books, the passage that answers was there for 69 questions of 72 instead of 64. A search takes about a thousand tokens more.
+- Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.
+- **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.
+- The models of Ollama that only make vectors can be chosen for the search by meaning of a base; they were left out of its list.
+- A base whose computer has BGE-M3 in Ollama is offered it where its model of meaning is chosen.
+- A PDF is read with the chapters of its own outline: each passage says in which one it is, where it was "Machine extract" for the whole book. Those already added get them with "Volver a leer".
+- The model that searches by meaning is chosen in the settings of each base, between the two that come with AKP, E5 small and BGE-M3, and those of Ollama.
+- **A base can be searched with hosted models, with an API key** ([guide](docs/guides/retrieval-context-engineering.md#hosted-models-for-the-search-of-a-base)): the model of meaning (Voyage, OpenAI, Gemini, Jina, Mistral, OpenRouter) and the one that puts the first results in order (Cohere, Voyage, Jina, OpenRouter), in the settings of the base. The ones that run here are still what is recommended. What a source keeps here is never sent, calls count in the monthly limit, and a search goes on without a service that fails.
+- "Modelos" has a "Search corrector": a model that fills only the words of a search that nobody understood. Without one, AKP does it by itself, which is what is recommended.
+- A badly written search is understood by its likeliest mistakes and the rest of the question, with no fixed number of mistakes: "doamien dirven" finds "domain driven". Words with a space inside are put together, and a question is corrected in its own language although the documents are in the other. What is not sure is offered, now also in Ask.
+- A word that neither the documents nor a dictionary have is searched as the nearest ones, and the passage where several words of the question are together decides. With three key words and two slips in each, the right passage is among the first five for 68 searches of 100 instead of 61; well written ones do not change.
+- "Did you mean" offers up to three readings, and only of words that are long enough, and near enough, to be told.
+- Assistants are told to search again for the part of a question that the results lack before saying that it is not there.
 - Search forgives slips: "poltica" finds "política". It says above the results what it corrected and offers to search exactly what was written; what is quoted, identifiers, code and figures are never changed. Search, Context and Answer return it in `understood`, and take `exactWords` to turn it off.
 - Suggestions under the search box while one writes, in the console and in `POST /v1/search/suggestions`: how the question may go on, with its slips corrected, and the documents with that name. They come only from what the person can read.
 - Scans and photographs are read by a better engine that runs on this computer, RapidOCR, and page by page ([ADR 0010](docs/adr/0010-reading-pages-one-by-one.md)): a scanned cover no longer sends a whole digital book through recognition, a damaged page does not lose the rest, and a long book goes on where it was left. Each page ends as read, doubtful, unreadable, a picture or blank, and the proposal names those that need a look. `AKP_OCR_ENGINE=tesseract` keeps the previous one.
@@ -20,10 +58,27 @@ Added:
 - That reader is now mDeBERTa v3 instead of a smaller XLM-R. In whole searches it confirms the passage that answers 84 times of 100 instead of 72, and something without an answer 11 instead of 15. **Upgrade:** it is downloaded once (1.1 GB) and the API takes some 2 GB of memory with it; `AKP_PASSAGE_READER_ENABLED=false` goes without a reader.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
-**Upgrade:** migrations 142 to 146. A space that had chosen an Evidence Reader on a server without one starts using it.
+**Upgrade:** migrations 142 to 151. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 
+- A document approved as no longer in force (`status: ARCHIVED`) was still found.
+- A proposal whose base changed its rules meanwhile said only a code when it was approved. It says why and what to do.
+- An entry of the history that was only of its writer became visible to the team when an assistant corrected it.
+- A cut of the database for a moment stopped the worker, and with `pnpm start` everything. It waits and goes on.
+- An exception given to an agent in the team policies was lost when its session changed.
+- Undoing a publication failed on a computer where nobody had told Git a name.
+- `npm install -g <server>/cli/akp.tgz` gave 404 with `pnpm start`.
+- "Modelos" opened in the first space and not in the one of the base in use.
+- A document in dispute did not hold again when the contradiction was closed without saying how it was left.
+- Uploading the same file again made a second identical proposal. It says that it was already there.
+- The review of a Markdown or HTML file showed the marks of the extractor before each paragraph.
+- `akp doc identify` and `akp error create` were always refused: the contract did not have the base they need. `akp search` and `akp context` take `--base` as the rest.
+- Turning down one of two options of a decision kept the other one from being chosen.
+- A session that was finished still took notes.
+- What was exported from a base could not be imported in another without writing by hand what each kind of document is.
+- A small model could leave the label of a passage in the text of an answer.
+- Writing a document had two steps, save and send, and the first already put it in front of whoever reviews while it said that nobody had received it. It is one step now.
 - A question in another language than the documents hardly found them: the few words that matched by chance weighed as much as the meaning. Words now weigh by the share of the question that a passage has, and those that only build a sentence ("por", "que") are left out of it. And it is also asked in theirs, translated between Spanish and English by a small model that runs here. The right passage of English books was among the first five 11 times of 100 when asked in Spanish, and now 67; on public texts, 96 of 100 in both directions, against 99 in the language of the documents. **Upgrade:** `AKP_QUERY_TRANSFORM_PROVIDER=local-translation`, set in `.env.example` and in the team node, downloads about 110 MB for each way; `disabled` goes without it.
 - Docling is 2.137.0: the one before finds no engine for scans beside RapidOCR 3.10 and gave them back empty.
 - A document that another one replaced could come first and confirmed. It is still found, marked, and never confirmed as what holds.

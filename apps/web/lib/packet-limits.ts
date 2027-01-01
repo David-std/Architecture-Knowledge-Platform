@@ -27,6 +27,12 @@ const LIMITS: ReadonlyArray<readonly [start: string, text: string]> = localized(
       ),
     ],
     [
+      "Mandatory context omitted",
+      t(
+        "Hay documentos obligatorios de esta base que no cupieron en el contexto que reciben los agentes.",
+      ),
+    ],
+    [
       "All matched material was omitted",
       t("Lo encontrado no cupo en el contexto que reciben los agentes."),
     ],

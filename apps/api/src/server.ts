@@ -10,6 +10,7 @@ import { registerModelRoleRoutes } from "./routes/model-roles.js";
 import { registerEntityGraphRoutes } from "./routes/entity-graph.js";
 import { registerSourceScreeningRoutes } from "./routes/source-screening.js";
 import {
+  createSpaceCorrectorResolver,
   createSpaceTranslatorResolver,
   createSpaceWriterResolver,
   loadModelRoles,
@@ -35,6 +36,7 @@ import {
 } from "@akp/postgres";
 import { MinioObjectStore, type ObjectStore } from "@akp/object-store";
 import {
+  forwardLocalModels,
   OpenTelemetryBridge,
   shutdownOpenTelemetry,
   type ActiveTrace,
@@ -50,6 +52,7 @@ import {
   LocalQueryTranslator,
   type PassageReader,
   LocalBgeCrossEncoderReranker,
+  MOST_RERANKED,
   type BoundedCrossEncoderPort,
   OpenAICompatibleQueryTranslator,
   QueryConditionedSemanticEvidenceReader,
@@ -91,6 +94,7 @@ import { registerWriteIdempotency } from "./idempotency.js";
 import { registerConnectionRoutes } from "./routes/connections.js";
 import { registerAccountRoutes } from "./routes/account.js";
 import { registerAskedQuestionRoutes } from "./routes/asked-questions.js";
+import { registerProjectHistoryRoutes } from "./routes/project-history.js";
 import { registerVaultCoverRoutes } from "./routes/vault-covers.js";
 import { registerOrganizationRoutes } from "./routes/organizations.js";
 import { registerWebAuthRoutes } from "./routes/web-auth.js";
@@ -401,6 +405,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerAccountRoutes(app, db);
   registerVaultCoverRoutes(app, db);
   registerAskedQuestionRoutes(app, db);
+  registerProjectHistoryRoutes(app, db);
   registerConnectionRoutes(app, db);
   // Translations only add lexical/vector retrieval variants; admission still
   // judges every candidate against the original query.
@@ -434,7 +439,9 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   const crossEncoderReranker =
     dependencies.crossEncoderReranker ??
     (runtimeConfig.bgeRerankEnabled
-      ? new LocalBgeCrossEncoderReranker({ localFilesOnly: true })
+      ? new LocalBgeCrossEncoderReranker({
+          localFilesOnly: runtimeConfig.evidenceVerifierLocalFilesOnly,
+        })
       : undefined);
   if (crossEncoderReranker instanceof LocalBgeCrossEncoderReranker) {
     app.addHook("onClose", async () => {
@@ -477,6 +484,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
         }
       : {}),
     resolveQueryTransformer: createSpaceTranslatorResolver(db),
+    resolveQueryCorrector: createSpaceCorrectorResolver(db),
     ...(passageReader
       ? {
           passageReader,
@@ -687,6 +695,14 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
       evidenceAdmissionPipeline && runtimeConfig.evidenceReader
         ? { model: runtimeConfig.evidenceReader.model }
         : null,
+    queryTranslator: localTranslator
+      ? { id: localTranslator.id, model: "opus-mt" }
+      : runtimeConfig.queryTranslation
+        ? {
+            id: "openai-compatible",
+            model: runtimeConfig.queryTranslation.model,
+          }
+        : null,
     spaceReaders,
     readerAllowedEndpoints: runtimeConfig.readerAllowedEndpoints,
   });
@@ -697,7 +713,7 @@ export function buildServer(dependencies: ApiServerDependencies = {}) {
   registerSourceClassificationRoutes(app, db);
   registerRetrievalSettingsRoutes(app, db, {
     rerankAvailable: !!crossEncoderReranker,
-    maxRerankCandidates: 32,
+    maxRerankCandidates: MOST_RERANKED,
     deploymentLexicalRanking:
       process.env.AKP_LEXICAL_BM25_ENABLED === "false" ? "ALL_TERMS" : "BM25",
     deploymentRerankCandidates: crossEncoderReranker
@@ -733,6 +749,7 @@ if (process.env.NODE_ENV !== "test") {
   await loadLexicon().catch((error: unknown) =>
     app.log.error(error, "The dictionaries could not be read"),
   );
+  await forwardLocalModels();
   const port = runtimeConfig.port;
   // A loopback bind is the right default for SOLO_LOCAL: the API stays
   // unreachable from the network unless an operator opts in. A Team Context

@@ -857,17 +857,25 @@ export function registerGovernanceRoutes(
         spaceId,
         vaultId,
       });
-      const turn = await withVaultIndexTurn(db, vaultId, async () => ({
-        relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
-        projection: await rebuildSpaceProjections(
-          db,
-          spaceId,
-          vaultId,
-          managedRevision,
-          // Whoever asked does not wait for a large base: the worker goes on.
-          10_000,
-        ),
-      }));
+      let turn;
+      try {
+        turn = await withVaultIndexTurn(db, vaultId, async () => ({
+          relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
+          projection: await rebuildSpaceProjections(
+            db,
+            spaceId,
+            vaultId,
+            managedRevision,
+            // Whoever asked does not wait for a large base: the worker goes on.
+            10_000,
+          ),
+        }));
+      } catch (error) {
+        // Nothing was ever published in it: there is nothing to rebuild.
+        if ((error as Error).message === "VAULT_SCOPE_NOT_FOUND")
+          return reply.code(409).send({ code: "BASE_WITHOUT_PUBLICATIONS" });
+        throw error;
+      }
       if (!turn) return reply.code(409).send({ code: "REINDEX_IN_PROGRESS" });
       const { relationCount, projection } = turn.done;
       const lint = await runKnowledgeLint(

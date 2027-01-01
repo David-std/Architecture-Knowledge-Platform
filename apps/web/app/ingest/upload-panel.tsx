@@ -33,6 +33,7 @@ const STATUS: Record<UploadStatus, [label: string, tone: Tone]> = localized(
     pending: [t("En espera"), "quiet"],
     uploading: [t("Subiendo…"), "quiet"],
     queued: [t("En cola de procesamiento"), "ok"],
+    already: [t("Ya estaba en la base"), "quiet"],
     error: [t("Rechazado"), "critical"],
   }),
 );
@@ -100,6 +101,8 @@ export function UploadPanel({
         };
         if (response.status === 202 && result.jobId)
           update(item.key, { status: "queued", jobId: result.jobId });
+        else if (response.ok && result.jobId)
+          update(item.key, { status: "already", jobId: result.jobId });
         else
           update(item.key, {
             status: "error",

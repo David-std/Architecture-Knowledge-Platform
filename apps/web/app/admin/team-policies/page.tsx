@@ -174,10 +174,9 @@ export default async function TeamPoliciesPage({
                     <Row
                       key={`${rule.agentPrincipalId}:${rule.action}`}
                       title={
-                        view.agents.find(
-                          ({ id }) => id === rule.agentPrincipalId,
-                        )?.displayName ??
-                        t`Agente ${rule.agentPrincipalId.slice(0, 8)}, ya revocado`
+                        rule.agentActive
+                          ? rule.agentName
+                          : t`${rule.agentName ?? rule.agentPrincipalId.slice(0, 8)}, ya revocado`
                       }
                       meta={[ACTION_INFO[rule.action]?.label ?? rule.action]}
                       status={DECISION_LABELS[rule.decision]}

@@ -17,6 +17,7 @@ import {
 import {
   QueryEmbeddingService,
   embeddingPassageText,
+  madeByService,
   markdownDocumentTitle,
   parseKnowledgeUnits,
 } from "@akp/retrieval";
@@ -177,6 +178,15 @@ export async function documentBodyAt(
   return raw === null ? null : matter(raw).content;
 }
 
+/** The whole file of a managed document at a revision. */
+export async function documentFileAt(
+  store: Pick<GitKnowledgeStore, "showFile">,
+  revision: string,
+  documentPath: string,
+): Promise<string | null> {
+  return readAt(store, revision, documentPath);
+}
+
 async function readAt(
   store: Pick<GitKnowledgeStore, "showFile">,
   revision: string,
@@ -252,7 +262,9 @@ export async function historicalVectorOrder(
   const ranked: Array<{ unit: HistoricalUnit; similarity: number }> = [];
   for (const vaultId of vaultIds) {
     const generation = byVault.get(vaultId);
-    if (!generation) {
+    // What a document said before is not sent to a service: its sources may
+    // have been others then.
+    if (!generation || madeByService(generation)) {
       context.warnings.push(`AS_OF_VECTOR_UNAVAILABLE:${vaultId}`);
       continue;
     }

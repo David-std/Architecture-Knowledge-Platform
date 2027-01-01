@@ -2,6 +2,7 @@ import { t } from "../../lib/i18n";
 import { akpOptional } from "../../lib/api";
 import { proposalExcerpt } from "../../lib/proposal-excerpt";
 import { joinBrokenLines } from "../../lib/proposal-text";
+import { Inline } from "../components/inline";
 
 /** The opening of a proposed document, read from the proposal itself. */
 export async function ProposalExcerpt({
@@ -28,16 +29,20 @@ export async function ProposalExcerpt({
       {excerpt.blocks.map((block, index) =>
         block.kind === "heading" ? (
           <p key={index} className="excerpt-heading">
-            {block.text}
+            <Inline text={block.text} />
           </p>
         ) : block.kind === "list" ? (
           <ul key={index}>
             {block.items.map((item, position) => (
-              <li key={position}>{item.text}</li>
+              <li key={position}>
+                <Inline text={item.text} />
+              </li>
             ))}
           </ul>
         ) : "text" in block ? (
-          <p key={index}>{joinBrokenLines(block.text)}</p>
+          <p key={index}>
+            <Inline text={joinBrokenLines(block.text)} />
+          </p>
         ) : null,
       )}
       {excerpt.more ? <p className="muted">{t("El texto continúa.")}</p> : null}

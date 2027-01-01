@@ -1,5 +1,5 @@
-import { Worker } from "node:worker_threads";
 import { markdownVisibleSource } from "./markdown-visible-source.js";
+import { ModelThread } from "./model-thread.js";
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
 import { rootsOf, wordsOf } from "./words.js";
 
@@ -123,112 +123,44 @@ export function readablePart(
   return `${name}. ${text.slice(start, start + characters)}`;
 }
 
-interface WorkerReply {
-  id: number;
-  margins?: number[];
-  error?: string;
-}
-
-/**
- * The local reader, in a thread of its own: a model run would otherwise hold
- * every other request of the process while it lasts. It loads on first use.
- */
+/** The local reader. It loads on first use. */
 export class LocalPassageReader implements PassageReader {
   readonly id = `local-multilingual-qa@${PASSAGE_READER_REVISION}:margin-v2`;
-  private worker: Worker | undefined;
-  private next = 0;
-  private readonly waiting = new Map<
-    number,
-    { resolve: (margins: number[]) => void; reject: (error: Error) => void }
-  >();
+  private readonly thread: ModelThread<
+    { question: string; passages: readonly string[] },
+    number[]
+  >;
+  private readonly readings = new PassageReadings((question, passages) =>
+    this.thread.ask({ question, passages }),
+  );
 
   constructor(
-    private readonly options: {
+    options: {
       cacheDir?: string;
       localFilesOnly?: boolean;
       timeoutMs?: number;
     } = {},
-  ) {}
-
-  private readonly readings = new PassageReadings((question, passages) =>
-    this.readNow(question, passages),
-  );
+  ) {
+    const cacheDir = resolveLocalSemanticCacheDir(options.cacheDir);
+    this.thread = new ModelThread({
+      name: "PASSAGE_READER",
+      file: new URL("./passage-reader-worker.js", import.meta.url),
+      timeoutMs: options.timeoutMs ?? 15_000,
+      data: {
+        model: PASSAGE_READER_MODEL,
+        revision: PASSAGE_READER_REVISION,
+        dtype: PASSAGE_READER_DTYPE,
+        localFilesOnly: options.localFilesOnly ?? false,
+        ...(cacheDir === undefined ? {} : { cacheDir }),
+      },
+    });
+  }
 
   read(question: string, passages: readonly string[]): Promise<number[]> {
     return this.readings.read(question, passages);
   }
 
-  private async readNow(
-    question: string,
-    passages: readonly string[],
-  ): Promise<number[]> {
-    const id = (this.next += 1);
-    const worker = this.start();
-    return new Promise<number[]>((resolve, reject) => {
-      const timer = setTimeout(
-        () => this.settle(id)?.reject(new Error("PASSAGE_READER_TIMEOUT")),
-        this.options.timeoutMs ?? 15_000,
-      );
-      this.waiting.set(id, {
-        resolve: (margins) => {
-          clearTimeout(timer);
-          resolve(margins);
-        },
-        reject: (error) => {
-          clearTimeout(timer);
-          reject(error);
-        },
-      });
-      worker.postMessage({ id, question, passages });
-    });
-  }
-
-  async dispose(): Promise<void> {
-    const worker = this.worker;
-    this.worker = undefined;
-    this.failAll(new Error("PASSAGE_READER_CLOSED"));
-    await worker?.terminate();
-  }
-
-  private settle(id: number) {
-    const one = this.waiting.get(id);
-    this.waiting.delete(id);
-    return one;
-  }
-
-  private failAll(error: Error): void {
-    for (const id of [...this.waiting.keys()]) this.settle(id)?.reject(error);
-  }
-
-  private start(): Worker {
-    if (this.worker) return this.worker;
-    const cacheDir = resolveLocalSemanticCacheDir(this.options.cacheDir);
-    const worker = new Worker(
-      new URL("./passage-reader-worker.js", import.meta.url),
-      {
-        workerData: {
-          model: PASSAGE_READER_MODEL,
-          revision: PASSAGE_READER_REVISION,
-          dtype: PASSAGE_READER_DTYPE,
-          localFilesOnly: this.options.localFilesOnly ?? false,
-          ...(cacheDir === undefined ? {} : { cacheDir }),
-        },
-      },
-    );
-    // It must not keep the process alive on its own.
-    worker.unref();
-    worker.on("message", (reply: WorkerReply) => {
-      const one = this.settle(reply.id);
-      if (reply.margins) one?.resolve(reply.margins);
-      else one?.reject(new Error(reply.error ?? "PASSAGE_READER_FAILED"));
-    });
-    const lost = (error: Error) => {
-      if (this.worker === worker) this.worker = undefined;
-      this.failAll(error);
-    };
-    worker.on("error", lost);
-    worker.on("exit", () => lost(new Error("PASSAGE_READER_STOPPED")));
-    this.worker = worker;
-    return worker;
+  dispose(): Promise<void> {
+    return this.thread.dispose();
   }
 }
