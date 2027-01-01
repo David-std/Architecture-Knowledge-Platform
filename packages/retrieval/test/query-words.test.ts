@@ -118,6 +118,12 @@ describe("the words of a question", () => {
     expect(await read("a cancelled order")).toBe("a cancelled order");
   });
 
+  it("offers nothing for a word that may have been almost any", async () => {
+    const reading = readingOf(["The boat is red", "A coat and a goat"], []);
+    for (const query of ["xoatt", "bqaz", "voat"])
+      expect((await understandQuery(query, reading)).suggestion).toBeNull();
+  });
+
   it("offers what it is not sure of, and searches what was written", async () => {
     const read = await understandQuery("dmoanint", readingOf(books));
     expect(read.query).toBe("dmoanint");

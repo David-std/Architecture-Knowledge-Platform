@@ -53,19 +53,25 @@ export interface BriefHit {
  * How many of the best placed results come with their passage whole. Whoever
  * reads them decides whether one answers, and a passage cut before its answer
  * does not: over whole books a large model confirmed the right one 79 times
- * of 100 instead of 64. The rest only say whether they are worth opening.
+ * of 100 instead of 64. The one that answers was among the first twelve for
+ * 69 of 72 questions, and among the first five for 64. The rest only say
+ * whether they are worth opening.
  */
-const READ_WHOLE = 5;
+const READ_WHOLE = 12;
+/** And how many with what goes around them, which takes three times as much. */
+const READ_AROUND = 5;
 
 export function briefHit(
   hit: BriefSource,
   queries: readonly string[] = [],
   whole = false,
+  /** With what goes right before and after it. */
+  withAround = whole,
   /** The passages that are shown by themselves: they are not said twice. */
   shown: ReadonlySet<string> = new Set(),
 ): BriefHit {
   const beside = (side: { unitId: string; text: string } | undefined) =>
-    whole && side && !shown.has(side.unitId)
+    withAround && side && !shown.has(side.unitId)
       ? withoutLocatorComments(side.text)
           .replace(/[^\S\n]+/gu, " ")
           .trim()
@@ -124,13 +130,16 @@ export function briefSearchResponse(
     .map(({ hit }) => hit);
   const chosen = new Set(placed.slice(0, limit ?? all.length));
   const whole = new Set(placed.slice(0, READ_WHOLE));
+  const around = new Set(placed.slice(0, READ_AROUND));
   const readWhole = new Set(
     [...whole].flatMap(({ unitId }) => (unitId ? [unitId] : [])),
   );
   const shown: BriefHit[] = [];
   const distinct = (hits: readonly BriefSource[]) =>
     hits
-      .map((hit) => briefHit(hit, queries, whole.has(hit), readWhole))
+      .map((hit) =>
+        briefHit(hit, queries, whole.has(hit), around.has(hit), readWhole),
+      )
       .filter((hit) => {
         if (shown.some((earlier) => repeats(earlier, hit))) return false;
         shown.push(hit);

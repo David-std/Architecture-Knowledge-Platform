@@ -264,6 +264,17 @@ interface Near {
 const WORTH_OF_A_MISTAKE = 4;
 /** With mistakes that cost no more than this, there is nothing to ask. */
 const PLAIN_MISTAKES = (length: number): number => (length < 8 ? 1 : 2);
+/**
+ * What is worth offering when it is not sure. Of a word of four letters, or of
+ * one with this much wrong in each letter, almost anything may have been
+ * meant: of 1,852 offers on random mistakes those were right 1 in 5 times.
+ */
+const LONG_ENOUGH = 5;
+const MISTAKES_IN_A_LETTER = 0.3;
+const worthOffering = (written: string, slips: number): boolean =>
+  written.length >= LONG_ENOUGH &&
+  slips <= MISTAKES_IN_A_LETTER * written.length;
+
 /** How much likelier than any other word it has to be, to be taken for it. */
 const CLEARLY = 1.5;
 
@@ -276,7 +287,7 @@ export function bestNear(
   written: string,
   near: readonly Near[],
   uses: ReadonlyMap<string, WordUse>,
-): { word: string; sure: boolean } | null {
+): { word: string; slips: number; sure: boolean } | null {
   const ranked = near
     .flatMap(({ word, slips }) => {
       const use = uses.get(word);
@@ -300,6 +311,7 @@ export function bestNear(
   const next = ranked.find(({ word }) => !sameRoot(word, best.word));
   return {
     word: best.word,
+    slips: best.slips,
     sure:
       best.slips <= PLAIN_MISTAKES(written.length) ||
       (best.beside > 0 && best.weight - (next?.weight ?? 0) >= CLEARLY),
@@ -331,12 +343,13 @@ function formMeant(
 function meantIn(
   typed: string,
   meant: readonly MeantWord[],
-): { word: string; sure: boolean } | null {
+): { word: string; slips: number; sure: boolean } | null {
   const [best] = meant;
   if (!best) return null;
   const next = meant.find(({ word }) => !sameRoot(word, best.word));
   return {
     word: best.written,
+    slips: best.slips,
     sure:
       best.likely - (next?.likely ?? -Infinity) >= CLEARLY ||
       best.slips <= PLAIN_MISTAKES(typed.length) / 2,
@@ -617,7 +630,9 @@ async function readWords(
     if (apartLanguage) {
       if (real) return [];
       const meant = meantIn(each.word, apartLanguage.meant(each.word));
-      return meant && meant.word !== each.word
+      return meant &&
+        meant.word !== each.word &&
+        (meant.sure || worthOffering(each.word, meant.slips))
         ? [{ ...each, to: [meant.word], real: !meant.sure }]
         : [];
     }
@@ -632,10 +647,11 @@ async function readWords(
     if (nearest && sameRoot(each.word, nearest.word)) return [];
     // What is not sure is offered, and what was written is searched.
     if (!nearest) return [];
-    if (real) return [{ ...each, to: [nearest.word], real }];
+    const offered = worthOffering(each.word, nearest.slips);
+    if (real) return offered ? [{ ...each, to: [nearest.word], real }] : [];
     const form = formMeant(each.word, nearest.word, reading.isRealWord);
     const sure = nearest.sure || form.slips <= PLAIN_MISTAKES(each.word.length);
-    return [{ ...each, to: [form.word], real: !sure }];
+    return sure || offered ? [{ ...each, to: [form.word], real: !sure }] : [];
   });
   found.push(...unusual);
   if (!found.length)
