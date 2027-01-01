@@ -150,7 +150,7 @@ Others have measured organized folders against searching the originals. The stud
 | [60 pages, 13 questions](https://osisdie.github.io/blog/2026/hybrid-vs-llm-wiki-eval/), by its author | 12 right against 13 with a search, and 13,055 tokens an answer against 1,407. The one wrong had mixed the rules of two clients in one page                    |
 | [A folder of 709 pages](https://arxiv.org/abs/2607.04576), reached in several ways                    | Left to choose, the agent did not open the index: it went to the page. A summary in each page and a search made it 30% cheaper, and as good                   |
 
-So an organized folder is worth it for questions that join several documents and are asked often, not for looking up a fact. `akp recommend` takes two figures from there, as a guide: under 13,000 tokens of documents it does not advise organizing them, because reading them whole costs no more than one of those answers; over 200,000, [which a model provider gives](https://www.anthropic.com/engineering/contextual-retrieval) as the most to hand over whole, it says that they do not fit in one reading.
+So an organized folder is worth it for questions that join several documents and are asked often, not for looking up a fact. `akp recommend` works with two sizes, as a guide: under 60,000 tokens of documents it does not advise organizing them, because at that size it did not pay in the trial below; over 200,000, [which a model provider gives](https://www.anthropic.com/engineering/contextual-retrieval) as the most to hand over whole, it says that they do not fit in one reading.
 
 - Karpathy says that the index is enough at a moderate scale, about 100 sources and hundreds of pages. It is his experience, not a limit.
   Here, one small trial with an invented shop of 20 short documents, about 2,000 tokens, some of them out of date on purpose. The same large model worked in all of it:
@@ -161,7 +161,7 @@ So an organized folder is worth it for questions that join several documents and
 | Answering 20 questions, four of them without an answer                                      | 20                      | 20             |
 | Tokens of the three conversations                                                           | 150,000                 | 171,000        |
 
-So **a project this small needs none of this**: the assistant reads it whole each time and leaves its own notes. The difference in points is too small to mean anything, and the method costs 14% more. `akp recommend` says so. Whether it pays off when the documents do not fit in one reading, or after many conversations, has not been tried. The points were graded without knowing which was which; the questions, by whoever wrote them.
+So **a project this small needs none of this**: the assistant reads it whole each time and leaves its own notes. The difference in points is too small to mean anything, and the method costs 14% more. `akp recommend` says so. The points were graded without knowing which was which; the questions, by whoever wrote them.
 
 Another trial shows what the first two methods are not for. Nine questions about the code of a real program of some 110,000 tokens:
 
@@ -176,6 +176,18 @@ So for a capable model **describing code that it can read does not pay**: the wi
 
 For code the saving is in the map of the platform, which tells who uses each part without opening file after file. In one small trial a capable model gave the same answers with about 10% fewer tokens. A small model spent half, and completed 8 tasks of 12.
 
-- A wiki with many loose sources, added for months and asked about what joins several of them, which is what its author proposes, has not been tried here.
-- Nobody has compared the three methods with the same large set of documents here. That people, permissions and approvals ask for a platform is a judgement, not a measurement.
+The last one is on their own ground: 24 loose documents of a real project, 62,000 tokens of audits, research, decisions, reports and a diary, which arrived in three rounds and often corrected what an earlier one said. Direct and the wiki were kept by a new conversation in each round, without knowing what would be asked. Then new conversations answered 12 questions with a large model: what joins several documents, what holds today, why something was decided, and two without an answer.
+
+| What was tried                | The loose folder | Direct  | Wiki      | AKP    |
+| ----------------------------- | ---------------- | ------- | --------- | ------ |
+| Right answers, of 12          | 12               | 12      | not asked | 12     |
+| New tokens for each answer    | 15,700           | 15,500  | not asked | 19,600 |
+| Tokens to prepare and keep it | none             | 435,000 | 635,000   | none   |
+
+The pages of the wiki were read for it instead of asked, since it had cost the most and there was nothing left to improve. The answers were graded by one reader, shuffled.
+
+- **With documents that fit in one reading, a large model needs no method to answer well,** and putting in order what is already written does not come back in tokens.
+- **What did matter was that somebody had written the state, the decisions and a diary.** The diary that each conversation had left for the next served for 6 of the 12 questions, and 2 of them had their answer nowhere else. That is what the direct method is for, and it is written once, as the work is done.
+- **The wiki gives something else:** pages for a person to read, and a list of what contradicts what. Choose it for that, or to help a small model.
+- **AKP cost a little more for each answer at this size.** It is for what a folder cannot do: more than fits in one reading, code, permissions, reviews and shared work.
 - AKP has to prove its value [against a plain folder](adr/0004-core-product-scope-and-simplification.md). What has been measured of its search is in [quality](quality.md).

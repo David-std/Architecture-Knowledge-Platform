@@ -1,6 +1,6 @@
 # ADR 0013 — A method for each size of project
 
-- **Status:** Proposed. The structure of the first method is not chosen: three candidates have to be tried.
+- **Status:** Accepted.
 - **Date:** 2026-12-30.
 
 ## Context
@@ -30,7 +30,7 @@ Nearly all of it is about code. For documents and research there is advice, and 
 
 1. **Three methods:** direct, organized folder and platform. Moving up adds files and moves none.
 2. **Each project keeps the organization of its kind:** that of its language in code, that of its field in research. One in disorder is not moved: the state says which file is valid.
-3. **The structure of the first method is chosen by trial** among the present template, a single file, and the one the sources support, against a folder with nothing, on projects made up for it. What is measured and how it is decided is fixed beforehand. If nothing does as well for the same cost, no structure is recommended.
+3. **The first method is a memory, and not another order for what exists.** Its template stays as it is: rules, state, decisions and a log. With 24 documents of a real project, 62,000 tokens in three rounds, a loose folder, this method and AKP answered 12 of 12 questions. Keeping this one took 435,000 tokens and a wiki 635,000, and neither saved any for each answer. The diary that each conversation had left served for 6 of them, and 2 had their answer nowhere else. So `akp init` is for work that goes on over several conversations, and nobody is told to reorganize documents that fit in one reading.
 4. **Fixed rules recommend, not a model,** and they have to be able to say that AKP is not needed.
 5. **People do not count, what they do does.** Different permissions, approvals with their evidence, or several people changing the same knowledge at once lead to the platform.
 6. **The first two are for what is outside the code.** Nine questions about a real program of some 110,000 tokens, with a large model, were answered right with the program alone, with three documents about it and with a wiki of thirty pages, at 23,700, 25,100 and 22,100 tokens each. Writing them took 328,000 and between 360,000 and 500,000. With a 9B model they got 7, 16 and 27 points of 54: what a large model writes helps a small one. A large program together with documents that are used again and again leads to the platform; either of them alone does not.
@@ -38,6 +38,6 @@ Nearly all of it is about code. For documents and research there is advice, and 
 
 ## Consequences
 
-- `akp init` and its templates do not change until a structure is approved, and the organized folder is reviewed in the same way afterwards.
-- One run for each candidate tells large differences only.
+- `akp recommend` does not advise a wiki under 60,000 tokens of documents, which is the size that was tried.
+- The trials had up to 110,000 tokens, one run and one reader. They tell large differences only.
 - Nothing enforces the rules of a folder: it depends on assistants following instructions.

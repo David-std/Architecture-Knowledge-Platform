@@ -63,10 +63,10 @@ export interface Facts {
 }
 
 /**
- * One answer from an organized folder took 13,055 tokens on average in the
- * only small comparison published. Reading less than that whole costs no more.
+ * With 62,000 tokens of loose documents, a wiki and a folder with a method
+ * neither answered better nor saved tokens (ADR 0013).
  */
-export const WORTH_ORGANIZING_TOKENS = 13_000;
+export const WORTH_ORGANIZING_TOKENS = 60_000;
 /** Below it, a model provider advises giving the documents whole. */
 export const ONE_READING_TOKENS = 200_000;
 /** The longest file of instructions in the study of 138 tasks. */
@@ -305,7 +305,7 @@ export function recommend(facts: Facts, answers: Answers): Recommendation {
   if (method === "DIRECT") {
     why.push(
       answers.repeated
-        ? `The documents add up to about ${number(facts.tokens)} tokens: reading them whole costs no more than an answer from an organized folder.`
+        ? `The documents add up to about ${number(facts.tokens)} tokens: at that size an assistant answers as well from the originals, and organizing them does not pay.`
         : "Nothing seen in the folder asks for more, and the simplest method that is enough is the best one.",
     );
   }
