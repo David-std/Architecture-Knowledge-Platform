@@ -15,6 +15,7 @@ import {
   RAG_PROFILES,
   activeProfile,
   applyProfile,
+  CONTEXT_PASSAGES,
   RERANK_CANDIDATES,
   INCLUDED_MODELS,
   deploymentValue,
@@ -705,7 +706,7 @@ export function RagSettingsForm({
             {number(
               "contextPassages",
               t("Pasajes que recibe el redactor"),
-              "4",
+              CONTEXT_PASSAGES,
               t("De 1 a 8."),
             )}
             {number(

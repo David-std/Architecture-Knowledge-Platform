@@ -159,7 +159,7 @@ describe("profiles", () => {
       queryTransform: "ALWAYS",
       reader: { rankingMode: "OFF", readPassages: 4 },
       answer: {
-        contextPassages: 4,
+        contextPassages: 6,
         expandedDocuments: 1,
         contextChars: 16000,
         focusedRetry: true,

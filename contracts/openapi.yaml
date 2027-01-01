@@ -1749,7 +1749,7 @@ paths:
                   maximum: 8
                   description: >-
                     Top-ranked retrieved passages given to the Writer (default:
-                    the knowledge base setting, else 4). The leading document is
+                    the knowledge base setting, else 6). The leading document is
                     additionally supplied as its own sections.
                 flaggedSources:
                   type: string

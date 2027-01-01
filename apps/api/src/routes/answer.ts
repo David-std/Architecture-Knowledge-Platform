@@ -183,6 +183,12 @@ const SYSTEM_PROMPT =
 const LEAD_DOCUMENT_CHARS = 16_000;
 const SECTION_MIN_CHARS = 400;
 const SECTION_MAX_CHARS = 4_000;
+/**
+ * The best placed passages a Writer gets unless told otherwise. Over books,
+ * with what goes around them, six had the one that answers for 68 questions
+ * of 72, four for 66, and eight no more than six.
+ */
+export const CONTEXT_PASSAGES = 6;
 /** The Writer contract accepts at most 16 sections. */
 const MAX_CONTEXT_PASSAGES = 16;
 
@@ -721,7 +727,9 @@ export function registerAnswerRoutes(
       const answerSettings = vaultSettings.answer ?? {};
       const overviewMode = input.mode === "OVERVIEW";
       const contextPassages =
-        input.contextPassages ?? answerSettings.contextPassages ?? 4;
+        input.contextPassages ??
+        answerSettings.contextPassages ??
+        CONTEXT_PASSAGES;
       // Agents never receive less than their knowledge base's floor.
       const agentFloor = await agentContentFloor(db, actor);
       const trustFloor = raiseTrust(

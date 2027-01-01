@@ -30,6 +30,7 @@ Added:
 - Whoever may propose comments on the proposals of others, without deciding them.
 - Two proposals approved at the same moment are published one after the other, and none is left waiting.
 - The search of the history forgives slips too. An entry with a decision the team approved cannot be made private.
+- Ask gives the model six passages instead of four, unless the base says another number.
 - Assistants get the first twelve results of a search whole instead of five: over books, the passage that answers was there for 69 questions of 72 instead of 64. A search takes about a thousand tokens more.
 - Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.
 - **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.

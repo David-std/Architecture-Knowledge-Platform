@@ -63,6 +63,9 @@ const onOff = (value: boolean | undefined) =>
 const numeric = (value: number | undefined) =>
   value === undefined ? "" : String(value);
 
+/** How many passages the Writer gets unless the base says another number. */
+export const CONTEXT_PASSAGES = "6";
+
 /** The models of meaning that run inside AKP, as the form names them. */
 const INCLUDED = "INCLUDED:";
 export const INCLUDED_MODELS = localized(
@@ -356,7 +359,7 @@ const BALANCED: RagProfile["values"] = {
   queryTransform: "ALWAYS",
   readerRankingMode: "OFF",
   readPassages: "4",
-  contextPassages: "4",
+  contextPassages: CONTEXT_PASSAGES,
   expandedDocuments: "1",
   contextChars: "16000",
   focusedRetry: "on",
@@ -460,7 +463,7 @@ export function deploymentValue(
     case "readPassages":
       return deployment.reader ? String(deployment.reader.readPassages) : null;
     case "contextPassages":
-      return "4";
+      return CONTEXT_PASSAGES;
     case "expandedDocuments":
       return String(deployment.answer.expandedDocuments);
     case "contextChars":
