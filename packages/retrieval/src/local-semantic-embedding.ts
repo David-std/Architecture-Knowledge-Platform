@@ -3,6 +3,7 @@ import type {
   EmbeddingPort,
   EmbeddingRequestOptions,
 } from "./embeddings.js";
+import { modelSession } from "./model-threads.js";
 
 /**
  * The model revision is pinned to a Hub commit so a generation can be
@@ -33,7 +34,7 @@ export interface LocalSemanticEmbeddingRuntime {
   readonly dtype: "fp32";
   readonly subfolder: "onnx";
   /** Base name; Transformers.js appends the dtype suffix and `.onnx`. */
-  readonly modelFileName: "model_O4";
+  readonly modelFileName: "model_O4" | "model_quantized";
   readonly maxTokens: 512;
 }
 
@@ -44,7 +45,7 @@ export interface LocalSemanticEmbeddingRuntime {
  * generation configuration hash by the caller.
  */
 export interface LocalSemanticEmbeddingDescriptor extends EmbeddingDescriptor {
-  readonly inputStrategy: "e5-query-passage-prefix-v1";
+  readonly inputStrategy: "e5-query-passage-prefix-v1" | "none";
   readonly runtime: LocalSemanticEmbeddingRuntime;
 }
 
@@ -69,17 +70,54 @@ export const LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR: LocalSemanticEmbeddingDescr
     }),
   });
 
+/**
+ * BGE-M3 in eight bits, from the ONNX of the Transformers.js project. It
+ * takes a passage as it is, and its first token stands for the whole.
+ *
+ * Source: https://huggingface.co/Xenova/bge-m3/tree/4de13258303883538bd53b696b452bf8099f0858
+ */
+export const BGE_M3_MODEL = "Xenova/bge-m3";
+export const LOCAL_BGE_M3_DESCRIPTOR: LocalSemanticEmbeddingDescriptor =
+  Object.freeze({
+    provider: "local-transformers-js",
+    model: BGE_M3_MODEL,
+    modelRevision: "4de13258303883538bd53b696b452bf8099f0858",
+    dimensions: 1024,
+    normalization: "l2",
+    inputStrategy: "none",
+    configurationVersion: "transformers-js-4.2.0-bge-m3-onnx-int8-v1",
+    runtime: Object.freeze({
+      library: "@huggingface/transformers",
+      libraryVersion: "4.2.0",
+      backend: "onnxruntime-node",
+      device: "cpu",
+      dtype: "fp32",
+      subfolder: "onnx",
+      modelFileName: "model_quantized",
+      maxTokens: 512,
+    }),
+  });
+
+/** The models of meaning that come with AKP, as the settings name them. */
+export const INCLUDED_EMBEDDING_MODELS = {
+  "multilingual-e5-small": LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  "bge-m3": LOCAL_BGE_M3_DESCRIPTOR,
+} as const satisfies Record<string, LocalSemanticEmbeddingDescriptor>;
+
+const readsWithPrefixes = (model: LocalSemanticEmbeddingDescriptor) =>
+  model.inputStrategy === "e5-query-passage-prefix-v1";
+
 export interface LocalSemanticPipelineLoadOptions {
-  readonly model: typeof MULTILINGUAL_E5_SMALL_MODEL;
-  readonly revision: typeof MULTILINGUAL_E5_SMALL_REVISION;
+  readonly model: string;
+  readonly revision: string;
   readonly subfolder: "onnx";
-  readonly modelFileName: "model_O4";
+  readonly modelFileName: LocalSemanticEmbeddingRuntime["modelFileName"];
   readonly cacheDir?: string;
   readonly localFilesOnly: boolean;
 }
 
 export interface LocalSemanticFeatureExtractionOptions {
-  readonly pooling: "mean";
+  readonly pooling: "mean" | "cls";
   readonly normalize: true;
 }
 
@@ -105,6 +143,8 @@ export type LocalSemanticPipelineFactory = (
 ) => Promise<LocalSemanticPipeline>;
 
 export interface LocalSemanticEmbeddingOptions {
+  /** Which of the included models; multilingual E5 when it is not said. */
+  readonly model?: LocalSemanticEmbeddingDescriptor;
   /** Maximum number of prefixed texts sent to one inference call. */
   readonly maxBatchSize?: number;
   /** Transformers.js model cache. Omit to use its platform default. */
@@ -150,12 +190,15 @@ function validateMaxBatchSize(value: number): number {
   return value;
 }
 
-function prefixText(text: string, role: LocalSemanticInputRole): string {
+function wholeText(text: string): string {
   if (typeof text !== "string" || text.trim().length === 0) {
     throw new Error("local semantic embedding input text must be non-empty");
   }
+  return text.trim();
+}
 
-  const trimmed = text.trim();
+function prefixText(text: string, role: LocalSemanticInputRole): string {
+  const trimmed = wholeText(text);
   const prefix =
     role === "query"
       ? MULTILINGUAL_E5_SMALL_QUERY_PREFIX
@@ -170,10 +213,14 @@ function prefixText(text: string, role: LocalSemanticInputRole): string {
   return `${prefix}${withoutRolePrefix}`;
 }
 
-function normalizeL2(values: readonly number[], index: number): number[] {
-  if (values.length !== MULTILINGUAL_E5_SMALL_DIMENSIONS) {
+function normalizeL2(
+  values: readonly number[],
+  index: number,
+  dimensions: number,
+): number[] {
+  if (values.length !== dimensions) {
     throw new Error(
-      `local semantic embedding output row ${index} has ${values.length} dimensions; expected ${MULTILINGUAL_E5_SMALL_DIMENSIONS}`,
+      `local semantic embedding output row ${index} has ${values.length} dimensions; expected ${dimensions}`,
     );
   }
 
@@ -199,14 +246,15 @@ function normalizeL2(values: readonly number[], index: number): number[] {
 function rowsFromPipelineResult(
   result: LocalSemanticPipelineResult,
   expectedRows: number,
+  dimensions: number,
 ): number[][] {
   if (
     result.dims.length !== 2 ||
     result.dims[0] !== expectedRows ||
-    result.dims[1] !== MULTILINGUAL_E5_SMALL_DIMENSIONS
+    result.dims[1] !== dimensions
   ) {
     throw new Error(
-      `local semantic embedding output dimensions ${JSON.stringify(result.dims)} do not match [${expectedRows}, ${MULTILINGUAL_E5_SMALL_DIMENSIONS}]`,
+      `local semantic embedding output dimensions ${JSON.stringify(result.dims)} do not match [${expectedRows}, ${dimensions}]`,
     );
   }
 
@@ -223,7 +271,7 @@ function rowsFromPipelineResult(
         `local semantic embedding output row ${index} is not an array`,
       );
     }
-    return normalizeL2(row, index);
+    return normalizeL2(row, index, dimensions);
   });
 }
 
@@ -245,6 +293,7 @@ export const defaultLocalSemanticPipelineFactory: LocalSemanticPipelineFactory =
         : { cache_dir: options.cacheDir }),
       device: "cpu",
       dtype: "fp32",
+      session_options: modelSession(),
     };
     const extractor = await pipeline(
       "feature-extraction",
@@ -263,7 +312,7 @@ export const defaultLocalSemanticPipelineFactory: LocalSemanticPipelineFactory =
  * the model's asymmetric retrieval prefixes remain correct.
  */
 export class LocalSemanticEmbeddingAdapter implements EmbeddingPort {
-  readonly descriptor = LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR;
+  readonly descriptor: LocalSemanticEmbeddingDescriptor;
 
   private readonly maxBatchSize: number;
   private readonly cacheDir: string | undefined;
@@ -272,6 +321,7 @@ export class LocalSemanticEmbeddingAdapter implements EmbeddingPort {
   private pipelinePromise: Promise<LocalSemanticPipeline> | undefined;
 
   constructor(options: LocalSemanticEmbeddingOptions = {}) {
+    this.descriptor = options.model ?? LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR;
     this.maxBatchSize = validateMaxBatchSize(
       options.maxBatchSize ?? DEFAULT_MAX_BATCH_SIZE,
     );
@@ -311,7 +361,11 @@ export class LocalSemanticEmbeddingAdapter implements EmbeddingPort {
     for (let start = 0; start < texts.length; start += this.maxBatchSize) {
       const batch = texts
         .slice(start, start + this.maxBatchSize)
-        .map((text) => prefixText(text, role));
+        .map((text) =>
+          readsWithPrefixes(this.descriptor)
+            ? prefixText(text, role)
+            : wholeText(text),
+        );
       if (
         request !== null &&
         typeof request === "object" &&
@@ -323,10 +377,16 @@ export class LocalSemanticEmbeddingAdapter implements EmbeddingPort {
         );
       }
       const result = await pipeline(batch, {
-        pooling: "mean",
+        pooling: readsWithPrefixes(this.descriptor) ? "mean" : "cls",
         normalize: true,
       });
-      vectors.push(...rowsFromPipelineResult(result, batch.length));
+      vectors.push(
+        ...rowsFromPipelineResult(
+          result,
+          batch.length,
+          this.descriptor.dimensions,
+        ),
+      );
     }
 
     return vectors;
@@ -349,10 +409,10 @@ export class LocalSemanticEmbeddingAdapter implements EmbeddingPort {
   private async getPipeline(): Promise<LocalSemanticPipeline> {
     if (this.pipelinePromise === undefined) {
       const pending = this.pipelineFactory({
-        model: MULTILINGUAL_E5_SMALL_MODEL,
-        revision: MULTILINGUAL_E5_SMALL_REVISION,
+        model: this.descriptor.model,
+        revision: this.descriptor.modelRevision,
         subfolder: "onnx",
-        modelFileName: "model_O4",
+        modelFileName: this.descriptor.runtime.modelFileName,
         localFilesOnly: this.localFilesOnly,
         ...(this.cacheDir === undefined ? {} : { cacheDir: this.cacheDir }),
       });

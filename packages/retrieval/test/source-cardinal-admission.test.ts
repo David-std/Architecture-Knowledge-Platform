@@ -106,9 +106,9 @@ describe("exact cardinal word values in a source-verified v5 answer slot", () =>
       kind: "ANSWERS" as const,
       quote: typedVerdict(body, quote, "tres").quote,
     };
+    // The quotation itself counts the reviewers, though nobody marked where.
     expect(guard.constrainVerdict(current, question, noSlot)).toMatchObject({
-      accepted: false,
-      reason: "STRUCTURAL_REQUIRED_FACT_MISSING",
+      accepted: true,
     });
 
     const unbound = typedVerdict(body, quote, "tres");

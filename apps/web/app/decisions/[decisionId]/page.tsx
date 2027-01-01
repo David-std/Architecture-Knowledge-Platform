@@ -184,7 +184,9 @@ function promotionContent(
       ? [
           `## ${t("Alternativas descartadas")}`,
           ...others.map(
-            ({ title, description }) => `- **${title}**. ${description}`,
+            ({ title, description }) =>
+              // Its next lines stay inside the point.
+              `- **${title}**. ${description.replaceAll("\n", "\n  ")}`,
           ),
           "",
         ]

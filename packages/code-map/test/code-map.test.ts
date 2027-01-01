@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildCodeMap,
   CodeMapIndex,
+  firstSentence,
   impactText,
   overviewText,
   purposesRequest,
@@ -343,5 +344,39 @@ describe("a map from somebody's computer", () => {
     ],
   ])("is refused with %s", (_, part, change) => {
     expect(spoiled(change)).toEqual({ refused: part });
+  });
+
+  it("makes the map of a repository with a great many uses", async () => {
+    const file = "tools/deploy.go";
+    const edges = Array.from({ length: 200_000 }, (_, position) => ({
+      from: `${file}#a${position}`,
+      to: file,
+      kind: "calls" as const,
+      lines: [1],
+    }));
+    const big = await buildCodeMap({
+      root,
+      extractors: [
+        {
+          language: "Go",
+          reading: "names",
+          extensions: [".go"],
+          extract: async () => ({
+            symbols: [],
+            edges,
+            libraries: new Map(),
+            docs: new Map(),
+            gaps: [],
+          }),
+        },
+      ],
+    });
+    expect(big.edges).toHaveLength(200_000);
+  });
+
+  it("keeps to the first paragraph of a comment of Windows", () => {
+    expect(
+      firstSentence("/**\r\n * What it is:\r\n *\r\n * and the rest\r\n */"),
+    ).toBe("What it is:");
   });
 });

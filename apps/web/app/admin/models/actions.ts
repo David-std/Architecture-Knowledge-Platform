@@ -130,6 +130,22 @@ export async function verifyModelRole(form: FormData): Promise<void> {
   return done(code);
 }
 
+/** Gives the model of a task the approved documents that went without it. */
+export async function readAgainForRole(form: FormData): Promise<void> {
+  const { spaceId, role, done } = target(form);
+  let code: string;
+  try {
+    const { asked } = await akp<{ asked: number }>(
+      `${roleUrl(spaceId, role)}/read-again`,
+      { method: "POST" },
+    );
+    code = asked ? "READ_AGAIN" : "NOTHING_TO_READ_AGAIN";
+  } catch (error) {
+    code = errorCode(error);
+  }
+  return done(code);
+}
+
 export async function resetModelRole(form: FormData): Promise<void> {
   const { spaceId, role, done } = target(form);
   let code = "RESET";
@@ -139,4 +155,22 @@ export async function resetModelRole(form: FormData): Promise<void> {
     code = errorCode(error);
   }
   return done(code);
+}
+
+/** How many calls to paid models the space makes in a month; empty, any. */
+export async function savePaidLimit(form: FormData): Promise<void> {
+  const spaceId = String(form.get("spaceId") ?? "");
+  const typed = String(form.get("limit") ?? "").trim();
+  let code = "LIMIT_SAVED";
+  try {
+    await akp(`/v1/spaces/${encodeURIComponent(spaceId)}/paid-model-limit`, {
+      method: "PUT",
+      body: JSON.stringify({ limit: typed ? Number(typed) : null }),
+    });
+  } catch (error) {
+    code = errorCode(error);
+  }
+  redirect(
+    `/admin/models?${new URLSearchParams({ space: spaceId, result: code })}`,
+  );
 }

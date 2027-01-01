@@ -229,10 +229,10 @@ def _raster_pdf(target: Path) -> Path:
 
 
 def test_pdf_without_text_layer_routes_to_ocr_whatever_its_name(tmp_path: Path) -> None:
-    from app.registry import infer_complexity, pdf_has_image_only_pages
+    from app.registry import infer_complexity, pdf_complexity
 
     scan = _raster_pdf(tmp_path / "report.pdf")
-    assert pdf_has_image_only_pages(scan)
+    assert pdf_complexity(scan) == "scanned"
     assert (
         infer_complexity(DocumentExtractionRequest(source_path=scan, source_id="probe"))
         == "scanned"
@@ -249,7 +249,7 @@ def test_letters_drawn_as_outlines_are_read_as_an_image(tmp_path: Path) -> None:
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, NameObject
 
-    from app.registry import pdf_has_image_only_pages
+    from app.registry import pdf_complexity
 
     def drawn(name: str, strokes: int) -> Path:
         writer = PdfWriter()
@@ -262,18 +262,18 @@ def test_letters_drawn_as_outlines_are_read_as_an_image(tmp_path: Path) -> None:
             writer.write(output)
         return path
 
-    assert pdf_has_image_only_pages(drawn("printed.pdf", 400))
+    assert pdf_complexity(drawn("printed.pdf", 400)) == "scanned"
     # A frame around an empty page is not a text to read.
-    assert not pdf_has_image_only_pages(drawn("frame.pdf", 4))
+    assert pdf_complexity(drawn("frame.pdf", 4)) == "digital"
 
 
 def test_digital_and_blank_pdfs_keep_deterministic_routing(tmp_path: Path) -> None:
     from pypdf import PdfWriter
 
-    from app.registry import infer_complexity, pdf_has_image_only_pages
+    from app.registry import infer_complexity, pdf_complexity
 
     digital = _digital_fixture()
-    assert not pdf_has_image_only_pages(digital)
+    assert pdf_complexity(digital) == "digital"
     assert (
         infer_complexity(DocumentExtractionRequest(source_path=digital, source_id="probe"))
         == "digital"
@@ -291,7 +291,7 @@ def test_digital_and_blank_pdfs_keep_deterministic_routing(tmp_path: Path) -> No
     writer.add_blank_page(width=612, height=792)
     with blank.open("wb") as output:
         writer.write(output)
-    assert not pdf_has_image_only_pages(blank)
+    assert pdf_complexity(blank) == "digital"
     corrupt = tmp_path / "corrupt.pdf"
     corrupt.write_bytes(b"not a valid PDF")
-    assert not pdf_has_image_only_pages(corrupt)
+    assert pdf_complexity(corrupt) == "digital"

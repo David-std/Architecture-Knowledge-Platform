@@ -30,12 +30,14 @@ describe("bounded live candidate-only BGE reranking", () => {
       {
         scoreMany: async (_query, passages) => {
           supplied = [...passages];
-          return [0.1, 0.99, 0.7, 0.2];
+          return [0.1, 0.99, 0.7, 0.4];
         },
       },
       4,
     );
-    expect(supplied).toEqual(original.slice(0, 4).map((item) => item.excerpt));
+    expect(supplied).toEqual(
+      original.slice(0, 4).map((item) => `${item.title}. ${item.excerpt}`),
+    );
     expect(result.hits.map((item) => item.unitId)).toEqual([
       original[1]!.unitId,
       original[2]!.unitId,
@@ -114,15 +116,15 @@ describe("bounded live candidate-only BGE reranking", () => {
         "test",
         [hit(1)],
         { scoreMany: async () => [1] },
-        33,
+        101,
       ),
     ).rejects.toThrow("BGE_RERANK_CANDIDATE_BOUND_INVALID");
   });
   it("truncates model input and handles empty candidate pools without inference", async () => {
-    const h = { ...hit(1), excerpt: "abc".repeat(1000) };
+    const h = { ...hit(1), excerpt: "abc ".repeat(1000) };
     const result = await rerankBoundedHitsWithCrossEncoder("test", [h], {
       scoreMany: async (_q, passages) => {
-        expect(passages[0]?.length).toBe(1200);
+        expect(passages[0]!.length).toBeLessThan(2_600);
         return [0.4];
       },
     });
@@ -136,5 +138,68 @@ describe("bounded live candidate-only BGE reranking", () => {
         })
       ).hits,
     ).toEqual([]);
+  });
+  it("reads each passage once, with the question in its language", async () => {
+    const say = (id: number, excerpt: string) => ({
+      ...hit(id),
+      title: "",
+      excerpt,
+    });
+    const hits = [
+      say(1, "The document was approved by the whole committee yesterday."),
+      say(2, "El documento lo aprobó ayer todo el comité de la empresa."),
+      say(3, "42"),
+    ];
+    const asked: Array<[string, number]> = [];
+    const result = await rerankBoundedHitsWithCrossEncoder(
+      "¿Quién aprobó el documento?",
+      hits,
+      {
+        scoreMany: async (query, passages) => {
+          asked.push([query, passages.length]);
+          return passages.map((one) => (one.includes("aprobó") ? 0.9 : 0.1));
+        },
+      },
+      3,
+      ["Who approved the document?"],
+    );
+    expect(asked).toEqual([
+      ["¿Quién aprobó el documento?", 2],
+      ["Who approved the document?", 1],
+    ]);
+    expect(result.hits[0]!.unitId).toBe(hits[1]!.unitId);
+  }, 60_000);
+  it("lets the order found stand where all are read alike", async () => {
+    const hits = [hit(1), hit(2), hit(3)];
+    const ranked = async (scores: number[]) =>
+      (
+        await rerankBoundedHitsWithCrossEncoder("test", hits, {
+          scoreMany: async () => scores,
+        })
+      ).hits.map((item) => hits.findIndex((h) => h.unitId === item.unitId) + 1);
+    expect(await ranked([0.5, 0.52, 0.55])).toEqual([1, 2, 3]);
+    expect(await ranked([0.5, 0.52, 0.99])).toEqual([3, 1, 2]);
+    // Neither a certain yes nor a certain no breaks it.
+    expect(await ranked([0, 1, 1])).toEqual([2, 3, 1]);
+  });
+  it("leaves in its place what was asked for by its name", async () => {
+    const named = {
+      ...hit(1),
+      document: { path: "rules/retry.md", title: "Retries" },
+      fusionContributions: [{ channel: "exact" }],
+    } as unknown as SearchHit;
+    const result = await rerankBoundedHitsWithCrossEncoder(
+      "rules/retry.md",
+      [named, hit(2), hit(3)],
+      {
+        scoreMany: async (_query, passages) => {
+          expect(passages).toHaveLength(2);
+          return [0.1, 0.9];
+        },
+      },
+    );
+    expect(result.hits.map((item) => item.unitId)).toEqual(
+      [named, hit(3), hit(2)].map((item) => item.unitId),
+    );
   });
 });

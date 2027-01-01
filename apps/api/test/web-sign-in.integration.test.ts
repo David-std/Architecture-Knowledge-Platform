@@ -343,6 +343,16 @@ describe("local account password sign-in", () => {
     expect(expired.statusCode).toBe(401);
   });
 
+  it("refuses text that cannot be stored instead of failing", async () => {
+    const refused = await app.inject({
+      method: "POST",
+      url: "/v1/auth/sign-in/password",
+      payload: { email: "a\u0000b@example.test", password: "whatever" },
+    });
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json()).toMatchObject({ code: "INVALID_TEXT" });
+  });
+
   it("rotates the session: signing in again revokes the session the browser presented", async () => {
     const person = await createPerson();
     const first = await signIn(person.email, person.password, freshAddress());
@@ -557,11 +567,25 @@ describe("a person's API token never obtains a Web session", () => {
           governanceRoutes += 1;
           expect(response.statusCode, `${method} ${route}`).toBe(403);
           expect(response.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
+          // The router decodes the path: the rule must see the same route.
+          const encoded = await app.inject({
+            method: method.toUpperCase() as "POST",
+            url: url.replace(
+              /^\/v1\/(.)/u,
+              (_, letter: string) =>
+                `/v1/%${letter.charCodeAt(0).toString(16)}`,
+            ),
+            remoteAddress: freshAddress(),
+            headers: { authorization: `Bearer ${token}` },
+            payload: {},
+          });
+          expect(encoded.statusCode, `${method} ${route} encoded`).toBe(403);
+          expect(encoded.json().code).toBe("PERSON_TOKEN_GOVERNANCE_DENIED");
         }
       }
     }
     expect(attempted.length).toBeGreaterThan(50);
-    expect(governanceRoutes).toBe(20);
+    expect(governanceRoutes).toBe(22);
     expect(await webSessionCount(person.id)).toBe(0);
     // Leave no replay records behind for other suites sharing the database.
     await db.pool.query("delete from idempotency_records where actor_id=$1", [

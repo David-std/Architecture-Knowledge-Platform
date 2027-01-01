@@ -4,6 +4,8 @@ export interface QueryTransformationInput {
   originalQuery: string;
   intent?: string;
   maxVariants?: number;
+  /** The languages the documents to search are in, when it is known. */
+  languages?: readonly string[];
 }
 
 export interface QueryTransformationVariant {

@@ -115,7 +115,12 @@ export function configuredProviders(env, extractor) {
   const transform = oneOf(
     env,
     "AKP_QUERY_TRANSFORM_PROVIDER",
-    ["disabled", "deterministic-decomposer", "openai-compatible-translation"],
+    [
+      "disabled",
+      "deterministic-decomposer",
+      "local-translation",
+      "openai-compatible-translation",
+    ],
     enabled(env, "AKP_QUERY_TRANSFORM_ENABLED")
       ? "deterministic-decomposer"
       : "disabled",
@@ -139,6 +144,12 @@ export function configuredProviders(env, extractor) {
       provider: "docling",
       configured: adapterConfigured("docling"),
       detail: `extractor adapter ${adapter("docling")}; benchmark routing selection ${selection ? "set" : "not set"}`,
+    },
+    {
+      capability: "ocr",
+      provider: "rapidocr",
+      configured: adapterConfigured("rapidocr"),
+      detail: `extractor adapter ${adapter("rapidocr")}`,
     },
     {
       capability: "ocr",
@@ -179,7 +190,7 @@ export function configuredProviders(env, extractor) {
       capability: "passage-reading",
       provider: "local-multilingual-qa",
       configured: yes(enabled(env, "AKP_PASSAGE_READER_ENABLED")),
-      detail: `AKP_PASSAGE_READER_ENABLED ${enabled(env, "AKP_PASSAGE_READER_ENABLED")}`,
+      detail: `AKP_PASSAGE_READER_ENABLED ${enabled(env, "AKP_PASSAGE_READER_ENABLED")}, AKP_PASSAGE_READER_CONFIRMS ${enabled(env, "AKP_PASSAGE_READER_CONFIRMS")}`,
     },
     {
       capability: "reader",

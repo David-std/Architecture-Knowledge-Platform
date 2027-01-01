@@ -1,7 +1,10 @@
+import { vaultServiceReranker } from "../search-services.js";
+import { RERANKED_BY_DEFAULT } from "@akp/retrieval";
 import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
 import {
   fuseVisual,
+  isFoundByPicture,
   visualChannelEnabled,
   visualHits,
   withoutRepeats,
@@ -21,11 +24,13 @@ import {
   planAuthorizedKnowledgeQuery,
   plannerCapabilitiesForIndex,
   RetrievalChannel,
+  correctSearch,
   executeScopedKnowledgeRetrieval,
   RetrievalTruthState,
   telemetry,
   admissionModeOf,
   applyReaderRanking,
+  confirmableByReading,
   readPassages,
   assessCandidateAnswerability,
   retrievalDependenciesForRequest,
@@ -54,6 +59,7 @@ import {
   documentScreenings,
   documentsToLookAt,
   type DocumentScreening,
+  type ToLookAt,
 } from "@akp/postgres";
 import { LookAtOriginal } from "@akp/contracts";
 import {
@@ -77,6 +83,9 @@ import {
   requirePermission,
   requirePrincipalAction,
 } from "../auth.js";
+import { afterWhatReplacedThem, sayWhatReplaced } from "../superseded.js";
+import { isFromInside } from "../forwarded-credentials.js";
+import { findInHistory, historyReader } from "../history-search.js";
 import { resolveProjectCodeRetrieval } from "../project-code-retrieval.js";
 import {
   resolveAuthorizedKnowledgeRetrieval,
@@ -190,7 +199,18 @@ export function registerSearchRoutes(
           query: parsed.data.query,
           lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
         },
-        dependencies,
+        {
+          ...dependencies,
+          ...(singleVaultId
+            ? {
+                serviceReranker: vaultServiceReranker(
+                  db,
+                  requestedSpace,
+                  singleVaultId,
+                ),
+              }
+            : {}),
+        },
       );
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
@@ -228,6 +248,11 @@ export function registerSearchRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
+      const understood = await correctSearch(db, actorScope, parsed.data, () =>
+        Promise.resolve(
+          dependencies.resolveQueryCorrector?.(actorScope.spaceId),
+        ),
+      );
       // Separate the facet only now: the agent trust floor above raises
       // parsed.data.minimumTrust, and the request must carry the raised value.
       const {
@@ -435,6 +460,7 @@ export function registerSearchRoutes(
           {
             allowGraphSupport: plan.intent === "IMPACT_ANALYSIS",
             comparisonHits: pool,
+            alsoAs: parsed.data.alsoAs,
           },
         );
         return {
@@ -525,20 +551,6 @@ export function registerSearchRoutes(
       retrievalWarnings.push(
         ...evidenceVerifierDegradationWarnings(answerability),
       );
-      if (!answerability.supported && answerabilityPool.length > 0) {
-        retrievalWarnings.push(
-          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
-        );
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "REJECTED",
-          reason: answerability.reason,
-        });
-      } else if (answerabilityPool.length > 0) {
-        telemetry.counter("retrieval_answerability_gate", 1, {
-          outcome: "SUPPORTED",
-          reason: answerability.reason,
-        });
-      }
       // Every hit carries the advisory source screening of its document.
       const screenings = await documentScreenings(db, [
         ...new Set(
@@ -563,7 +575,7 @@ export function registerSearchRoutes(
           .map((hit) => ({
             ...hit,
             screening: screeningSummary(screenings.get(hit.documentId)),
-            ...lookAtSignal(toLookAt.get(hit.documentId)),
+            ...lookAtSignal(toLookAt.get(hit.documentId), hit),
           }));
       const screenedHits = screened(partitioned.hits);
       const screenedExploratory = screened(partitioned.exploratoryHits);
@@ -582,24 +594,48 @@ export function registerSearchRoutes(
       const readStart = performance.now();
       const reading = await readPassages(passageReader, {
         question: parsed.data.query,
-        alsoAs: parsed.data.alsoAs,
+        // Said in the language of the documents too, to find what to read.
+        alsoAs: [...(parsed.data.alsoAs ?? []), ...authorizedAssistedQueries],
         order: found,
         confirmed: new Set(confirmedHits),
+        confirmable: requestDependencies.passageReaderConfirms
+          ? confirmableByReading(found, answerability.candidateSignals)
+          : undefined,
+        alreadyRead: admissionModeOf(requestDependencies) === "LAYERED",
       });
       const readMs = performance.now() - readStart;
       retrievalWarnings.push(...reading.warnings);
       const placed = withPlaces(reading.order, reading.confirmed);
+      const supported = answerability.supported || reading.confirmed.size > 0;
+      if (!supported && answerabilityPool.length > 0)
+        retrievalWarnings.push(
+          `ANSWERABILITY_GATE_REJECTED:${answerability.reason}`,
+        );
+      if (answerabilityPool.length > 0)
+        telemetry.counter("retrieval_answerability_gate", 1, {
+          outcome: supported ? "SUPPORTED" : "REJECTED",
+          reason:
+            supported && !answerability.supported
+              ? "READ_SUPPORT"
+              : answerability.reason,
+        });
       const supportNotDemonstrated =
         answerability.reason === "SUPPORT_NOT_DEMONSTRATED" ||
         (placed.hits.length === 0 && confirmedHits.length > 0);
-      hits = placed.hits.slice(0, parsed.data.limit);
-      const exploratoryHits = placed.exploratoryHits.slice(
+      await sayWhatReplaced(
+        db,
+        [...placed.hits, ...placed.exploratoryHits],
+        retrievalAuthority.pathAuthorizer,
+      );
+      const inForceFirst = afterWhatReplacedThem(placed);
+      hits = inForceFirst.hits.slice(0, parsed.data.limit);
+      const exploratoryHits = inForceFirst.exploratoryHits.slice(
         0,
         parsed.data.limit,
       );
       const retrievalOutcome =
         hits.length > 0
-          ? partitioned.retrievalOutcome
+          ? "SUPPORTED"
           : exploratoryHits.length > 0
             ? "EXPLORATORY_ONLY"
             : "NO_CANDIDATES";
@@ -661,6 +697,36 @@ export function registerSearchRoutes(
         String(index.status ?? "DEGRADED") === "CONSISTENT" ? 0 : 1,
         { projection: "aggregate" },
       );
+      // What was done about it before, by people and assistants. A search
+      // without it is still a search.
+      const history =
+        parsed.data.asOf || settingsTest || isFromInside(request)
+          ? []
+          : await historyReader(db, actor)
+              .then((reader) =>
+                reader
+                  ? findInHistory(
+                      db,
+                      {
+                        ...reader,
+                        vaultIds: reader.vaultIds.filter((id) =>
+                          vaultIds.includes(id),
+                        ),
+                      },
+                      {
+                        queries: [
+                          parsed.data.query,
+                          ...authorizedAssistedQueries,
+                        ],
+                        limit: 3,
+                      },
+                    )
+                  : [],
+              )
+              .catch((error: unknown) => {
+                request.log.warn({ error }, "the history was not searched");
+                return [];
+              });
       const response = {
         mode: parsed.data.mode,
         scope: {
@@ -669,6 +735,7 @@ export function registerSearchRoutes(
           federated: parsed.data.federated,
           ...(decidedKinds ? { decidedKinds } : {}),
         },
+        ...(understood ? { understood } : {}),
         intent: plan.intent,
         plan,
         degraded:
@@ -704,6 +771,8 @@ export function registerSearchRoutes(
           candidates: found.length,
           confirmedByRules: confirmedHits.length,
           confirmed: reading.confirmed.size,
+          heldBack: confirmedHits.filter((hit) => !reading.confirmed.has(hit))
+            .length,
           read: reading.read,
           moved: reading.order.filter((hit, index) => hit !== found[index])
             .length,
@@ -719,8 +788,10 @@ export function registerSearchRoutes(
                 deployment: settingsTestDeployment.settings,
                 channels: effectiveChannelState.channels,
                 rerankCandidates: vaultReranker.crossEncoderReranker
-                  ? (vaultReranker.crossEncoderRerankMaxCandidates ?? 4)
+                  ? (vaultReranker.crossEncoderRerankMaxCandidates ??
+                    RERANKED_BY_DEFAULT)
                   : undefined,
+                rerankModel: vaultReranker.crossEncoderReranker?.id,
                 transformerUsed:
                   transformMode === "ALWAYS" || !!correctiveRetrieval,
                 latencyMs: {
@@ -732,6 +803,8 @@ export function registerSearchRoutes(
           : {}),
         hits,
         exploratoryHits,
+        // What somebody did about it before, apart: nobody has approved it.
+        ...(history.length ? { history } : {}),
         // Noncanonical SOURCE passages are discovery results only, and are
         // deliberately excluded from retrievalOutcome, ContextPacket and Writer.
         ...(sourceDiscoveryRun
@@ -769,11 +842,13 @@ export function registerSearchRoutes(
       if (parsed.data.view !== "BRIEF") return response;
       return {
         ...(response.asOf ? { asOf: response.asOf } : {}),
+        ...(understood ? { understood } : {}),
         ...briefSearchResponse(
           response,
           [parsed.data.query, ...authorizedAssistedQueries],
           parsed.data.limit,
         ),
+        ...(history.length ? { history } : {}),
         ...(sourceDiscoveryRun
           ? {
               sourceCandidates: response.sourceCandidates,
@@ -786,12 +861,21 @@ export function registerSearchRoutes(
   );
 }
 
-/** Why the original of a document has to be looked at, when it says so. */
-export function lookAtSignal(reason: string | undefined): {
-  lookAtOriginal?: LookAtOriginal;
-} {
-  const known = LookAtOriginal.safeParse(reason);
-  return known.success ? { lookAtOriginal: known.data } : {};
+/** Why the original has to be looked at where this passage is, if it has. */
+export function lookAtSignal(
+  known: ToLookAt | undefined,
+  hit: Pick<SearchHit, "sourceLocation" | "fusionContributions">,
+): { lookAtOriginal?: LookAtOriginal } {
+  const page = hit.sourceLocation?.page;
+  const reason =
+    // It was found by what the page shows, not by what its text says.
+    isFoundByPicture(hit)
+      ? "PICTURE"
+      : page && known?.pages
+        ? known.pages.get(page)
+        : known?.reason;
+  const signal = LookAtOriginal.safeParse(reason);
+  return signal.success ? { lookAtOriginal: signal.data } : {};
 }
 
 /** What a client sees of a document's screening; findings stay server-side. */

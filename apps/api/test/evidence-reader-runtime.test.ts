@@ -96,7 +96,14 @@ describe("Evidence Reader model role", () => {
       false,
     );
     expect(
-      await verifyModelRole({} as Postgres, "space", hosted, fetch, []),
+      await verifyModelRole(
+        {} as Postgres,
+        "space",
+        "EVIDENCE_READER",
+        hosted,
+        fetch,
+        [],
+      ),
     ).toEqual({
       ok: false,
       code: "ENDPOINT_NOT_ALLOWED",

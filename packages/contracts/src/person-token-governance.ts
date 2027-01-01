@@ -66,6 +66,11 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
   ["POST", /^\/v1\/ingest$/u, "source:submit"],
   ["POST", /^\/v1\/ingest\/upload$/u, "source:submit"],
   ["POST", /^\/v1\/sources\/[^/]+\/read-again$/u, "source:submit"],
+  [
+    "POST",
+    /^\/v1\/spaces\/[^/]+\/model-roles\/[^/]+\/read-again$/u,
+    "source:submit",
+  ],
   ["POST", /^\/v1\/reindex$/u, "index:rebuild"],
   ["POST", /^\/v1\/evals\/run$/u, "eval:run"],
   ["POST", /^\/v1\/evals\/benchmark$/u, "eval:benchmark"],
@@ -86,6 +91,12 @@ const GOVERNANCE_ROUTES: ReadonlyArray<
   [
     "DELETE",
     /^\/v1\/(?:organizations|spaces)\/[^/]+\/members\/[^/]+$/u,
+    "member:manage",
+  ],
+  // Whoever makes the link could take the account.
+  [
+    "POST",
+    /^\/v1\/organizations\/[^/]+\/members\/[^/]+\/password-link$/u,
     "member:manage",
   ],
   // It also decides who sees the base.

@@ -219,6 +219,7 @@ describe("symbol-aware lexical retrieval", () => {
           ["adr", "adr 042 session hardening", false],
           ["uuid", "7a907d4c-2b4c-4f2c-b441-c4f2edb3ef64", false],
           ["mixed", "validación payment gateway conciliación", true],
+          ["mixed", "validacion payment gateway conciliacion", true],
         ] as const;
 
         for (const [key, query, requiresSymbolReason] of cases) {

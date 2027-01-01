@@ -5,6 +5,27 @@ import { rankAnswerCandidates, withPlaces } from "../src/one-ranking.js";
 const hit = (unitId: string, score: number) =>
   ({ documentId: unitId, unitId, revision: "r", score }) as SearchHit;
 
+describe("a page found by its picture", () => {
+  it("keeps its turn when the passages are reordered by what they say", () => {
+    const passage = (unitId: string, score: number, postRank: number) => ({
+      ...hit(unitId, score),
+      rerankTrace: { postRank } as never,
+    });
+    const picture = {
+      ...hit("picture", 0.016),
+      fusionContributions: [
+        { channel: "visual", rank: 1, channelWeight: 1, reason: "looks alike" },
+      ],
+    } as SearchHit;
+    expect(
+      rankAnswerCandidates(
+        [passage("a", 0.016, 3), passage("b", 0.015, 1)],
+        [picture, passage("c", 0.014, 2)],
+      ).map(({ unitId }) => unitId),
+    ).toEqual(["b", "picture", "c", "a"]);
+  });
+});
+
 describe("withPlaces", () => {
   it("gives what the check left out its own place, among the rest", () => {
     const [best, confirmed, weak] = [

@@ -40,9 +40,12 @@ services:
     restart: "no"
 
   api:
+    restart: unless-stopped
     build:
       context: .
       target: api
+    # So that AKP_OLLAMA_FORWARD can name the computer that runs this.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -77,11 +80,22 @@ services:
       AKP_ENTITY_GRAPH_ENABLED: "true"
       # Reads the first ten passages of a search, to order and to check them.
       AKP_PASSAGE_READER_ENABLED: "true"
+      AKP_PASSAGE_READER_CONFIRMS: ${AKP_PASSAGE_READER_CONFIRMS:-true}
+      # Puts the first passages in order with a larger model.
+      # A model of Ollama outside of these containers, as host:port.
+      AKP_OLLAMA_FORWARD: ${AKP_OLLAMA_FORWARD:-}
+      AKP_BGE_RERANK_ENABLED: ${AKP_BGE_RERANK_ENABLED:-true}
+      # Asks also in the language of the documents, Spanish or English.
+      AKP_QUERY_TRANSFORM_PROVIDER: ${AKP_QUERY_TRANSFORM_PROVIDER:-local-translation}
+      # Also finds the pages that look like what is asked.
+      AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5
       AKP_MODEL_CACHE_DIR: /var/lib/akp/models
       # Opens the tokens and keys pasted in the console: 32 bytes in
       # hexadecimal, such as "openssl rand -hex 32".
       AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # Which organization may use each connector token of the server.
+      AKP_CONNECTOR_CREDENTIALS: ${AKP_CONNECTOR_CREDENTIALS:-}
       # "open" lets anyone who reaches the console make an account.
       AKP_SIGN_UP: ${AKP_SIGN_UP:-}
       AKP_CORS_ORIGINS: http://127.0.0.1:${AKP_WEB_PORT:-3000},http://localhost:${AKP_WEB_PORT:-3000}
@@ -109,6 +123,8 @@ services:
     build:
       context: .
       target: worker
+    # So that AKP_OLLAMA_FORWARD can name the computer that runs this.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,6 +135,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      AKP_OLLAMA_FORWARD: ${AKP_OLLAMA_FORWARD:-}
       DATABASE_URL: postgres://akp:akp@postgres:5432/akp
       AKP_CONTEXT_FABRIC_MODE: TEAM_NODE
       AKP_CONTEXT_FABRIC_NODE_ID: ${AKP_CONTEXT_FABRIC_NODE_ID:?set a stable node id for TEAM_NODE}
@@ -136,17 +153,24 @@ services:
       AKP_VECTOR_ENABLED: "true"
       AKP_SOURCE_VECTOR_ENABLED: "true"
       AKP_ENTITY_GRAPH_ENABLED: "true"
+      # Pages with something drawn, or that were not read well, by their image.
+      AKP_VISUAL_ENABLED: ${AKP_VISUAL_ENABLED:-true}
+      # How many of those pages of a document the image model reads again.
+      AKP_PAGE_READINGS_MAX: ${AKP_PAGE_READINGS_MAX:-60}
       AKP_EMBEDDING_PROVIDER: local-multilingual-e5
       AKP_MODEL_CACHE_DIR: /var/lib/akp/models
       # Opens the tokens and keys pasted in the console: 32 bytes in
       # hexadecimal, such as "openssl rand -hex 32".
       AKP_CREDENTIALS_KEY: ${AKP_CREDENTIALS_KEY:-}
+      # Which organization may use each connector token of the server.
+      AKP_CONNECTOR_CREDENTIALS: ${AKP_CONNECTOR_CREDENTIALS:-}
     volumes:
       - akp_managed_knowledge:/var/lib/akp/managed-knowledge
       - akp_models:/var/lib/akp/models
     restart: unless-stopped
 
   mcp:
+    restart: unless-stopped
     build:
       context: .
       target: mcp
@@ -157,6 +181,7 @@ services:
       AKP_API_URL: http://api:8080
 
   web:
+    restart: unless-stopped
     build:
       context: .
       target: web

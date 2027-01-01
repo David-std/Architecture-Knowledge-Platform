@@ -19,14 +19,18 @@ import {
 } from "@akp/contracts";
 import {
   loadModelRoleRows,
+  watchedModelCall,
   spaceModelResidency,
   withStoredCredentials,
   type Postgres,
 } from "@akp/postgres";
 import {
+  OpenAICompatibleQueryCorrector,
   OpenAICompatibleQueryTranslator,
+  type QueryCorrectorPort,
   type QueryTransformerPort,
 } from "@akp/retrieval";
+import { tryModel } from "./model-trial.js";
 import { AnthropicAnswerWriter } from "./answer-writer-anthropic.js";
 import { AssistantAnswerWriter } from "./answer-writer-assistant.js";
 import { ServiceAnswerWriter } from "./answer-writer-service.js";
@@ -136,7 +140,10 @@ export const credentialPresent = async (
   !("credentialEnv" in setting) ||
   Boolean(await credentialOf(db, spaceId, setting));
 
-/** Asks a service whether it knows a key, without sending any knowledge. */
+/**
+ * Asks a service whether it knows a key and has the model, without sending
+ * any knowledge. A service that lists no models is taken at its word.
+ */
 export async function serviceKeyWorks(
   setting: Extract<
     ModelRoleSetting,
@@ -144,23 +151,35 @@ export async function serviceKeyWorks(
   >,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<"WORKS" | "REFUSED" | "UNREACHABLE"> {
+): Promise<"WORKS" | "REFUSED" | "UNREACHABLE" | "NO_SUCH_MODEL"> {
   const anthropic = setting.providerKind === "ANTHROPIC";
   const base = anthropic ? "https://api.anthropic.com/v1" : setting.baseUrl;
   try {
-    const response = await fetchImpl(`${base.replace(/\/+$/u, "")}/models`, {
+    const list = `${base.replace(/\/+$/u, "")}/models${anthropic ? "?limit=1000" : ""}`;
+    const response = await fetchImpl(list, {
       headers: anthropic
         ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
         : { authorization: `Bearer ${apiKey}` },
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
-    return response.ok
-      ? "WORKS"
-      : // Some answer a key they do not know with a plain 400.
-        [400, 401, 403].includes(response.status)
+    if (!response.ok)
+      // Some answer a key they do not know with a plain 400.
+      return [400, 401, 403].includes(response.status)
         ? "REFUSED"
         : "UNREACHABLE";
+    const { data } = (await response.json().catch(() => ({}))) as {
+      data?: Array<{ id?: unknown }>;
+    };
+    const known = Array.isArray(data)
+      ? data.map(({ id }) => String(id).replace(/^models\//u, ""))
+      : [];
+    // Anthropic also takes shorter names than those it lists.
+    const has = (name: string) =>
+      known.some((id) => id === name || (anthropic && id.startsWith(name)));
+    return !known.length || has(setting.model.replace(/^models\//u, ""))
+      ? "WORKS"
+      : "NO_SUCH_MODEL";
   } catch {
     return "UNREACHABLE";
   }
@@ -169,6 +188,67 @@ export async function serviceKeyWorks(
 /** Languages a question is said in when its space has a translator. */
 const TRANSLATED_TO = ["es", "en"] as const;
 
+/** The same object, whose call to its model is kept as good or bad. */
+function watched<
+  K extends string,
+  T extends Record<K, (...input: never[]) => Promise<unknown>>,
+>(
+  target: T,
+  method: K,
+  use: { db: Postgres; spaceId: string; role: ModelRole; model: string },
+): T {
+  return Object.create(target, {
+    [method]: {
+      value: (...input: never[]) =>
+        watchedModelCall(use.db, use, () => target[method](...input)),
+    },
+  }) as T;
+}
+
+/** Where a chat model answers about a question, or undefined. */
+async function chatOf(
+  db: Postgres,
+  spaceId: string,
+  setting: ModelRoleSetting,
+): Promise<
+  | {
+      baseUrl: string;
+      model: string;
+      apiKey?: string;
+      timeoutMs?: number;
+      jsonResponseFormat?: boolean;
+    }
+  | undefined
+> {
+  if (
+    setting.providerKind === "ASSISTANT" ||
+    !residencyAllows(
+      await spaceModelResidency(db, spaceId),
+      modelRoleResidency(setting),
+    )
+  )
+    return undefined;
+  if (setting.providerKind === "OLLAMA_LOCAL")
+    return {
+      baseUrl: setting.baseUrl,
+      model: setting.model,
+      ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
+    };
+  const apiKey = await credentialOf(db, spaceId, setting);
+  return apiKey
+    ? {
+        baseUrl:
+          setting.providerKind === "ANTHROPIC"
+            ? "https://api.anthropic.com/v1"
+            : setting.baseUrl,
+        model: setting.model,
+        apiKey,
+        // Not every service takes this field; all take the instructions.
+        jsonResponseFormat: false,
+      }
+    : undefined;
+}
+
 /**
  * The translator a space chose, or undefined. A question goes on in its own
  * words when the translator fails, so nothing here stops a search.
@@ -176,34 +256,31 @@ const TRANSLATED_TO = ["es", "en"] as const;
 export function createSpaceTranslatorResolver(db: Postgres) {
   return async (spaceId: string): Promise<QueryTransformerPort | undefined> => {
     const setting = (await loadModelRoles(db, spaceId)).QUERY_TRANSLATOR;
-    if (
-      !setting ||
-      !residencyAllows(
-        await spaceModelResidency(db, spaceId),
-        modelRoleResidency(setting),
-      )
-    )
-      return undefined;
-    if (setting.providerKind === "OLLAMA_LOCAL")
-      return new OpenAICompatibleQueryTranslator({
-        baseUrl: setting.baseUrl,
-        model: setting.model,
-        corpusLanguages: TRANSLATED_TO,
-        ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
-      });
-    if (setting.providerKind === "ASSISTANT") return undefined;
-    const apiKey = await credentialOf(db, spaceId, setting);
-    return apiKey
-      ? new OpenAICompatibleQueryTranslator({
-          baseUrl:
-            setting.providerKind === "ANTHROPIC"
-              ? "https://api.anthropic.com/v1"
-              : setting.baseUrl,
-          model: setting.model,
-          corpusLanguages: TRANSLATED_TO,
-          apiKey,
-          // Not every service takes this field; all take the instructions.
-          jsonResponseFormat: false,
+    const chat = setting && (await chatOf(db, spaceId, setting));
+    return chat
+      ? watched(
+          new OpenAICompatibleQueryTranslator({
+            ...chat,
+            corpusLanguages: TRANSLATED_TO,
+          }),
+          "transform",
+          { db, spaceId, role: "QUERY_TRANSLATOR", model: chat.model },
+        )
+      : undefined;
+  };
+}
+
+/** The model a space chose for the words of a search nobody understood. */
+export function createSpaceCorrectorResolver(db: Postgres) {
+  return async (spaceId: string): Promise<QueryCorrectorPort | undefined> => {
+    const setting = (await loadModelRoles(db, spaceId)).QUERY_CORRECTOR;
+    const chat = setting && (await chatOf(db, spaceId, setting));
+    return chat
+      ? watched(new OpenAICompatibleQueryCorrector(chat), "propose", {
+          db,
+          spaceId,
+          role: "QUERY_CORRECTOR",
+          model: chat.model,
         })
       : undefined;
   };
@@ -238,8 +315,18 @@ export function createSpaceWriterResolver(
     )
       throw new Error("ANSWER_WRITER_UNAVAILABLE");
     const key = JSON.stringify(choice);
+    // An assistant answers later: its work is counted where it waits.
+    const kept = (each: AnswerWriterProvider) =>
+      choice.providerKind === "ASSISTANT"
+        ? each
+        : watched(each, "generate", {
+            db,
+            spaceId,
+            role: "ANSWER_WRITER",
+            model: choice.model,
+          });
     const cached = cache.get(key);
-    if (cached) return cached;
+    if (cached) return kept(cached);
     const writer =
       choice.providerKind === "ASSISTANT"
         ? new AssistantAnswerWriter(codeCommitSha)
@@ -268,7 +355,7 @@ export function createSpaceWriterResolver(
                 ...(choice.effort ? { effort: choice.effort } : {}),
               });
     cache.set(key, writer);
-    return writer;
+    return kept(writer);
   };
 }
 
@@ -287,6 +374,8 @@ export interface LocalModel {
   modelDigest: string;
   /** Whether it can look at a picture; absent when its server does not say. */
   seesPictures?: boolean;
+  /** What it is for: writing, or only making vectors; absent when not said. */
+  uses?: Array<"WRITING" | "VECTORS">;
 }
 
 /**
@@ -308,15 +397,23 @@ export async function installedLocalModels(
         return models.flatMap(({ name, model, digest, capabilities }) => {
           const label = name ?? model;
           if (!label || !/^[a-f0-9]{64}$/u.test(digest ?? "")) return [];
-          // One that only makes vectors cannot do any of these tasks.
-          if (capabilities && !capabilities.includes("completion")) return [];
           return [
             {
               baseUrl,
               model: label,
               modelDigest: digest!,
               ...(capabilities
-                ? { seesPictures: capabilities.includes("vision") }
+                ? {
+                    seesPictures: capabilities.includes("vision"),
+                    uses: [
+                      ...(capabilities.includes("completion")
+                        ? ["WRITING" as const]
+                        : []),
+                      ...(capabilities.includes("embedding")
+                        ? ["VECTORS" as const]
+                        : []),
+                    ],
+                  }
                 : {}),
             },
           ];
@@ -330,13 +427,14 @@ export async function installedLocalModels(
 }
 
 /**
- * Checks that a choice can run on this deployment without sending any
- * knowledge: a local model must be installed with the pinned digest, and a
- * hosted provider's credential variable must be set.
+ * Checks that a choice does its task here without sending any knowledge: a
+ * local model must be installed with the pinned digest, a service must have
+ * its key and the model, and either has to answer a small question.
  */
 export async function verifyModelRole(
   db: Postgres,
   spaceId: string,
+  role: ModelRole,
   setting: ModelRoleSetting,
   fetchImpl: typeof fetch = fetch,
   allowedEndpoints: readonly string[] = [],
@@ -344,17 +442,25 @@ export async function verifyModelRole(
   if (setting.providerKind === "OPENAI_COMPATIBLE") {
     if (!endpointAllowed(setting, allowedEndpoints))
       return { ok: false, code: "ENDPOINT_NOT_ALLOWED" };
-    return (await credentialPresent(db, spaceId, setting))
-      ? { ok: true, code: "CREDENTIAL_PRESENT" }
-      : { ok: false, code: "CREDENTIAL_MISSING" };
   }
   // There is nothing to call: it works when a person of the team connects one.
   if (setting.providerKind === "ASSISTANT")
     return { ok: true, code: "ASSISTANT_WHEN_CONNECTED" };
-  if (setting.providerKind === "ANTHROPIC")
-    return (await credentialPresent(db, spaceId, setting))
-      ? { ok: true, code: "CREDENTIAL_PRESENT" }
+  if ("credentialEnv" in setting) {
+    const apiKey = await credentialOf(db, spaceId, setting);
+    return apiKey
+      ? tryModel(role, setting, apiKey, fetchImpl)
       : { ok: false, code: "CREDENTIAL_MISSING" };
+  }
+  const installed = await localModelInstalled(setting, fetchImpl);
+  return installed.ok ? tryModel(role, setting, "", fetchImpl) : installed;
+}
+
+/** Whether a local model is on its server, with the pinned digest. */
+export async function localModelInstalled(
+  setting: { baseUrl: string; model: string; modelDigest: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; code: string }> {
   try {
     const response = await fetchImpl(setting.baseUrl + "/api/tags", {
       signal: AbortSignal.timeout(5000),

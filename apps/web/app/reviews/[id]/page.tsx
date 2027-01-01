@@ -25,14 +25,18 @@ import {
   normalizeReviewManifest,
   promotionOrigin,
 } from "../../../lib/review-manifest";
+import { decisionReason } from "../../../lib/team-policies";
 import { describeReview } from "../../../lib/review-title";
 import { errorCode } from "../../../lib/settings";
-import { APPROVAL_REFUSALS } from "../../../lib/team-policies";
+import {
+  APPROVAL_REFUSALS,
+  ROLLBACK_REFUSALS,
+} from "../../../lib/team-policies";
 import { quantity, reviewState, sentenceList } from "../../../lib/work-labels";
 import {
   changeReasons,
   issueWarnings,
-  pictureWarnings,
+  modelWorkWarnings,
   reasonWarnings,
 } from "../../../lib/validation-issues";
 import { Warnings } from "../warnings";
@@ -111,13 +115,18 @@ export default async function ReviewPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ refused?: string }>;
+  searchParams: Promise<{ refused?: string; kept?: string }>;
 }) {
   const { id } = await params;
-  const { refused } = await searchParams;
+  const { refused, kept } = await searchParams;
   const refusal =
     typeof refused === "string" && Object.hasOwn(APPROVAL_REFUSALS, refused)
       ? APPROVAL_REFUSALS[refused]
+      : undefined;
+  const byPolicy = refused === "REVIEW_PERSON_SELF_APPROVAL_DENIED";
+  const undoRefusal =
+    typeof kept === "string" && Object.hasOwn(ROLLBACK_REFUSALS, kept)
+      ? ROLLBACK_REFUSALS[kept]
       : undefined;
   const [review, me] = await Promise.all([
     akpPage<ReviewResponse>(`/v1/reviews/${id}`),
@@ -168,6 +177,13 @@ export default async function ReviewPage({
   const canApprove = reviewMembership?.pathPrefix === null;
   const canRollback = adminMembership?.pathPrefix === null;
   const pending = ["PENDING", "CHANGES_REQUESTED"].includes(review.status);
+  const mayComment = memberships.some(
+    (membership) =>
+      membership.spaceId === review.space_id &&
+      ["knowledge:review", "knowledge:propose"].some((permission) =>
+        membership.permissions.includes(permission),
+      ),
+  );
   const own = Boolean(me.actor?.id) && me.actor?.id === review.author_id;
 
   const failedProbes = probes.filter((probe) => probe.passed === false).length;
@@ -197,16 +213,35 @@ export default async function ReviewPage({
     redirect(`/reviews/${id}${refusedCode ? `?refused=${refusedCode}` : ""}`);
   }
 
+  async function comment(formData: FormData) {
+    "use server";
+    const body = String(formData.get("body") ?? "").trim();
+    if (body)
+      await akp(`/v1/reviews/${id}/comments`, {
+        method: "POST",
+        headers: { "idempotency-key": `web-comment-${randomUUID()}` },
+        body: JSON.stringify({ body }),
+      });
+    revalidatePath(`/reviews/${id}`);
+  }
+
   async function rollback(formData: FormData) {
     "use server";
     const reason = String(formData.get("reason") ?? "").trim();
     const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
-    await akp(`/v1/reviews/${id}/rollback`, {
-      method: "POST",
-      headers: { "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ reason }),
-    });
+    let refusedCode = "";
+    try {
+      await akp(`/v1/reviews/${id}/rollback`, {
+        method: "POST",
+        headers: { "idempotency-key": idempotencyKey },
+        body: JSON.stringify({ reason }),
+      });
+    } catch (error) {
+      refusedCode = errorCode(error);
+      if (!Object.hasOwn(ROLLBACK_REFUSALS, refusedCode)) throw error;
+    }
     revalidatePath(`/reviews/${id}`);
+    redirect(`/reviews/${id}${refusedCode ? `?kept=${refusedCode}` : ""}`);
   }
 
   return (
@@ -214,7 +249,7 @@ export default async function ReviewPage({
       <InBase id={review.vault_id} />
       <PageHeader
         title={about.title}
-        description={about.reason}
+        description={<span className="keeps-lines">{about.reason}</span>}
         state={
           <>
             {review.status === "APPROVED" ? (
@@ -245,21 +280,35 @@ export default async function ReviewPage({
         }
       />
 
-      {pending && refusal ? (
+      {refusal && (pending || refused === "REVIEW_ALREADY_DECIDED") ? (
         <Notice
           tone="critical"
           role="alert"
-          title={t("No puedes aprobar esta propuesta")}
+          title={
+            byPolicy
+              ? t("No puedes aprobar esta propuesta")
+              : t("No se ha publicado esta propuesta")
+          }
         >
           <p>{refusal.why}</p>
           <p>{refusal.next}</p>
-          {review.vault_id ? (
+          {byPolicy && review.vault_id ? (
             <p>
               <Link href={`/admin/team-policies?vaultId=${review.vault_id}`}>
                 {t("Ver las políticas del equipo")}
               </Link>
             </p>
           ) : null}
+        </Notice>
+      ) : null}
+      {review.status === "APPROVED" && undoRefusal ? (
+        <Notice
+          tone="critical"
+          role="alert"
+          title={t("No se ha deshecho la publicación")}
+        >
+          <p>{undoRefusal.why}</p>
+          <p>{undoRefusal.next}</p>
         </Notice>
       ) : null}
 
@@ -285,7 +334,7 @@ export default async function ReviewPage({
       <Warnings
         title={pending ? t("Antes de aprobar") : t("Avisos al revisarla")}
         warnings={[
-          ...(pending ? pictureWarnings(impact.compilation) : []),
+          ...(pending ? modelWorkWarnings(impact.compilation) : []),
           ...issues,
           ...reasonWarnings(changeReasons(impact)),
         ]}
@@ -401,7 +450,7 @@ export default async function ReviewPage({
             {pending ? t("Decisión") : t("Resultado")}
           </h2>
           <p className="review-progress">
-            {pending && progress
+            {review.status === "PENDING" && progress
               ? progress.remainingApprovals
                 ? `${progress.remainingApprovals === 1 ? t("Falta") : t("Faltan")} ${quantity(progress.remainingApprovals, t("aprobación"), t("aprobaciones"))}`
                 : t("Tiene las aprobaciones necesarias")
@@ -413,7 +462,7 @@ export default async function ReviewPage({
           ) ? (
             <p>
               <strong>{t("Motivo de la decisión:")}</strong>{" "}
-              {review.decision_reason}
+              {decisionReason(review.decision_reason)}
             </p>
           ) : null}
           {review.decision_at ? (
@@ -421,6 +470,15 @@ export default async function ReviewPage({
               {t("Decidida el ")}
               {dateTimeLabel(review.decision_at)}
             </p>
+          ) : null}
+
+          {own && review.status === "CHANGES_REQUESTED" ? (
+            <Link
+              className="button button-primary"
+              href={`/reviews/${id}/correct`}
+            >
+              {t("Corregir y volver a enviar")}
+            </Link>
           ) : null}
 
           <ul className="review-checks">
@@ -539,7 +597,7 @@ export default async function ReviewPage({
             <dt>{t("Aprobaciones")}</dt>
             <dd>
               {progress
-                ? t`${progress.count} de ${progress.minimumApprovals}`
+                ? t`${Math.min(progress.count, progress.minimumApprovals)} de ${progress.minimumApprovals}`
                 : t("No consta")}
             </dd>
             <dt>{t("Pueden aprobar")}</dt>
@@ -554,7 +612,9 @@ export default async function ReviewPage({
                   approval.principal_kind;
                 return (
                   <li key={String(approval.id ?? index)}>
-                    {t("Aprobó alguien con el rol")}{" "}
+                    {typeof approval.reviewerName === "string"
+                      ? t`Aprobó ${approval.reviewerName}, con el rol`
+                      : t("Aprobó alguien con el rol")}{" "}
                     {typeof role === "string"
                       ? roleLabel(role)
                       : t("sin indicar")}
@@ -610,6 +670,7 @@ export default async function ReviewPage({
 
         <ReviewDetails
           review={review}
+          comment={pending && mayComment ? comment : undefined}
           impact={impact}
           validation={validation}
           manifest={manifest}

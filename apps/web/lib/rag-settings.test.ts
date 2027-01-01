@@ -4,7 +4,9 @@ import {
   RAG_PROFILES,
   activeProfile,
   applyProfile,
+  INCLUDED_MODELS,
   draftFromSettings,
+  recommendedModel,
   dropped,
   movementLabel,
   movements,
@@ -78,6 +80,20 @@ describe("settings form conversion", () => {
     });
   });
 
+  it("keeps the model that comes with AKP that was chosen", () => {
+    const settings: RetrievalSettings = {
+      embedding: { providerKind: "INCLUDED", model: "bge-m3" },
+    };
+    const draft = draftFromSettings(settings);
+    expect(settingsFromDraft(draft)).toEqual({ settings, errors: {} });
+    expect(INCLUDED_MODELS.map(([value]) => value)).toContain(
+      draft.embeddingProvider,
+    );
+    expect(recommendedModel("intfloat/multilingual-e5-small")).toBe(
+      "Recomendado: E5 pequeño: ligero y rápido",
+    );
+  });
+
   it("leaves empty fields to the deployment", () => {
     expect(settingsFromDraft(empty)).toEqual({ settings: {}, errors: {} });
   });
@@ -133,7 +149,7 @@ describe("profiles", () => {
     );
     const balanced = {
       lexicalRanking: "BM25",
-      rerank: { enabled: false, candidates: 4 },
+      rerank: { enabled: false, candidates: 30 },
       hybrid: {
         fusion: "WEIGHTED_RRF",
         adaptiveAlpha: false,
@@ -143,7 +159,7 @@ describe("profiles", () => {
       queryTransform: "ALWAYS",
       reader: { rankingMode: "OFF", readPassages: 4 },
       answer: {
-        contextPassages: 4,
+        contextPassages: 6,
         expandedDocuments: 1,
         contextChars: 16000,
         focusedRetry: true,
@@ -152,7 +168,7 @@ describe("profiles", () => {
     expect(settings.balanced).toEqual(balanced);
     expect(settings.precision).toEqual({
       ...balanced,
-      rerank: { enabled: true, candidates: 4 },
+      rerank: { enabled: true, candidates: 30 },
       answer: {
         ...balanced.answer,
         expandedDocuments: 4,
@@ -165,6 +181,24 @@ describe("profiles", () => {
       reader: { rankingMode: "OFF", readPassages: 2 },
       answer: { ...balanced.answer, focusedRetry: false },
     });
+  });
+
+  it("keeps the service that puts the results in order when a profile wants it", () => {
+    const service = { baseUrl: "https://c.test/v2", model: "rerank-5" };
+    const draft = draftFromSettings({
+      rerank: { enabled: true, candidates: 30, service },
+    });
+    const after = (id: "precision" | "fast") =>
+      settingsFromDraft(applyProfile(draft, id)).settings.rerank;
+    expect(after("precision")).toEqual({
+      enabled: true,
+      candidates: 30,
+      service,
+    });
+    expect(after("fast")).toEqual({ enabled: false, candidates: 30 });
+    expect(
+      activeProfile(applyProfile(draft, "precision"), capabilities()),
+    ).toBe("precision");
   });
 
   it("keeps the embedding model, trust policy and agent floor", () => {

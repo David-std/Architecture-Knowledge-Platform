@@ -164,3 +164,78 @@ export class ChatJsonModel {
     };
   }
 }
+
+/**
+ * The text a chat model answers to a few messages. What fails says only what
+ * kind of failure it was, after the name of the task.
+ */
+export async function completeChat(
+  fetchImpl: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Promise<Response>,
+  url: string,
+  input: {
+    apiKey: string | undefined;
+    model: string;
+    messages: ReadonlyArray<{ role: "system" | "user"; content: string }>;
+    timeoutMs: number;
+    jsonResponseFormat: boolean;
+    failure: string;
+  },
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs);
+  const failed = (otherwise: string) =>
+    new Error(
+      `${input.failure}_${controller.signal.aborted ? "TIMEOUT" : otherwise}`,
+    );
+  try {
+    let response: Response;
+    try {
+      response = await postChat(fetchImpl, url, {
+        apiKey: input.apiKey,
+        signal: controller.signal,
+        body: {
+          model: input.model,
+          messages: input.messages,
+          temperature: 0,
+          max_tokens: 512,
+          stream: false,
+          ...(input.jsonResponseFormat
+            ? { response_format: { type: "json_object" } }
+            : {}),
+        },
+      });
+    } catch {
+      throw failed("NETWORK_ERROR");
+    }
+    if (!response.ok)
+      throw new Error(`${input.failure}_HTTP_${response.status}`);
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw failed("RESPONSE_INVALID");
+    }
+    const choice = (
+      payload as {
+        choices?: Array<{
+          finish_reason?: unknown;
+          message?: { content?: unknown };
+        }>;
+      } | null
+    )?.choices?.[0];
+    const content = choice?.message?.content;
+    if (
+      typeof content !== "string" ||
+      (choice?.finish_reason !== undefined &&
+        choice.finish_reason !== null &&
+        choice.finish_reason !== "stop")
+    )
+      throw new Error(`${input.failure}_RESPONSE_INVALID`);
+    return content;
+  } finally {
+    clearTimeout(timer);
+  }
+}

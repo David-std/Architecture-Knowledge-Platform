@@ -480,6 +480,9 @@
         },
         "sourceDiscovery": {
           "$ref": "#/$defs/SourceDiscovery"
+        },
+        "understood": {
+          "$ref": "#/$defs/UnderstoodQuery"
         }
       }
     },
@@ -678,6 +681,9 @@
             },
             "indexRevisions": {
               "$ref": "#/$defs/IndexRevisions"
+            },
+            "understood": {
+              "$ref": "#/$defs/UnderstoodQuery"
             }
           }
         },
@@ -963,6 +969,68 @@
       },
       "required": ["candidateOnly", "status", "references"],
       "additionalProperties": false
+    },
+    "UnderstoodQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["asked", "query", "corrections", "suggestion"],
+      "properties": {
+        "asked": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "corrections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "suggestion": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["query", "corrections"],
+              "properties": {
+                "query": {
+                  "type": "string"
+                },
+                "corrections": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["from", "to"],
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   }
 }

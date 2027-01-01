@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import { GitKnowledgeStore } from "@akp/git-store";
 import { Postgres, appendOutboxEvent } from "@akp/postgres";
 import { MAX_EMBEDDING_UNIT_CHARACTERS } from "@akp/retrieval";
-import { incrementalIndex, reconcileIncrementalIndex } from "../src/index.js";
+import {
+  incrementalIndex,
+  projectedManagedRevision,
+  rebuildSpaceProjections,
+  reconcileIncrementalIndex,
+} from "../src/index.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -636,5 +641,195 @@ describe("incremental index event port", () => {
         await rm(repositoryPath, { recursive: true, force: true });
       }
     },
+  );
+});
+
+/** A base of its own over a new managed repository. */
+async function withManagedBase(
+  run: (base: {
+    db: Postgres;
+    store: GitKnowledgeStore;
+    scope: { spaceId: string; vaultId: string };
+    publish: (path: string, content: string | null) => Promise<string>;
+    project: (path: string, revision: string) => Promise<unknown>;
+    documents: () => Promise<
+      Array<{ path: string; external_id: string; lifecycle: string }>
+    >;
+  }) => Promise<void>,
+): Promise<void> {
+  const db = new Postgres(databaseUrl!);
+  const repositoryPath = await mkdtemp(path.join(os.tmpdir(), "akp-base-"));
+  const store = new GitKnowledgeStore(repositoryPath);
+  const organizationId = randomUUID();
+  const scope = { spaceId: randomUUID(), vaultId: randomUUID() };
+  const author = ["Index integration", "index@localhost"] as const;
+  try {
+    await db.pool.query(
+      "insert into organizations(id,slug,name) values($1,$2,$2)",
+      [organizationId, `idx-${organizationId.slice(0, 8)}`],
+    );
+    await db.pool.query(
+      `insert into spaces(id,organization_id,slug,name,visibility,knowledge_repo_path)
+       values($1,$2,$3,$3,'PRIVATE',$4)`,
+      [
+        scope.spaceId,
+        organizationId,
+        `idx-${scope.spaceId.slice(0, 8)}`,
+        repositoryPath,
+      ],
+    );
+    await db.pool.query(
+      `insert into vaults(id,space_id,canonical_path,name,read_only,
+                          current_revision,vault_key,local_path)
+       values($1,$2,$3,$4,true,'r0',$4,$3)`,
+      [
+        scope.vaultId,
+        scope.spaceId,
+        repositoryPath,
+        `idx-${scope.vaultId.slice(0, 8)}`,
+      ],
+    );
+    await store.ensureRepository(...author);
+    await run({
+      db,
+      store,
+      scope,
+      publish: async (file, content) => {
+        const base = await store.revision();
+        const branch = await store.createDraftBranch(randomUUID(), base);
+        if (content === null) await store.removeDraftFile(file);
+        else await store.writeDraftFile(file, content);
+        const head = await store.commitAll(`test: ${file}`, ...author);
+        return store.mergeDraft(branch, base, head, ...author);
+      },
+      project: (file, revision) =>
+        incrementalIndex(db, store, {
+          ...scope,
+          revision,
+          changes: [{ path: file }],
+        }),
+      documents: async () =>
+        (
+          await db.pool.query<{
+            path: string;
+            external_id: string;
+            lifecycle: string;
+          }>(
+            `select path,external_id,lifecycle from knowledge_documents
+              where vault_id=$1 order by external_id`,
+            [scope.vaultId],
+          )
+        ).rows,
+    });
+  } finally {
+    await db.pool.end();
+    await rm(repositoryPath, { recursive: true, force: true });
+  }
+}
+
+const rule = (id: string, text: string) =>
+  `---\nid: ${id}\ntitle: ${id}\ntype: rule\n---\n\n# ${id}\n\n${text}\n`;
+
+describe("publications and what is already in the base", () => {
+  it.skipIf(!databaseUrl)(
+    "projects a publication that a rebuild overtook",
+    () =>
+      withManagedBase(async ({ db, scope, publish, project, documents }) => {
+        const first = await publish("first.md", rule("RB-1", "Projected."));
+        await project("first.md", first);
+        const second = await publish("second.md", rule("RB-2", "Waiting."));
+
+        // Someone rebuilds the index before the worker reaches the second.
+        const { corpusRevision } = await rebuildSpaceProjections(
+          db,
+          scope.spaceId,
+          scope.vaultId,
+          await projectedManagedRevision(db, scope),
+        );
+        expect(corpusRevision).toContain(first);
+        await project("second.md", second);
+
+        expect(await documents()).toMatchObject([
+          { path: "managed/first.md", lifecycle: "ACTIVE" },
+          { path: "managed/second.md", lifecycle: "ACTIVE" },
+        ]);
+      }),
+  );
+
+  it.skipIf(!databaseUrl)(
+    "brings back what an import had marked as removed",
+    () =>
+      withManagedBase(async (base) => {
+        const { db, store, scope, publish, project, documents } = base;
+        await project("a.md", await publish("a.md", rule("A", "Approved.")));
+        // What importing the folder again did until version 0.5.0.
+        await db.pool.query(
+          "update knowledge_documents set lifecycle='DELETED_TOMBSTONE' where vault_id=$1",
+          [scope.vaultId],
+        );
+        await db.pool.query(
+          `update vault_index_revisions
+              set corpus_revision='folder',lexical_revision='folder' where vault_id=$1`,
+          [scope.vaultId],
+        );
+        // An import leaves no revision of Git in the index, so the worker
+        // goes over everything published at the next approval.
+        const revision = await publish("b.md", rule("B", "Later."));
+        const changes = await store.changedPathsBetween(null, revision);
+        await incrementalIndex(db, store, { ...scope, revision, changes });
+        expect(await documents()).toMatchObject([
+          { external_id: "A", lifecycle: "ACTIVE" },
+          { external_id: "B", lifecycle: "ACTIVE" },
+        ]);
+      }),
+  );
+
+  it.skipIf(!databaseUrl)(
+    "publishes a new document where a removed one was",
+    () =>
+      withManagedBase(async ({ publish, project, documents }) => {
+        await project("note.md", await publish("note.md", rule("OLD", "Old.")));
+        await project("note.md", await publish("note.md", null));
+        await project("note.md", await publish("note.md", rule("NEW", "New.")));
+
+        const rows = await documents();
+        expect(rows).toMatchObject([
+          { external_id: "NEW", path: "managed/note.md", lifecycle: "ACTIVE" },
+          { external_id: "OLD", lifecycle: "DELETED_TOMBSTONE" },
+        ]);
+        // The one that was removed comes back where it is published again.
+        await project("back.md", await publish("back.md", rule("OLD", "Back")));
+        expect(await documents()).toMatchObject([
+          { external_id: "NEW", path: "managed/note.md", lifecycle: "ACTIVE" },
+          { external_id: "OLD", path: "managed/back.md", lifecycle: "ACTIVE" },
+        ]);
+      }),
+  );
+
+  it.skipIf(!databaseUrl)(
+    "lets an approved edition take the place of the imported one",
+    () =>
+      withManagedBase(async ({ db, scope, publish, project, documents }) => {
+        await db.pool.query(
+          `insert into knowledge_documents(
+             space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,
+             current_revision,body_cache,frontmatter)
+           values($1,$2,'notes/imported.md','IMP-1','Imported','rule','ACTIVE',
+                  'MACHINE_SUPPORTED','r0','Imported text.','{}')`,
+          [scope.spaceId, scope.vaultId],
+        );
+        const revision = await publish(
+          "notes/imported.md",
+          rule("IMP-1", "Approved text."),
+        );
+        await project("notes/imported.md", revision);
+        expect(await documents()).toEqual([
+          {
+            external_id: "IMP-1",
+            path: "managed/notes/imported.md",
+            lifecycle: "ACTIVE",
+          },
+        ]);
+      }),
   );
 });

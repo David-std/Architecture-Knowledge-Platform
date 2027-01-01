@@ -46,6 +46,33 @@ describe("BRIEF search view", () => {
     });
   });
 
+  it("gives the first results with what goes around them, and says nothing twice", () => {
+    const beside = (unitId: string, text: string) => ({ unitId, text });
+    const { hits } = briefSearchResponse({
+      retrievalOutcome: "SUPPORTED",
+      degraded: false,
+      warnings: [],
+      hits: [
+        hit({
+          around: {
+            before: beside("u0", "<!-- akp-locator: page=2 -->\nPeers are."),
+            after: beside("u2", "Beyond that, a relay."),
+          },
+        }),
+        hit({
+          unitId: "u2",
+          excerpt: "Beyond that, a relay.",
+          around: { before: beside("u1", "At most 8 peers.") },
+        }),
+      ],
+      exploratoryHits: [],
+    });
+    expect(hits[0]!.before).toBe("Peers are.");
+    // The one after is a result by itself, and so is the one before that.
+    expect(hits[0]!.after).toBeUndefined();
+    expect(hits[1]!.before).toBeUndefined();
+  });
+
   it("keeps a flagged screening reason, hit warnings and the no-answer report", () => {
     const brief = briefSearchResponse({
       retrievalOutcome: "EXPLORATORY_ONLY",
@@ -124,6 +151,40 @@ describe("BRIEF search view", () => {
     );
     expect(result.hits.map((entry) => entry.rank)).toEqual([2]);
     expect(result.exploratoryHits.map((entry) => entry.rank)).toEqual([1, 3]);
+  });
+
+  it("gives the first twelve passages whole, five with what goes around, and cuts the rest", () => {
+    const filler = "It is a long story that says little of what is asked. ";
+    const passage = (rank: number) =>
+      `Retries of case ${rank} are discussed. ${filler.repeat(12)}In the end the answer is ${rank}.`;
+    const result = briefSearchResponse(
+      {
+        retrievalOutcome: "SUPPORTED",
+        degraded: false,
+        warnings: [],
+        hits: [14, 6, 2].map((rank) =>
+          hit({
+            unitId: `u${rank}`,
+            excerpt: passage(rank),
+            rank,
+            around: { before: { unitId: `b${rank}`, text: "Before it." } },
+          }),
+        ),
+        exploratoryHits: [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13].map((rank) =>
+          hit({ unitId: `u${rank}`, excerpt: passage(rank), rank }),
+        ),
+      },
+      ["how many retries"],
+    );
+    const whole = [...result.hits, ...result.exploratoryHits]
+      .filter(({ excerpt }) => excerpt.includes("In the end the answer"))
+      .map(({ rank }) => rank);
+    expect(whole.toSorted((one, two) => one! - two!)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+    ]);
+    expect(
+      result.hits.filter(({ before }) => before).map(({ rank }) => rank),
+    ).toEqual([2]);
   });
 
   it("shows a passage once when a document, section and paragraph repeat it", () => {

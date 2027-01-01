@@ -1,3 +1,4 @@
+import { isFromInside } from "./forwarded-credentials.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
@@ -556,7 +557,10 @@ export function unrestrictedSpaceIdsForPermission(
   );
 }
 
-function hasPrincipalAction(actor: Actor | null, action: string): boolean {
+export function hasPrincipalAction(
+  actor: Actor | null,
+  action: string,
+): boolean {
   return Boolean(
     actor &&
     (actor.principalAllowedActions.includes("*") ||
@@ -599,6 +603,15 @@ function screenableBody(body: unknown): unknown {
   if (!Buffer.isBuffer(body)) return body;
   const head = body.subarray(0, 1024 * 1024);
   return head.includes(0) ? null : head.toString("utf8");
+}
+
+/**
+ * The path of a request for the rules on routes: the one of the route that
+ * answers it. The router also accepts a path written another way, with
+ * letters encoded or a whole address, and the text would get past a rule.
+ */
+export function routePath(request: FastifyRequest): string {
+  return request.routeOptions?.url ?? request.url.split("?")[0] ?? "";
 }
 
 export function agentProcessRouteAction(
@@ -664,9 +677,32 @@ export function agentProcessRouteAction(
   if (/^\/v1\/questions(?:\/[^/]+)?$/.test(requestPath)) {
     return "knowledge:read";
   }
+  // The history of its project: an agent reads it, writes in it and takes a
+  // decision of it to review. Sharing a conversation and forgetting anything
+  // stay with people.
+  if (
+    /^\/v1\/history(?:-conversations|-export|-news)?(?:\/|$)/.test(requestPath)
+  ) {
+    if (method === "GET") return "knowledge:read";
+    if (requestPath === "/v1/history-news/seen")
+      return method === "POST" ? "knowledge:read" : null;
+    if (/^\/v1\/history\/[^/]+\/proposals$/.test(requestPath))
+      return method === "POST" ? "knowledge:propose" : null;
+    if (method === "POST") return "workspace:event:append";
+    return method === "PATCH" && /^\/v1\/history\/[^/]+$/.test(requestPath)
+      ? "workspace:event:append"
+      : null;
+  }
   // The map of a repository: made and sent from the agent's own machine.
   if (requestPath === "/v1/projects/maps" && method === "POST") {
     return "source:add";
+  }
+  if (
+    // Which commit the repository is at is said by whoever reads its map.
+    /^\/v1\/projects\/[^/]+\/map\/state$/.test(requestPath) &&
+    method === "POST"
+  ) {
+    return "knowledge:read";
   }
   if (
     /^\/v1\/projects\/(?:maps|[^/]+\/map(?:\/[a-z]+)?)$/.test(requestPath) &&
@@ -762,7 +798,12 @@ export function agentProcessRouteAction(
     return "knowledge:propose";
   }
   if (
-    ["/v1/search", "/v1/context", "/v1/answer"].includes(requestPath) &&
+    [
+      "/v1/search",
+      "/v1/search/suggestions",
+      "/v1/context",
+      "/v1/answer",
+    ].includes(requestPath) &&
     method === "POST"
   ) {
     return "knowledge:read";
@@ -813,11 +854,19 @@ export function agentProcessRouteAction(
   if (requestPath === "/v1/proposals" && method === "POST") {
     return "knowledge:propose";
   }
+  // What it proposed itself, to correct it; the routes look at whose it is.
+  if (
+    (/^\/v1\/reviews\/[^/]+(?:\/files)?$/.test(requestPath) &&
+      method === "GET") ||
+    (/^\/v1\/reviews\/[^/]+\/(?:revise|submit)$/.test(requestPath) &&
+      method === "POST")
+  ) {
+    return "knowledge:propose";
+  }
   // Issued only on request; the team policy (REVIEW_DECISION) still decides
   // whether the agent may decide, and the review must be in its vault.
   if (
     (requestPath === "/v1/reviews" && method === "GET") ||
-    (/^\/v1\/reviews\/[^/]+$/.test(requestPath) && method === "GET") ||
     (/^\/v1\/reviews\/[^/]+\/decision$/.test(requestPath) && method === "POST")
   ) {
     return "knowledge:review";
@@ -865,6 +914,9 @@ const PUBLIC_SIGN_IN_ROUTES = new Set([
   // Whoever makes an account on their own, where the operator allows it.
   "POST /v1/auth/sign-up",
   // The holder of an invitation has no account yet.
+  // Nor has a way in whoever forgot their password.
+  "POST /v1/auth/password-link/preview",
+  "POST /v1/auth/password-link",
   "POST /v1/invitations/preview",
   "POST /v1/invitations/accept",
   // A program that signs in shows a code and has no credential yet; with a
@@ -911,11 +963,11 @@ export function registerAuthentication(
   db: Postgres,
 ): void {
   app.addHook("preHandler", async (request, reply) => {
-    if (!request.url.startsWith("/v1/")) return;
+    const requestPath = routePath(request);
+    if (!requestPath.startsWith("/v1/")) return;
     // Interactive sign-in routes run before a person has a credential; they
     // authenticate the person themselves and ignore any bearer token.
-    if (isPublicSignInRoute(request.method, request.url.split("?")[0] ?? ""))
-      return;
+    if (isPublicSignInRoute(request.method, requestPath)) return;
     const authorization = request.headers.authorization;
     const bearer = authorization?.startsWith("Bearer ")
       ? authorization.slice(7).trim()
@@ -982,7 +1034,10 @@ export function registerAuthentication(
     ) as Actor["authenticationKind"];
     if (
       authenticationKind === "WEB_SESSION" &&
-      !["GET", "HEAD", "OPTIONS"].includes(request.method)
+      !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+      // A search of the server for a page that only reads: whoever asked for
+      // the page is who is signed in, and a search changes nothing.
+      !(isFromInside(request) && routePath(request) === "/v1/search")
     ) {
       const csrfHeader = request.headers["x-csrf-token"];
       const csrf = Array.isArray(csrfHeader) ? csrfHeader[0] : csrfHeader;
@@ -1051,11 +1106,16 @@ export function registerAuthentication(
         ];
       },
     );
-    // API tokens and web sessions are credentials with persisted scopes. A
-    // session records the person's memberships at sign-in and is
-    // re-intersected with current memberships on every request, so a revoked
-    // or narrowed membership takes effect at once.
-    const memberships = scopeMemberships(databaseMemberships, row.token_scopes);
+    // An API token is a credential with persisted scopes, re-intersected with
+    // the memberships of now on every request. A web session is the person:
+    // what they may do is what it is now, so a role that somebody gave or took
+    // away holds at once and nobody has to sign in again.
+    const memberships = row.session_id
+      ? databaseMemberships.flatMap((membership) => {
+          const permissions = [...permissionsForMembership(membership)];
+          return permissions.length ? [{ ...membership, permissions }] : [];
+        })
+      : scopeMemberships(databaseMemberships, row.token_scopes);
     // Include every vault in the actor's effective spaces, not only explicit
     // grants. TEAM/CENTRAL access can be inherited from a space membership,
     // and a disabled vault or TEAM -> PRIVATE transition must invalidate a
@@ -1119,19 +1179,29 @@ export function registerAuthentication(
         await reply.code(401).send({ code: "PRINCIPAL_SCOPE_INVALID" });
         return;
       }
-      const requestPath = request.url.split("?")[0] ?? request.url;
       const requiredAction = agentProcessRouteAction(
         request.method,
         requestPath,
       );
-      if (!requiredAction || !hasPrincipalAction(actor, requiredAction)) {
+      const allowed =
+        requiredAction &&
+        (hasPrincipalAction(actor, requiredAction) ||
+          // Whoever reviews reads each proposal too.
+          (request.method === "GET" &&
+            /^\/v1\/reviews\/[^/]+$/.test(requestPath) &&
+            hasPrincipalAction(actor, "knowledge:review")));
+      if (!allowed) {
         await reply.code(403).send({
           code: "PRINCIPAL_ROUTE_DENIED",
           ...(requiredAction ? { action: requiredAction } : {}),
         });
         return;
       }
-      if (isWriteAction(requiredAction)) {
+      // A whole conversation is kept without those lines instead of refused.
+      if (
+        isWriteAction(requiredAction) &&
+        !requestPath.startsWith("/v1/history-conversations")
+      ) {
         const findings = findCredentials(screenableBody(request.body));
         if (findings.length) {
           await reply.code(422).send({
@@ -1159,10 +1229,7 @@ export function registerAuthentication(
     // applies. A person runs these in a Web session, an agent with its own
     // principal (limited above by its route allowlist). Owner decision
     // 2026-12-20: a team may allow person tokens (PERSON_TOKEN_GOVERNANCE).
-    const governanceAction = governanceRouteAction(
-      request.method,
-      request.url.split("?")[0] ?? request.url,
-    );
+    const governanceAction = governanceRouteAction(request.method, requestPath);
     if (
       governanceAction &&
       !mayRunGovernanceActions({

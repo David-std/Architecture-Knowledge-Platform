@@ -9,7 +9,7 @@ import { Help } from "../components/help";
 import { AssistantChooser } from "./chooser";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import { Drawer } from "../components/drawer";
-import { Empty, PageHeader, Section } from "../components/ui";
+import { Empty, Notice, PageHeader, Section } from "../components/ui";
 import { akpOptional } from "../../lib/api";
 import { dateTimeLabel } from "../../lib/labels";
 import { sentenceList } from "../../lib/work-labels";
@@ -42,16 +42,40 @@ function sessionLink(agent: OwnedAgent) {
   );
 }
 
-export default async function MyAgentsPage() {
+export default async function MyAgentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ result?: string }>;
+}) {
+  const { result } = await searchParams;
   const [asked, owned, connected, vaults] = await Promise.all([
     headers(),
     akpOptional<OwnedAgentsResponse>("/v1/agent-processes"),
-    akpOptional<{ connections: Connection[] }>("/v1/connections"),
+    akpOptional<{ connections: Connection[]; actions: string[] }>(
+      "/v1/connections",
+    ),
     akpOptional<{ vaults: Array<{ id: string; name: string }> }>("/v1/vaults"),
   ]);
   const connections = (
     <Connections
+      saved={result ?? ""}
+      notice={
+        result === "SAVED" ? (
+          <Notice tone="ok" role="status">
+            <p>{t("Permisos guardados. Valen desde ahora.")}</p>
+          </Notice>
+        ) : result === "NOTHING_CHOSEN" ? (
+          <Notice tone="attention" role="alert">
+            <p>
+              {t(
+                "No se cambió nada: deja al menos un permiso. Para que no pueda hacer nada, desconéctala.",
+              )}
+            </p>
+          </Notice>
+        ) : null
+      }
       connections={connected?.connections ?? []}
+      actions={connected?.actions ?? []}
       baseName={(id) =>
         vaults?.vaults.find((vault) => vault.id === id)?.name ??
         t("una base que ya no ves")
@@ -75,7 +99,7 @@ export default async function MyAgentsPage() {
               : ` ${
                   reach === "COMPUTER"
                     ? t(
-                        "La dirección de ahora solo funciona en este ordenador.",
+                        "La dirección de ahora solo funciona en esta computadora.",
                       )
                     : t("La dirección de ahora solo funciona en tu red.")
                 }`}

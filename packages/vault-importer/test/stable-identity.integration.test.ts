@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -50,7 +50,11 @@ integration("vault importer stable document identity", () => {
   afterAll(async () => {
     try {
       if (db) {
-        if (vaultId) {
+        const vaults = await db.pool.query<{ id: string }>(
+          "select id from vaults where space_id=$1",
+          [spaceId],
+        );
+        for (const { id: vaultId } of vaults.rows) {
           await db.pool.query(
             `delete from knowledge_relations
               where from_document_id in (
@@ -450,5 +454,129 @@ integration("vault importer stable document identity", () => {
     expect(sourceBefore?.lifecycle).toBe("ACTIVE");
     expect(occupiedBefore?.path).toBe("identity-occupied.md");
     expect(occupiedBefore?.lifecycle).toBe("ACTIVE");
+  });
+
+  it("keeps what was approved in AKP when the folder is imported again", async () => {
+    if (!db || !fixtureRoot) {
+      throw new Error("integration fixture was not initialized");
+    }
+    const folder = path.join(fixtureRoot, "approved");
+    await mkdir(folder);
+    const note = (id: string, text: string) =>
+      `---\nid: ${id}\ntype: rule\nlayer: rule\nstatus: active\n---\n# ${id}\n\n${text}\n`;
+    await writeFile(path.join(folder, "edited.md"), note("AP-1", "Imported."));
+    await writeFile(
+      path.join(folder, "links.md"),
+      note("AP-2", "See [[edited]]."),
+    );
+    const importAgain = () =>
+      importVaultReadOnly(db!, folder, {
+        spaceId,
+        vaultKey: `${vaultKey}-approved`,
+      });
+    const { vaultId: approvedVault } = await importAgain();
+    // Two publications: a new edition of an imported document and a new one.
+    await db.pool.query(
+      `update knowledge_documents
+          set path='managed/edited.md',trust_tier='HUMAN_REVIEWED',
+              body_cache='Approved edition.'
+        where vault_id=$1 and external_id='AP-1'`,
+      [approvedVault],
+    );
+    await db.pool.query(
+      `insert into knowledge_documents(
+         space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,
+         current_revision,body_cache,frontmatter)
+       values($1,$2,'managed/new.md','AP-3','New','rule','ACTIVE',
+              'HUMAN_REVIEWED','r1','Approved here.','{}')`,
+      [spaceId, approvedVault],
+    );
+
+    const second = await importAgain();
+
+    const documents = await db.pool.query(
+      `select external_id,path,lifecycle,trust_tier,body_cache
+         from knowledge_documents where vault_id=$1 order by external_id`,
+      [approvedVault],
+    );
+    expect(documents.rows).toMatchObject([
+      {
+        external_id: "AP-1",
+        path: "managed/edited.md",
+        lifecycle: "ACTIVE",
+        trust_tier: "HUMAN_REVIEWED",
+        body_cache: "Approved edition.",
+      },
+      { external_id: "AP-2", path: "links.md", lifecycle: "ACTIVE" },
+      {
+        external_id: "AP-3",
+        path: "managed/new.md",
+        lifecycle: "ACTIVE",
+        body_cache: "Approved here.",
+      },
+    ]);
+    expect(second.issues).toContainEqual(
+      expect.objectContaining({
+        severity: "warning",
+        code: "APPROVED_EDITION_KEPT",
+        path: "edited.md",
+      }),
+    );
+    // What is approved stays searchable, and linked from what is imported.
+    const units = await db.pool.query(
+      `select distinct d.external_id from knowledge_units u
+         join knowledge_documents d on d.id=u.document_id
+         join vault_index_revisions i
+           on i.vault_id=u.vault_id and i.corpus_revision=u.corpus_revision
+        where u.vault_id=$1 and u.lifecycle='ACTIVE' order by 1`,
+      [approvedVault],
+    );
+    expect(units.rows.map((row) => row.external_id)).toEqual([
+      "AP-1",
+      "AP-2",
+      "AP-3",
+    ]);
+    const links = await db.pool.query(
+      `select f.external_id source,t.external_id target
+         from knowledge_relations r
+         join knowledge_documents f on f.id=r.from_document_id
+         join knowledge_documents t on t.id=r.to_document_id
+        where f.vault_id=$1`,
+      [approvedVault],
+    );
+    expect(links.rows).toEqual([{ source: "AP-2", target: "AP-1" }]);
+  });
+
+  it("imports a new note where a removed one was", async () => {
+    if (!db || !fixtureRoot) {
+      throw new Error("integration fixture was not initialized");
+    }
+    const folder = path.join(fixtureRoot, "replaced");
+    await mkdir(folder);
+    const file = path.join(folder, "note.md");
+    const note = (id: string) =>
+      `---\nid: ${id}\ntype: rule\nlayer: rule\nstatus: active\n---\n# ${id}\n\nText.\n`;
+    const importAgain = () =>
+      importVaultReadOnly(db!, folder, {
+        spaceId,
+        vaultKey: `${vaultKey}-replaced`,
+      });
+    await writeFile(path.join(folder, "other.md"), note("RP-0"));
+    await writeFile(file, note("RP-OLD"));
+    const { vaultId: replacedVault } = await importAgain();
+    await rm(file);
+    await importAgain();
+    await writeFile(file, note("RP-NEW"));
+    await importAgain();
+
+    const documents = await db.pool.query(
+      `select external_id,lifecycle from knowledge_documents
+        where vault_id=$1 and external_id<>'RP-0' order by external_id`,
+      [replacedVault],
+    );
+    expect(documents.rows).toEqual([
+      { external_id: "RP-NEW", lifecycle: "ACTIVE" },
+      { external_id: "RP-OLD", lifecycle: "DELETED_TOMBSTONE" },
+    ]);
   });
 });

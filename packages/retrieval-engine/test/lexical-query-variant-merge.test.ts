@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { LexicalSearchRow, mergeLexicalRows } from "../src/channel-rows.js";
+import { loadDictionaries } from "@akp/retrieval";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  LexicalSearchRow,
+  mergeLexicalRows,
+  mergeVectorRows,
+  type VectorSearchRow,
+} from "../src/channel-rows.js";
+import { voicesOf } from "../src/query-variants.js";
+import { withVoices } from "../src/search-words.js";
 
 const row = (
   id: string,
@@ -51,5 +59,50 @@ describe("merging lexical rows of a query and its variants", () => {
     ]);
     expect(merged.map((item) => item.id)).toEqual(["x", "shared"]);
     expect(merged[1]?.query_variant_ordinal).toBe(1);
+  });
+});
+
+describe("a question and its translation", () => {
+  // Seconds, where every suite starts at once.
+  beforeAll(() => loadDictionaries(), 60_000);
+
+  const ways = [
+    { query: "¿Cuándo se puede devolver una compra?" },
+    {
+      query: "When can a purchase be returned?",
+      variant: {
+        ordinal: 1,
+        kind: "MULTI_QUERY" as const,
+        query: "When can a purchase be returned?",
+        reason: "translation:en",
+      },
+    },
+  ];
+  const rows = [
+    row("orig-1", 9),
+    row("orig-2", 8),
+    ...["t-1", "t-2", "t-3"].map((id, index) => row(id, 5 - index, 1)),
+  ];
+
+  it("gives the first places to the one in the language of the documents", async () => {
+    const voices = voicesOf(await withVoices(ways, ["en"]));
+    expect(mergeLexicalRows(rows, voices).map(({ id }) => id)).toEqual([
+      "t-1",
+      "t-2",
+      "t-3",
+      "orig-1",
+      "orig-2",
+    ]);
+    const near = rows.map((each) => ({
+      ...each,
+      generation_id: "one",
+    })) as unknown as VectorSearchRow[];
+    expect(mergeVectorRows(near)[0]!.id).toBe("orig-1");
+    expect(mergeVectorRows(near, voices)[0]!.id).toBe("t-1");
+  });
+
+  it("shares the places out when the documents are in both, or it is unknown", async () => {
+    for (const languages of [["es", "en"], [], undefined])
+      expect(voicesOf(await withVoices(ways, languages)).size).toBe(0);
   });
 });

@@ -245,8 +245,14 @@ describe("isolated draft worktrees", () => {
     expect(await gitOutput(root, ["log", "-1", "--format=%s"])).toBe(
       "review: publish draft/second",
     );
+    // A folder with no name for Git, or another one, is undone as AKP.
+    await gitOutput(root, ["config", "user.name", ""]);
+    await gitOutput(root, ["config", "user.email", ""]);
     const reverted = await store.rollbackMain(second);
     expect(reverted).not.toBe(second);
+    expect(await gitOutput(root, ["log", "-1", "--format=%an"])).toBe(
+      author[0],
+    );
     await expect(readFile(path.join(root, "same.md"), "utf8")).resolves.toBe(
       "# Same",
     );

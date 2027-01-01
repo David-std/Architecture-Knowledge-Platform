@@ -477,6 +477,52 @@ describe("operator projections", () => {
     ).toBe(false);
   });
 
+  it("does not hand a private vault to who registers its key again", async () => {
+    // An administrator of the space, without access to this vault.
+    await db.pool.query(
+      "update memberships set role='ADMIN' where user_id=$1 and space_id=$2",
+      [viewerId, spaceId],
+    );
+    const { rows } = await db.pool.query<{ vault_key: string }>(
+      "select vault_key from vaults where id=$1",
+      [deniedVaultId],
+    );
+    const again = {
+      vaultKey: rows[0]!.vault_key,
+      name: "taken",
+      spaceId,
+      visibility: "PRIVATE" as const,
+      gitRepository: null,
+      defaultBranch: "main",
+      localPath: path.join(tmpdir(), "operator-taken"),
+      contentRoots: ["."],
+      sourceRoots: [],
+      schemaProfile: {},
+      evalPack: {},
+      retrievalConfig: {},
+      permissions: {},
+      enabled: true,
+    };
+    try {
+      await expect(
+        registerVault(db, again, { ownerUserId: viewerId }),
+      ).rejects.toThrow("VAULT_KEY_OWNED_BY_DIFFERENT_SPACE");
+      // Who administers it changes it with its key, as always.
+      await expect(
+        registerVault(
+          db,
+          { ...again, name: "denied operator vault" },
+          { ownerUserId: adminId },
+        ),
+      ).resolves.toMatchObject({ id: deniedVaultId });
+    } finally {
+      await db.pool.query(
+        "update memberships set role='VIEWER' where user_id=$1 and space_id=$2",
+        [viewerId, spaceId],
+      );
+    }
+  });
+
   it("makes an unauthorized private vault indistinguishable from missing", async () => {
     const [source, job, graph] = await Promise.all([
       app.inject({

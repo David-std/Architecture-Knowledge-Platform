@@ -11,6 +11,7 @@ import type {
   SearchHit,
   SearchRequest,
   SourceDiscovery,
+  UnderstoodQuery,
 } from "@akp/contracts";
 
 export type PacketCandidateKind =
@@ -110,6 +111,8 @@ export interface BuildContextPacketInput {
   candidates: PacketCandidate[];
   /** Discovery-only original SOURCE refs, not evidence-bearing sections. */
   sourceDiscovery?: SourceDiscovery;
+  /** What the question was corrected from, and what else could be asked. */
+  understood?: UnderstoodQuery;
   gaps?: string[];
   conflicts?: string[];
   /** Material unresolved conflicts whose accessible sides should travel together. */
@@ -1073,6 +1076,7 @@ export function buildContextPacket(
         ...(input.sourceDiscovery
           ? { sourceDiscovery: input.sourceDiscovery }
           : {}),
+        ...(input.understood ? { understood: input.understood } : {}),
         citations: candidateCitations,
         gaps: packetGaps,
         conflicts: packetConflicts,
@@ -1143,6 +1147,7 @@ export function buildContextPacket(
       ...(input.sourceDiscovery
         ? { sourceDiscovery: input.sourceDiscovery }
         : {}),
+      ...(input.understood ? { understood: input.understood } : {}),
       citations: candidateCitations,
       gaps: packetGaps,
       conflicts: packetConflicts,
@@ -1164,6 +1169,7 @@ export function buildContextPacket(
           ...(input.sourceDiscovery
             ? { sourceDiscovery: input.sourceDiscovery }
             : {}),
+          ...(input.understood ? { understood: input.understood } : {}),
           citations: candidateCitations,
           gaps: packetGaps,
           conflicts: packetConflicts,
@@ -1510,6 +1516,7 @@ export function projectContextPacket(
         requestedContextLevel: packet.requestedContextLevel,
         scope: packet.scope,
         indexRevisions,
+        ...(packet.understood ? { understood: packet.understood } : {}),
       },
       content,
       // Only citations with source material in this compact payload may be

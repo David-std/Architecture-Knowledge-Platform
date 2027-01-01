@@ -145,6 +145,30 @@ describe("supersession derived from canonical relations", () => {
         expect((await lifecycle("TRAVEL-V0"))?.lifecycle).toBe("SUPERSEDED");
         expect((await lifecycle("TRAVEL-V1"))?.lifecycle).toBe("ACTIVE");
         expect((await lifecycle("TRAVEL-V2"))?.lifecycle).toBe("ACTIVE");
+
+        // Approving that one no longer holds takes it out, and approving that
+        // it does again brings it back.
+        for (const [status, state] of [
+          ["ARCHIVED", "ARCHIVED"],
+          ["ACTIVE", "ACTIVE"],
+        ] as const) {
+          await publish(
+            {
+              "managed/travel-v1.md": doc(
+                "TRAVEL-V1",
+                "Travel policy v1",
+                "Hotel limit 120 EUR.",
+                `status: ${status}\n`,
+              ),
+            },
+            [{ path: "travel-v1.md", operation: "UPDATE" }],
+          );
+          expect(await lifecycle("TRAVEL-V1")).toEqual({
+            lifecycle: state,
+            // One that is out has no passages for a search to find.
+            unit_lifecycles: state === "ACTIVE" ? ["ACTIVE"] : [],
+          });
+        }
       } finally {
         await db.pool.end();
         await rm(repositoryPath, { recursive: true, force: true });

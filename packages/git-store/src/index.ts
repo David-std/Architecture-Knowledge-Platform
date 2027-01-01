@@ -286,6 +286,16 @@ export interface MaintenanceResult {
   health: ManagedRepositoryHealth;
 }
 
+/** Undoing a publication would undo part of a later one. Nothing changed. */
+export class RollbackConflictError extends Error {
+  readonly code = "ROLLBACK_CONFLICT";
+
+  constructor(commit: string, cause: unknown) {
+    super(`ROLLBACK_CONFLICT: ${commit}`, { cause });
+    this.name = "RollbackConflictError";
+  }
+}
+
 export class GitKnowledgeFileNotFoundError extends Error {
   constructor(revision: string, relativePath: string) {
     super(
@@ -295,9 +305,13 @@ export class GitKnowledgeFileNotFoundError extends Error {
   }
 }
 
+function gitFailureText(error: unknown): string {
+  const failure = error as Error & { stderr?: string; stdout?: string };
+  return [failure?.message, failure?.stderr, failure?.stdout].join("\n");
+}
+
 function isMissingGitPathError(error: unknown): boolean {
-  const failure = error as Error & { stderr?: string };
-  const detail = `${failure?.message ?? ""}\n${failure?.stderr ?? ""}`;
+  const detail = gitFailureText(error);
   return /path .* does not exist|exists on disk, but not in|path .* not in .* tree/i.test(
     detail,
   );
@@ -374,6 +388,10 @@ export class GitKnowledgeStore {
     delete environment.GIT_ALTERNATE_OBJECT_DIRECTORIES;
     // A Git child must never wait for a credential prompt.
     environment.GIT_TERMINAL_PROMPT = "0";
+    // Its messages are read below (a missing path, not a repository), so they
+    // must not depend on the language of the machine.
+    environment.LC_ALL = "C";
+    environment.LANGUAGE = "";
     return environment;
   }
 
@@ -766,7 +784,7 @@ export class GitKnowledgeStore {
       // An existing repository is never reinitialized after a checkout or
       // revision failure. In particular, this preserves linked worktrees,
       // whose main branch may be checked out elsewhere.
-      await this.git(["checkout", "main"]);
+      await this.checkoutMain();
       return await this.revision();
     }
 
@@ -779,7 +797,7 @@ export class GitKnowledgeStore {
     if (after.kind === "repository") {
       this.repositoryPath = after.root;
       await this.configureHousekeeping();
-      await this.git(["checkout", "main"]);
+      await this.checkoutMain();
       return await this.revision();
     }
 
@@ -804,6 +822,38 @@ export class GitKnowledgeStore {
       "chore: initialize managed knowledge repository",
     ]);
     return this.revision();
+  }
+
+  /**
+   * Put main in the work tree. A repository already on it is left alone:
+   * checking it out again takes the index lock, and drafts are started while
+   * others are published.
+   */
+  private async checkoutMain(): Promise<void> {
+    const branch = await this.git([
+      "rev-parse",
+      "--symbolic-full-name",
+      "HEAD",
+    ]).catch(() => "");
+    if (branch !== "refs/heads/main") await this.git(["checkout", "main"]);
+  }
+
+  /**
+   * Run a change of main that Git makes in several commands. What an earlier
+   * one left half done, when its process stopped, is dropped first, or it
+   * would be committed with this one; what this one leaves when it fails is
+   * dropped too, or no later publication could check out main.
+   */
+  private async changeMain<T>(change: () => Promise<T>): Promise<T> {
+    const discard = () => this.git(["reset", "--quiet", "--merge", "HEAD"]);
+    await discard();
+    try {
+      await this.checkoutMain();
+      return await change();
+    } catch (error) {
+      await discard().catch(() => undefined);
+      throw error;
+    }
   }
 
   /**
@@ -972,6 +1022,36 @@ export class GitKnowledgeStore {
   }
 
   /**
+   * Files with a line that gives them this `id`. It is a first look: whoever
+   * asks reads them to know whether the line is in their frontmatter.
+   */
+  async filesDeclaringId(revision: string, id: string): Promise<string[]> {
+    const literal = id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    let output: string;
+    try {
+      output = await this.gitRaw([
+        "grep",
+        "-l",
+        "-z",
+        "-E",
+        "-e",
+        `^id:[[:space:]]*["']?${literal}["']?[[:space:]]*(#.*)?$`,
+        revision,
+        ...(this.root ? ["--", `${this.root}/`] : this.rootPathspec()),
+      ]);
+    } catch (error) {
+      // It ends with 1 when there is none.
+      if ((error as { code?: unknown }).code === 1) return [];
+      throw error;
+    }
+    return output
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => entry.slice(revision.length + 1))
+      .map((file) => (this.root ? file.slice(this.root.length + 1) : file));
+  }
+
+  /**
    * Files that differ between two commits, as create/update/delete. With a
    * null base, everything published after the repository's initial commit.
    */
@@ -1091,48 +1171,49 @@ export class GitKnowledgeStore {
       );
     }
 
-    await this.git(["checkout", "main"]);
-    const current = await this.revision();
-    if (current !== expectedBase) {
-      // Main moved since the draft was cut, usually because another review
-      // was published. Publishing is still safe when neither side touched a
-      // path the other changed: the squash merge then applies exactly the
-      // reviewed files. Any shared path is a real conflict to resolve in review.
-      const reviewedHead = expectedHead ?? branchHead;
-      const overlap = await this.pathsChangedOnBothSides(
-        expectedBase,
-        current,
-        reviewedHead,
-      );
-      if (overlap.length > 0) {
-        throw new Error(
-          `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+    return this.changeMain(async () => {
+      const current = await this.revision();
+      if (current !== expectedBase) {
+        // Main moved since the draft was cut, usually because another review
+        // was published. Publishing is still safe when neither side touched a
+        // path the other changed: the squash merge then applies exactly the
+        // reviewed files. Any shared path is a real conflict to resolve in review.
+        const reviewedHead = expectedHead ?? branchHead;
+        const overlap = await this.pathsChangedOnBothSides(
+          expectedBase,
+          current,
+          reviewedHead,
         );
+        if (overlap.length > 0) {
+          throw new Error(
+            `OPTIMISTIC_BASE_CONFLICT: expected ${expectedBase}, current ${current}`,
+          );
+        }
       }
-    }
-    await this.git([
-      "-c",
-      `user.name=${authorName}`,
-      "-c",
-      `user.email=${authorEmail}`,
-      "merge",
-      "--squash",
-      expectedHead ?? branchHead,
-    ]);
-    await this.git([
-      "-c",
-      `user.name=${authorName}`,
-      "-c",
-      `user.email=${authorEmail}`,
-      "commit",
-      // A reviewed text can end up equal to what is published (a source read
-      // again, say). It was approved all the same, and its own commit is what
-      // recovery and rollback attribute the approval to.
-      "--allow-empty",
-      "-m",
-      `review: publish ${branchName}`,
-    ]);
-    return this.revision();
+      await this.git([
+        "-c",
+        `user.name=${authorName}`,
+        "-c",
+        `user.email=${authorEmail}`,
+        "merge",
+        "--squash",
+        expectedHead ?? branchHead,
+      ]);
+      await this.git([
+        "-c",
+        `user.name=${authorName}`,
+        "-c",
+        `user.email=${authorEmail}`,
+        "commit",
+        // A reviewed text can end up equal to what is published (a source read
+        // again, say). It was approved all the same, and its own commit is what
+        // recovery and rollback attribute the approval to.
+        "--allow-empty",
+        "-m",
+        `review: publish ${branchName}`,
+      ]);
+      return this.revision();
+    });
   }
 
   /** Paths changed both on main and on the draft since their common base. */
@@ -1374,18 +1455,51 @@ export class GitKnowledgeStore {
     return repaired;
   }
 
-  async rollbackMain(commit: string): Promise<string> {
-    await this.git(["checkout", "main"]);
-    const [tree, before] = await Promise.all(
-      [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
-        this.git(["rev-parse", "--verify", revision]),
-      ),
-    );
-    // Git refuses to revert a commit that changed nothing.
-    if (tree === before)
-      await this.git(["commit", "--allow-empty", "-m", `Revert ${commit}`]);
-    else await this.git(["revert", "--no-edit", commit]);
-    return this.revision();
+  async rollbackMain(
+    commit: string,
+    author: { name: string; email: string } = {
+      name:
+        process.env.AKP_GIT_AUTHOR_NAME ?? "Architecture Knowledge Platform",
+      email: process.env.AKP_GIT_AUTHOR_EMAIL ?? "akp@localhost",
+    },
+  ): Promise<string> {
+    // The folder may be one that AKP did not create, on a computer where
+    // nobody told Git their name.
+    const as = [
+      "-c",
+      `user.name=${author.name}`,
+      "-c",
+      `user.email=${author.email}`,
+    ];
+    return this.changeMain(async () => {
+      const [tree, before] = await Promise.all(
+        [`${commit}^{tree}`, `${commit}~1^{tree}`].map((revision) =>
+          this.git(["rev-parse", "--verify", revision]),
+        ),
+      );
+      // Git refuses to revert a commit that changed nothing.
+      if (tree === before)
+        await this.git([
+          ...as,
+          "commit",
+          "--allow-empty",
+          "-m",
+          `Revert ${commit}`,
+        ]);
+      else {
+        try {
+          await this.git([...as, "revert", "--no-edit", commit]);
+        } catch (error) {
+          const unmerged = await this.git(["ls-files", "--unmerged"]);
+          // Without a file in conflict it is still that nothing is left to
+          // undo: a later publication already did.
+          if (unmerged || /nothing to commit/iu.test(gitFailureText(error)))
+            throw new RollbackConflictError(commit, error);
+          throw error;
+        }
+      }
+      return this.revision();
+    });
   }
 
   /** Remove the linked worktree an earlier version kept for a draft. */

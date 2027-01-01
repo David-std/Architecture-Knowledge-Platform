@@ -52,24 +52,77 @@ const form = (
   settings: RetrievalSettings,
   hostedAllowed = false,
   entityGraph: EntityGraphState | null = null,
+  {
+    translates = true,
+    words = false,
+    ...more
+  }: Partial<Parameters<typeof RagSettingsForm>[0]> & { words?: boolean } = {},
 ) =>
   renderToStaticMarkup(
     h(RagSettingsForm, {
+      opensAt: "ajustes-partida",
       vaultId: "11111111-1111-1111-1111-111111111111",
       settings,
       capabilities,
-      indexedEmbedding: {
-        provider: "local",
-        model: "multilingual-e5-small",
-        dimensions: 384,
-      },
+      indexedEmbedding: words
+        ? null
+        : {
+            provider: "local",
+            model: "multilingual-e5-small",
+            dimensions: 384,
+          },
       entityGraph,
       hostedAllowed,
       installed: [],
+      services,
+      translates,
+      ...more,
     }),
   );
 
+const VOYAGE = "https://api.voyageai.com/v1";
+const services = {
+  embedding: [
+    { name: "Voyage", baseUrl: VOYAGE, models: ["voyage-4-large"] },
+    { name: "Mistral", baseUrl: "https://m.test/v1", models: ["m-embed"] },
+  ],
+  rerank: [
+    { name: "Cohere", baseUrl: "https://c.test/v2", models: ["rerank-5"] },
+    { name: "Voyage", baseUrl: VOYAGE, models: ["rerank-3"] },
+  ],
+};
+
 describe("RagSettingsForm", () => {
+  it("says which settings change nothing for now", () => {
+    const missing = form({}, false, null, { translates: false, words: true });
+    expect(missing).toContain("Ahora solo lo hace quien pregunta desde");
+    expect(missing).toContain("no hay peso del significado que repartir");
+    const everything = form({});
+    expect(everything).not.toContain("Ahora solo lo hace quien pregunta");
+    expect(everything).not.toContain("no hay peso del significado");
+  });
+
+  it("offers BGE-M3 where it is installed and not in use", () => {
+    const offered = "ya tiene BGE-M3";
+    const local = (model: string) => ({
+      installed: [{ model, modelDigest: "a".repeat(64) }],
+    });
+    expect(form({}, false, null, local("bge-m3:latest"))).toContain(offered);
+    expect(form({}, false, null, local("BAAI/bge-m3"))).toContain(offered);
+    expect(form({}, false, null, local("bge-m3000"))).not.toContain(offered);
+    expect(form({})).not.toContain(offered);
+    expect(
+      form({}, false, null, {
+        ...local("bge-m3:latest"),
+        indexedEmbedding: {
+          provider: "ollama",
+          model: "bge-m3:latest",
+          dimensions: 1024,
+        },
+      }),
+    ).not.toContain(offered);
+  });
+
   it("labels every control and ties it to its help", () => {
     const html = form({
       embedding: {
@@ -137,6 +190,55 @@ describe("RagSettingsForm", () => {
     expect(built(true)).toContain("12 entidades, 7 relaciones y 30 menciones");
     expect(built(true)).not.toContain("índice anterior");
     expect(built(false)).toContain("índice anterior");
+  });
+
+  it("offers hosted services only where the space lets the texts leave", () => {
+    expect(form({})).not.toMatch(/clave de API/u);
+    const html = form({}, true);
+    expect(html).toContain("Modelo externo, con clave de API");
+    expect(html).toContain("Con un modelo externo y clave de API");
+    // Their fields come when one is chosen.
+    expect(html).not.toContain('type="password"');
+  });
+
+  it("asks once for the key of a service that does both parts", () => {
+    const both = (rerank: string): RetrievalSettings => ({
+      embedding: {
+        providerKind: "OPENAI_COMPATIBLE",
+        baseUrl: VOYAGE,
+        model: "voyage-4-large",
+        dimensions: 1024,
+      },
+      rerank: {
+        enabled: true,
+        candidates: 30,
+        service: { baseUrl: rerank, model: "rerank-3" },
+      },
+    });
+    const keys = (html: string) =>
+      [...html.matchAll(/<input [^>]*type="password"[^>]*>/gu)].map(String);
+    expect(keys(form(both(VOYAGE), true))).toHaveLength(1);
+    const two = keys(
+      form(both("https://c.test/v2"), true, null, {
+        serviceKeys: [{ baseUrl: VOYAGE, savedAt: "2026-12-30T00:00:00Z" }],
+      }),
+    );
+    expect(two).toHaveLength(2);
+    expect(two[0]).toContain("Ya hay una guardada");
+    expect(two[0]).not.toContain("required");
+    expect(two[1]).toContain("required");
+    // What is sent to the server and the test has the choice, not a key.
+    const sent = /name="settings" value="([^"]+)"/u.exec(
+      form(both(VOYAGE), true),
+    )?.[1];
+    expect(JSON.parse(sent!.replaceAll("&quot;", '"'))).toEqual(both(VOYAGE));
+  });
+
+  it("says how many passages are not sent", () => {
+    expect(form({}, true, null, { keptHere: 12 })).toContain(
+      "12 pasajes no salen de aquí",
+    );
+    expect(form({}, true)).not.toContain("no salen de aquí");
   });
 
   it("offers a hosted Reader for the test only where the space allows one", () => {

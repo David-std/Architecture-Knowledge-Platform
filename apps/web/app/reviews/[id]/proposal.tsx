@@ -1,6 +1,7 @@
 import { localized, t } from "../../../lib/i18n";
 import { fieldLabel } from "../../../lib/facts";
 import { PipeTable } from "../../components/passage";
+import { Inline } from "../../components/inline";
 import { TechDetails } from "../../components/ui";
 import { RawData } from "../../components/raw-data";
 import { Fragment, type ReactNode } from "react";
@@ -11,7 +12,6 @@ import {
   generatedProvenance,
   provenanceFacts,
   joinBrokenLines,
-  inlineParts,
   newDocumentText,
   readDocument,
   type DiffFile,
@@ -24,18 +24,6 @@ import { Record, Records } from "../../work/records";
 /** Longer proposals show this much and keep the rest one press away. */
 const BLOCKS_AT_FIRST = 60;
 const LINES_AT_FIRST = 200;
-
-function Inline({ text }: { text: string }) {
-  return inlineParts(text).map((part, index) =>
-    part.kind === "code" ? (
-      <code key={index}>{part.text}</code>
-    ) : part.kind === "strong" ? (
-      <strong key={index}>{part.text}</strong>
-    ) : (
-      <Fragment key={index}>{part.text}</Fragment>
-    ),
-  );
-}
 
 function Block({ block }: { block: TextBlock }): ReactNode {
   switch (block.kind) {

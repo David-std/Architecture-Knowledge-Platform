@@ -1,4 +1,3 @@
-import { managedRepositoryPath } from "../managed-repository.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import {
@@ -28,7 +27,6 @@ import {
   importVaultReadOnly,
   type VaultImportProfile,
 } from "@akp/vault-importer";
-import { GitKnowledgeStore } from "@akp/git-store";
 import {
   actorOf,
   audit,
@@ -41,6 +39,7 @@ import {
 } from "../auth.js";
 import {
   rebuildManagedRelations,
+  projectedManagedRevision,
   rebuildSpaceProjections,
   withVaultIndexTurn,
 } from "@akp/indexing";
@@ -852,19 +851,31 @@ export function registerGovernanceRoutes(
         );
         imports.push(imported);
       }
-      const store = new GitKnowledgeStore(managedRepositoryPath());
-      const managedRevision = await store.revision().catch(() => null);
-      const turn = await withVaultIndexTurn(db, vaultId, async () => ({
-        relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
-        projection: await rebuildSpaceProjections(
-          db,
-          spaceId,
-          vaultId,
-          managedRevision,
-          // Whoever asked does not wait for a large base: the worker goes on.
-          10_000,
-        ),
-      }));
+      // Not the present one of Git, which may have publications that the
+      // worker has not reached: see projectedManagedRevision.
+      const managedRevision = await projectedManagedRevision(db, {
+        spaceId,
+        vaultId,
+      });
+      let turn;
+      try {
+        turn = await withVaultIndexTurn(db, vaultId, async () => ({
+          relationCount: await rebuildManagedRelations(db, spaceId, vaultId),
+          projection: await rebuildSpaceProjections(
+            db,
+            spaceId,
+            vaultId,
+            managedRevision,
+            // Whoever asked does not wait for a large base: the worker goes on.
+            10_000,
+          ),
+        }));
+      } catch (error) {
+        // Nothing was ever published in it: there is nothing to rebuild.
+        if ((error as Error).message === "VAULT_SCOPE_NOT_FOUND")
+          return reply.code(409).send({ code: "BASE_WITHOUT_PUBLICATIONS" });
+        throw error;
+      }
       if (!turn) return reply.code(409).send({ code: "REINDEX_IN_PROGRESS" });
       const { relationCount, projection } = turn.done;
       const lint = await runKnowledgeLint(

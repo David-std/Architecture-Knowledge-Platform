@@ -58,7 +58,7 @@ Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el rató
    - Comprueba que el recuadro cae exactamente sobre el texto del fragmento. **Si cae desplazado o en otra zona, anótalo con una captura**: es el punto principal de esta comprobación.
 6. Pulsa **Ver el documento completo en la página N**. Vuelve el PDF completo, abierto en esa página.
 7. Sube ahora el documento escaneado y ábrelo cuando termine.
-   - «Cómo se leyó» nombra el lector que lo procesó (Tesseract OCR).
+   - «Cómo se leyó» nombra el lector que lo procesó (RapidOCR).
    - Sus fragmentos llevan «región marcada»: pulsa uno y comprueba que el recuadro cae sobre la línea reconocida de la imagen.
 8. Si el modelo local está disponible, entra en **Administrar → Modelos**, asigna un modelo al papel **Clasificador de documentos** del espacio y sube un documento corto que tome una decisión (por ejemplo, un registro de decisión de arquitectura). Cuando el worker esté inactivo clasificará las fuentes pendientes.
    - En la fuente, el panel **Tipo de conocimiento** muestra «Propuesto, pendiente de revisión», cada tipo con su porcentaje («Decisión 90 %»), el modelo que lo propuso y el pasaje entre comillas.

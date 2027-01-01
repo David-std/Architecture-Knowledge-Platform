@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { actorOf } from "./auth.js";
+import { actorOf, routePath } from "./auth.js";
 
 const WINDOW_MS = 60_000;
 
@@ -41,7 +41,8 @@ const refuse = (reply: FastifyReply, seconds: number) =>
       retryAfterSeconds: seconds,
     });
 
-const isApi = ({ url }: FastifyRequest) => url.startsWith("/v1/");
+const isApi = (request: FastifyRequest) =>
+  routePath(request).startsWith("/v1/");
 
 /**
  * Turns away an address that keeps bringing credentials that are not valid,

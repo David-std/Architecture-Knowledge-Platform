@@ -280,6 +280,22 @@ async function documentSourceId(
   return onlyDocument ? options.sourceId : undefined;
 }
 
+/**
+ * A removed document stays as a record, with its versions, but its path is
+ * free for another one. False when the document at the path is not removed.
+ */
+export async function releaseRemovedPath(
+  client: Pick<PostgresPoolClient, "query">,
+  documentId: string,
+): Promise<boolean> {
+  const released = await client.query(
+    `update knowledge_documents set path=path||'#'||id,updated_at=now()
+      where id=$1 and lifecycle='DELETED_TOMBSTONE'`,
+    [documentId],
+  );
+  return Boolean(released.rowCount);
+}
+
 async function synchronizeManagedPathsCore(
   db: Postgres,
   store: GitKnowledgeStore,
@@ -380,7 +396,11 @@ async function synchronizeManagedPathsCore(
         [options.spaceId, options.vaultId, managedPath],
       );
       const occupiedPath = pathOwner.rows[0];
-      if (occupiedPath && occupiedPath.external_id !== externalId) {
+      if (
+        occupiedPath &&
+        occupiedPath.external_id !== externalId &&
+        !(await releaseRemovedPath(client, occupiedPath.id))
+      ) {
         throw new Error(
           `VAULT_DOCUMENT_IDENTITY_CONFLICT:${managedPath}:${externalId}`,
         );
@@ -399,7 +419,12 @@ async function synchronizeManagedPathsCore(
         [options.spaceId, options.vaultId, externalId],
       );
       const existingIdentity = identityOwner.rows[0];
-      if (existingIdentity && existingIdentity.path !== managedPath) {
+      // An imported document is not in the managed repository: its approved
+      // edition takes its place.
+      if (
+        existingIdentity?.path.startsWith("managed/") &&
+        existingIdentity.path !== managedPath
+      ) {
         const previousPathInTargetRevision = await readManagedFile(
           store,
           options.revision,
@@ -417,7 +442,7 @@ async function synchronizeManagedPathsCore(
       insert into knowledge_documents(
         space_id,vault_id,path,external_id,title,type,lifecycle,trust_tier,current_revision,
         body_cache,frontmatter,aliases,layer,content_hash,token_estimate,raw_links
-      ) values($1,$2,$3,$4,$5,$6,'ACTIVE','HUMAN_REVIEWED',$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb)
+      ) values($1,$2,$3,$4,$5,$6,$15,'HUMAN_REVIEWED',$7,$8,$9::jsonb,$10,$11,$12,$13,$14::jsonb)
       on conflict(vault_id,external_id)
         where vault_id is not null and external_id is not null
       do update set
@@ -451,6 +476,7 @@ async function synchronizeManagedPathsCore(
               ...parseMarkdownDocumentLinks(parsed.content),
             ]),
           ]),
+          publishedLifecycle(data),
         ],
       );
       const documentId = indexed.rows[0]?.id;
@@ -526,6 +552,16 @@ async function synchronizeManagedPathsCore(
 }
 
 /**
+ * What is published holds, whatever its draft said of itself. The exception is
+ * the one that says that it no longer does: approving it takes it out of every
+ * search, with its text kept, until another edition says otherwise.
+ */
+function publishedLifecycle(data: Record<string, unknown>): string {
+  const said = String(data.lifecycle ?? data.status ?? "").trim();
+  return /^archived$/iu.test(said) ? "ARCHIVED" : "ACTIVE";
+}
+
+/**
  * Rebuild only the structural units owned by documents touched by an
  * incremental event. Unit snapshots are versioned by corpus revision so the
  * currently ACTIVE generation keeps valid FK targets until its replacement is
@@ -597,64 +633,53 @@ async function rebuildChangedUnits(
       // A generation represents the whole vault snapshot. Copy unchanged
       // units into the new revision while the previous rows remain valid FK
       // targets for the currently ACTIVE vector generation.
+      // Each copy gets its id first, so that a unit is written once with the
+      // copy of its parent: these rows are the costly ones of a publication.
       await client.query(
         `
+        with copied as materialized (
+          select u.id,u.parent_unit_id,
+                 coalesce(written.id,gen_random_uuid()) copy_id
+            from knowledge_units u
+            join knowledge_documents d on d.id=u.document_id
+            left join knowledge_units written
+              on written.document_id=u.document_id
+             and written.unit_key=u.unit_key
+             and written.corpus_revision=$4
+           where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
+             and d.space_id=$1 and d.vault_id=$2
+             and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','INVALID')
+             and not (u.document_id=any($5::uuid[]))
+        )
         insert into knowledge_units(
-          document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
+          id,document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
           content_hash,corpus_revision,lifecycle,trust_tier,source_ids,
           token_estimate,parent_unit_id,document_revision,permissions,locator,
           structural_order,container_only,embedding_eligible,artifact_id,
           lexical_context
         )
-        select u.document_id,u.space_id,u.vault_id,u.unit_key,u.unit_type,
-               u.heading_path,u.body,u.content_hash,$4,u.lifecycle,u.trust_tier,
-               u.source_ids,u.token_estimate,null,$4,u.permissions,u.locator,
-               u.structural_order,u.container_only,u.embedding_eligible,u.artifact_id,
-               u.lexical_context
-          from knowledge_units u
-          join knowledge_documents d on d.id=u.document_id
-         where u.space_id=$1 and u.vault_id=$2 and u.corpus_revision=$3
-           and d.space_id=$1 and d.vault_id=$2
-           and d.lifecycle not in ('ARCHIVED','DELETED_TOMBSTONE','INVALID')
-           and not (u.document_id=any($5::uuid[]))
+        select c.copy_id,u.document_id,u.space_id,u.vault_id,u.unit_key,
+               u.unit_type,u.heading_path,u.body,u.content_hash,$4,u.lifecycle,
+               u.trust_tier,u.source_ids,u.token_estimate,parent.copy_id,$4,
+               u.permissions,u.locator,u.structural_order,u.container_only,
+               u.embedding_eligible,u.artifact_id,u.lexical_context
+          from copied c
+          join knowledge_units u on u.id=c.id
+          left join copied parent on parent.id=c.parent_unit_id
         on conflict(document_id,unit_key,corpus_revision) do update set
           space_id=excluded.space_id,vault_id=excluded.vault_id,
           unit_type=excluded.unit_type,heading_path=excluded.heading_path,
           body=excluded.body,content_hash=excluded.content_hash,
           lifecycle=excluded.lifecycle,trust_tier=excluded.trust_tier,
           source_ids=excluded.source_ids,token_estimate=excluded.token_estimate,
-          parent_unit_id=null,document_revision=excluded.document_revision,
+          parent_unit_id=excluded.parent_unit_id,
+          document_revision=excluded.document_revision,
           permissions=excluded.permissions,locator=excluded.locator,
           structural_order=excluded.structural_order,
           container_only=excluded.container_only,
           embedding_eligible=excluded.embedding_eligible,
           artifact_id=excluded.artifact_id,
           lexical_context=excluded.lexical_context,updated_at=now()
-        `,
-        [
-          options.spaceId,
-          options.vaultId,
-          priorCorpusRevision,
-          corpusRevision,
-          changedDocumentIds,
-        ],
-      );
-      await client.query(
-        `
-        update knowledge_units cloned
-           set parent_unit_id=cloned_parent.id,updated_at=now()
-          from knowledge_units prior
-          join knowledge_units prior_parent on prior_parent.id=prior.parent_unit_id
-          join knowledge_units cloned_parent
-            on cloned_parent.document_id=prior_parent.document_id
-           and cloned_parent.unit_key=prior_parent.unit_key
-           and cloned_parent.corpus_revision=$4
-         where cloned.document_id=prior.document_id
-           and cloned.unit_key=prior.unit_key
-           and cloned.corpus_revision=$4
-           and prior.space_id=$1 and prior.vault_id=$2
-           and prior.corpus_revision=$3
-           and not (prior.document_id=any($5::uuid[]))
         `,
         [
           options.spaceId,

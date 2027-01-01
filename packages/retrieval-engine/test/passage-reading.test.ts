@@ -1,6 +1,8 @@
 import type { SearchHit } from "@akp/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { retrievalAnswerabilityCandidateKey } from "@akp/retrieval";
 import {
+  confirmableByReading,
   PASSAGE_READER_UNAVAILABLE_WARNING,
   PASSAGES_READ,
   readPassages,
@@ -27,6 +29,20 @@ const reader = (margins: Record<string, number>) => ({
 const names = (hits: Iterable<SearchHit>) =>
   [...hits].map(({ unitId }) => unitId);
 
+describe("confirmableByReading", () => {
+  it("leaves out what another document replaced", () => {
+    const now = hit("now", { lifecycle: "ACTIVE" });
+    const before = hit("before", { lifecycle: "SUPERSEDED" });
+    const signals = [now, before].map((one) => ({
+      candidateKey: retrievalAnswerabilityCandidateKey(one),
+      passageSupport: { exactFactsMatched: true },
+    })) as unknown as Parameters<typeof confirmableByReading>[1];
+    expect(names(confirmableByReading([before, now], signals))).toEqual([
+      "now",
+    ]);
+  });
+});
+
 describe("readPassages", () => {
   it("moves up the passage where the answer is read", async () => {
     const order = ["a", "b", "c", "d", "e", "f"].map((name) => hit(name));
@@ -35,15 +51,50 @@ describe("readPassages", () => {
       order,
       confirmed: new Set(),
     });
-    expect(names(result.order)).toEqual(["a", "b", "f", "c", "d", "e"]);
+    expect(names(result.order)).toEqual(["a", "f", "b", "c", "d", "e"]);
+  });
+
+  it("keeps the order found when no passage answers better than another", async () => {
+    const order = ["a", "b", "c", "d"].map((name) => hit(name));
+    const result = await readPassages(
+      reader({ a: -12, b: -11, c: -10, d: -9 }),
+      { question: "loose words", order, confirmed: new Set() },
+    );
+    expect(names(result.order)).toEqual(["a", "b", "c", "d"]);
   });
 
   it("holds back a confirmation where no answer is read, and never adds one", async () => {
     const [a, b, c] = [hit("a"), hit("b"), hit("c")];
-    const result = await readPassages(reader({ a: -12, b: -1, c: 9 }), {
+    const result = await readPassages(reader({ a: -1, b: 1, c: 9 }), {
       question: "what is it",
       order: [a, b, c],
       confirmed: new Set([a, b]),
+    });
+    expect(names(result.confirmed)).toEqual(["b"]);
+  });
+
+  it("asks less of the passage that has a few loose words", async () => {
+    const order = [hit("a")];
+    const confirmed = new Set(order);
+    const read = reader({ a: -6 });
+    const kept = async (question: string) =>
+      (await readPassages(read, { question, order, confirmed })).confirmed.size;
+    expect(await kept("what is it?")).toBe(0);
+    expect(await kept("refund policy")).toBe(1);
+  });
+
+  it("confirms where it reads the answer, if it may and nothing exact is against", async () => {
+    const [a, b, c] = [hit("a"), hit("b"), hit("c")];
+    const input = {
+      question: "what is it",
+      order: [a, b, c],
+      confirmed: new Set<SearchHit>(),
+    };
+    const read = reader({ a: 1, b: 9, c: 9 });
+    expect((await readPassages(read, input)).confirmed.size).toBe(0);
+    const result = await readPassages(read, {
+      ...input,
+      confirmable: new Set([a, b]),
     });
     expect(names(result.confirmed)).toEqual(["b"]);
   });
@@ -92,6 +143,22 @@ describe("readPassages", () => {
       warnings: [PASSAGE_READER_UNAVAILABLE_WARNING],
       read: 0,
     });
+  });
+
+  it("does not judge a page found by its picture by its text", async () => {
+    const picture = hit("picture", {
+      fusionContributions: [
+        { channel: "visual", rank: 1, channelWeight: 1, reason: "looks alike" },
+      ],
+    });
+    const read = reader({ b: 9 });
+    const result = await readPassages(read, {
+      question: "what is it",
+      order: [hit("a"), picture, hit("b")],
+      confirmed: new Set(),
+    });
+    expect(read.read.mock.calls[0]![1]).toHaveLength(2);
+    expect(names(result.order)[1]).toBe("picture");
   });
 
   it("changes nothing without a reader", async () => {

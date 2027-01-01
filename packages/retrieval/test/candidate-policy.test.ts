@@ -8,6 +8,7 @@ import {
   runtimeChannelEnabled,
   type RetrievalCandidate,
 } from "../src/candidate-policy.js";
+import { reciprocalRankFusion } from "../src/rrf.js";
 
 const baseCandidate: RetrievalCandidate = {
   candidateId: "11111111-1111-4111-8111-111111111111",
@@ -283,5 +284,88 @@ describe("retrieval candidate policy", () => {
         policy,
       ),
     ).toThrow("rawScore");
+  });
+
+  it("gives what has every word a second vote when words are looked for", () => {
+    const lexical = (id: string, rank: number, hasEveryWord?: boolean) => ({
+      ...baseCandidate,
+      candidateId: id,
+      documentId: id,
+      channel: "LEXICAL" as const,
+      rank,
+      selectionReason: "lexical:unit-terms",
+      ...(hasEveryWord ? { hasEveryWord } : {}),
+    });
+    const near = (id: string, rank: number) => ({
+      ...baseCandidate,
+      candidateId: id,
+      documentId: id,
+      rank,
+    });
+    const candidates: RetrievalCandidate[] = [
+      lexical("complete", 1, true),
+      lexical("half", 2),
+      near("half", 1),
+      near("complete", 40),
+    ];
+    const channels = retrievalCandidatesToRankedChannels(
+      candidates,
+      resolveRetrievalPolicy(),
+      { everyWordIsAVote: true },
+    );
+    expect(
+      channels.map(({ channel, items }) => [channel, items.length]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["lexical-complete", 1],
+        ["lexical", 2],
+        ["vector", 2],
+      ]),
+    );
+    expect(reciprocalRankFusion(channels)[0]?.id).toBe("complete");
+    const asked = retrievalCandidatesToRankedChannels(
+      candidates,
+      resolveRetrievalPolicy(),
+    );
+    expect(asked.map(({ channel }) => channel)).not.toContain(
+      "lexical-complete",
+    );
+  });
+
+  it("lets the place among the words count by the share of the question it has", () => {
+    const found = (
+      id: string,
+      channel: "LEXICAL" | "VECTOR",
+      rank: number,
+      covered?: number,
+    ) => ({
+      ...baseCandidate,
+      candidateId: id,
+      documentId: id,
+      channel,
+      rank,
+      ...(covered === undefined ? {} : { covered }),
+    });
+    const first = (covered?: number) =>
+      reciprocalRankFusion(
+        retrievalCandidatesToRankedChannels(
+          [
+            found("shares a word", "LEXICAL", 1, covered),
+            found("shares a word", "VECTOR", 50),
+            found("means the same", "VECTOR", 1),
+          ],
+          resolveRetrievalPolicy(),
+        ),
+      )[0]?.id;
+    // One word of six, as when the documents are in another language.
+    expect(first(1 / 6)).toBe("means the same");
+    expect(first(0.9)).toBe("shares a word");
+    expect(first()).toBe("shares a word");
+    expect(() =>
+      retrievalCandidatesToRankedChannels(
+        [found("x", "LEXICAL", 1, 1.5)],
+        resolveRetrievalPolicy(),
+      ),
+    ).toThrow("covered");
   });
 });

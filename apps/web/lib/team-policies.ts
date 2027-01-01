@@ -24,6 +24,8 @@ export interface TeamPoliciesView {
   actions: GovernedActionView[];
   agentRules: Array<{
     agentPrincipalId: string;
+    agentName: string | null;
+    agentActive: boolean;
     action: string;
     decision: Decision;
   }>;
@@ -157,6 +159,71 @@ export const APPROVAL_REFUSALS: Record<string, { why: string; next: string }> =
         "Pide a otra persona con permiso de revisión que la apruebe. Tus agentes tampoco pueden aprobarla. Si no hay nadie más que revise, una persona administradora puede permitir «Una persona aprueba sus propias propuestas» en Políticas del equipo. Mientras tanto puedes rechazarla o solicitar cambios.",
       ),
     },
+    REVIEW_PROFILE_STALE: {
+      why: t(
+        "Las reglas de esta base cambiaron después de que se enviara esta propuesta. No se ha publicado, ni cuenta esta aprobación.",
+      ),
+      next: t(
+        "Solicita cambios: quien la propuso la vuelve a enviar, aunque sea con el mismo texto, y se revisa con las reglas de ahora.",
+      ),
+    },
+    DOCUMENT_ID_TAKEN: {
+      why: t(
+        "Otro documento de esta base ya tiene el mismo id, y dos no pueden compartirlo. La propuesta no se ha publicado.",
+      ),
+      next: t(
+        "Solicita cambios para que lleve un id que no se use, o recházala y propón el cambio sobre el documento que ya existe.",
+      ),
+    },
+    DOCUMENT_ID_CHANGED: {
+      why: t(
+        "Esta propuesta cambia el id de un documento que ya existe, y las referencias a él se perderían. No se ha publicado.",
+      ),
+      next: t("Solicita cambios para que conserve el id que tenía."),
+    },
+    PUBLICATION_CONFLICT: {
+      why: t(
+        "Otra propuesta publicó cambios en los mismos documentos después de escribirse esta. No se ha publicado, y ha vuelto a quien la propuso.",
+      ),
+      next: t(
+        "Quien la propuso tiene que rehacerla sobre la versión actual. También puedes rechazarla.",
+      ),
+    },
+    PUBLICATION_LOCKED: {
+      why: t(
+        "En este momento se está publicando esta propuesta u otra, y se publican de una en una. Si la aprobaste, tu aprobación ya cuenta.",
+      ),
+      next: t("Vuelve a intentarlo dentro de un momento."),
+    },
+    SOURCE_REVISION_SUPERSEDED: {
+      why: t(
+        "El archivo del que salió esta propuesta tiene una versión más nueva. No se ha publicado.",
+      ),
+      next: t("Recházala y revisa la propuesta de la versión nueva."),
+    },
+    REVIEW_ALREADY_DECIDED: {
+      why: t("Otra persona decidió esta propuesta antes que tú."),
+      next: t("Aquí ves cómo quedó."),
+    },
+  }));
+
+/** Why a publication could not be undone and what to do, for the review page. */
+export const ROLLBACK_REFUSALS: Record<string, { why: string; next: string }> =
+  localized(() => ({
+    ROLLBACK_CONFLICT: {
+      why: t(
+        "Una publicación posterior cambió los mismos documentos, y deshacer esta quitaría parte de aquella. No ha cambiado nada.",
+      ),
+      next: t(
+        "Deshaz antes la publicación posterior, o propón un cambio que deje el documento como debe quedar.",
+      ),
+    },
+    PUBLICATION_LOCKED: {
+      why: t(
+        "En este momento se está publicando otra propuesta, y se publican de una en una. No ha cambiado nada.",
+      ),
+      next: t("Vuelve a intentarlo dentro de un momento."),
+    },
   }));
 
 const POLICY_RESULTS: Record<string, string> = localized(() => ({
@@ -227,3 +294,17 @@ export function teamPolicyFromForm(form: FormData): {
     throw new Error("TEAM_POLICY_TARGET_INVALID");
   return rule;
 }
+
+/** As `PUBLICATION_CONFLICT_REASON` of the contracts, which the API writes. */
+const PUBLICATION_CONFLICT_REASON =
+  "Canonical knowledge changed the same files after this draft; revise it against the current revision.";
+
+/** What was said when a proposal came back, by a person or by AKP. */
+export const decisionReason = (
+  reason: string | null | undefined,
+): string | null =>
+  reason === PUBLICATION_CONFLICT_REASON
+    ? t(
+        "Otra propuesta cambió los mismos documentos después de escribirse esta. Revísala sobre lo que hay ahora.",
+      )
+    : (reason ?? null);

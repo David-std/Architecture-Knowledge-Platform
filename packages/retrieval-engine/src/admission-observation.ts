@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import type { SearchHit } from "@akp/contracts";
 import {
+  COMPLETE_LEXICAL_CHANNEL,
   retrievalAnswerabilityCandidateKey,
   type RetrievalAnswerabilityAssessment,
 } from "@akp/retrieval";
@@ -82,7 +83,11 @@ function redactedRetrievalChannels(hit: SearchHit): Array<{
   const ranks = new Map<TraceableChannel, number>();
   for (const contribution of hit.fusionContributions ?? []) {
     const channel = TRACEABLE_CHANNELS.find(
-      (candidate) => candidate === contribution.channel,
+      (candidate) =>
+        candidate ===
+        (contribution.channel === COMPLETE_LEXICAL_CHANNEL
+          ? "lexical"
+          : contribution.channel),
     );
     if (
       !channel ||

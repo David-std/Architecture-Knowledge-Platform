@@ -91,6 +91,13 @@ export async function startQuestion(
     ],
   );
   if (!started.rowCount) return false;
+  // Asked again: the one that was left for an assistant is this same one.
+  await db.pool.query(
+    `delete from asked_questions
+      where principal_id=$1 and id<>$2 and state='WAITING'
+        and request=$3::jsonb`,
+    [input.principalId, input.id, JSON.stringify(input.request)],
+  );
   await forgetOldest(db, input.principalId, "ANSWER");
   return true;
 }

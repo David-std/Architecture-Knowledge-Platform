@@ -60,6 +60,7 @@ beforeAll(async () => {
           vectors: texts.map((text) =>
             /topology|diagram|picture/u.test(text) ? [1, 0, 0] : [0, 0, 1],
           ),
+          plainLikeness: texts.map(() => 0),
         }),
       );
     });
@@ -139,6 +140,7 @@ beforeAll(async () => {
   for (const [page, vector] of [
     [1, "[1,0,0]"],
     [2, "[0,1,0]"],
+    [3, "[0.9,0.1,0]"],
   ] as const)
     await db.pool.query(
       `insert into visual_page_embeddings(
@@ -256,7 +258,20 @@ describe.skipIf(!databaseUrl)("visual search channel", () => {
     const hit = all(response.json() as Body).find((entry) =>
       entry.warnings?.includes(`VISUAL_PAGE_MATCH:${sourceId}:1`),
     );
-    expect(hit, response.body).toMatchObject({ documentId });
+    expect(hit, response.body).toMatchObject({
+      documentId,
+      sourceLocation: { page: 1 },
+      lookAtOriginal: "PICTURE",
+    });
+    // Another page of it that looks alike too, though nothing was read there.
+    const second = all(response.json() as Body).find((entry) =>
+      entry.warnings?.includes(`VISUAL_PAGE_MATCH:${sourceId}:3`),
+    );
+    expect(second, response.body).toMatchObject({
+      documentId,
+      sourceLocation: { page: 3 },
+      excerpt: expect.stringContaining("Page 3 has nothing written"),
+    });
   });
 
   it("never returns a page outside the caller's scope", async () => {

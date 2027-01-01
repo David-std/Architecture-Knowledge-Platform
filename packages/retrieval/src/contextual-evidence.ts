@@ -6,6 +6,7 @@ import type {
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
 import { markdownTableEvidence } from "./markdown-table-evidence.js";
 import { markdownVisibleSource } from "./markdown-visible-source.js";
+import { modelSession } from "./model-threads.js";
 
 /**
  * Multilingual cross-encoder trained on query/passage relevance, including
@@ -268,7 +269,41 @@ export function locateEvidenceQuote(
   contextual: ContextualEvidenceText,
   quote: string,
 ): { startOffset: number; endOffset: number } | null {
-  const needle = quoteKey(quote).replace(/[.;:,]+$/u, "");
+  return (
+    locateQuoteKey(contextual, quoteKey(quote)) ??
+    // A model that copies the words often leaves out their emphasis marks.
+    locateQuoteKey(
+      {
+        ...contextual,
+        segments: contextual.segments.map(withoutEmphasisMarks),
+      },
+      quoteKey(quote).replace(EMPHASIS_MARK, ""),
+    )
+  );
+}
+
+const EMPHASIS_MARK = /[*`]/gu;
+
+/** The segment as it is compared, keeping where each character comes from. */
+function withoutEmphasisMarks(
+  segment: ContextualEvidenceSegment,
+): ContextualEvidenceSegment {
+  const key = quoteKey(segment.text);
+  const spans = segment.characterSpans;
+  if (!spans || spans.length !== key.length) return segment;
+  const kept = [...key.matchAll(/[^*`]/g)].map((match) => match.index);
+  return {
+    ...segment,
+    text: kept.map((index) => key[index]).join(""),
+    characterSpans: kept.map((index) => spans[index]!),
+  };
+}
+
+function locateQuoteKey(
+  contextual: ContextualEvidenceText,
+  key: string,
+): { startOffset: number; endOffset: number } | null {
+  const needle = key.replace(/[.;:,]+$/u, "");
   if (needle.length < 2) return null;
   const keys = contextual.segments.map((segment) => quoteKey(segment.text));
   // Lines are joined by a space so a quote may span consecutive lines.
@@ -466,6 +501,7 @@ export const defaultCrossEncoderRuntimeFactory: CrossEncoderRuntimeFactory =
         model_file_name: "model",
         dtype: "int8",
         device: "cpu",
+        session_options: modelSession(),
       },
     );
     return {

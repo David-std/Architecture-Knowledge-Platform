@@ -818,10 +818,10 @@ async function measureQueries(
       description: "GIN-backed full-text search over the synthetic vault.",
       run: async () => {
         const { result } = await timedQuery(
-          `select id,ts_rank(search_vector,plainto_tsquery('simple',$2)) as rank
+          `select id,ts_rank(lexical_search_vector,plainto_tsquery('simple',$2)) as rank
              from knowledge_documents
             where vault_id=$1
-              and search_vector @@ plainto_tsquery('simple',$2)
+              and lexical_search_vector @@ plainto_tsquery('simple',$2)
             order by rank desc,id
             limit 20`,
           [fixture.vaultId, "architecture synthetic"],

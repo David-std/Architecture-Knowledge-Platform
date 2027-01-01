@@ -5,6 +5,7 @@ import {
   RepositoryBusyError,
   RepositoryMaintenanceInProgressError,
   claimNextIngestJob,
+  retryIngestJob,
   withManagedRepositoryDraftLock,
   withManagedRepositoryMaintenanceLock,
 } from "@akp/postgres";
@@ -137,6 +138,51 @@ describe("claimed ingest job liveness", () => {
           attempts: 2,
           lease_owner: null,
           error: { code: "STAGE_TIMEOUT" },
+        });
+        expect(terminal).toEqual([jobId]);
+        await db.pool.query("delete from ingest_jobs where id=$1", [jobId]);
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
+    "gives up on a job that keeps stopping the worker",
+    async () => {
+      const db = new Postgres(databaseUrl!);
+      const workerId = `stopped-worker-${randomUUID()}`;
+      try {
+        const jobId = await seedIngestJob(db, { maxAttempts: 2 });
+        const terminal: string[] = [];
+        let runs = 0;
+        const run = createClaimedJobRunner({
+          db,
+          workerId,
+          stageTimeoutMs: () => 5_000,
+          processJob: async () => {
+            runs += 1;
+          },
+          onTerminalFailure: async (failed) => {
+            terminal.push(String(failed.id));
+          },
+        });
+        // Two workers take it and stop without a word.
+        for (const attempts of [0, 1]) {
+          const job = await claim(db, `gone-${attempts}`, jobId);
+          expect(job.attempts).toBe(attempts);
+          await db.pool.query(
+            "update ingest_jobs set lease_expires_at=now()-interval '1 second' where id=$1",
+            [jobId],
+          );
+        }
+        await run(await claim(db, workerId, jobId));
+        expect(runs).toBe(0);
+        expect(await jobRow(db, jobId)).toMatchObject({
+          state: "FAILED",
+          attempts: 2,
+          lease_owner: null,
+          error: { code: "WORKER_STOPPED" },
         });
         expect(terminal).toEqual([jobId]);
         await db.pool.query("delete from ingest_jobs where id=$1", [jobId]);
@@ -287,6 +333,41 @@ describe("claimed ingest job liveness", () => {
         );
       } finally {
         await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
+    "gives a job that is asked for again all its attempts",
+    async () => {
+      const db = new Postgres(databaseUrl!);
+      const vaultId = randomUUID();
+      try {
+        const jobId = await seedIngestJob(db, { attempts: 5 });
+        await db.pool.query(
+          `insert into vaults(id,space_id,canonical_path,name,read_only,current_revision,vault_key,local_path)
+           select $1,space_id,$2,'Retry',true,'rev-1',$2,$2 from ingest_jobs where id=$3`,
+          [vaultId, `retry-${vaultId}`, jobId],
+        );
+        const { rows } = await db.pool.query<{ space_id: string }>(
+          "update ingest_jobs set state='FAILED',vault_id=$2 where id=$1 returning space_id",
+          [jobId, vaultId],
+        );
+        expect(
+          await retryIngestJob(db, {
+            jobId,
+            spaceIds: [rows[0]!.space_id],
+            vaultIds: [vaultId],
+          }),
+        ).toMatchObject({ state: "RECEIVED" });
+        // One more failure must not end it again.
+        expect(await jobRow(db, jobId)).toMatchObject({ attempts: 0 });
+      } finally {
+        await db.pool.query("delete from ingest_jobs where vault_id=$1", [
+          vaultId,
+        ]);
+        await db.pool.query("delete from vaults where id=$1", [vaultId]);
+        await db.pool.end();
       }
     },
   );

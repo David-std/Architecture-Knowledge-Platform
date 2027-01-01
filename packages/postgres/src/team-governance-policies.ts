@@ -36,6 +36,9 @@ export interface TeamGovernancePolicyRecord extends StoredGovernancePolicyRule {
   updatedByUserId: string | null;
   updatedByPrincipalId: string | null;
   updatedAt: Date;
+  /** Of an agent rule: how its agent is called, and whether it still works. */
+  agentName: string | null;
+  agentActive: boolean;
 }
 
 function policyError(code: string, statusCode: number): Error {
@@ -58,19 +61,33 @@ function normalize(row: Record<string, unknown>): TeamGovernancePolicyRecord {
       ? String(row.updated_by_principal_id)
       : null,
     updatedAt: new Date(String(row.updated_at)),
+    agentName: row.agent_name ? String(row.agent_name) : null,
+    agentActive: row.agent_active === true,
   };
 }
 
-/** The rules that apply in one vault (vault and per-agent rules). */
+/**
+ * The rules that apply in one vault (vault and per-agent rules). A connected
+ * application gets another principal with each session, and a session ends
+ * when the base changes: what is said of one holds for the application. When
+ * it was said twice, the last one comes first, which is the one that counts.
+ */
 export async function vaultGovernancePolicyRules(
   queryable: Pick<PostgresPoolClient, "query">,
   vaultId: string,
 ): Promise<StoredGovernancePolicyRule[]> {
   const result = await queryable.query<Record<string, unknown>>(
-    `select space_id,vault_id,agent_principal_id,action,decision,
-            updated_by_user_id,updated_by_principal_id,updated_at
-       from team_governance_policies
-      where vault_id=$1`,
+    `select r.space_id,r.vault_id,
+            coalesce(same.id,r.agent_principal_id) agent_principal_id,
+            r.action,r.decision,r.updated_by_user_id,
+            r.updated_by_principal_id,r.updated_at
+       from team_governance_policies r
+       left join principals named on named.id=r.agent_principal_id
+       left join principals same
+         on same.connection_id=named.connection_id
+        and same.vault_id=r.vault_id and same.state='ACTIVE'
+      where r.vault_id=$1
+      order by r.updated_at desc`,
     [vaultId],
   );
   return result.rows.map((row) => {
@@ -110,18 +127,26 @@ export async function listTeamGovernancePolicies(
   input: { spaceId: string; vaultId: string | null },
 ): Promise<TeamGovernancePolicyRecord[]> {
   const result = await db.pool.query<Record<string, unknown>>(
-    `select space_id,vault_id,agent_principal_id,action,decision,
-            updated_by_user_id,updated_by_principal_id,updated_at
-       from team_governance_policies
-      where space_id=$1
-        and (vault_id is null or vault_id=$2)
-      order by vault_id nulls first,agent_principal_id nulls first,action`,
+    `select r.space_id,r.vault_id,r.agent_principal_id,r.action,r.decision,
+            r.updated_by_user_id,r.updated_by_principal_id,r.updated_at,
+            p.display_name agent_name,
+            case when c.id is null then p.state='ACTIVE'
+                 else c.revoked_at is null end agent_active
+       from team_governance_policies r
+       left join principals p on p.id=r.agent_principal_id
+       left join agent_connections c on c.id=p.connection_id
+      where r.space_id=$1
+        and (r.vault_id is null or r.vault_id=$2)
+      order by r.vault_id nulls first,r.agent_principal_id nulls first,r.action`,
     [input.spaceId, input.vaultId],
   );
   return result.rows.map(normalize);
 }
 
-/** Active agent principals bound to a vault, for per-agent rules. */
+/**
+ * Active agent principals bound to a vault, for per-agent rules. A connected
+ * application is one of them, however many sessions it has had.
+ */
 export async function listVaultAgentPrincipals(
   db: Postgres,
   vaultId: string,
@@ -131,9 +156,14 @@ export async function listVaultAgentPrincipals(
     display_name: string;
     user_id: string | null;
   }>(
-    `select id::text id,display_name,user_id::text user_id
-       from principals
-      where kind='AGENT_PROCESS' and state='ACTIVE' and vault_id=$1
+    `select id::text id,display_name,user_id::text user_id from (
+       select distinct on (coalesce(p.connection_id,p.id))
+              p.id,p.display_name,p.user_id,p.created_at
+         from principals p
+         left join agent_connections c on c.id=p.connection_id
+        where p.kind='AGENT_PROCESS' and p.state='ACTIVE' and p.vault_id=$1
+          and c.revoked_at is null
+        order by coalesce(p.connection_id,p.id),p.created_at desc) one
       order by created_at desc
       limit 200`,
     [vaultId],
@@ -222,6 +252,15 @@ export async function upsertTeamGovernancePolicy(
       if (!principal.rowCount) {
         throw policyError("GOVERNANCE_AGENT_PRINCIPAL_NOT_FOUND", 404);
       }
+      // Said of the same application in an earlier session: this one counts.
+      await client.query(
+        `delete from team_governance_policies r
+          using principals before, principals now
+          where r.vault_id=$2 and r.action=$3 and now.id=$1
+            and before.id=r.agent_principal_id and before.id<>now.id
+            and before.connection_id=now.connection_id`,
+        [input.agentPrincipalId, input.vaultId, input.action],
+      );
     }
     const previous = await client.query<{ decision: string }>(
       `select decision from team_governance_policies

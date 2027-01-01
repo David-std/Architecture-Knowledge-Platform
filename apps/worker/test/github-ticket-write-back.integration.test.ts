@@ -38,7 +38,11 @@ const describeDb = databaseUrl ? describe : describe.skip;
 const REPO = "acme/sandbox";
 const READ_REF = "AKP_TEST_GITHUB_READ_TOKEN";
 const WRITE_REF = "AKP_TEST_GITHUB_WRITE_TOKEN";
-const environment = { [WRITE_REF]: "github-write-secret" };
+const environment = {
+  [WRITE_REF]: "github-write-secret",
+  // Whatever organizations other tests left in the same database.
+  AKP_CONNECTOR_CREDENTIALS: `${WRITE_REF}=*`,
+};
 const WRITE_AUTHORIZATION = `Bearer ${environment[WRITE_REF]}`;
 const WRITE_SETTINGS = {
   actionSettings: resolveTicketActionSettings("github", null),

@@ -3,6 +3,7 @@ import { localized, t } from "../../../lib/i18n";
 
 import { Help } from "../../components/help";
 import {
+  isBgeM3,
   localModelFrom,
   localModelValue,
   type LocalModel,
@@ -14,8 +15,13 @@ import {
   RAG_PROFILES,
   activeProfile,
   applyProfile,
+  CONTEXT_PASSAGES,
+  RERANK_CANDIDATES,
+  INCLUDED_MODELS,
   deploymentValue,
   draftFromSettings,
+  recommendedModel,
+  SERVICE,
   settingsFromDraft,
   type RagDraft,
   type RagField,
@@ -27,9 +33,15 @@ import {
   overviewStateText,
   type HybridChannel,
   type RetrievalSettingsView,
+  type SearchServices,
 } from "../../../lib/settings";
 import { saveRetrievalSettings } from "./actions";
-import { NumberField, SelectField, type Option } from "./rag-fields";
+import {
+  NumberField,
+  SelectField,
+  ServiceFields,
+  type Option,
+} from "./rag-fields";
 import { SettingsTestPanel } from "./settings-test-panel";
 
 const TRUST_OPTIONS: readonly Option[] = localized(() => [
@@ -69,10 +81,15 @@ type Part = (typeof PARTS)[number][0];
 
 export interface RagSettingsFormProps extends RetrievalSettingsView {
   vaultId: string;
+  opensAt: Part;
   /** Whether the space lets a hosted model read its texts. */
   hostedAllowed: boolean;
   /** Models on the servers of this machine that a base may choose. */
   installed: readonly LocalModel[];
+  /** Services that may do a part of the search, with a key. */
+  services: SearchServices;
+  /** Whether some model says the questions in the other language. */
+  translates: boolean;
 }
 
 /**
@@ -82,6 +99,7 @@ export interface RagSettingsFormProps extends RetrievalSettingsView {
  */
 export function RagSettingsForm({
   vaultId,
+  opensAt,
   settings,
   capabilities,
   indexedEmbedding,
@@ -89,28 +107,54 @@ export function RagSettingsForm({
   overview,
   hostedAllowed,
   installed,
+  services,
+  translates,
+  serviceKeys = [],
+  keptHere = 0,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
-  const [part, setPart] = useState<Part>("ajustes-partida");
-  const fallbackCandidates = capabilities.deploymentRerankCandidates ?? 4;
+  const [part, setPart] = useState<Part>(opensAt);
+  // Apart from the settings: a key goes only to whoever keeps it.
+  const [keys, setKeys] = useState({ embedding: "", rerank: "" });
+  const fallbackCandidates =
+    capabilities.deploymentRerankCandidates ?? RERANK_CANDIDATES;
   const { settings: edited, errors } = settingsFromDraft(
     draft,
     fallbackCandidates,
   );
-  const invalid = Object.keys(errors).length > 0;
-  const changed = (Object.keys(draft) as RagField[]).some(
-    (field) => draft[field] !== saved[field],
-  );
+  const meaning = draft.embeddingProvider === SERVICE;
+  const order = draft.rerank === SERVICE;
+  const oneKey =
+    meaning && order && draft.embeddingService === draft.rerankService;
+  const keyOf = (which: "embedding" | "rerank") => {
+    const service = draft[`${which}Service`];
+    const kept = serviceKeys.some(({ baseUrl }) => baseUrl === service);
+    return { value: keys[which], kept, missing: !kept && !keys[which].trim() };
+  };
+  const lacksKey =
+    (meaning && keyOf("embedding").missing) ||
+    (order && !oneKey && keyOf("rerank").missing);
+  const wrong = Object.keys(errors).length > 0;
+  const invalid = wrong || lacksKey;
+  const changed =
+    (Object.keys(draft) as RagField[]).some(
+      (field) => draft[field] !== saved[field],
+    ) ||
+    (meaning && keys.embedding !== "") ||
+    (order && !oneKey && keys.rerank !== "");
   const profile = activeProfile(draft, capabilities);
   const { deployment } = capabilities;
   // What this server cannot do is not offered.
   const profiles = PROFILE_IDS.filter(
-    (id) => id !== "precision" || capabilities.rerankAvailable,
+    (id) => id !== "precision" || capabilities.rerankAvailable || order,
   );
   const parts = PARTS.filter(
     ([id]) =>
-      (id !== "ajustes-orden" || capabilities.rerankAvailable) &&
+      (id !== "ajustes-orden" ||
+        capabilities.rerankAvailable ||
+        hostedAllowed ||
+        order) &&
       (id !== "ajustes-comprobacion" || deployment.reader),
   );
 
@@ -122,6 +166,61 @@ export function RagSettingsForm({
     error: errors[field],
     onChange: set(field),
   });
+  /** Another model or service, and with it no size of its vectors yet. */
+  const chooseService =
+    (which: "embedding" | "rerank") => (service: string, model: string) => {
+      if (service !== draft[`${which}Service`])
+        setKeys((current) => ({ ...current, [which]: "" }));
+      setDraft((current) => ({
+        ...current,
+        [`${which}Service`]: service,
+        [`${which}ServiceModel`]: model,
+        ...(which === "embedding"
+          ? {
+              embeddingDimensions:
+                service === saved.embeddingService &&
+                model === saved.embeddingServiceModel
+                  ? saved.embeddingDimensions
+                  : "",
+            }
+          : service === current.rerankService
+            ? {}
+            : { rerankServiceFormat: "" }),
+      }));
+    };
+  /** Chooses in a list; a service comes with the best of its models. */
+  const chooseIn =
+    (which: "embedding" | "rerank", field: RagField) => (value: string) => {
+      set(field)(value);
+      if (value !== SERVICE || draft[`${which}Service`]) return;
+      const first =
+        // The one that already has a key, when it does this too.
+        services[which].find(
+          ({ baseUrl }) =>
+            which === "rerank" && meaning && baseUrl === draft.embeddingService,
+        ) ?? services[which][0];
+      if (first) chooseService(which)(first.baseUrl, first.models[0] ?? "");
+    };
+  const withService = (
+    which: "embedding" | "rerank",
+    label: string,
+  ): Option[] =>
+    (hostedAllowed && services[which].length) || draft[`${which}Service`]
+      ? [[SERVICE, label]]
+      : [];
+  /** The first option leaves it as AKP recommends, and says what that is. */
+  const recommended = (
+    field: RagField,
+    options: readonly Option[],
+  ): readonly Option[] => {
+    const now = deploymentValue(field, capabilities);
+    const said = options.find(([value]) => value && value === now)?.[1];
+    return options.map((option) =>
+      option[0] === ""
+        ? ["", said ? t`Recomendado: ${said}` : t("Recomendado")]
+        : option,
+    );
+  };
   const choice = (
     field: RagField,
     label: string,
@@ -132,7 +231,7 @@ export function RagSettingsForm({
     <SelectField
       {...bind(field)}
       label={label}
-      options={options}
+      options={recommended(field, options)}
       help={help}
       disabled={disabled}
     />
@@ -155,6 +254,11 @@ export function RagSettingsForm({
     />
   );
 
+  const better =
+    !isBgeM3(indexedEmbedding?.model) &&
+    ["", INCLUDED_MODELS[0]?.[0]].includes(draft.embeddingProvider)
+      ? installed.find(({ model }) => isBgeM3(model))
+      : undefined;
   const ownEmbedding = draft.embeddingProvider === "OLLAMA_LOCAL";
   const embeddingChoices: Option[] = [
     [
@@ -177,6 +281,9 @@ export function RagSettingsForm({
   ];
   const embeddingPending =
     draft.embeddingProvider !== saved.embeddingProvider ||
+    (meaning &&
+      (draft.embeddingService !== saved.embeddingService ||
+        draft.embeddingServiceModel !== saved.embeddingServiceModel)) ||
     (ownEmbedding &&
       EMBEDDING_FIELDS.some((field) => draft[field] !== saved[field]));
 
@@ -259,10 +366,67 @@ export function RagSettingsForm({
                 t("Esta base solo busca por palabras.")
               )}
             </p>
-            {choice("embeddingProvider", t("Modelo"), [
-              ["", deployment.embedding?.model ?? t("Automático")],
-              ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
-            ])}
+            {keptHere ? (
+              <p role="status" className="setting-state">
+                {t`${keptHere} pasajes no salen de aquí porque lo pide su fuente: se encuentran por sus palabras.`}
+              </p>
+            ) : null}
+            <SelectField
+              {...bind("embeddingProvider")}
+              label={t("Modelo")}
+              options={[
+                ["", recommendedModel(deployment.embedding?.model)],
+                ...INCLUDED_MODELS,
+                ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
+                ...withService(
+                  "embedding",
+                  t("Modelo externo, con clave de API"),
+                ),
+              ]}
+              onChange={chooseIn("embedding", "embeddingProvider")}
+            />
+            {better ? (
+              <Notice>
+                <p>
+                  {t(
+                    "Este equipo ya tiene BGE-M3 en Ollama: encuentra más que el modelo pequeño. Preparar la base tarda minutos con tarjeta gráfica y horas sin ella.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((current) => ({
+                      ...current,
+                      embeddingProvider: "OLLAMA_LOCAL",
+                      embeddingModel: better.model,
+                      embeddingDigest: better.modelDigest,
+                      embeddingBaseUrl:
+                        better.baseUrl ?? current.embeddingBaseUrl,
+                      embeddingDimensions: "1024",
+                    }))
+                  }
+                >
+                  {t("Usar BGE-M3")}
+                </button>
+              </Notice>
+            ) : null}
+            {meaning ? (
+              <ServiceFields
+                part="embedding"
+                services={services.embedding}
+                service={draft.embeddingService}
+                model={draft.embeddingServiceModel}
+                modelError={errors.embeddingServiceModel}
+                help={t(
+                  "El texto de cada documento se envía al servicio que elijas.",
+                )}
+                apiKey={keyOf("embedding")}
+                onChoose={chooseService("embedding")}
+                onKey={(embedding) =>
+                  setKeys((current) => ({ ...current, embedding }))
+                }
+              />
+            ) : null}
             {ownEmbedding ? (
               <>
                 <SelectField
@@ -318,7 +482,7 @@ export function RagSettingsForm({
               "queryTransform",
               t("Buscar también en el otro idioma"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["ALWAYS", t("Siempre")],
                 [
                   "ON_WEAK_RETRIEVAL",
@@ -330,8 +494,15 @@ export function RagSettingsForm({
                 "La pregunta se busca en español y en inglés; lo encontrado se comprueba contra la original. Lo hace tu asistente al preguntar, o el modelo elegido en «Traductor de preguntas».",
               ),
             )}
+            {!translates && draft.queryTransform !== "OFF" ? (
+              <p role="status" className="setting-state">
+                {t(
+                  "Ahora solo lo hace quien pregunta desde su asistente. Para que valga también al buscar aquí, elige un modelo en «Traductor de preguntas».",
+                )}
+              </p>
+            ) : null}
             {choice("lexicalRanking", t("Coincidencia de palabras"), [
-              ["", t("Automático")],
+              ["", t("Recomendado")],
               [
                 "BM25",
                 t(
@@ -344,7 +515,7 @@ export function RagSettingsForm({
               ],
             ])}
             {choice("fusion", t("Cómo se combinan los resultados"), [
-              ["", t("Automático")],
+              ["", t("Recomendado")],
               ["WEIGHTED_RRF", t("Según los pesos de abajo")],
               ["RRF", t("Sin pesos: todas las búsquedas valen igual")],
             ])}
@@ -355,7 +526,8 @@ export function RagSettingsForm({
                   t`Peso: ${HYBRID_CHANNEL_LABELS[channel]}`,
                   String(capabilities.deploymentHybrid.weights[channel]),
                   CHANNEL_HELP[channel],
-                  draft.fusion === "RRF",
+                  draft.fusion === "RRF" ||
+                    (channel === "vector" && !indexedEmbedding),
                 ),
               )}
             </>
@@ -363,14 +535,21 @@ export function RagSettingsForm({
               "adaptiveAlpha",
               t("Ajustar los pesos a cada pregunta"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
               t(
                 "Con códigos, comillas o cifras pesan más las palabras; en preguntas largas, el significado.",
               ),
-              draft.fusion === "RRF",
+              draft.fusion === "RRF" || !indexedEmbedding,
+            )}
+            {indexedEmbedding ? null : (
+              <p role="status" className="setting-state">
+                {t(
+                  "Esta base solo busca por palabras: no hay peso del significado que repartir.",
+                )}
+              </p>
             )}
             {number(
               "documentLengthPrior",
@@ -397,7 +576,7 @@ export function RagSettingsForm({
               "entityGraph",
               t("Buscar también por el grafo de entidades"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -438,18 +617,40 @@ export function RagSettingsForm({
 
           <fieldset id="ajustes-orden" hidden={part !== "ajustes-orden"}>
             <legend>{t("Orden de los resultados")}</legend>
-            {choice(
-              "rerank",
-              t("Releer y reordenar los primeros resultados"),
-              [
-                ["", t("Automático")],
-                ["on", t("Sí")],
+            <SelectField
+              {...bind("rerank")}
+              label={t("Releer y reordenar los primeros resultados")}
+              options={recommended("rerank", [
+                ["", t("Recomendado")],
+                ...(capabilities.rerankAvailable
+                  ? [["on", t("Sí")] as const]
+                  : []),
                 ["off", t("No")],
-              ],
-              t(
-                "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
-              ),
-            )}
+                ...withService(
+                  "rerank",
+                  t("Con un modelo externo y clave de API"),
+                ),
+              ])}
+              help={t(
+                "Un modelo compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
+              )}
+              onChange={chooseIn("rerank", "rerank")}
+            />
+            {order ? (
+              <ServiceFields
+                part="rerank"
+                services={services.rerank}
+                service={draft.rerankService}
+                model={draft.rerankServiceModel}
+                modelError={errors.rerankServiceModel}
+                help={t("Los pasajes se envían al servicio que elijas.")}
+                apiKey={oneKey ? null : keyOf("rerank")}
+                onChoose={chooseService("rerank")}
+                onKey={(rerank) =>
+                  setKeys((current) => ({ ...current, rerank }))
+                }
+              />
+            ) : null}
             {number(
               "rerankCandidates",
               t("Candidatos que se reordenan"),
@@ -483,7 +684,7 @@ export function RagSettingsForm({
               "readerRankingMode",
               t("Usar su veredicto para ordenar"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["OFF", t("No: solo decide qué se admite")],
                 ["PROMOTE_CONFIRMED", t("Subir los pasajes que confirma")],
                 [
@@ -505,7 +706,7 @@ export function RagSettingsForm({
             {number(
               "contextPassages",
               t("Pasajes que recibe el redactor"),
-              "4",
+              CONTEXT_PASSAGES,
               t("De 1 a 8."),
             )}
             {number(
@@ -526,7 +727,7 @@ export function RagSettingsForm({
               "focusedRetry",
               t("Reintentar si no hay respuesta"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["on", t("Sí")],
                 ["off", t("No")],
               ],
@@ -544,13 +745,13 @@ export function RagSettingsForm({
             {choice(
               "minimumTrust",
               t("Documentos que puede usar una respuesta"),
-              [["", t("Automático")], ...TRUST_OPTIONS],
+              [["", t("Recomendado")], ...TRUST_OPTIONS],
             )}
             {choice(
               "flaggedSources",
               t("Documentos marcados como sospechosos"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["WARN", t("Citarlos con aviso")],
                 ["EXCLUDE", t("Dejarlos fuera")],
               ],
@@ -567,7 +768,7 @@ export function RagSettingsForm({
               "agentFlaggedSources",
               t("Documentos marcados, para agentes"),
               [
-                ["", t("Automático")],
+                ["", t("Recomendado")],
                 ["EXCLUDE", t("Dejarlos fuera")],
                 ["WARN", t("Entregarlos con aviso")],
               ],
@@ -589,11 +790,13 @@ export function RagSettingsForm({
           </nav>
           <div className={changed ? "save-bar is-pending" : "save-bar"}>
             <p role="status">
-              {invalid
+              {wrong
                 ? t("Hay valores no válidos: revisa los campos marcados.")
-                : changed
-                  ? t("Hay cambios sin guardar.")
-                  : t("Sin cambios pendientes.")}
+                : lacksKey
+                  ? t("Falta la clave de API del servicio.")
+                  : changed
+                    ? t("Hay cambios sin guardar.")
+                    : t("Sin cambios pendientes.")}
             </p>
             <div className="actions">
               <button

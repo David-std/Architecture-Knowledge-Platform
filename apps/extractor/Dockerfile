@@ -23,7 +23,15 @@ RUN apt-get update \
 COPY pyproject.toml uv.lock ./
 COPY app ./app
 
-RUN uv sync --locked --no-dev
+# "visual" finds pages by what they show (ADR 0008): CPU PyTorch, about 1 GB.
+# Empty leaves it out; then also set AKP_VISUAL_ENABLED=false.
+ARG AKP_EXTRACTOR_EXTRAS=visual
+RUN uv sync --locked --no-dev \
+    $(for extra in ${AKP_EXTRACTOR_EXTRAS}; do echo --extra "$extra"; done)
+
+# The image model is downloaded once and kept in this folder.
+ENV HF_HOME=/var/lib/akp/models
+VOLUME /var/lib/akp/models
 
 ENV PATH="/app/.venv/bin:$PATH"
 

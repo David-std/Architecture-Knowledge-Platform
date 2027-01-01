@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { Postgres } from "./index.js";
-import type { PostgresQueryable } from "./transactions.js";
+import {
+  withPostgresTransaction,
+  type PostgresQueryable,
+} from "./transactions.js";
 
 /** Records a received ingest job. */
 export async function insertReceivedIngestJob(
@@ -194,7 +198,7 @@ export async function retryIngestJob(
 ): Promise<IngestJobTransitionRow | undefined> {
   const result = await db.pool.query<IngestJobTransitionRow>(
     `
-        update ingest_jobs set state='RECEIVED', error=null, next_attempt_at=now(),
+        update ingest_jobs set state='RECEIVED', error=null, attempts=0, next_attempt_at=now(),
                cancelled_at=null, lease_owner=null, lease_expires_at=null, updated_at=now()
          where id=$1 and space_id=any($2::uuid[])
            and vault_id=any($3::uuid[])
@@ -204,4 +208,149 @@ export async function retryIngestJob(
     [input.jobId, input.spaceIds, input.vaultIds],
   );
   return result.rows[0];
+}
+
+/**
+ * Files whose reading improved in version `before` of the extractor, which
+ * reads them again once by itself, and the scans that the earlier reader of
+ * images read. A PDF with its text reads as it did.
+ */
+export const OUTDATED_READINGS = {
+  extractors: [
+    "deterministic-text",
+    "deterministic-html",
+    "python-docx",
+    "python-pptx",
+    "stdlib-xlsx",
+  ],
+  before: "0.3.3",
+  scans: { extractor: "tesseract-ocr", version: "local-cli" },
+} as const;
+
+/**
+ * Asks for another reading of uploaded files that an earlier version read.
+ * Only of those whose approved document still has the text that reading gave:
+ * one that somebody edited or removed stays as it is. Each file is asked for
+ * once. The new text, when there is one, waits for a review like any other.
+ */
+export async function requestOutdatedReadings(
+  db: Postgres,
+  limit: number,
+): Promise<number> {
+  return withPostgresTransaction(db, async (client) => {
+    await client.query(
+      "select pg_advisory_xact_lock(hashtext('akp:outdated-readings'))",
+    );
+    const found = await client.query<{
+      space_id: string;
+      vault_id: string;
+      source_uri: string;
+      payload: Record<string, unknown>;
+      created_by: string | null;
+    }>(
+      `with last_reading as materialized (
+         select distinct on (a.source_id) a.source_id,a.extractor,
+                a.extractor_version
+           from source_artifacts a
+          where a.kind='document-artifact'
+          order by a.source_id,a.created_at desc,a.id desc
+       ), outdated as materialized (
+         select s.id,s.vault_id,s.sha256
+           from last_reading r join sources s on s.id=r.source_id
+          where s.status='ACTIVE'
+            and (r.extractor=$4 and r.extractor_version=$5
+                 or r.extractor=any($1::text[])
+                and case when r.extractor_version ~ '^[0-9]+([.][0-9]+)*$'
+                         then string_to_array(r.extractor_version,'.')::int[]
+                            < string_to_array($2,'.')::int[] end)
+       ), jobs as materialized (
+         select j.id,j.stage_outputs->>'sourceId' source_id,
+                j.stage_outputs->>'reviewId' review_id
+           from ingest_jobs j
+          where j.vault_id in (select vault_id from outdated)
+            and j.stage_outputs ? 'sourceId'
+       ), last_job as (
+         select distinct on (o.id) o.id outdated_id,o.sha256,j.*,jobs.review_id
+           from outdated o
+           join jobs on jobs.source_id=o.id::text
+           join ingest_jobs j on j.id=jobs.id
+          order by o.id,j.created_at desc
+       )
+       select l.space_id,l.vault_id,l.source_uri,l.payload,l.created_by
+         from last_job l
+        where l.payload ? 'upload'
+          and l.state in ('REVIEW_REQUIRED','COMPLETED','FAILED','CANCELLED',
+                          'QUARANTINED','NO_MATERIAL')
+          and not exists (
+            select 1 from reviews r
+             where r.id::text=l.review_id
+               and r.status in ('PENDING','PUBLISHING'))
+          and not exists (
+            select 1 from ingest_jobs again
+             where again.vault_id=l.vault_id
+               and again.payload->'upload'->>'sha256'
+                   =l.payload->'upload'->>'sha256'
+               and (again.payload->>'readAgainFor'=$2
+                    or again.state in ('RECEIVED','HASHED','STORED')))
+          and exists (
+            select 1 from knowledge_documents d
+              join compilation_plans p on p.source_id=l.outdated_id
+              cross join lateral
+                jsonb_array_elements(p.plan->'proposedChanges') change
+             where d.vault_id=l.vault_id
+               and d.frontmatter->>'source_sha256'=l.sha256
+               and d.lifecycle in ('ACTIVE','DISPUTED')
+               and btrim(d.body_cache,E' \\n')<>''
+               and position(btrim(d.body_cache,E' \\n')
+                            in change->>'content')>0)
+        order by l.created_at,l.id
+        limit $3`,
+      [
+        OUTDATED_READINGS.extractors,
+        OUTDATED_READINGS.before,
+        limit,
+        OUTDATED_READINGS.scans.extractor,
+        OUTDATED_READINGS.scans.version,
+      ],
+    );
+    for (const row of found.rows) {
+      const id = randomUUID();
+      const payloadJson = JSON.stringify({
+        ...row.payload,
+        readAgain: true,
+        readAgainFor: OUTDATED_READINGS.before,
+      });
+      await insertReceivedIngestJob(client, {
+        id,
+        spaceId: row.space_id,
+        vaultId: row.vault_id,
+        sourceUri: row.source_uri,
+        payloadJson,
+        createdBy: row.created_by,
+      });
+      await insertIngestJobSubmittedEvent(client, { jobId: id, payloadJson });
+    }
+    return found.rows.length;
+  });
+}
+
+/**
+ * Whether the reading before this one gave the very same Markdown. With none
+ * before, the same version of the extractor read it and took its place.
+ */
+export async function readTheSameBefore(
+  db: Postgres,
+  input: { sourceId: string; artifactId: string },
+): Promise<boolean> {
+  const found = await db.pool.query<{ same: boolean }>(
+    `select a.source_markdown_hash=before.source_markdown_hash same
+       from source_artifacts a
+       cross join lateral (
+         select b.source_markdown_hash from source_artifacts b
+          where b.source_id=a.source_id and b.kind=a.kind and b.id<>a.id
+          order by b.created_at desc,b.id desc limit 1) before
+      where a.id=$1 and a.source_id=$2`,
+    [input.artifactId, input.sourceId],
+  );
+  return found.rows[0]?.same ?? true;
 }

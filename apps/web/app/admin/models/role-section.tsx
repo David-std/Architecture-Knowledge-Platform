@@ -8,13 +8,19 @@ import {
   type LocalModel,
   type ModelService,
   serviceOf,
+  modelWork,
   providerLabel,
   type ModelRoleSetting,
   type ModelRoleView,
   type ModelRolesResponse,
 } from "../../../lib/settings";
 import { Notice, Status, TechDetails } from "../../components/ui";
-import { resetModelRole, saveModelRole, verifyModelRole } from "./actions";
+import {
+  readAgainForRole,
+  resetModelRole,
+  saveModelRole,
+  verifyModelRole,
+} from "./actions";
 
 /**
  * One model-backed task of a space: the model in use and the forms to
@@ -61,12 +67,27 @@ export function RoleSection({
   ];
   const servers = new Set(choices.map((choice) => choice.baseUrl)).size;
   const isReader = role.role === "EVIDENCE_READER";
+  // The translator that comes with AKP has no name a person would know.
+  const assistants = t("El asistente de cada persona");
+  const included =
+    role.role === "QUERY_TRANSLATOR" &&
+    deployment.queryTranslator?.model === "opus-mt"
+      ? t("Traductor incluido en AKP")
+      : role.role === "QUERY_CORRECTOR"
+        ? t("Corrector incluido en AKP")
+        : undefined;
   const fallback =
     role.source === "DEPLOYMENT"
       ? role.role === "EVIDENCE_READER"
         ? (deployment.evidenceReader?.model ?? deployment.answerWriter?.model)
-        : deployment.answerWriter?.model
-      : undefined;
+        : role.role === "QUERY_TRANSLATOR"
+          ? (included ?? deployment.queryTranslator?.model)
+          : deployment.answerWriter?.model
+      : role.role === "QUERY_CORRECTOR"
+        ? included
+        : undefined;
+  const work = modelWork(current, role.state);
+  const without = role.state?.without ?? 0;
   const forms = (
     <>
       <div className="boxes model-options">
@@ -199,7 +220,8 @@ export function RoleSection({
           <ProviderForm
             title={t("Modelo externo, con clave de API")}
             note={
-              role.role === "QUERY_TRANSLATOR"
+              role.role === "QUERY_TRANSLATOR" ||
+              role.role === "QUERY_CORRECTOR"
                 ? t("La pregunta se envía al servicio que elijas.")
                 : role.role === "ANSWER_WRITER" || isReader
                   ? t("Los pasajes se envían al servicio que elijas.")
@@ -227,7 +249,9 @@ export function RoleSection({
           <input type="hidden" name="spaceId" value={spaceId} />
           <input type="hidden" name="role" value={role.role} />
           <input type="hidden" name="returnTo" value={returnTo ?? ""} />
-          <button type="submit">{t("Quitar este modelo")}</button>
+          <button type="submit">
+            {included ? t("Volver al recomendado") : t("Quitar este modelo")}
+          </button>
         </form>
       ) : null}
     </>
@@ -277,8 +301,13 @@ export function RoleSection({
               <strong>
                 {current?.providerKind === "ASSISTANT"
                   ? t("El asistente de cada persona")
-                  : (current?.model ?? fallback)}
+                  : (current?.model ?? fallback) === "assistant"
+                    ? assistants
+                    : (current?.model ?? fallback)}
               </strong>
+              {included && !current ? (
+                <Status tone="ok">{t("Recomendado")}</Status>
+              ) : null}
               {current && "credentialEnv" in current ? (
                 <span className="muted">
                   {providerLabel(current, services)}
@@ -301,6 +330,28 @@ export function RoleSection({
             </>
           )}
         </p>
+        {work ? (
+          <p className="model-work">
+            <Status tone={work.tone}>{work.text}</Status>
+          </p>
+        ) : null}
+        {without ? (
+          <form action={readAgainForRole} className="model-without">
+            <p>
+              {without === 1
+                ? t("1 documento aprobado se quedó sin esta tarea.")
+                : t`${without >= 1000 ? "1000+" : without} documentos aprobados se quedaron sin esta tarea.`}
+            </p>
+            {current ? (
+              <>
+                <input type="hidden" name="spaceId" value={spaceId} />
+                <input type="hidden" name="role" value={role.role} />
+                <input type="hidden" name="returnTo" value={returnTo ?? ""} />
+                <button type="submit">{t("Pasárselos ahora")}</button>
+              </>
+            ) : null}
+          </form>
+        ) : null}
         <div className="disclosures">
           {returnTo ? null : (
             <details>

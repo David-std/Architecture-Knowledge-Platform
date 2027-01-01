@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
 import { t } from "../../lib/i18n";
 import { dateTimeLabel, timeAgo } from "../../lib/labels";
 import { briefActions } from "../../lib/roles";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import { Icon } from "../components/icons";
 import { Section, Status, TechDetails } from "../components/ui";
-import { revokeConnection } from "./actions";
+import { Drawer } from "../components/drawer";
+import { AGENT_ACTION_LABELS } from "./agent-types";
+import { changeConnection, revokeConnection } from "./actions";
 
 export type Connection = {
   id: string;
@@ -22,10 +25,18 @@ export type Connection = {
 /** The programs that signed in as agents of the person, or as the person. */
 export function Connections({
   connections,
+  actions,
   baseName,
+  saved,
+  notice,
 }: {
   connections: Connection[];
+  /** All that an application may be let do. */
+  actions: string[];
   baseName: (id: string) => string;
+  /** What came of the last change of permissions. */
+  saved: string;
+  notice: ReactNode;
 }) {
   const active = connections.filter(
     (connection) =>
@@ -39,6 +50,7 @@ export function Connections({
         "Entran una vez y siguen conectadas mientras las uses. Si dejas de usarlas, se desconectan solas.",
       )}
     >
+      {notice}
       {active.length ? (
         <ul className="boxes">
           {active.map((connection) => (
@@ -63,6 +75,44 @@ export function Connections({
                 )}
               </div>
               <div className="actions">
+                {connection.kind === "AGENT" ? (
+                  <Drawer
+                    // Another one once it is saved: it closes.
+                    key={`${saved}-${connection.allowedActions.join()}`}
+                    label={t("Cambiar permisos")}
+                    title={t`Qué puede hacer «${connection.clientName}»`}
+                    className="button"
+                  >
+                    <form action={changeConnection} className="work-form">
+                      <input
+                        type="hidden"
+                        name="connectionId"
+                        value={connection.id}
+                      />
+                      <fieldset className="permit-list">
+                        <legend className="visually-hidden">
+                          {t("Qué podrá hacer")}
+                        </legend>
+                        {actions.map((value) => (
+                          <label key={value}>
+                            <input
+                              type="checkbox"
+                              name="actions"
+                              value={value}
+                              defaultChecked={connection.allowedActions.includes(
+                                value,
+                              )}
+                            />
+                            {AGENT_ACTION_LABELS[value] ?? value}
+                          </label>
+                        ))}
+                      </fieldset>
+                      <button type="submit" className="button-primary">
+                        {t("Guardar")}
+                      </button>
+                    </form>
+                  </Drawer>
+                ) : null}
                 <form action={revokeConnection}>
                   <input
                     type="hidden"

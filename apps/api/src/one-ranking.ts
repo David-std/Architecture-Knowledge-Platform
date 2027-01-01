@@ -1,4 +1,5 @@
 import type { SearchHit } from "@akp/contracts";
+import { isFoundByPicture } from "@akp/retrieval-engine";
 
 /**
  * Admitted and exploratory hits are one authorized, ranked pool. Passages
@@ -17,7 +18,7 @@ export function rankAnswerCandidates(
   if ([...hits, ...exploratoryHits].every((hit) => hit.rank !== undefined))
     return [...hits, ...exploratoryHits].sort((a, b) => a.rank! - b.rank!);
   const reranked = (hit: SearchHit) => hit.rerankTrace?.postRank;
-  return [...hits, ...exploratoryHits]
+  const ranked = [...hits, ...exploratoryHits]
     .map((hit, order) => ({ hit, order }))
     .sort((a, b) => {
       const ra = reranked(a.hit),
@@ -31,11 +32,18 @@ export function rankAnswerCandidates(
     })
     .map(({ hit }) => hit)
     .filter((hit) => {
-      const key = `${hit.documentId}:${hit.unitId ?? ""}:${hit.revision}`;
+      const key = `${hit.documentId}:${hit.unitId ?? hit.sourceLocation?.page ?? ""}:${hit.revision}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
+  // A page found by its picture has no text to be reordered by: each takes
+  // its turn with the passages, as when both lists were put together.
+  const placed = ranked.filter((hit) => !isFoundByPicture(hit));
+  ranked
+    .filter(isFoundByPicture)
+    .forEach((hit, index) => placed.splice(2 * index + 1, 0, hit));
+  return placed;
 }
 
 /**

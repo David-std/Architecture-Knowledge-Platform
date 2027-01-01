@@ -248,6 +248,33 @@ export function freezeAnswerWriter(input: {
     },
   };
 }
+/**
+ * A small model may write in its text the label of the passage it cites, which
+ * means nothing to whoever reads. The citation goes in its own field.
+ */
+function withoutLabels(raw: unknown, ids: readonly string[]): unknown {
+  if (!ids.length || !record(raw)) return raw;
+  const label = new RegExp(
+    `\\s*[([]?\\b(?:${ids.join("|")})\\b(?:\\s+\\d+\\s*$)?[)\\]]?`,
+    "gu",
+  );
+  const clean = (value: unknown) =>
+    typeof value === "string" ? value.replace(label, "") : value;
+  return {
+    ...raw,
+    ...("answerText" in raw ? { answerText: clean(raw.answerText) } : {}),
+    ...(Array.isArray(raw.statements)
+      ? {
+          statements: raw.statements.map((one: unknown) =>
+            record(one) && "text" in one
+              ? { ...one, text: clean(one.text) }
+              : one,
+          ),
+        }
+      : {}),
+  };
+}
+
 export function observeAnswerWriter(
   freeze: AnswerWriterFreeze,
   requestBytes: Uint8Array,
@@ -316,6 +343,10 @@ export function observeAnswerWriter(
   } catch {
     return reject("OUTPUT_NOT_JSON");
   }
+  raw = withoutLabels(
+    raw,
+    freeze.exactSourcePassages.map(({ id }) => id),
+  );
   const claimsOnly = freeze.answerContract === "CLAIMS_ONLY";
   const canonicalClaims =
     freeze.answerContract === "CANONICAL_CLAIMS" || claimsOnly;

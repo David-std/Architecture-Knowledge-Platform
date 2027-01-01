@@ -1,3 +1,4 @@
+import { platformStatus } from "./platform-status.js";
 import { QueryIntent, OtherPhrasings } from "@akp/contracts";
 import { z } from "zod";
 import {
@@ -83,7 +84,7 @@ export const AkpContextInput = z
     query: z.string().trim().min(1).max(4096).optional(),
     alsoAs: OtherPhrasings,
     intent: QueryIntent.optional(),
-    limit: z.number().int().min(1).max(50).default(10),
+    limit: z.number().int().min(1).max(50).default(12),
     maxTokens: z.number().int().min(256).max(32000).default(6000),
     packetMode: z
       .enum(["COMPACT_AGENT_PACKET", "FULL_CONTEXT_PACKET"])
@@ -283,7 +284,11 @@ export async function dispatchAkpContext(
   const input = AkpContextInput.parse(rawInput);
   switch (input.action) {
     case "STATUS":
-      return envelope(input.action, await deps.api("/v1/status"), "akp_status");
+      return envelope(
+        input.action,
+        await platformStatus(deps.api),
+        "akp_status",
+      );
 
     case "BOOTSTRAP": {
       const sessionId = required(

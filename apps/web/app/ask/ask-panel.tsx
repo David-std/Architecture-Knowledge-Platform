@@ -8,8 +8,10 @@ import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { Icon } from "../components/icons";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { KeptQuestion } from "../../lib/ask-server";
+import { meantOnes } from "../../lib/search-words";
+import { followQuestion } from "../../lib/follow-question";
 import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
 import { CopyValue } from "../components/copy-value";
@@ -175,11 +177,8 @@ export function AskPanel({
     const timer = setInterval(async () => {
       const question = waiting.current;
       if (document.hidden || !question) return;
-      const answer = await fetch(`/api/ask?id=${String(question.questionId)}`)
-        .then((got) => (got.ok ? (got.json() as Promise<KeptQuestion>) : null))
-        .catch(() => null);
-      if (answer?.result && waiting.current === question)
-        setResult(answer.result);
+      const answer = await followQuestion(question, askOnce);
+      if (answer && waiting.current === question) setResult(answer);
     }, 2500);
     return () => clearInterval(timer);
   }, [running]);
@@ -204,13 +203,21 @@ export function AskPanel({
 
   async function submit(
     event: React.SyntheticEvent,
-    chosen: { mode?: AnswerMode; reviewedOnly?: boolean } = {},
+    chosen: {
+      mode?: AnswerMode;
+      reviewedOnly?: boolean;
+      /** Another question instead of the one in the box. */
+      question?: string;
+      /** Without correcting any word. */
+      exactly?: boolean;
+    } = {},
   ) {
     event.preventDefault();
     const chosenMode = chosen.mode ?? mode;
     const onlyReviewed = chosen.reviewedOnly ?? reviewedOnly;
-    const query = question.trim();
+    const query = (chosen.question ?? question).trim();
     if (!query || pending) return;
+    if (chosen.question) setQuestion(query);
     setPending(true);
     setElapsed(0);
     setResult(null);
@@ -234,6 +241,7 @@ export function AskPanel({
       reviewedOnly: onlyReviewed,
       ...(asOfDate ? { asOfDate } : {}),
       mode: chosenMode,
+      ...(chosen.exactly ? { exactWords: true } : {}),
     };
     // The address keeps the question: leaving, reloading or sharing the
     // window with another page does not lose what is being written.
@@ -259,6 +267,45 @@ export function AskPanel({
   }).length;
 
   /** With nothing to read yet, the box stays where one starts asking. */
+  const meant = meantOnes(result?.understood ?? undefined);
+  const understood = (
+    <>
+      {result?.understood?.corrections.length && asked ? (
+        <p className="muted">
+          {t`Se entendió: ${result.understood.query}`}{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={(event) =>
+              void submit(event, {
+                question: asked.question,
+                exactly: true,
+              })
+            }
+          >
+            {t("Preguntar tal cual")}
+          </button>
+        </p>
+      ) : null}
+      {meant.length ? (
+        <p>
+          {t("Quizá quisiste decir")}{" "}
+          {meant.map((question, index) => (
+            <Fragment key={question}>
+              {index ? " · " : null}
+              <button
+                type="button"
+                className="link-button"
+                onClick={(event) => void submit(event, { question })}
+              >
+                {question}
+              </button>
+            </Fragment>
+          ))}
+        </p>
+      ) : null}
+    </>
+  );
   const following = pending || (result !== null && !awaiting);
   const base = vaults.find(({ id }) => id === vaultId);
   const reaching = assistants.filter(
@@ -294,10 +341,17 @@ export function AskPanel({
             )}
           </p>
         ) : null}
+        {awaiting && asked && !running ? (
+          <>
+            <h2>{asked.question}</h2>
+            {understood}
+          </>
+        ) : null}
         {result && asked && !awaiting && !running ? (
           <>
             <h2>{asked.question}</h2>
             <AskedWith asked={asked} result={result} />
+            {understood}
             <div className={sources.length ? "columns ask-columns" : undefined}>
               <div>
                 {result.status === "ANSWERED" && numbered ? (

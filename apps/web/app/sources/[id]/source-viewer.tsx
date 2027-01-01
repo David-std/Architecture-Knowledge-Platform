@@ -2,7 +2,7 @@
 import { localized, t } from "../../../lib/i18n";
 
 import { joinBrokenLines } from "../../../lib/proposal-text";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ExtractedFragment } from "../../../lib/ingest";
 import type { HighlightPassage } from "../../../lib/source-geometry";
 import type { ReadPart } from "../../../lib/reading";
@@ -36,6 +36,7 @@ export function SourceViewer({
   parts,
   passages = [],
   initialHighlight,
+  initialPage,
 }: {
   sourceId: string;
   mediaType: string;
@@ -47,6 +48,8 @@ export function SourceViewer({
   passages?: HighlightPassage[];
   /** Key of a passage or fragment to highlight when the page opens. */
   initialHighlight?: string | undefined;
+  /** Where to open it when nothing is highlighted. */
+  initialPage?: number | undefined;
 }) {
   const fragmentHighlights = useMemo(
     () =>
@@ -70,7 +73,9 @@ export function SourceViewer({
     [fragmentHighlights, passages],
   );
   const initial = initialHighlight ? highlights.get(initialHighlight) : null;
-  const [page, setPage] = useState<number | null>(initial?.page ?? null);
+  const [page, setPage] = useState<number | null>(
+    initial?.page ?? initialPage ?? null,
+  );
   const [selected, setSelected] = useState<string | null>(initial?.key ?? null);
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -95,6 +100,16 @@ export function SourceViewer({
 
   const markFailed = useCallback(() => setFailedImage(imageUrl), [imageUrl]);
   const originalRef = useRef<HTMLElement>(null);
+  const listsRef = useRef<HTMLElement>(null);
+  const arrivedAt = initial?.page ?? initialPage;
+  // Whoever arrives at a page finds what was read of it, not of the first one.
+  useEffect(() => {
+    const lists = listsRef.current;
+    const first = lists?.querySelector(`[data-page="${arrivedAt}"]`);
+    if (lists && first)
+      lists.scrollTop +=
+        first.getBoundingClientRect().top - lists.getBoundingClientRect().top;
+  }, [arrivedAt]);
   const select = (key: string, itemPage: number | null) => {
     setSelected(key);
     // Choosing a passage again is how a page that failed is retried.
@@ -170,7 +185,11 @@ export function SourceViewer({
           </div>
         )}
       </section>
-      <section className="viewer-lists" aria-label={t("Fragmentos extraídos")}>
+      <section
+        ref={listsRef}
+        className="viewer-lists"
+        aria-label={t("Fragmentos extraídos")}
+      >
         {isPdf || isImage ? (
           <HighlightList
             passages={passages}
@@ -192,7 +211,7 @@ export function SourceViewer({
         {visible.length ? (
           <ol className="viewer-list">
             {visible.map((item) => (
-              <li key={item.key}>
+              <li key={item.key} data-page={item.page ?? undefined}>
                 <button
                   type="button"
                   aria-pressed={selected === item.key}

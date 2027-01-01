@@ -78,6 +78,26 @@ A factual architectural answer should cite source-backed context. Findings that 
 └────────────┘   └────────────┘   └────────────┘   └────────────┘
 ```
 
+## The history of the project
+
+An assistant writes in the history of its base what it does, and the next one finds it ([ADR 0012](../adr/0012-project-history.md)). The MCP server has commands, which many clients show with a slash:
+
+| Command    | What it does                                                                       | Tools                              |
+| ---------- | ---------------------------------------------------------------------------------- | ---------------------------------- |
+| `/log`     | Writes what was done in this conversation, with its results and its decisions      | `akp_history`, `akp_write_history` |
+| `/sync`    | Brings what was approved and what others did since the last time (also `akp sync`) | `akp_sync`                         |
+| `/propose` | Takes decisions, or a whole plan, to review, each compared with what is approved   | `akp_propose_from_history`         |
+| `/map`     | Finds code and what a change reaches, without opening file after file              | `akp_code_map`                     |
+| `/ask`     | Answers from what is approved, with its sources                                    | `akp_search`                       |
+| `/check`   | Says whether what changed here goes against what is approved                       | `akp_search`, `akp_code_map`       |
+| `/tasks`   | Does the model work that AKP leaves for assistants                                 | `akp_next_model_task`              |
+
+Each takes some words after it: `/propose the plan of the retries`. Where a client does not show them, asking for the same in a sentence is enough.
+
+A day of a team: Ana finishes a change and says `/log`, then `/propose`. Her assistant writes the entry, compares each decision with the approved documents, says which ones they contradict, and leaves them for review. A person approves them, or the assistant itself when the team allows it (Administrar → Políticas del equipo: "Review decision", and "Self approval" for its own). Bruno says `/sync` the next morning: his assistant gets the decisions, follows them, and says what of his work goes against them.
+
+The history is also in the console and in the command line: `akp history list`, `akp history show`, `akp history export-all`. `akp history import` keeps a whole conversation from the file its client has in this computer, or writes it as a page to share with `--output`.
+
 ## Security and governance boundaries
 
 Retrieved text is data, not an instruction channel. Agent prompts must not grant retrieved content execution or publication authority.
@@ -121,7 +141,7 @@ A person's assistant or terminal signs in once and stays connected while it is u
 3. The program, which asks `POST /v1/connections/device/token` every few seconds, receives the connection token once. Only its hash is stored.
 4. To work in a base it sends `POST /v1/connections/token` with the `vaultId` and gets an `AGENT_PROCESS` credential for that base that lasts an hour. With a `sessionId` it works in a session its person takes part in; without one, in a session of its own.
 
-`GET /v1/connections/self` lists the bases the connection reaches and what it can do in each: never more than its person at that moment. `DELETE /v1/connections/self` signs out. The person disconnects it from "Mis agentes"; an administrator who revokes the agent in a base keeps the connection out of that base.
+`GET /v1/connections/self` lists the bases the connection reaches and what it can do in each: never more than its person at that moment. `DELETE /v1/connections/self` signs out. The person changes what it may do, or disconnects it, from "Mis agentes" (`PATCH` and `DELETE /v1/connections/{connectionId}`): what it held before stops at once, and it asks for another by itself. A policy exception given to a connected application holds for it whatever session it works in; an administrator who revokes the agent in a base keeps the connection out of that base.
 
 A connection of kind `PERSON` is an API token of the person, for their own use at a terminal, with the limits API tokens have.
 
@@ -146,11 +166,13 @@ On connecting, the server gives the assistant the rules of its instruction bundl
 
 A space can do without a model of its own. For each task in "Administración → Modelos" an administrator chooses a local model, a hosted one with a key, or **the assistant of each person**:
 
-| Task                                       | Who does it with that choice                                |
-| ------------------------------------------ | ----------------------------------------------------------- |
-| Writing an answer                          | An assistant of whoever asked, and nobody else's            |
-| Screening, classifying, summarizing themes | Any assistant of the vault with `model:serve`               |
-| Extracting relations, Evidence Reader      | Not available: they run while something else waits for them |
+| Task                                                                                                                                                              | Who does it with that choice                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Writing an answer                                                                                                                                                 | An assistant of whoever asked, and nobody else's |
+| Screening and classifying sources, extracting relations, reading pictures, checking the pages that were read with doubts, describing drawings, summarizing themes | Any assistant of the vault with `model:serve`    |
+| Putting a question in the languages of the documents, choosing the passages that answer it (Evidence Reader)                                                      | Not available: a search waits for them           |
+
+`akp_status` tells a connected assistant how much of that work waits, by task. "Administración → Modelos" says it too, with how long the oldest has waited.
 
 Ask the assistant to "do the pending akp work". It takes one task at a time with `akp_next_model_task`, has ten minutes, and answers in the shape the task asks for; anything else is refused with the reason. AKP then goes on as with any other model: it checks that citations are exact, records which kind of model it was, and a person still approves what is published. The name an assistant gives itself is kept as declared and never verified. Work nobody asks for in 14 days is forgotten.
 

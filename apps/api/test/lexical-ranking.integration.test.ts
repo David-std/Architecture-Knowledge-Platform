@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type SearchRequest } from "@akp/contracts";
-import { Postgres, searchBm25KnowledgeUnits } from "@akp/postgres";
+import {
+  Postgres,
+  searchBm25KnowledgeUnits,
+  searchLexicalKnowledgeDocuments,
+} from "@akp/postgres";
 import {
   assessRetrievalAnswerability,
   ExactStructuredPropositionMatcher,
@@ -350,7 +354,10 @@ describe("production lexical ranking", () => {
             rawAuthorizationJson: null,
             minimumTrustRank: 0,
           },
-          { query: "what is the harvest total?", limit: 5 },
+          {
+            terms: ["harvest", "total"].map((form) => ({ forms: [form] })),
+            limit: 5,
+          },
         );
         expect(rows[0]?.unit_id).toBe(fixture.units.bodyTerms);
       } finally {
@@ -1965,6 +1972,109 @@ describe("BM25 unit ranking", () => {
       } finally {
         await cleanupLexical(db, own);
         await cleanupLexical(db, other);
+        await db.close();
+      }
+    },
+  );
+
+  it.skipIf(!databaseUrl)(
+    "finds in a whole book the same first passages however few are asked for",
+    async () => {
+      if (!databaseUrl) return;
+      const fixture = lexicalFixture();
+      const db = new Postgres(databaseUrl);
+      try {
+        await seedLexical(db, fixture);
+        // 400 passages of one document: words that are in many of them, in few
+        // or in one, once or several times, and passages of any length.
+        await db.pool.query(
+          `insert into knowledge_units(
+             document_id,space_id,vault_id,unit_key,unit_type,heading_path,body,
+             content_hash,corpus_revision,lifecycle,trust_tier,
+             document_revision,structural_order)
+           select u.document_id,u.space_id,u.vault_id,'book-'||n,'PARAGRAPH',
+                  array['Chapter '||n/40],
+                  repeat('voyage ',(n%3=0)::int*(1+n%5))||
+                  repeat('harbour ',(n%11=0)::int*(1+n%4))||
+                  repeat('lantern ',(n=297)::int)||
+                  (select string_agg('filler'||n||'x'||k,' ')
+                     from generate_series(1,5+(n*7)%60) k),
+                  'book-'||n,u.corpus_revision,u.lifecycle,u.trust_tier,
+                  u.document_revision,100+n
+             from knowledge_units u cross join generate_series(1,400) n
+            where u.id=$1`,
+          [fixture.units.bodyTerms],
+        );
+        const scope = {
+          spaceId: fixture.spaceId,
+          vaultIds: [fixture.vaultId],
+          documentScopeJson: JSON.stringify([
+            { vault_id: fixture.vaultId, path_prefix: null },
+          ]),
+          rawAuthorizationJson: null,
+          minimumTrustRank: 0,
+        };
+        for (const words of [
+          ["voyage"],
+          ["voyage", "harbour"],
+          ["voyage", "harbour", "lantern"],
+        ]) {
+          const terms = words.map((form) => ({ forms: [form] }));
+          const all = await searchBm25KnowledgeUnits(db, scope, {
+            terms,
+            limit: 1000,
+          });
+          expect(all.length).toBeGreaterThan(100);
+          for (const { covered } of all) expect(covered).toBeGreaterThan(0);
+          for (const limit of [1, 7, 40])
+            expect(
+              await searchBm25KnowledgeUnits(db, scope, { terms, limit }),
+            ).toEqual(all.slice(0, limit));
+        }
+        // The share of the question a passage has, with the words nobody has.
+        const share = async (words: string[], unit: string) =>
+          Number(
+            (
+              await searchBm25KnowledgeUnits(db, scope, {
+                terms: words.map((form) => ({ forms: [form] })),
+                limit: 1000,
+              })
+            ).find((row) => row.unit_id === unit)?.covered,
+          );
+        const [whole] = await searchBm25KnowledgeUnits(db, scope, {
+          terms: ["voyage", "harbour", "lantern"].map((form) => ({
+            forms: [form],
+          })),
+          limit: 1,
+        });
+        const unit = String(whole!.unit_id);
+        expect(whole!.covered).toBeCloseTo(1, 6);
+        expect(
+          await share(["voyage", "harbour", "lantern", "zzunknown"], unit),
+        ).toBeLessThan(0.9);
+        expect(
+          await share(["voyage", "zzunknown", "zznowhere"], unit),
+        ).toBeLessThan(0.3);
+        // Every word asked for: the passage of the book that has them all.
+        const [best] = await searchLexicalKnowledgeDocuments(db, scope, {
+          query: "voyage harbour lantern",
+          terms: ["voyage", "harbour", "lantern"].map((form) => ({
+            forms: [form],
+          })),
+          limit: 5,
+          orTerms: null,
+          unitOnly: false,
+          unitsPerDocument: 1,
+          structuredRowContext: false,
+        });
+        expect(best?.id).toBe(fixture.documents.bodyTerms);
+        const { rows } = await db.pool.query<{ unit_key: string }>(
+          "select unit_key from knowledge_units where id=$1",
+          [best!.unit_id],
+        );
+        expect(rows[0]?.unit_key).toBe("book-297");
+      } finally {
+        await cleanupLexical(db, fixture);
         await db.close();
       }
     },

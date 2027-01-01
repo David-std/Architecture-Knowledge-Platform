@@ -14,8 +14,15 @@ interface BriefSource {
   trust: string;
   lifecycle: string;
   excerpt: string;
+  around?:
+    | {
+        before?: { unitId: string; text: string } | undefined;
+        after?: { unitId: string; text: string } | undefined;
+      }
+    | undefined;
   screening?: { outcome: string; reason?: string | undefined } | undefined;
   lookAtOriginal?: string | undefined;
+  supersededBy?: Array<{ documentId: string; title: string }> | undefined;
   rank?: number | undefined;
   warnings?: string[] | undefined;
 }
@@ -31,16 +38,47 @@ export interface BriefHit {
   screening?: string;
   screeningReason?: string;
   lookAtOriginal?: string;
+  /** What holds instead, when this is no longer in force. */
+  supersededBy?: Array<{ documentId: string; title: string }>;
   /** Place among all the results, confirmed or not. */
   rank?: number;
   warnings?: string[] | undefined;
+  /** What goes right before and after it in its document. */
+  before?: string;
+  after?: string;
   excerpt: string;
 }
+
+/**
+ * How many of the best placed results come with their passage whole. Whoever
+ * reads them decides whether one answers, and a passage cut before its answer
+ * does not: over whole books a large model confirmed the right one 79 times
+ * of 100 instead of 64. The one that answers was among the first twelve for
+ * 69 of 72 questions, and among the first five for 64. The rest only say
+ * whether they are worth opening.
+ */
+const READ_WHOLE = 12;
+/** And how many with what goes around them, which takes three times as much. */
+const READ_AROUND = 5;
 
 export function briefHit(
   hit: BriefSource,
   queries: readonly string[] = [],
+  whole = false,
+  /** With what goes right before and after it. */
+  withAround = whole,
+  /** The passages that are shown by themselves: they are not said twice. */
+  shown: ReadonlySet<string> = new Set(),
 ): BriefHit {
+  const beside = (side: { unitId: string; text: string } | undefined) =>
+    withAround && side && !shown.has(side.unitId)
+      ? withoutLocatorComments(side.text)
+          .replace(/[^\S\n]+/gu, " ")
+          .trim()
+      : "";
+  const before = beside(hit.around?.before);
+  const after = beside(hit.around?.after);
+  const text = withoutLocatorComments(hit.excerpt);
   const section = hit.headingPath?.filter(Boolean).join(" > ");
   return {
     documentId: hit.documentId,
@@ -54,14 +92,20 @@ export function briefHit(
     ...(hit.screening?.reason ? { screeningReason: hit.screening.reason } : {}),
     ...(hit.rank ? { rank: hit.rank } : {}),
     ...(hit.lookAtOriginal ? { lookAtOriginal: hit.lookAtOriginal } : {}),
+    ...(hit.supersededBy ? { supersededBy: hit.supersededBy } : {}),
     ...(hit.warnings?.length ? { warnings: hit.warnings } : {}),
-    excerpt: focusedExcerpt(withoutLocatorComments(hit.excerpt), queries),
+    ...(before ? { before } : {}),
+    ...(after ? { after } : {}),
+    excerpt: whole
+      ? // Its lines stay: a table or a list is read by them.
+        text.replace(/[^\S\n]+/gu, " ").trim()
+      : focusedExcerpt(text, queries),
   };
 }
 
 /**
- * `queries` are the query and its authorized variants; each excerpt is cut
- * to the part that shares the most of their terms.
+ * `queries` are the query and its authorized variants; the excerpts after the
+ * first ones are cut to the part that shares the most of their terms.
  */
 export function briefSearchResponse(
   response: {
@@ -80,20 +124,22 @@ export function briefSearchResponse(
   limit?: number,
 ) {
   const all = [...response.hits, ...response.exploratoryHits];
-  const chosen =
-    limit === undefined
-      ? new Set(all)
-      : new Set(
-          all
-            .map((hit, order) => ({ hit, place: hit.rank ?? order + 1 }))
-            .sort((left, right) => left.place - right.place)
-            .slice(0, limit)
-            .map(({ hit }) => hit),
-        );
+  const placed = all
+    .map((hit, order) => ({ hit, place: hit.rank ?? order + 1 }))
+    .sort((left, right) => left.place - right.place)
+    .map(({ hit }) => hit);
+  const chosen = new Set(placed.slice(0, limit ?? all.length));
+  const whole = new Set(placed.slice(0, READ_WHOLE));
+  const around = new Set(placed.slice(0, READ_AROUND));
+  const readWhole = new Set(
+    [...whole].flatMap(({ unitId }) => (unitId ? [unitId] : [])),
+  );
   const shown: BriefHit[] = [];
   const distinct = (hits: readonly BriefSource[]) =>
     hits
-      .map((hit) => briefHit(hit, queries))
+      .map((hit) =>
+        briefHit(hit, queries, whole.has(hit), around.has(hit), readWhole),
+      )
       .filter((hit) => {
         if (shown.some((earlier) => repeats(earlier, hit))) return false;
         shown.push(hit);

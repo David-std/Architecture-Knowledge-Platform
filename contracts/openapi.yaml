@@ -26,6 +26,7 @@ tags:
   - { name: Health }
   - { name: Authentication }
   - { name: Retrieval }
+  - { name: History }
   - { name: Knowledge }
   - { name: Sources }
   - { name: Ingestion }
@@ -541,6 +542,7 @@ paths:
                         type: array
                         description: The decided-kinds facet, when requested.
                         items: { type: string }
+                  understood: { $ref: "#/components/schemas/UnderstoodQuery" }
                   intent: { type: string }
                   plan: { type: object, additionalProperties: true }
                   degraded: { type: boolean }
@@ -617,6 +619,1003 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/search/suggestions:
+    post:
+      tags: [Retrieval]
+      operationId: suggestSearches
+      x-akp-agent-action: knowledge:read
+      x-akp-command: suggest
+      x-akp-command-summary: "How a search that is being written may go on, with its slips corrected"
+      x-akp-permission: knowledge:read
+      description: >-
+        What to offer below a search box: the last word completed or
+        corrected, and documents by their name. Only words and names of the
+        documents the caller may read are offered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spaceId, text]
+              properties:
+                spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
+                vaultIds:
+                  type: array
+                  maxItems: 20
+                  default: []
+                  items: { type: string, format: uuid }
+                federated: { type: boolean, default: false }
+                text: { type: string, minLength: 2, maxLength: 200 }
+                limit: { type: integer, minimum: 1, maximum: 10, default: 6 }
+      responses:
+        "200":
+          description: The best continuations first, then documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, text]
+                      properties:
+                        kind: { type: string, enum: [WORDS, DOCUMENT] }
+                        text: { type: string }
+                        corrected:
+                          type: boolean
+                          description: With WORDS, whether what was typed had a slip.
+                        documentId: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/history:
+    get:
+      tags:
+        - History
+      operationId: listHistory
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history list
+      x-akp-command-summary: What was done in a project and why, the latest first or by its words
+      x-akp-permission: knowledge:read
+      description: "Entries that people and their assistants write as they work. They are not approved knowledge (`reviewed` is false). Only for whoever reads the whole base; `visibility: ME` is only for its person and their assistants, and an agent whose base sets a trust floor gets only those."
+      parameters:
+        - name: vaultId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          required: false
+          description: What it speaks of
+          schema:
+            type: string
+            maxLength: 500
+        - name: mine
+          in: query
+          required: false
+          description: Only yours and those of your assistants
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - name: before
+          in: query
+          required: false
+          description: Older than this
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags:
+        - History
+      operationId: writeHistory
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: history add
+      x-akp-command-summary: Write what was done, why, and what came out
+      x-akp-permission: knowledge:read
+      description: It can be found at once by whoever reads the base, marked as not approved. Credentials are refused.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - vaultId
+                - title
+                - content
+              properties:
+                vaultId:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                content:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - done
+                  properties:
+                    asked:
+                      type: string
+                      minLength: 1
+                      maxLength: 20000
+                    done:
+                      type: string
+                      minLength: 1
+                      maxLength: 60000
+                    results:
+                      type: string
+                      minLength: 1
+                      maxLength: 40000
+                    decisions:
+                      type: array
+                      maxItems: 40
+                      default: []
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - decision
+                          - why
+                          - decidedBy
+                        properties:
+                          decision:
+                            type: string
+                            minLength: 1
+                            maxLength: 2000
+                          why:
+                            type: string
+                            minLength: 1
+                            maxLength: 6000
+                          decidedBy:
+                            type: string
+                            enum:
+                              - PERSON
+                              - AGENT
+                          leftAside:
+                            type: array
+                            maxItems: 20
+                            default: []
+                            items:
+                              type: object
+                              additionalProperties: false
+                              required:
+                                - option
+                                - why
+                              properties:
+                                option:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 1000
+                                why:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 3000
+                    pending:
+                      type: string
+                      minLength: 1
+                      maxLength: 10000
+                    references:
+                      type: array
+                      maxItems: 100
+                      default: []
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - kind
+                          - value
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - COMMIT
+                              - PULL_REQUEST
+                              - FILE
+                              - DOCUMENT
+                              - LINK
+                          value:
+                            type: string
+                            minLength: 1
+                            maxLength: 500
+                visibility:
+                  type: string
+                  enum:
+                    - ME
+                    - TEAM
+                  default: TEAM
+                happenedAt:
+                  type: string
+                  format: date-time
+                conversationId:
+                  type: string
+                  format: uuid
+      responses:
+        "201":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /v1/history/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - History
+      operationId: getHistoryEntry
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history show
+      x-akp-command-summary: One entry whole, with what was proposed from it
+      x-akp-permission: knowledge:read
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - History
+      operationId: correctHistoryEntry
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: history correct
+      x-akp-command-summary: Correct an entry of yours or share it; what it said is kept
+      x-akp-permission: knowledge:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                content:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - done
+                  properties:
+                    asked:
+                      type: string
+                      minLength: 1
+                      maxLength: 20000
+                    done:
+                      type: string
+                      minLength: 1
+                      maxLength: 60000
+                    results:
+                      type: string
+                      minLength: 1
+                      maxLength: 40000
+                    decisions:
+                      type: array
+                      maxItems: 40
+                      default: []
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - decision
+                          - why
+                          - decidedBy
+                        properties:
+                          decision:
+                            type: string
+                            minLength: 1
+                            maxLength: 2000
+                          why:
+                            type: string
+                            minLength: 1
+                            maxLength: 6000
+                          decidedBy:
+                            type: string
+                            enum:
+                              - PERSON
+                              - AGENT
+                          leftAside:
+                            type: array
+                            maxItems: 20
+                            default: []
+                            items:
+                              type: object
+                              additionalProperties: false
+                              required:
+                                - option
+                                - why
+                              properties:
+                                option:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 1000
+                                why:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 3000
+                    pending:
+                      type: string
+                      minLength: 1
+                      maxLength: 10000
+                    references:
+                      type: array
+                      maxItems: 100
+                      default: []
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - kind
+                          - value
+                        properties:
+                          kind:
+                            type: string
+                            enum:
+                              - COMMIT
+                              - PULL_REQUEST
+                              - FILE
+                              - DOCUMENT
+                              - LINK
+                          value:
+                            type: string
+                            minLength: 1
+                            maxLength: 500
+                visibility:
+                  type: string
+                  enum:
+                    - ME
+                    - TEAM
+              minProperties: 1
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      tags:
+        - History
+      operationId: deleteHistoryEntry
+      x-akp-command: history delete
+      x-akp-command-summary: Delete an entry of yours or of one of your assistants
+      x-akp-permission: knowledge:read
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/history/{id}/export:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - History
+      operationId: exportHistoryEntry
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history export
+      x-akp-command-summary: An entry in Markdown, to read outside AKP
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: language
+          in: query
+          required: false
+          description: Language of the headings
+          schema:
+            type: string
+            enum:
+              - es
+              - en
+            default: es
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/history/{id}/versions:
+    get:
+      tags: [History]
+      operationId: listHistoryVersions
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history versions
+      x-akp-command-summary: "What an entry said before each time it was corrected"
+      x-akp-permission: knowledge:read
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/history/{id}/related:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - History
+      operationId: relatedToHistory
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history related
+      x-akp-command-summary: The approved documents that speak of the same as its decisions
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: decisions
+          in: query
+          required: false
+          description: Which decisions of the entry, from 0; all of them without it
+          schema:
+            type: array
+            maxItems: 40
+            items:
+              type: integer
+              minimum: 0
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/history/{id}/proposals:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - History
+      operationId: proposeFromHistory
+      x-akp-agent-action: knowledge:propose
+      x-akp-command: history propose
+      x-akp-command-summary: Take a decision to review, compared with what is approved
+      x-akp-permission: knowledge:propose
+      description: "Every document of `related` needs a verdict and a reason: without them the answer is 409 `HISTORY_NOT_COMPARED` with those that are left. AMENDS brings the whole text of the document as it will be, approved with the decision; REPLACES takes it out of force; CONTRADICTS is refused (`HISTORY_CONTRADICTS`) until a person settles it. `kind: policy` needs its decision approved before (`HISTORY_DECISION_NOT_APPROVED`)."
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                decisions:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 39
+                kind:
+                  type: string
+                  enum:
+                    - decision
+                    - policy
+                  default: decision
+                evaluation:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - documentId
+                      - verdict
+                      - why
+                    properties:
+                      documentId:
+                        type: string
+                        format: uuid
+                      verdict:
+                        type: string
+                        enum:
+                          - AGREES
+                          - AMENDS
+                          - REPLACES
+                          - CONTRADICTS
+                          - UNRELATED
+                      why:
+                        type: string
+                        minLength: 1
+                        maxLength: 2000
+                      newText:
+                        type: string
+                        minLength: 1
+                        maxLength: 100000
+                  default: []
+      responses:
+        "201":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+  /v1/history-conversations:
+    get:
+      tags:
+        - History
+      operationId: listHistoryConversations
+      x-akp-agent-action: knowledge:read
+      x-akp-command: conversation list
+      x-akp-command-summary: Whole conversations kept beside the history
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: vaultId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - {
+            name: q,
+            in: query,
+            required: false,
+            description: "Words of its title or of what was said",
+            schema: { type: string, maxLength: 500 },
+          }
+        - {
+            name: before,
+            in: query,
+            required: false,
+            description: "Older than this",
+            schema: { type: string, format: date-time },
+          }
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags:
+        - History
+      operationId: importHistoryConversation
+      x-akp-agent-action: workspace:event:append
+      x-akp-command: conversation import
+      x-akp-command-summary: Keep a whole conversation; only you see it until you share it
+      x-akp-permission: knowledge:read
+      description: Only what was said. The same conversation, when it has grown, takes its own place (`state` UPDATED); an older copy changes nothing (UP_TO_DATE) and any other is NEW. The lines that carry a credential are left out and counted in `linesLeftOut`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - vaultId
+                - title
+                - messages
+              properties:
+                vaultId:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                messages:
+                  type: array
+                  minItems: 1
+                  maxItems: 100000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - by
+                      - text
+                    properties:
+                      by:
+                        type: string
+                        enum:
+                          - PERSON
+                          - AGENT
+                      at:
+                        type:
+                          - string
+                          - "null"
+                        format: date-time
+                      text:
+                        type: string
+                        minLength: 1
+                        maxLength: 200000
+                visibility:
+                  type: string
+                  enum:
+                    - ME
+                    - TEAM
+                  default: ME
+                session:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  description: The code its client gives it
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "201":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /v1/history-news:
+    get:
+      tags: [History]
+      operationId: listHistoryNews
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history news
+      x-akp-command-summary: "What is new since you were last up to date, without noting it as read"
+      x-akp-permission: knowledge:read
+      description: >-
+        What is new since this person was last up to date (14 days the first
+        time), whichever of their assistants asks: what was approved, with the
+        start of each document, and what others wrote in the history.
+      parameters:
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: since,
+            in: query,
+            required: false,
+            description: "From another moment",
+            schema: { type: string, format: date-time },
+          }
+        - {
+            name: limit,
+            in: query,
+            required: false,
+            schema: { type: integer, minimum: 1, maximum: 200, default: 50 },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/history-news/seen:
+    post:
+      tags: [History]
+      operationId: noteHistoryNewsSeen
+      x-akp-agent-action: knowledge:read
+      x-akp-no-command: "akp sync does it by itself"
+      x-akp-permission: knowledge:read
+      description: Notes that this person is up to date until the `until` of the news they read.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [vaultId, until]
+              properties:
+                vaultId: { type: string, format: uuid }
+                until: { type: string, format: date-time }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/history-export:
+    get:
+      tags: [History]
+      operationId: exportHistory
+      x-akp-agent-action: knowledge:read
+      x-akp-command: history export-all
+      x-akp-command-summary: "The whole history in Markdown, or only yours, to read outside AKP"
+      x-akp-permission: knowledge:read
+      parameters:
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: mine,
+            in: query,
+            required: false,
+            description: "Only yours and those of your assistants",
+            schema: { type: string, enum: ["true", "false"] },
+          }
+        - {
+            name: language,
+            in: query,
+            required: false,
+            schema: { type: string, enum: [es, en], default: es },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/history-conversations/file:
+    post:
+      tags: [History]
+      operationId: importHistoryConversationFile
+      x-akp-agent-action: workspace:event:append
+      x-akp-no-command: "akp history import sends the file of a conversation"
+      x-akp-permission: knowledge:read
+      description: >-
+        The file of a conversation as a client keeps it: a JSON list of
+        messages, a log with an object in each line, or Markdown exported
+        here. It is read as it arrives and only what was said is kept.
+      parameters:
+        - {
+            name: vaultId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: title,
+            in: query,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 200 },
+          }
+        - {
+            name: visibility,
+            in: query,
+            required: false,
+            schema: { type: string, enum: [ME, TEAM], default: ME },
+          }
+        - {
+            name: onlyRead,
+            in: query,
+            required: false,
+            description: "Answers with the conversation in Markdown, to share it, and keeps nothing",
+            schema: { type: string, enum: ["true", "false"] },
+          }
+        - {
+            name: language,
+            in: query,
+            required: false,
+            schema: { type: string, enum: [es, en], default: es },
+          }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+  /v1/history-conversations/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - History
+      operationId: getHistoryConversation
+      x-akp-agent-action: knowledge:read
+      x-akp-command: conversation show
+      x-akp-command-summary: One conversation whole
+      x-akp-permission: knowledge:read
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - History
+      operationId: shareHistoryConversation
+      x-akp-command: conversation share
+      x-akp-command-summary: Share a conversation of yours with the base, or stop doing it
+      x-akp-permission: knowledge:read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - visibility
+              properties:
+                visibility:
+                  type: string
+                  enum:
+                    - ME
+                    - TEAM
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags:
+        - History
+      operationId: deleteHistoryConversation
+      x-akp-command: conversation delete
+      x-akp-command-summary: Delete a conversation of yours
+      x-akp-permission: knowledge:read
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/history-conversations/{id}/export:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - History
+      operationId: exportHistoryConversation
+      x-akp-agent-action: knowledge:read
+      x-akp-command: conversation export
+      x-akp-command-summary: A conversation in Markdown, to send to somebody
+      x-akp-permission: knowledge:read
+      parameters:
+        - name: language
+          in: query
+          required: false
+          description: Language of the headings
+          schema:
+            type: string
+            enum:
+              - es
+              - en
+            default: es
+      responses:
+        "200":
+          $ref: "#/components/responses/ObjectResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/questions:
     get:
       tags: [Retrieval]
@@ -726,6 +1725,12 @@ paths:
                   maxItems: 3
                   items: { type: string, minLength: 1, maxLength: 1000 }
                   description: The same question in other words, such as in the other language of the documents
+                exactWords:
+                  type: boolean
+                  description: >-
+                    Search the words exactly as they were typed. Otherwise a word that
+                    is neither in the documents nor in a dictionary is corrected, and
+                    the response says so under understood.
                 lexicalRanking:
                   type: string
                   enum: [BM25, ALL_TERMS]
@@ -744,7 +1749,7 @@ paths:
                   maximum: 8
                   description: >-
                     Top-ranked retrieved passages given to the Writer (default:
-                    the knowledge base setting, else 4). The leading document is
+                    the knowledge base setting, else 6). The leading document is
                     additionally supplied as its own sections.
                 flaggedSources:
                   type: string
@@ -809,6 +1814,7 @@ paths:
                     description: >-
                       With OVERVIEW_UNAVAILABLE, the reason in the request
                       language, offering the STANDARD mode.
+                  understood: { $ref: "#/components/schemas/UnderstoodQuery" }
                   alternativeMode: { type: string, enum: [STANDARD] }
                   mode: { type: string, enum: [STANDARD, OVERVIEW] }
                   overview:
@@ -1546,6 +2552,10 @@ paths:
                   minLength: 1
                   maxLength: 200
                   description: Exact work key or terminal /** recursive scope.
+                objectRefId:
+                  type: string
+                  format: uuid
+                  description: The ticket of the session that this work is about; the team policy says whether it moves with it
                 leaseSeconds:
                   { type: integer, minimum: 15, maximum: 900, default: 120 }
       responses:
@@ -1999,6 +3009,25 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/documents/{id}/file:
+    get:
+      tags: [Knowledge]
+      operationId: getDocumentFile
+      x-akp-command: doc file
+      x-akp-command-summary: "The whole file of a document, to correct it"
+      x-akp-permission: knowledge:propose
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/documents/{id}/evidence:
     get:
       tags: [Knowledge]
@@ -2058,6 +3087,41 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 5, default: 2 }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/spaces/{spaceId}/paid-model-limit:
+    put:
+      tags: [Governance]
+      operationId: setPaidModelLimit
+      x-akp-command: model limit
+      x-akp-command-summary: "How many calls to paid models a space makes in a month"
+      description: >-
+        Null for no limit. AKP does not know what a service charges, so it
+        counts calls. Once they are made, those tasks wait or go on without
+        their model until the next month (UTC).
+      x-akp-permission: admin
+      parameters:
+        - {
+            name: spaceId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [limit]
+              properties:
+                limit:
+                  { type: [integer, "null"], minimum: 0, maximum: 10000000 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2255,11 +3319,36 @@ paths:
           required: true,
           schema: { type: string, format: uuid },
         }
+    patch:
+      tags: [Connections]
+      operationId: changeConnection
+      x-akp-no-command: Only a person at the console decides it.
+      summary: Change what a connected agent of the person may do, at once
+      x-akp-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actions]
+              properties:
+                actions:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [Connections]
       operationId: revokeConnection
-      x-akp-command: agent revoke
-      x-akp-command-summary: "Disconnect an application at once"
+      x-akp-no-command: Only a person at the console decides it.
       summary: Disconnect an application of the person at once
       x-akp-permission: authenticated
       responses:
@@ -2482,7 +3571,7 @@ paths:
           }
       responses:
         "200":
-          description: The picture as it was added
+          description: The picture as it was added, or the page of the document it is about
           content:
             image/*:
               schema: { type: string, format: binary }
@@ -2574,8 +3663,7 @@ paths:
     put:
       tags: [Connections]
       operationId: setSpaceAgentLifetime
-      x-akp-command: space set-agent-lifetime
-      x-akp-command-summary: "Change how long an agent may go without use"
+      x-akp-no-command: Only a person at the console decides it.
       summary: Change that limit (administrator in a Web session)
       x-akp-permission: admin
       requestBody:
@@ -2744,6 +3832,76 @@ paths:
         "403": { $ref: "#/components/responses/GovernanceForbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/organizations/{organizationId}/members/{userId}/password-link:
+    post:
+      tags: [Organizations]
+      operationId: createPasswordLink
+      x-akp-command: org member password-link
+      x-akp-command-summary: "A link, for one use, to a person who forgot their password"
+      description: >-
+        Only an owner, for a member of this organization alone who signs in
+        with a password. It lasts a day and a new one takes its place.
+      x-akp-permission: authenticated
+      x-akp-governance-action: member:manage
+      x-akp-idempotency-exempt: true
+      parameters:
+        - {
+            name: organizationId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: userId,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "201": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/auth/password-link/preview:
+    post:
+      tags: [Organizations]
+      operationId: previewPasswordLink
+      x-akp-no-command: The page of the link asks for it.
+      x-akp-idempotency-exempt: true
+      summary: Whose account a link is for
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/auth/password-link:
+    post:
+      tags: [Organizations]
+      operationId: usePasswordLink
+      x-akp-no-command: A person chooses it at the page of the link.
+      x-akp-idempotency-exempt: true
+      summary: Choose another password with a link, which ends the sessions there were
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                password: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
   /v1/invitations/preview:
     post:
       tags: [Organizations]
@@ -2834,6 +3992,13 @@ paths:
                         seesPictures:
                           type: boolean
                           description: Absent when its server does not say
+                        uses:
+                          type: array
+                          description: >-
+                            Whether it writes, which the tasks of a space need,
+                            or makes vectors, for the search by meaning of a
+                            base. Absent when its server does not say
+                          items: { type: string, enum: [WRITING, VECTORS] }
         "404": { description: Space not found or not administered }
   /v1/spaces/{spaceId}/model-roles/{role}:
     parameters:
@@ -2927,7 +4092,7 @@ paths:
       x-akp-command: model verify
       x-akp-command-summary: "Try the model of a task"
       x-akp-permission: admin
-      summary: Check a choice can run here without sending knowledge
+      summary: Ask a choice one small question, without sending knowledge
       requestBody:
         required: true
         content:
@@ -2951,16 +4116,61 @@ paths:
                     type: string
                     enum:
                       [
-                        CREDENTIAL_PRESENT,
+                        ASSISTANT_WHEN_CONNECTED,
                         CREDENTIAL_MISSING,
-                        MODEL_DIGEST_MATCHES,
+                        ENDPOINT_NOT_ALLOWED,
+                        MODEL_ANSWERS,
+                        MODEL_ANSWER_NOT_JSON,
+                        MODEL_CANNOT_SEE_PICTURES,
+                        MODEL_DID_NOT_ANSWER,
                         MODEL_DIGEST_MISMATCH,
+                        MODEL_KEY_REFUSED,
+                        MODEL_NOT_IN_SERVICE,
                         MODEL_NOT_INSTALLED,
+                        MODEL_SEES_PICTURES,
                         PROVIDER_UNREACHABLE,
                       ]
         "400": { description: Invalid or unsafe setting }
         "403": { description: No admin permission }
         "404": { description: Space or role not found }
+  /v1/spaces/{spaceId}/model-roles/{role}/read-again:
+    parameters:
+      - {
+          name: spaceId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: role,
+          in: path,
+          required: true,
+          schema: { type: string, enum: [IMAGE_READER, RELATION_EXTRACTOR] },
+        }
+    post:
+      tags: [Governance]
+      operationId: readAgainForModelRole
+      x-akp-command: model read-again
+      x-akp-command-summary: "Give a new model the documents read without it"
+      x-akp-permission: admin
+      x-akp-governance-action: source:submit
+      summary: Read again the approved documents that went on without the work of a task
+      description: >-
+        At most 200 for each request. What the model adds becomes a proposal
+        over each document; proposals that still wait get its work by
+        themselves.
+      responses:
+        "202":
+          description: How many documents will be read again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asked]
+                properties: { asked: { type: integer, minimum: 0 } }
+        "403": { description: No admin permission }
+        "404": { description: Space or role not found }
+        "409": { description: Nobody was chosen for that task }
   /v1/vaults/{vaultId}:
     parameters:
       - {
@@ -2990,6 +4200,9 @@ paths:
               minProperties: 1
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
+                archived:
+                  type: boolean
+                  description: Put away, nobody finds it nor reads it until it is brought back
                 visibility: { type: string, enum: [PRIVATE, TEAM, CENTRAL] }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
@@ -3200,9 +4413,17 @@ paths:
             application/json:
               schema:
                 { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
-        "400": { description: Invalid settings }
+        "400":
+          description: >-
+            Invalid settings, a service whose address is not allowed or a space
+            that keeps its texts here
         "403": { description: No admin permission }
         "404": { description: Vault not found or not administrable as a whole }
+        "422":
+          description: >-
+            A model that does not work, with a code: a key that is missing or
+            refused, a model the service does not have or vectors of another size
+        "503": { description: This server cannot keep keys }
   /v1/vaults/{vaultId}/themes:
     parameters:
       - {
@@ -4185,6 +5406,41 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/projects/{project}/map/state:
+    post:
+      tags: [Projects]
+      operationId: noteCodeMapState
+      x-akp-agent-action: knowledge:read
+      x-akp-no-command: "akp project push and akp code say it by themselves"
+      x-akp-permission: knowledge:read
+      description: >-
+        The commit a repository is at, said by whoever has it, or that its
+        map is wanted up to date. The map itself only comes with a new push.
+      parameters:
+        - {
+            name: project,
+            in: path,
+            required: true,
+            schema: { type: string, minLength: 1 },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                head: { type: string, pattern: "^[a-f0-9]{40,64}$" }
+                asked: { type: boolean, enum: [true] }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/projects/{project}/map:
     get:
       tags: [Projects]
@@ -4510,6 +5766,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422":
           description: Draft validation failed
           content:
@@ -4541,7 +5798,7 @@ paths:
     get:
       tags: [Reviews]
       operationId: getReview
-      x-akp-agent-action: knowledge:review
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review show
       x-akp-command-summary: "One proposal with its text and what it affects"
       x-akp-permission: knowledge:read
@@ -4552,10 +5809,31 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/reviews/{id}/files:
+    get:
+      tags: [Reviews]
+      operationId: getReviewFiles
+      x-akp-agent-action: knowledge:propose
+      x-akp-command: review files
+      x-akp-command-summary: "The proposed files whole, to correct them"
+      x-akp-permission: knowledge:propose
+      parameters:
+        - {
+            name: id,
+            in: path,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200": { $ref: "#/components/responses/ObjectResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/reviews/{id}/submit:
     post:
       tags: [Reviews]
       operationId: submitReview
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review submit
       x-akp-command-summary: "Send a draft to review"
       x-akp-permission: knowledge:propose
@@ -4571,6 +5849,7 @@ paths:
     post:
       tags: [Reviews]
       operationId: reviseReview
+      x-akp-agent-action: knowledge:propose
       x-akp-command: review revise
       x-akp-command-summary: "Correct a proposal after changes were requested"
       x-akp-permission: knowledge:propose
@@ -4682,7 +5961,8 @@ paths:
       operationId: addReviewComment
       x-akp-command: review comment
       x-akp-command-summary: "Comment on a proposal without deciding"
-      x-akp-permission: knowledge:review
+      description: Whoever may review or propose in its base.
+      x-akp-permission: knowledge:propose
       parameters:
         - { $ref: "#/components/parameters/UuidId" }
       requestBody:
@@ -4827,10 +6107,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [query]
+              required: [query, spaceId, vaultIds]
               properties:
                 query: { type: string, minLength: 1 }
                 spaceId: { type: string, format: uuid }
+                vaultIds:
+                  {
+                    type: array,
+                    minItems: 1,
+                    items: { type: string, format: uuid },
+                  }
       responses:
         "200": { $ref: "#/components/responses/ObjectResponse" }
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -4878,9 +6164,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [errorType]
+              required: [errorType, spaceId, vaultId]
               properties:
                 spaceId: { type: string, format: uuid }
+                vaultId: { type: string, format: uuid }
                 errorType:
                   type: string
                   enum:
@@ -5643,7 +6930,7 @@ paths:
                 credentialRef:
                   type: string
                   pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
-                  description: Non-secret environment-variable name resolved by the API process.
+                  description: Non-secret environment-variable name resolved by the API process. Contains PEER or FEDERATION and ends in _TOKEN.
       responses:
         "201":
           description: Peer discovery metadata recorded without network contact.
@@ -7600,7 +8887,7 @@ paths:
       responses:
         "200":
           {
-            description: "Duplicate provider delivery already recorded.",
+            description: "Duplicate provider delivery already recorded, or one of something other than an issue, which is ignored.",
             content:
               {
                 application/json:
@@ -8548,6 +9835,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    UnprocessableEntity:
+      description: The request is well formed and cannot be accepted
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     TooLarge:
       description: Requested raw evidence exceeds the bounded byte limit
       content:
@@ -8797,6 +10089,10 @@ components:
             required: [agentPrincipalId, action, decision]
             properties:
               agentPrincipalId: { type: string, format: uuid }
+              agentName: { type: [string, "null"] }
+              agentActive:
+                type: boolean
+                description: Whether its application is still connected
               action: { $ref: "#/components/schemas/GovernedAction" }
               decision: { type: string, enum: [ALLOW, REQUIRE_APPROVAL, DENY] }
               updatedAt: { type: string, format: date-time }
@@ -9632,6 +10928,7 @@ components:
           COMMUNITY_SUMMARY,
           QUERY_TRANSLATOR,
           IMAGE_READER,
+          QUERY_CORRECTOR,
         ]
     ModelRoleSettingWithKey:
       type: object
@@ -9720,8 +11017,28 @@ components:
           items:
             type: object
             required:
-              [role, setting, source, credentialPresent, residencyAllowed]
+              [
+                role,
+                setting,
+                source,
+                credentialPresent,
+                residencyAllowed,
+                state,
+              ]
             properties:
+              state:
+                type: [object, "null"]
+                description: >-
+                  Whether the model in use answers, the work that waits for
+                  assistants and the documents that went on without the task
+                properties:
+                  lastOkAt: { type: [string, "null"], format: date-time }
+                  lastFailedAt: { type: [string, "null"], format: date-time }
+                  lastError: { type: [string, "null"] }
+                  waiting: { type: integer, minimum: 0 }
+                  waitingSince: { type: [string, "null"], format: date-time }
+                  lastAnsweredAt: { type: [string, "null"], format: date-time }
+                  without: { type: integer, minimum: 0 }
               role: { $ref: "#/components/schemas/ModelRole" }
               setting:
                 oneOf:
@@ -9740,6 +11057,35 @@ components:
               credentialPresent:
                 type: [boolean, "null"]
                 description: Whether the named credential variable is set; never its value
+        searchServices:
+          type: object
+          description: >-
+            Hosted services that a base may give a part of its search to, with
+            their models (the recommended one, first), and the bases that do.
+          required: [embedding, rerank, inUse]
+          properties:
+            embedding:
+              type: array
+              items: { $ref: "#/components/schemas/SearchService" }
+            rerank:
+              type: array
+              items: { $ref: "#/components/schemas/SearchService" }
+            inUse:
+              type: array
+              items:
+                type: object
+                required: [vaultId, vaultName, role, model, baseUrl, failing]
+                properties:
+                  spaceId: { type: string, format: uuid }
+                  vaultId: { type: string, format: uuid }
+                  vaultName: { type: string }
+                  role: { type: string, enum: [EMBEDDING, RERANKER] }
+                  model: { type: string }
+                  baseUrl: { type: string }
+                  failing: { type: boolean }
+                  lastOkAt: { type: [string, "null"], format: date-time }
+                  lastFailedAt: { type: [string, "null"], format: date-time }
+                  lastError: { type: [string, "null"] }
         deployment:
           type: object
           required: [answerWriter]
@@ -9757,6 +11103,29 @@ components:
                 applies only where it does)
               properties:
                 model: { type: string }
+            queryTranslator:
+              type: [object, "null"]
+              description: What says a question in other languages where no model was chosen
+              properties:
+                id: { type: string }
+                model: { type: string }
+    SearchService:
+      type: object
+      required: [name, baseUrl, models]
+      properties:
+        name: { type: string }
+        baseUrl: { type: string }
+        models: { type: array, items: { type: string } }
+    HostedModelName:
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$"
+    HostedBaseUrl:
+      type: string
+      maxLength: 512
+      pattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$"
+      description: >-
+        One of the known services, or an address that the deployment allows; a
+        key is sent nowhere else.
     VaultRetrievalSettings:
       type: object
       additionalProperties: false
@@ -9764,12 +11133,28 @@ components:
         Defaults applied to one-vault Search, Context and Answer requests that
         leave the value unset. Absent fields keep the deployment default.
       properties:
+        apiKeys:
+          type: object
+          writeOnly: true
+          additionalProperties: false
+          description: >-
+            Keys that are pasted for the services chosen below, only when they
+            are saved. A key is tried, kept encrypted for this base and never
+            returned; without one, the key kept for that service is used. One
+            key is enough for two parts done by the same service.
+          properties:
+            embedding: { type: string, minLength: 8, maxLength: 4000 }
+            rerank: { type: string, minLength: 8, maxLength: 4000 }
         embedding:
           description: >-
             The embedding model this knowledge base indexes and searches with.
             DEPLOYMENT_DEFAULT uses the server's configured provider;
-            OLLAMA_LOCAL is a loopback Ollama model pinned by digest, checked
-            on save (installed with that digest, vectors of the declared size).
+            INCLUDED is a model that runs inside AKP and is downloaded the
+            first time it indexes; OLLAMA_LOCAL is a loopback Ollama model
+            pinned by digest, checked on save (installed with that digest, vectors of the declared size);
+            OPENAI_COMPATIBLE is a hosted service with a key of the base, only
+            where the space lets its texts leave. Passages whose source keeps
+            them here or allows no paid model are not sent and have no vector.
             A change returns reindexRequired; the new vector index is built
             beside the current one and activated when complete.
           oneOf:
@@ -9778,6 +11163,14 @@ components:
               required: [providerKind]
               properties:
                 providerKind: { type: string, enum: [DEPLOYMENT_DEFAULT] }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model]
+              properties:
+                providerKind: { type: string, enum: [INCLUDED] }
+                model:
+                  type: string
+                  enum: [multilingual-e5-small, bge-m3]
             - type: object
               additionalProperties: false
               required: [providerKind, model, modelDigest, dimensions]
@@ -9791,6 +11184,21 @@ components:
                   enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
                   default: "http://127.0.0.1:11434"
                 dimensions: { type: integer, minimum: 1, maximum: 2000 }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model, baseUrl]
+              properties:
+                providerKind: { type: string, enum: [OPENAI_COMPATIBLE] }
+                model: { $ref: "#/components/schemas/HostedModelName" }
+                baseUrl: { $ref: "#/components/schemas/HostedBaseUrl" }
+                dimensions:
+                  type: integer
+                  minimum: 1
+                  maximum: 2000
+                  default: 1024
+                  description: >-
+                    What the service answers with, found out when the model is
+                    chosen; what is asked for here does not change it.
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
           type: object
@@ -9798,7 +11206,24 @@ components:
           required: [enabled, candidates]
           properties:
             enabled: { type: boolean }
-            candidates: { type: integer, minimum: 1, maximum: 32 }
+            candidates: { type: integer, minimum: 1, maximum: 100 }
+            service:
+              type: object
+              additionalProperties: false
+              required: [baseUrl, model]
+              description: >-
+                A hosted model that puts the results in order instead of the
+                one of the deployment, with a key of the base. Passages that
+                may not leave keep their place.
+              properties:
+                baseUrl: { $ref: "#/components/schemas/HostedBaseUrl" }
+                model: { $ref: "#/components/schemas/HostedModelName" }
+                format:
+                  type: string
+                  enum: [COMMON, VOYAGE, TEI]
+                  description: >-
+                    How its fields are named, for an address that the
+                    deployment allows; known services have their own.
         answer:
           type: object
           additionalProperties: false
@@ -10192,6 +11617,20 @@ components:
                 withheld: { type: integer }
                 pending: { type: integer }
                 detectedAt: { type: [string, "null"], format: date-time }
+        serviceKeys:
+          type: array
+          description: The services this base has a key for; never the keys.
+          items:
+            type: object
+            required: [baseUrl, savedAt]
+            properties:
+              baseUrl: { type: string }
+              savedAt: { type: string, format: date-time }
+        keptHere:
+          type: integer
+          description: >-
+            Passages that are not sent to the service that makes the vectors,
+            because their source does not let them; they are found by words.
         reindexRequired:
           type: boolean
           description: Present on a save that changed the embedding model.
@@ -10207,6 +11646,41 @@ components:
         of these. Machine classification proposals never count. The facet
         only narrows the authorized vault, space and path scope, and cannot
         be combined with includeSourceCandidates.
+    UnderstoodQuery:
+      type: object
+      description: >-
+        Present when what was searched is not letter by letter what was asked.
+        A word is corrected only when it is neither in the documents that may
+        be read nor in a dictionary; quoted words, identifiers and figures
+        never are. `suggestion` is another question to offer, not searched.
+      required: [asked, query, corrections, suggestion]
+      additionalProperties: false
+      properties:
+        asked: { type: string }
+        query: { type: string }
+        corrections: { $ref: "#/components/schemas/WordCorrections" }
+        suggestion:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [query, corrections]
+              additionalProperties: false
+              properties:
+                query: { type: string }
+                corrections: { $ref: "#/components/schemas/WordCorrections" }
+                others:
+                  type: array
+                  description: The same with the next likeliest words, the likeliest first.
+                  items: { type: string }
+    WordCorrections:
+      type: array
+      items:
+        type: object
+        required: [from, to]
+        additionalProperties: false
+        properties:
+          from: { type: string }
+          to: { type: string }
     SearchRequest:
       type: object
       required: [query, spaceId]
@@ -10217,6 +11691,12 @@ components:
           maxItems: 3
           items: { type: string, minLength: 1, maxLength: 1000 }
           description: The same question in other words, such as in the other language of the documents
+        exactWords:
+          type: boolean
+          description: >-
+            Search the words exactly as they were typed. Otherwise a word that
+            is neither in the documents nor in a dictionary is corrected, and
+            the response says so under understood.
         intent:
           type: string
           enum:
@@ -10449,6 +11929,12 @@ components:
         table: { type: integer, minimum: 1 }
         row: { type: integer, minimum: 1 }
         column: { type: integer, minimum: 1 }
+    PassageBeside:
+      type: object
+      required: [unitId, text]
+      properties:
+        unitId: { type: string, format: uuid }
+        text: { type: string }
     SearchHit:
       type: object
       required:
@@ -10471,9 +11957,18 @@ components:
           type: integer
           minimum: 1
           description: Place among all the results, confirmed and exploratory together
+        around:
+          type: object
+          description: >-
+            What goes right before and after the passage in its document, for
+            an answer that goes over the cut. In the BRIEF view the first
+            results have it as `before` and `after`.
+          properties:
+            before: { $ref: "#/components/schemas/PassageBeside" }
+            after: { $ref: "#/components/schemas/PassageBeside" }
         lookAtOriginal:
           type: string
-          enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS]
+          enum: [PICTURE, NO_TEXT, READ_WITH_DOUBTS, MORE_THAN_TEXT]
           description: Why its text may not say what the original shows; open the page itself
         screening:
           type: object

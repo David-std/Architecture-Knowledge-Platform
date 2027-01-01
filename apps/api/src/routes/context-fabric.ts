@@ -53,6 +53,7 @@ import { OpenTelemetryBridge, withSpan } from "@akp/observability";
 import {
   actorOf,
   audit,
+  hasUnrestrictedPathAccess,
   requirePermission,
   requirePrincipalAction,
   unrestrictedSpaceIdsForPermission,
@@ -118,6 +119,14 @@ function normalizeFederationEndpoint(value: unknown): string | null {
     return null;
   }
 }
+
+/**
+ * The variable that holds the token of a peer. Whoever administers a space
+ * names it and the address it is sent to, so only a name kept for tokens of
+ * peers is accepted: any other would send a secret of this server away.
+ */
+const PEER_CREDENTIAL_REF =
+  /^(?=[A-Za-z0-9_]*(?:PEER|FEDERATION))[A-Za-z_][A-Za-z0-9_]{0,121}_TOKEN$/;
 
 function sameStringSet(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false;
@@ -280,7 +289,11 @@ async function authorizedSession(
       vaultIds: [session.vaultId],
       federated: false,
     });
-    if (scope.accessByVault[session.vaultId]?.pathPrefix !== null) {
+    if (
+      scope.accessByVault[session.vaultId]?.pathPrefix !== null ||
+      // The person may, but their token may be for other spaces.
+      !hasUnrestrictedPathAccess(actor, session.spaceId, "knowledge:read")
+    ) {
       await reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       return null;
     }
@@ -1314,7 +1327,10 @@ export function registerContextFabricRoutes(
           .send({ code: "FEDERATION_PEER_CONFIGURATION_INCOMPLETE" });
       }
       const endpoint = normalizeFederationEndpoint(peer.endpoint);
-      const token = process.env[peer.credentialRef]?.trim();
+      // Peers registered before the names were limited are checked here.
+      const token = PEER_CREDENTIAL_REF.test(peer.credentialRef)
+        ? process.env[peer.credentialRef]?.trim()
+        : undefined;
       if (!endpoint || !token) {
         return reply
           .code(503)
@@ -1331,11 +1347,8 @@ export function registerContextFabricRoutes(
         revisionPreferences: parsed.data.revisionPreferences,
       });
       const startedAt = Date.now();
-      const controller = new AbortController();
-      const timeout = setTimeout(
-        () => controller.abort(),
-        remoteRequest.budget.maxWallMs,
-      );
+      // Covers the body too: a peer may answer its headers and then stall.
+      const signal = AbortSignal.timeout(remoteRequest.budget.maxWallMs);
       let remoteResponse: Response;
       try {
         remoteResponse = await withSpan(
@@ -1353,11 +1366,11 @@ export function registerContextFabricRoutes(
                 "content-type": "application/json",
               },
               body: JSON.stringify(remoteRequest),
-              signal: controller.signal,
+              signal,
             }),
         );
       } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
+        if (signal.aborted) {
           recordFederationQuery("outbound", "failure", startedAt);
           await markContextFabricPeerQueryFailure(
             db,
@@ -1373,8 +1386,6 @@ export function registerContextFabricRoutes(
           "FEDERATION_PEER_UNAVAILABLE",
         );
         return reply.code(502).send({ code: "FEDERATION_PEER_UNAVAILABLE" });
-      } finally {
-        clearTimeout(timeout);
       }
 
       if (!remoteResponse.ok) {
@@ -1398,6 +1409,14 @@ export function registerContextFabricRoutes(
         );
       } catch (error) {
         recordFederationQuery("outbound", "failure", startedAt);
+        if (signal.aborted) {
+          await markContextFabricPeerQueryFailure(
+            db,
+            peer.id,
+            "FEDERATION_PEER_TIMEOUT",
+          );
+          return reply.code(504).send({ code: "FEDERATION_PEER_TIMEOUT" });
+        }
         const code =
           error instanceof Error &&
           /^FEDERATION_RESPONSE_[A-Z_]+$/.test(error.message)
@@ -1798,6 +1817,11 @@ export function registerContextFabricRoutes(
               ? "INVALID_CONNECTOR_CAPABILITIES"
               : "INVALID_CONTEXT_FABRIC_PEER",
         });
+      }
+      if (credentialRef !== null && !PEER_CREDENTIAL_REF.test(credentialRef)) {
+        return reply
+          .code(400)
+          .send({ code: "FEDERATION_PEER_CREDENTIAL_NAME_INVALID" });
       }
       const capabilities = parsedCapabilities.data;
       if (

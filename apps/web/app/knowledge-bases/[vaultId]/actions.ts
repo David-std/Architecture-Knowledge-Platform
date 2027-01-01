@@ -11,13 +11,21 @@ export async function saveRetrievalSettings(form: FormData): Promise<void> {
   const vaultId = String(form.get("vaultId") ?? "");
   if (!UUID.test(vaultId)) throw new Error("VAULT_ID_INVALID");
   let code = "SAVED";
+  const key = (name: string) => String(form.get(name) ?? "").trim();
+  const apiKeys = {
+    ...(key("embeddingKey") ? { embedding: key("embeddingKey") } : {}),
+    ...(key("rerankKey") ? { rerank: key("rerankKey") } : {}),
+  };
   try {
     const saved = await akp<{ reindexRequired?: boolean }>(
       `/v1/vaults/${encodeURIComponent(vaultId)}/retrieval-settings`,
       {
         method: "PUT",
         // Built by the settings form; the API validates it.
-        body: String(form.get("settings") ?? "{}"),
+        body: JSON.stringify({
+          ...JSON.parse(String(form.get("settings") ?? "{}")),
+          ...(Object.keys(apiKeys).length ? { apiKeys } : {}),
+        }),
       },
     );
     if (saved.reindexRequired) code = "SAVED_REINDEX_REQUIRED";

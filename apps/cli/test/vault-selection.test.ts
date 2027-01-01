@@ -59,15 +59,24 @@ describe("CLI vault selection", () => {
     ).rejects.toThrow(/More than one authorized vault/);
   });
 
-  it("keeps UUID selection for scripts and requires its explicit space", async () => {
+  it("keeps UUID selection for scripts, and finds its space when it is not said", async () => {
+    const [base] = visible;
+    const asked = { vaultIds: [base!.id] };
     await expect(
       resolveCliVaultSelection({
-        vaultIds: ["11111111-1111-4111-8111-111111111111"],
+        ...asked,
+        spaceId: base!.space_id,
         listVisibleVaults: async () => {
           throw new Error("must not query registry");
         },
       }),
-    ).rejects.toThrow(/--space-id/);
+    ).resolves.toEqual({ spaceId: base!.space_id, vaultIds: [base!.id] });
+    await expect(
+      resolveCliVaultSelection({
+        ...asked,
+        listVisibleVaults: async () => visible,
+      }),
+    ).resolves.toEqual({ spaceId: base!.space_id, vaultIds: [base!.id] });
   });
 
   it("rejects ambiguous names instead of selecting silently", async () => {

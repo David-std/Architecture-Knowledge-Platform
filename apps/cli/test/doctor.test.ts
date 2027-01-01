@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Postgres } from "@akp/postgres";
 import {
   DOCTOR_ACTIVE_INGEST_STATES,
+  backupCheck,
   graphChecks,
   isDoctorActiveIngestState,
+  managedGitCheck,
   modelRoutingCheck,
   overallDoctorStatus,
   renderDoctorReport,
@@ -274,5 +279,71 @@ describe("doctor rendering", () => {
       },
     });
     expect(JSON.stringify(result.code)).not.toContain("root_path");
+  });
+});
+
+describe("doctor on what is on the disk", () => {
+  let root: string;
+  const hoursAgo = (hours: number) =>
+    new Date(Date.now() - hours * 3_600_000).toISOString();
+  const backup = (folder: string, content: string) => {
+    mkdirSync(path.join(root, folder), { recursive: true });
+    writeFileSync(path.join(root, folder, "manifest.json"), content);
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(path.join(tmpdir(), "akp-doctor-"));
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("reads a manifest written by Windows PowerShell", () => {
+    backup("backups/latest", `\uFEFF{"createdAt":"${hoursAgo(1)}"}`);
+    expect(backupCheck({}, root).status).toBe("OK");
+  });
+
+  it("finds the newest backup, whatever its folder is called", () => {
+    expect(backupCheck({}, root).status).toBe("WARN");
+    backup("backups/latest", `{"createdAt":"${hoursAgo(90)}"}`);
+    expect(backupCheck({}, root).status).toBe("WARN");
+    backup("backups/2026-12-25", `{"createdAt":"${hoursAgo(2)}"}`);
+    backup("backups/broken", "{");
+    expect(backupCheck({}, root)).toMatchObject({
+      status: "OK",
+      details: { ageHours: 2 },
+    });
+  });
+
+  it("knows the daily backups of a public node", () => {
+    const name = hoursAgo(3)
+      .replace(/\.\d+Z$/u, "Z")
+      .replace(/[-:]/gu, "");
+    mkdirSync(path.join(root, "backups/node", name), { recursive: true });
+    writeFileSync(path.join(root, "backups/node", name, "SHA256SUMS"), "");
+    expect(backupCheck({}, root).status).toBe("OK");
+    expect(
+      backupCheck({ AKP_BACKUP_DIR: "backups/node" }, root).details?.ageHours,
+    ).toBeCloseTo(3, 1);
+  });
+
+  it("says when no backup can be read", () => {
+    backup("backups/latest", "{");
+    expect(backupCheck({}, root).status).toBe("FAIL");
+  });
+
+  it("looks for approved knowledge where AKP keeps it", () => {
+    const summary = managedGitCheck({}).summary;
+    expect(summary).not.toContain("not configured");
+    expect(
+      managedGitCheck({ AKP_MANAGED_REPO: path.join(root, "none") }).status,
+    ).toBe("FAIL");
+  });
+
+  it("does not print the settings that it could not read", () => {
+    const check = modelRoutingCheck({
+      AKP_MODEL_ROLE_POLICIES_JSON: "[{}]",
+      AKP_MODEL_ENDPOINTS_JSON: '{"a":{"apiKey":sk-not-for-the-screen}}',
+    });
+    expect(check.status).toBe("FAIL");
+    expect(JSON.stringify(check)).not.toContain("sk-not");
   });
 });

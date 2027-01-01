@@ -45,4 +45,11 @@ describe("focused excerpt", () => {
     expect(excerpt.startsWith("One describes")).toBe(true);
     expect(excerpt.endsWith(" …")).toBe(true);
   });
+
+  it("finds a word written without its accent or in another form", () => {
+    const text = `${"Nothing to see in this one. ".repeat(8)}Las pólizas vencen en enero. ${"Nor in this other one. ".repeat(8)}`;
+    expect(focusedExcerpt(text, ["cuando vence la poliza"], 120)).toContain(
+      "Las pólizas vencen en enero.",
+    );
+  });
 });

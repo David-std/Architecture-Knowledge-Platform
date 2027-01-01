@@ -112,7 +112,10 @@ export async function forgetUnusedCredentials(
            where w.write_credential_ref='STORED_'||upper(replace(p.id::text,'-','')))
         and not exists (
           select 1 from space_model_roles m
-           where m.credential_env='STORED_'||upper(replace(p.id::text,'-','')))`,
+           where m.credential_env='STORED_'||upper(replace(p.id::text,'-','')))
+        and not exists (
+          select 1 from vault_service_keys k
+           where k.credential_ref='STORED_'||upper(replace(p.id::text,'-','')))`,
     [spaceId],
   );
 }
@@ -171,4 +174,82 @@ export async function withStoredCredentials(
   for (const { id, sealed } of result.rows)
     opened[storedCredentialRef(id)] = open(sealed, key, bindingOf(id, spaceId));
   return opened;
+}
+
+/** Says which places may use each server variable that a connector names. */
+export const CONNECTOR_CREDENTIALS_VARIABLE = "AKP_CONNECTOR_CREDENTIALS";
+
+/**
+ * The server variables among these references that a space may not use. The
+ * operator says who uses each one in `AKP_CONNECTOR_CREDENTIALS`, as
+ * `NAME=organization`, `NAME=organization/space` or `NAME=*`. One that is not
+ * there is for everybody while a single organization has people in it, and
+ * for nobody once there are more: its administrators choose the names.
+ */
+export async function refusedConnectorCredentials(
+  db: Postgres,
+  spaceId: string,
+  references: ReadonlyArray<string | null | undefined>,
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  const names = [
+    ...new Set(references.filter((name) => name && !idOfRef(name))),
+  ] as string[];
+  if (!names.length) return [];
+  const { rows } = await db.pool.query<{
+    places: string[];
+    shared: boolean;
+  }>(
+    `select array[o.slug,o.id::text,o.slug||'/'||s.slug,s.id::text] places,
+            exists(
+              select 1 from organization_memberships other
+               where other.organization_id<>o.id
+                 and other.user_id<>'00000000-0000-0000-0000-000000000002'
+            ) shared
+       from spaces s join organizations o on o.id=s.organization_id
+      where s.id=$1`,
+    [spaceId],
+  );
+  const space = rows[0];
+  if (!space) return names;
+  const listed = (environment[CONNECTOR_CREDENTIALS_VARIABLE] ?? "")
+    .split(/[\s,]+/u)
+    .filter(Boolean)
+    .map((entry) => entry.split("=") as [string, string | undefined]);
+  return names.filter((name) => {
+    const places = listed.flatMap(([listedName, place]) =>
+      listedName === name ? [place ?? ""] : [],
+    );
+    return places.length
+      ? !places.some((place) => place === "*" || space.places.includes(place))
+      : space.shared;
+  });
+}
+
+/**
+ * The environment a connector of a space works with: its stored credentials
+ * opened, and without the server variables the space may not use.
+ */
+export async function connectorCredentials(
+  db: Postgres,
+  spaceId: string,
+  references: ReadonlyArray<string | null | undefined>,
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<NodeJS.ProcessEnv> {
+  const opened = await withStoredCredentials(
+    db,
+    spaceId,
+    references,
+    environment,
+  );
+  const refused = await refusedConnectorCredentials(
+    db,
+    spaceId,
+    references,
+    environment,
+  );
+  if (!refused.length) return opened;
+  const allowed = { ...opened };
+  for (const name of refused) delete allowed[name];
+  return allowed;
 }

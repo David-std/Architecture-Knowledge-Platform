@@ -11,6 +11,9 @@ principal + authorized scopes                                  (API)
 temporal / profile / revision constraints
             │
             ▼
+words read: slips corrected, every form of each word
+            │
+            ▼
 query router: shape and intent ── optional translated variants
             │
             ▼
@@ -20,7 +23,7 @@ candidate channels                                             (@akp/retrieval-e
   entity graph                                                 beta, off
   typed document graph                                         impact analysis only
   code (with a project) · raw source · context pack            default when applicable
-  visual page                                                  optional, off
+  visual page                                                  on in the example, needs the encoder
             │
             ▼
 support / truth / freshness validation
@@ -45,6 +48,7 @@ What is on by default and what each option is measured to do is listed in the [p
 ## When to use it
 
 - `POST /v1/search` — ranked passages and documents for a question, with their channel traces.
+- `POST /v1/search/suggestions` — how a question being written may go on, and the documents whose name it says, from what the caller may read.
 - `POST /v1/context` or the MCP `akp_context` façade — a bounded packet that combines evidence, policy context, conflicts, required actions and continuation handles, for an agent starting or resuming a task.
 - `POST /v1/answer` (MCP `akp_answer`, "Preguntar" in the console) — a written answer in which every statement cites an exact span of an approved revision.
 - Temporal, code and impact actions when the question has those semantics, rather than a broad conceptual query.
@@ -64,12 +68,24 @@ Each knowledge base has its own retrieval settings, edited on its settings page 
 | `hybrid.documentLengthPrior` | 0.2                 | Lowers documents split into many more units than the other candidates; 0 turns it off.                                                            |
 | `hybrid.entityGraph`         | off (beta)          | Adds the entity graph channel as its own fused list; needs a `RELATION_EXTRACTOR` model in the space.                                             |
 | `embedding`                  | deployment provider | The embedding model of the knowledge base; changing it builds a new vector index beside the current one and switches when it is complete.         |
-| `rerank`                     | off                 | BGE cross-encoder rerank of the first candidates.                                                                                                 |
+| `rerank`                     | off                 | BGE cross-encoder rerank of the first 30 candidates (100 at most).                                                                                |
 | `queryTransform`             | deployment mode     | `OFF`, `ALWAYS` or `ON_WEAK_RETRIEVAL` use of the deployment's query transformer.                                                                 |
 | `answer`                     | deployment values   | Passages and documents the Writer receives, the minimum trust of cited sources, and whether flagged sources are cited with a warning or excluded. |
 | `agents`                     | no floor            | A minimum trust and flagged-source rule the server enforces on agent principals; an agent may ask for stricter content, never looser.             |
 | `reader`                     | ranking off         | Whether Evidence Reader verdicts reorder candidates, and how many passages the Reader reads per question.                                         |
 | `overview.enabled`           | off (beta)          | Overview answers from entity themes; needs the entity graph and a `COMMUNITY_SUMMARY` model.                                                      |
+
+### Words with slips, accents and other forms
+
+A question is searched as it is meant ([ADR 0011](../adr/0011-words-roots-and-slips-in-search.md)):
+
+- **Accents and capitals** make no difference.
+- **Forms of a word.** "contratos" finds "contrato" and "contratado", and not "contraste": the words of the base that share its root are looked for, in Spanish and English.
+- **Mistakes.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the likeliest one: by how common its mistakes are, how much it is used, and the rest of the question. There is no fixed number of mistakes. "doamien dirven" searches "domain driven". A question in a language that no document is in is corrected in its own. What is not clearly the likeliest is only offered, and a real word is never changed.
+- **What nobody understood.** A space may choose a "Search corrector" in Models: a chat model is then asked about the searches where some word is still in no document and in no dictionary, and fills only that word, with one that exists and looks like what was written. It has four seconds, and without it the search goes on. AKP comes without one, which is what is recommended (ADR 0011).
+- **What is left as it is.** A phrase between quotes, an identifier, code, and anything with a figure. With `exactWords: true` everything is.
+
+Search, Context and Answer return `understood`, with the question as it was asked and as it was searched, each word that was corrected, and other questions it could have been. The console says it above the results, with a link to search exactly what was written.
 
 ### Vector channel
 
@@ -89,9 +105,42 @@ A document whose text may not say what its original shows has `look_at_original`
 
 A recipe other than the default creates a different generation; rebuild projections and compare with `pnpm benchmark:embedding-context` before activating it. The lexical channel is unchanged by these recipes. Vector queries apply the authorized and truth-valid filters and leave the physical index path to the PostgreSQL planner.
 
+### The model of meaning of a base
+
+The settings of a base ("Por significado", `embedding` in its retrieval settings) say which model makes its vectors. Two come with AKP and need no service: multilingual E5 small, light, and BGE-M3, which finds more ([measures](../quality.md#reordering-with-a-larger-model)) and takes much longer to prepare a base without a graphics card. A model of Ollama can be chosen instead. The new index is built beside the one in use.
+
+`AKP_EMBEDDING_PROVIDER` is the one of the bases that choose none: `local-multilingual-e5` or `local-bge-m3`. Each is downloaded the first time it is used (235 MB and 570 MB).
+
+### Hosted models for the search of a base
+
+Where the space lets its texts leave (`EXTERNAL_ALLOWED`), a base can give two parts of its search to a service, with a key of its own: the model of meaning ("Por significado", `embedding` with `OPENAI_COMPATIBLE`) and the one that puts the first results in order ("Orden", `rerank.service`). Nothing is given to a service unless somebody chooses it.
+
+| Service       | Meaning                                                   | Order                                     |
+| ------------- | --------------------------------------------------------- | ----------------------------------------- |
+| Voyage        | `voyage-4-large`, `voyage-4`, `voyage-4-lite`             | `rerank-3`, `rerank-3-lite`               |
+| Cohere        | —                                                         | `rerank-v5.0-pro`, `rerank-v5.0-fast`     |
+| OpenAI        | `text-embedding-3-large`, `text-embedding-3-small`        | —                                         |
+| Google Gemini | `gemini-embedding-2`, `gemini-embedding-001`              | —                                         |
+| Jina          | `jina-embeddings-v5-text-small`                           | `jina-reranker-v3.5`                      |
+| Mistral       | `mistral-embed`                                           | —                                         |
+| OpenRouter    | `mongodb/voyage-4-large`, `openai/text-embedding-3-large` | `cohere/rerank-5-pro`, `mongodb/rerank-3` |
+
+Another model of the same service can be written by its name. None of them has been measured with AKP yet: compare with questions of your own before leaving the ones that run here. The order is the one the service gives, by its scores alone.
+
+- **The key** is tried with a couple of words, kept encrypted (`AKP_CREDENTIALS_KEY`) and sent only to the address it was given for: those services, or one that the deployment lists in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` (set it for the API and for the worker). One key does for both parts of the same service. It is forgotten when neither the settings nor the index in use need it.
+- **What does not leave.** A passage with evidence from a source that only allows processing here, or no paid model, is never sent: it has no vector, is found by its words and keeps its place in the order. The settings say how many there are (`keptHere`). A search in the past (`asOf`) does not send the old text of the documents either, and goes by words.
+- **The index.** Another model makes another index beside the one in use, and a question is always turned into numbers by the model that made the index it is looked up in. Vectors have 1,024 numbers where the service lets one choose, and at most 2,000.
+- **The limit.** Each request counts in the monthly limit of paid calls: up to 64 passages when a base is indexed, one or more for each question and one to put its results in order. At the limit, or when a service fails, the search goes on without that part and says so (`VECTOR_PROVIDER_UNAVAILABLE`, `RERANKER_FALLBACK`), and "Salud" and "Modelos" say why.
+
+An allowed address of your own puts results in order at `<address>/rerank`. `rerank.service.format` says how it names its fields: `COMMON` (Cohere, Jina, OpenRouter, vLLM, llama.cpp), `VOYAGE` or `TEI` (Text Embeddings Inference).
+
 ### Cross-lingual query translation
 
-When questions and sources use different languages, the optional `openai-compatible-translation` transform asks an OpenAI-compatible chat endpoint for one faithful translation of the query into each corpus language. Each translation is an extra lexical and vector variant, merged by rank within its query. The original query always runs first, every variant is recorded in the query trace, and admission still judges candidates against the original query; a translation never grants support.
+When a question is in Spanish or English and the documents are in the other, `AKP_QUERY_TRANSFORM_PROVIDER=local-translation` says it in theirs with a small model that runs in the API ([OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT), about 110 MB for each way, downloaded the first time). The languages are told by the dictionaries of both, those of the documents from the words of the index: nothing is translated when the question is already in one of theirs. It takes about half a second on a laptop, and a search that waits more than five goes on without it. `.env.example` and the team node have it on.
+
+Of the ways of asking, each has a say as large as the part of it that is in the languages of the documents: the original in another language is still searched, for its names and its meaning, without taking the places of the translation.
+
+For other languages, the optional `openai-compatible-translation` transform asks an OpenAI-compatible chat endpoint for one faithful translation of the query into each corpus language. Each translation is an extra lexical and vector variant, merged by its place within its query. The original query always runs first, every variant is recorded in the query trace, and admission still judges candidates against the original query; a translation never grants support.
 
 ```dotenv
 AKP_QUERY_TRANSFORM_PROVIDER=openai-compatible-translation
@@ -108,6 +157,12 @@ AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 `AKP_QUERY_TRANSFORM_MODE` decides when Search uses the transformer. `always` (the default) transforms every query. `on-weak-retrieval` runs the original query alone first and transforms only when it admits no evidence; the response then carries `correctiveRetrieval` and a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Answer inherits Search's behaviour; Context transforms every query when a transformer is configured. An unknown language, an empty or oversized variant or a copy of the original is dropped; an error or timeout skips translation with `QUERY_TRANSFORM_SKIPPED` and retrieval continues.
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
+
+### Reordering with a larger model
+
+In whole books AKP finds the right passage almost always, and may place it low. `AKP_BGE_RERANK_ENABLED=true` has a larger multilingual model (BGE reranker v2 m3, 570 MB, downloaded the first time) read the first 30 passages with the question and put them in order, together with the place where each was found. Each passage is read once, with the question in its own language when there is a translation. What was asked for by its name keeps its place, and nothing is confirmed by it.
+
+It costs about three seconds in each search on a laptop processor. `.env.example` and the team node have it on, and each knowledge base can turn it on or off and say how many passages are read (`rerank`). [What it adds](../quality.md#what-each-option-adds) was measured before choosing those numbers. If it fails, the order found stands and the search says so (`RERANKER_FALLBACK:*`).
 
 ### Evidence admission and the Evidence Reader
 
@@ -138,12 +193,12 @@ Under `LAYERED`, the structural guard keeps its hard rules and only an `ANSWERS`
 
 #### Reading the first passages
 
-`AKP_PASSAGE_READER_ENABLED=true` makes Search and Context read the ten best placed passages with the question, using a small multilingual question-answering model that runs in the API process (about 270 MB, downloaded once to the model cache). For each passage the model says how much its best answer beats "it is not here". That has two uses:
+`AKP_PASSAGE_READER_ENABLED=true` makes Search and Context read the ten best placed passages with the question, using mDeBERTa v3, a multilingual question-answering model that runs in the API process (1.1 GB, downloaded once to the model cache; some 2 GB of memory while it is loaded). For each passage the model says how much its best answer beats "it is not here". That has two uses:
 
-- **Order.** A passage's place combines, in equal parts, where it was found and where it was read. What was asked for by its identifier, title or path keeps its place.
-- **Confirmation.** The support rules still decide what is confirmed; the reading only takes a confirmation back when no answer is read in the passage, or when nobody read it. It never confirms anything.
+- **Order.** A passage's place combines where it was found and by how much it answers: about 20 points of margin are worth the first place against the third. Where nothing answers, as for a few loose words, the order found stands. What was asked for by its identifier, title or path keeps its place.
+- **Confirmation.** The reading takes back a confirmation of the support rules when no answer is read in the passage, or when nobody read it. With `AKP_PASSAGE_READER_CONFIRMS=true`, set in `.env.example` and in the team node, it also confirms the passage where it reads the answer. It never does against a figure, a date, an identifier or a table header that the question states, nor for a yes or no, which it cannot read. With `false`, only the rules confirm; nothing else changes, and it can be switched at any time.
 
-Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([results](../quality.md)).
+Only the stretch of each passage with most of the question's words is read (450 characters), and `alsoAs` helps to choose it. A longer one was measured and did not help this model. An Evidence Reader gets the whole passage. If the model fails or takes more than 15 seconds, the search answers as it would without it and adds `PASSAGE_READER_UNAVAILABLE`. It does not run when an Evidence Reader decides admission. Reading adds about two seconds to a search on a laptop processor ([results](../quality.md)).
 
 #### Reader-informed ranking and per-space Reader
 
@@ -180,7 +235,17 @@ OCR recovers text printed in an image, not what the image shows. With `AKP_VISIO
 
 A generated description can still get a figure wrong. An agent that can see images checks the original with `akp_view_source_page` (MCP), which returns one page of the original as a PNG of at most 2000 pixels through `GET /v1/sources/{id}/pages/{page}/image`, with the same `source:read` access as the original.
 
-The visual page channel ([ADR 0008](../adr/0008-visual-page-retrieval-channel.md)) finds a page by what it shows. With the extractor's `visual` extra, `AKP_VISUAL_PROVIDER=siglip`, and `AKP_VISUAL_ENABLED=true` on the worker and API, every PDF page and image source is embedded with a SigLIP-family encoder (`AKP_VISUAL_MODEL`, pinned by `AKP_VISUAL_MODEL_REVISION`). Search embeds the query with the same model's text tower and returns matching pages as hits on the extracted document, marked `VISUAL_PAGE_MATCH:<source>:<page>`. The channel is skipped for as-of requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails. It stays off until the evaluation required by the ADR shows a gain.
+The visual page channel ([ADR 0008](../adr/0008-visual-page-retrieval-channel.md)) finds a page by what it shows. With the extractor's `visual` extra, `AKP_VISUAL_PROVIDER=siglip` and `AKP_VISUAL_ENABLED=true` on the worker and API, as in the example settings, it embeds with a SigLIP-family encoder (`AKP_VISUAL_MODEL`, pinned by `AKP_VISUAL_MODEL_REVISION`) the image sources, the pages of a PDF that have something drawn, each drawing cut out, and the pages that could not be read well. Search embeds the question with the same model's text tower. Up to three pages that look like it clearly more than a plain page of words does (`AKP_VISUAL_MATCH_MARGIN`, 0.065) take turns with the passages, as hits on the extracted document marked `VISUAL_PAGE_MATCH:<source>:<page>`. The channel is skipped for as-of requests and reports `VISUAL_CHANNEL_UNAVAILABLE` when the encoder fails.
+
+### How well each page was read
+
+Every page read by recognition ends as read, doubtful, unreadable, a picture or blank ([ADR 0010](../adr/0010-reading-pages-one-by-one.md)). The model of the "Image reader" task (a service, a local model or an assistant, which takes it as a task with the page as an image) compares the doubtful, unreadable and drawn pages with what was read and writes them again when it was wrong, beside what was read. The proposal waits for those answers, and a person reviews both. The record of the document keeps the pages where the image still says more than the text:
+
+```yaml
+look_at_pages: { "READ_WITH_DOUBTS": [7], "PICTURE": [12, 13] }
+```
+
+A hit on one of those pages carries `lookAtOriginal`, and an agent that can see opens it with `akp_view_source_page`.
 
 ## How documents become retrievable
 
@@ -256,4 +321,5 @@ A conceptual question combines lexical evidence, semantic matches and, where the
 - The entity graph is beta: it helps questions that chain several documents modestly and is not measured on ordinary lookups, in Spanish or for answer correctness. Overview answers decline to answer too often to recommend.
 - The Evidence Reader on a local 7B model is too slow for interactive use; the latency and cost of a hosted service have not been measured.
 - The entity graph walk runs on demand inside one retrieval; it has no background job.
+- Slips are corrected in words of Spanish and English letters, from four letters on. A slip that makes another real word is searched as that word.
 - Source passage candidates are lexical and do not bridge languages on their own; they are not admitted evidence.

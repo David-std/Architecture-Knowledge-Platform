@@ -1,8 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { akp } from "../../../lib/api";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { akp, akpRaw } from "../../../lib/api";
+import { organizationRefusal } from "../../../lib/organizations";
 import { errorCode } from "../../../lib/settings";
 
 const field = (form: FormData, name: string) =>
@@ -84,6 +85,7 @@ export async function changeCover(
     });
     return null;
   } catch (error) {
+    unstable_rethrow(error);
     return errorCode(error);
   }
 }
@@ -102,4 +104,40 @@ export async function changeOrganizationMember(form: FormData): Promise<void> {
   if (field(form, "action") === "remove")
     await change(route, "DELETE", "MEMBER_REMOVED");
   await change(route, "PUT", "ROLE_CHANGED", { role: field(form, "role") });
+}
+
+export interface PasswordLink {
+  token?: string;
+  expiresAt?: string;
+  problem?: string;
+}
+
+/** The link goes back to the page that asked for it, and nowhere else. */
+export async function makePasswordLink(
+  _before: PasswordLink,
+  form: FormData,
+): Promise<PasswordLink> {
+  const response = await akpRaw(
+    `/v1/organizations/${id(form, "organizationId")}/members/${id(form, "userId")}/password-link`,
+    { method: "POST", body: "{}" },
+  );
+  const body = (await response.json().catch(() => ({}))) as {
+    token?: string;
+    expiresAt?: string;
+    code?: string;
+  };
+  return response.ok && body.token && body.expiresAt
+    ? { token: body.token, expiresAt: body.expiresAt }
+    : { problem: organizationRefusal(body.code ?? "UNAVAILABLE") };
+}
+
+/** Puts a base away, or brings it back. */
+export async function archiveBase(form: FormData): Promise<void> {
+  const archived = field(form, "archived") === "true";
+  await change(
+    `/v1/vaults/${id(form, "vaultId")}`,
+    "PATCH",
+    archived ? "BASE_ARCHIVED" : "BASE_RESTORED",
+    { archived },
+  );
 }

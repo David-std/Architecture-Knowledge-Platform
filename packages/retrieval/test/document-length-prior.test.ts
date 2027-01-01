@@ -35,6 +35,26 @@ describe("applyDocumentLengthPrior", () => {
     );
   });
 
+  it("keeps the score of what has every word asked for", () => {
+    const fused = [item("book#u9", 0.031), item("note#u1", 0.03)];
+    const input = {
+      fused,
+      documentOf: (id: string) => id.split("#")[0]!,
+      unitCounts: new Map([
+        ["book", 1800],
+        ["note", 30],
+      ]),
+      strength: 0.5,
+    };
+    expect(applyDocumentLengthPrior(input)[0]?.id).toBe("note#u1");
+    expect(
+      applyDocumentLengthPrior({
+        ...input,
+        hasEveryWord: (id) => id === "book#u9",
+      }),
+    ).toEqual(fused);
+  });
+
   it("leaves documents at or below the median and unknown counts unchanged", () => {
     const fused = [item("a", 0.03), item("b", 0.02), item("c", 0.01)];
     expect(run(fused, { a: 10, b: 10 })).toEqual(fused);

@@ -13,6 +13,10 @@ import {
   readWholeGraph,
   type ElementSource,
   readOperatorHealthRecords,
+  readFailingModels,
+  readVaultServices,
+  vaultServiceFails,
+  readWorkerPresence,
   readOperatorJob,
   readOperatorJobEvents,
   readOperatorSource,
@@ -505,6 +509,7 @@ export function registerOperatorRoutes(
         connectors,
         federation,
       } = await readOperatorWorkspaceRecords(db, scope);
+      const worker = await readWorkerPresence(db);
 
       const workByClass = new Map<string, unknown[]>();
       for (const row of workObjects) {
@@ -550,6 +555,7 @@ export function registerOperatorRoutes(
         freshness: indexes,
         connectors: connectors,
         federation: federation,
+        workerOk: worker.ok,
       });
     },
   );
@@ -782,6 +788,9 @@ export function registerOperatorRoutes(
         providerCapabilities,
         health,
         extractionActivation,
+        worker,
+        failingModels,
+        searchServices,
       ] = await Promise.all([
         db.health().catch(() => false),
         probeJson(`${rawEndpoint}/minio/health/live`),
@@ -799,16 +808,25 @@ export function registerOperatorRoutes(
           spaceIds: scope.spaces,
           vaultIds: scope.vaultIds,
         }).catch(() => null),
+        readWorkerPresence(db).catch(() => ({ ok: false, lastSeenAt: null })),
+        readFailingModels(db, scope.spaces).catch(() => []),
+        readVaultServices(db, {
+          spaceIds: scope.spaces,
+          vaultIds: scope.vaultIds,
+        }).catch(() => []),
       ]);
       const telemetry = getOpenTelemetryStatus();
       const status =
-        database && rawStore.ok && extractor.ok ? "UP" : "DEGRADED";
+        database && rawStore.ok && extractor.ok && worker.ok
+          ? "UP"
+          : "DEGRADED";
       return sanitizeOperationalValue({
         status,
         services: {
           database: { ok: database },
           rawStore: { ok: rawStore.ok, status: rawStore.status },
           extractor: { ok: extractor.ok, status: extractor.status },
+          worker,
         },
         providers: providerCapabilities.ok ? providerCapabilities.body : null,
         observability: {
@@ -831,6 +849,21 @@ export function registerOperatorRoutes(
           openFindings: health.assuranceFindings,
         },
         connectors: health.connectorStates,
+        failingModels: [
+          ...failingModels,
+          ...searchServices
+            .filter(vaultServiceFails)
+            .map(
+              ({ spaceId, vaultId, role, model, lastFailedAt, lastError }) => ({
+                spaceId,
+                vaultId,
+                role,
+                model,
+                lastFailedAt,
+                lastError,
+              }),
+            ),
+        ],
         // Counts only: provider class, provider name, outcome and media type.
         providerActivation: {
           api: providerActivationSnapshot(),

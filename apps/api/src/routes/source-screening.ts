@@ -9,6 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   enabledVaultSpace,
+  intersectVaultPathPrefixes,
   knowledgeDocumentVault,
   resolveAuthorizedVaultScope,
   vaultDocumentIdsUnderPrefix,
@@ -16,7 +17,13 @@ import {
   vaultScreeningSummary,
   type Postgres,
 } from "@akp/postgres";
-import { actorOf, audit, requirePermission } from "../auth.js";
+import {
+  actorOf,
+  audit,
+  pathPrefixesForPermission,
+  requirePermission,
+  type Actor,
+} from "../auth.js";
 import { loadModelRoles } from "../model-roles.js";
 
 const Override = z
@@ -28,7 +35,7 @@ const Override = z
 
 async function readableDocuments(
   db: Postgres,
-  userId: string,
+  actor: Actor,
   vaultId: string,
   permission: "knowledge:read" | "knowledge:review",
 ): Promise<{ spaceId: string; documentIds: string[] } | null> {
@@ -36,7 +43,7 @@ async function readableDocuments(
   if (!spaceId) return null;
   try {
     const scope = await resolveAuthorizedVaultScope(db, {
-      userId,
+      userId: actor.id,
       spaceId,
       vaultId,
       permission,
@@ -44,14 +51,22 @@ async function readableDocuments(
     });
     const access = scope.accessByVault[vaultId];
     if (!access) return null;
-    return {
+    // The person may, but their token may be for less than that.
+    const prefixes = pathPrefixesForPermission(
+      actor,
       spaceId,
-      documentIds: await vaultDocumentIdsUnderPrefix(
-        db,
-        vaultId,
-        access.pathPrefix,
+      permission,
+    ).flatMap((prefix) => {
+      const both = intersectVaultPathPrefixes(prefix, access.pathPrefix);
+      return both === undefined ? [] : [both];
+    });
+    if (!prefixes.length) return null;
+    const documentIds = await Promise.all(
+      prefixes.map((prefix) =>
+        vaultDocumentIdsUnderPrefix(db, vaultId, prefix),
       ),
-    };
+    );
+    return { spaceId, documentIds: [...new Set(documentIds.flat())] };
   } catch {
     return null;
   }
@@ -67,7 +82,7 @@ export function registerSourceScreeningRoutes(
     async (request, reply) => {
       const readable = await readableDocuments(
         db,
-        actorOf(request)!.id,
+        actorOf(request)!,
         request.params.vaultId,
         "knowledge:read",
       );
@@ -101,7 +116,7 @@ export function registerSourceScreeningRoutes(
       );
       const actor = actorOf(request)!;
       const readable = vaultId
-        ? await readableDocuments(db, actor.id, vaultId, "knowledge:review")
+        ? await readableDocuments(db, actor, vaultId, "knowledge:review")
         : null;
       if (!readable?.documentIds.includes(request.params.documentId))
         return reply.code(404).send({ code: "DOCUMENT_NOT_FOUND" });

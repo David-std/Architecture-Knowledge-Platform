@@ -312,17 +312,47 @@ export async function setScreeningOverride(
   return (result.rowCount ?? 0) > 0;
 }
 
-/** Documents whose original has to be looked at, with why. */
+export interface ToLookAt {
+  /** Why the whole of it, when it is all of it. */
+  reason: string | null;
+  /** Why some of its pages, when it is known which. */
+  pages: ReadonlyMap<number, string> | null;
+}
+
+/** Documents whose original has to be looked at, with why and where. */
 export async function documentsToLookAt(
   db: Postgres,
   documentIds: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, ToLookAt>> {
   if (!documentIds.length) return new Map();
-  const result = await db.pool.query<{ id: string; reason: string }>(
-    `select id,frontmatter->>'look_at_original' reason
+  const result = await db.pool.query<{
+    id: string;
+    reason: string | null;
+    pages: unknown;
+  }>(
+    `select id,frontmatter->>'look_at_original' reason,
+            frontmatter->'look_at_pages' pages
        from knowledge_documents
-      where id=any($1::uuid[]) and frontmatter ? 'look_at_original'`,
+      where id=any($1::uuid[])
+        and frontmatter ?| array['look_at_original','look_at_pages']`,
     [[...new Set(documentIds)]],
   );
-  return new Map(result.rows.map(({ id, reason }) => [id, reason]));
+  return new Map(
+    result.rows.map(({ id, reason, pages }) => [
+      id,
+      {
+        reason,
+        pages:
+          pages && typeof pages === "object"
+            ? new Map(
+                Object.entries(pages).flatMap(([why, numbers]) =>
+                  Array.isArray(numbers)
+                    ? numbers.map((page) => [Number(page), why] as const)
+                    : [],
+                ),
+              )
+            : null,
+      },
+    ]),
+  );
 }

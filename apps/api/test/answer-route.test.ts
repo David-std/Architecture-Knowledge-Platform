@@ -4,6 +4,7 @@ import {
   AnswerRequest,
   buildAnswerContext,
   fitWriterContext,
+  fittedAnswerContext,
   leadDocumentContext,
   locatePassage,
   rankAnswerCandidates,
@@ -306,7 +307,8 @@ describe("buildAnswerContext", () => {
       { rankedPassages: 2 },
     );
     expect(context.at(-1)!.label).toBe("notes/2.md (excerpt)");
-    expect(context.at(-1)!.text).toBe("the answer is here");
+    // With what goes around it in its document.
+    expect(context.at(-1)!.text).toBe("# Other\nthe answer is here");
   });
 
   it("labels a superseded edition so the Writer can tell it from the current one", () => {
@@ -482,7 +484,7 @@ describe("buildAnswerContext", () => {
         ).toBe(p.text);
     };
 
-    it("keeps the leading-document-only output by default", () => {
+    it("expands only the leading document by default", () => {
       let seed = 7;
       const random = () => {
         seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
@@ -529,16 +531,38 @@ describe("buildAnswerContext", () => {
           ...(budget ? { leadDocumentChars: budget } : {}),
         });
         const withBudget = budget ? { contextChars: budget } : {};
-        expect(
-          buildAnswerContext(hits, documents, { ...options, ...withBudget }),
-        ).toEqual(expected);
+        const context = buildAnswerContext(hits, documents, {
+          ...options,
+          ...withBudget,
+        });
         expect(
           buildAnswerContext(hits, documents, {
             ...options,
             ...withBudget,
             expandedDocuments: 1,
           }),
-        ).toEqual(expected);
+        ).toEqual(context);
+        // Nothing of what was supplied before is missing: each passage now
+        // comes with what goes around it, and says once what two said.
+        // A document may be cut in other places: each word has to be in one.
+        const supplied = (documentId: string, at: number) =>
+          context.some(
+            (one) =>
+              one.documentId === documentId &&
+              one.startUtf16 <= at &&
+              at < one.endUtf16,
+          );
+        const missing = expected.filter(({ documentId, startUtf16, text }) =>
+          [...text.matchAll(/\S+/gu)].some(
+            (word) => !supplied(documentId, startUtf16 + word.index),
+          ),
+        );
+        expect(missing).toEqual([]);
+        expect(context[0]!.documentId).toBe(expected[0]!.documentId);
+        for (const { documentId, startUtf16, endUtf16, text } of context)
+          expect(
+            documents.get(documentId)!.body.slice(startUtf16, endUtf16),
+          ).toBe(text);
       }
     });
 
@@ -726,6 +750,40 @@ describe("fitWriterContext", () => {
         throw new Error("ANSWER_WRITER_TIMEOUT");
       }),
     ).rejects.toThrow("ANSWER_WRITER_TIMEOUT");
+  });
+});
+
+describe("fittedAnswerContext", () => {
+  const passage = (document: string, label: string) => ({
+    documentId: document,
+    vaultId: "v",
+    revision: "r1",
+    path: `notes/${document}.md`,
+    unitId: null,
+    startUtf16: 0,
+    endUtf16: 1,
+    text: "x",
+    label: `notes/${document}.md (${label})`,
+  });
+  const context = [
+    passage("1", "complete document, section 1 of 1"),
+    passage("2", "superseded edition, complete document, section 1 of 2"),
+    passage("2", "superseded edition, complete document, section 2 of 2"),
+    passage("3", "excerpt"),
+  ];
+  const labels = (kept: number) =>
+    fittedAnswerContext(context.slice(0, kept), context).map(
+      ({ label }) => label,
+    );
+
+  it("does not call complete a document that lost a section", () => {
+    expect(labels(2)).toEqual([
+      "notes/1.md (complete document, section 1 of 1)",
+      "notes/2.md (superseded edition, section 1 of 2)",
+    ]);
+  });
+  it("changes nothing while the documents are whole", () => {
+    expect(labels(3)).toEqual(context.slice(0, 3).map(({ label }) => label));
   });
 });
 

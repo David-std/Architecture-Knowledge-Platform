@@ -173,6 +173,8 @@ export interface MappedProject {
   repositoryUrl?: string | null;
   tickets?: (Omit<TicketPlace, "vaultId"> & { chosen: boolean }) | null;
   map: { commit: string; dirty: boolean; madeAt: string } | null;
+  behind?: boolean;
+  askedAt?: string | null;
 }
 
 /** "Architecture-Knowledge-Platform", as it is called where it is kept. */

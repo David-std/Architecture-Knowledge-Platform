@@ -295,7 +295,14 @@ function mapKind(
   mapping: OkfImportMapping,
   profile: CompilerKnowledgeProfileContext,
 ): string {
-  const local = mapping.kinds[foreignKind] ?? foreignKind;
+  // What was read from a file is of no declared kind: it comes in as any note.
+  const own =
+    foreignKind === "source-summary" &&
+    !profile.profile.knowledgeKinds[foreignKind] &&
+    profile.profile.knowledgeKinds.concept
+      ? "concept"
+      : foreignKind;
+  const local = mapping.kinds[foreignKind] ?? own;
   if (!profile.profile.knowledgeKinds[local]) {
     throw new OkfInteropError("OKF_KIND_MAPPING_REQUIRED", {
       foreignKind,

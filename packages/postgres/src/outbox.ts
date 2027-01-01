@@ -506,6 +506,33 @@ export interface RegisterConsumerOptions {
 }
 
 /** Register a consumer and backfill delivery rows for earlier events. */
+/** A worker that said nothing for this long is taken for stopped. */
+const SILENT_AFTER = "2 minutes";
+
+/** Says that whoever attends a consumer is still running. */
+export async function noteEventConsumerAlive(
+  db: Postgres,
+  consumerName: string,
+): Promise<void> {
+  await db.pool.query(
+    "update event_consumers set updated_at=now() where consumer_name=$1",
+    [consumerName],
+  );
+}
+
+/** Whether the worker runs, and when it was last heard of. */
+export async function readWorkerPresence(
+  db: Postgres,
+): Promise<{ ok: boolean; lastSeenAt: Date | null }> {
+  const { rows } = await db.pool.query<{ ok: boolean | null; at: Date | null }>(
+    `select max(updated_at) at,
+            max(updated_at)>now()-$1::interval ok
+       from event_consumers where enabled`,
+    [SILENT_AFTER],
+  );
+  return { ok: rows[0]?.ok === true, lastSeenAt: rows[0]?.at ?? null };
+}
+
 export async function registerEventConsumer(
   target: OutboxTarget,
   consumerName: string,

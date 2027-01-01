@@ -9,6 +9,7 @@ import { akp, akpOptional, akpVaults } from "../lib/api";
 import { dateText, documentTypeLabel } from "../lib/knowledge-words";
 import { describeFinding } from "../lib/findings";
 import { codeLabel, relativeTime, timeAgo } from "../lib/labels";
+import { decisionReason } from "../lib/team-policies";
 import { describeReview } from "../lib/review-title";
 import { Scene } from "./components/artwork-cover";
 import { Icon, type IconName } from "./components/icons";
@@ -19,6 +20,8 @@ import { ProposalExcerpt } from "./reviews/excerpt";
 type ReviewRow = {
   id: string;
   status: string;
+  author_id?: string | null;
+  decision_reason?: string | null;
   author_name?: string | null;
   impact_manifest: Record<string, unknown>;
   updated_at: string;
@@ -77,6 +80,8 @@ type Freshness = {
 };
 
 type WorkspaceHome = {
+  /** Whether the process that reads files and prepares the search runs. */
+  workerOk?: boolean;
   generatedAt: string;
   projects: Array<{ id: string }>;
   goals: WorkObject[];
@@ -89,7 +94,12 @@ type WorkspaceHome = {
   recentHandoffs: Array<{
     id: string | number;
     session_id: string;
-    payload?: { summary?: unknown; remaining?: unknown; questions?: unknown };
+    payload?: {
+      toUserId?: unknown;
+      summary?: unknown;
+      remaining?: unknown;
+      questions?: unknown;
+    };
   }>;
   freshness: Freshness[];
   connectors: Array<{ attention: number }>;
@@ -179,7 +189,10 @@ export default async function Home({
     );
   }
 
-  const { reviews } = await akp<{ reviews: ReviewRow[] }>(`/v1/reviews${only}`);
+  const [{ reviews }, me] = await Promise.all([
+    akp<{ reviews: ReviewRow[] }>(`/v1/reviews${only}`),
+    akp<{ actor: { id?: string } | null }>("/v1/operator/me"),
+  ]);
   const vaults = only ? registry.vaults.slice(0, 1) : registry.vaults;
   const shelves = await Promise.all(
     vaults.slice(0, 12).map(async (vault) => ({
@@ -253,7 +266,27 @@ export default async function Home({
   const [first, ...rest] = [...pending].sort((left, right) =>
     left.updated_at.localeCompare(right.updated_at),
   );
+  // Proposed by whoever looks, and sent back to be changed.
+  const returned = reviews.filter(
+    (review) =>
+      review.status === "CHANGES_REQUESTED" &&
+      Boolean(me.actor?.id) &&
+      review.author_id === me.actor?.id,
+  );
   const tasks: Task[] = [
+    ...returned.slice(0, 3).map((review): Task => {
+      const about = describeReview(review);
+      return {
+        key: review.id,
+        icon: "draft",
+        href: `/reviews/${review.id}`,
+        title: about.title,
+        why:
+          decisionReason(review.decision_reason) ?? about.reason ?? about.kind,
+        state: <Status tone="attention">{t("Piden cambios")}</Status>,
+        when: review.updated_at,
+      };
+    }),
     ...rest.slice(0, 3).map((review): Task => {
       const about = describeReview(review);
       return {
@@ -267,6 +300,21 @@ export default async function Home({
       };
     }),
     // Only what whoever looks can put right.
+    ...(administers && home.workerOk === false
+      ? [
+          {
+            key: "worker",
+            icon: "health" as const,
+            href: "/admin/health",
+            title: t("Los trabajos en segundo plano están parados"),
+            why: t(
+              "Lo que se suba o se apruebe no aparecerá en las búsquedas hasta que vuelvan.",
+            ),
+            state: <Status tone="critical">{t("Parado")}</Status>,
+            when: null,
+          },
+        ]
+      : []),
     ...(administers && unhealthy.length
       ? [
           {
@@ -520,6 +568,8 @@ export default async function Home({
                   const payload = home.recentHandoffs.find(
                     (item) => item.session_id === session.id,
                   )?.payload;
+                  const mine =
+                    !!me.actor?.id && payload?.toUserId === me.actor.id;
                   const open =
                     texts(payload?.remaining).length +
                     texts(payload?.questions).length;
@@ -531,13 +581,16 @@ export default async function Home({
                       <time className="muted" dateTime={session.updated_at}>
                         {timeAgo(session.updated_at)}
                       </time>
-                      {open ? (
+                      {open || mine ? (
                         <p className="muted">
-                          {count(
-                            open,
-                            t("cosa quedó abierta"),
-                            t("cosas quedaron abiertas"),
-                          )}
+                          {mine ? <>{t("Te lo dejaron a ti.")} </> : null}
+                          {!open
+                            ? null
+                            : count(
+                                open,
+                                t("cosa quedó abierta"),
+                                t("cosas quedaron abiertas"),
+                              )}
                         </p>
                       ) : null}
                     </li>

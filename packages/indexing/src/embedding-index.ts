@@ -1,8 +1,16 @@
-import type { Postgres } from "@akp/postgres";
+import { createHash } from "node:crypto";
+import {
+  documentsThatMayLeave,
+  forgetUnusedVaultServices,
+  type Postgres,
+} from "@akp/postgres";
 import {
   embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
+  madeByService,
+  LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
+  SOURCE_E5_PROFILE_SHA256,
   type EmbeddingProvider,
 } from "@akp/retrieval";
 import {
@@ -15,6 +23,7 @@ import {
 
 interface EmbeddableUnitRow {
   id: string;
+  document_id: string;
   content_hash: string;
   body: string;
   title: string;
@@ -102,6 +111,8 @@ async function generationCoverage(
            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           and (not $5::boolean or not exists (
+             select 1 from documents_kept_here k where k.document_id=d.id))
       ) expected,
       (
         select count(*)::int
@@ -119,12 +130,20 @@ async function generationCoverage(
            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           and (not $5::boolean or not exists (
+             select 1 from documents_kept_here k where k.document_id=d.id))
       ) matching,
       (
         select count(*)::int from unit_embeddings where generation_id=$1
       ) stored
     `,
-    [generationId, options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      generationId,
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      madeByService(options.provider.descriptor),
+    ],
   );
   return result.rows[0] ?? { expected: 0, matching: -1, stored: -1 };
 }
@@ -153,9 +172,17 @@ async function deleteInvalidGenerationEmbeddings(
             and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+            and (not $5::boolean or not exists (
+              select 1 from documents_kept_here k where k.document_id=d.id))
        )
     `,
-    [generationId, options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      generationId,
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      madeByService(options.provider.descriptor),
+    ],
   );
 }
 
@@ -222,6 +249,10 @@ async function activateCurrentGeneration(
   } finally {
     client.release();
   }
+  // The key of the service that made the previous index has no use now.
+  await forgetUnusedVaultServices(db.pool, options.vaultId).catch(
+    () => undefined,
+  );
   const generation = await manager.get(generationId, {
     spaceId: options.spaceId,
     vaultId: options.vaultId,
@@ -229,6 +260,64 @@ async function activateCurrentGeneration(
   });
   if (!generation) throw new Error("EMBEDDING_GENERATION_NOT_FOUND");
   return generation;
+}
+
+/**
+ * Copies the vectors that the source of a document already has. Its passages
+ * are embedded when it is read, so that it can be found before anybody
+ * approves it, and what is approved is mostly the same text: the same model
+ * would only say the same of it again.
+ */
+async function reuseSourceEmbeddings(
+  db: Postgres,
+  units: readonly PreparedEmbeddingUnit[],
+  generationId: string,
+  descriptor: EmbeddingGenerationDescriptor,
+  spaceId: string,
+): Promise<string[]> {
+  if (
+    !units.length ||
+    embeddingPassageContext(descriptor.inputStrategy) !== "body-v1" ||
+    configurationHashForDescriptor(descriptor) !==
+      configurationHashForDescriptor(LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR)
+  )
+    return [];
+  const bodies = units.map((unit) =>
+    createHash("sha256").update(unit.body, "utf8").digest("hex"),
+  );
+  const copied = await db.pool.query<{ unit_id: string }>(
+    `
+    insert into unit_embeddings(
+      unit_id,generation_id,content_hash,embedding,embedding_dimensions,
+      input_hash
+    )
+    select n.unit_id,$1,n.content_hash,c.embedding,$2,n.input_hash
+      from unnest($3::uuid[],$4::text[],$5::text[],$6::text[])
+             n(unit_id,content_hash,input_hash,body_sha256)
+      join (
+        select distinct on (e.body_sha256) e.body_sha256,e.embedding
+          from source_projection_embeddings e
+          join source_artifacts a on a.id=e.source_artifact_id
+          join sources s on s.id=a.source_id
+         where s.space_id=$7 and e.profile_sha256=$8
+           and e.body_sha256=any($6::text[])
+         order by e.body_sha256,a.created_at desc
+      ) c on c.body_sha256=n.body_sha256
+    on conflict(unit_id,generation_id) do nothing
+    returning unit_id
+    `,
+    [
+      generationId,
+      descriptor.dimensions,
+      units.map((unit) => unit.id),
+      units.map((unit) => unit.content_hash),
+      units.map((unit) => unit.input_hash),
+      bodies,
+      spaceId,
+      SOURCE_E5_PROFILE_SHA256,
+    ],
+  );
+  return copied.rows.map((row) => String(row.unit_id));
 }
 
 /**
@@ -248,10 +337,11 @@ export async function buildEmbeddingIndex(
   const descriptor = descriptorForProvider(options.provider);
   const configurationHash = configurationHashForDescriptor(descriptor);
   const manager = new EmbeddingGenerationManager(db);
+  const toService = madeByService(descriptor);
 
   const rawUnits = await db.pool.query<EmbeddableUnitRow>(
     `
-    select u.id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
+    select u.id,u.document_id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
            case when $4 then akp_embedding_document_lead(u.id) else '' end document_lead
       from knowledge_units u
       join knowledge_documents d on d.id=u.document_id
@@ -260,6 +350,8 @@ export async function buildEmbeddingIndex(
        and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+       and (not $5::boolean or not exists (
+         select 1 from documents_kept_here k where k.document_id=d.id))
      order by u.document_id,u.structural_order,u.id
     `,
     [
@@ -268,6 +360,7 @@ export async function buildEmbeddingIndex(
       options.corpusRevision,
       embeddingPassageContext(descriptor.inputStrategy) ===
         "document-context-v1",
+      toService,
     ],
   );
 
@@ -446,10 +539,19 @@ export async function buildEmbeddingIndex(
     const reusedUnitIds = new Set(
       reused.rows.map((row) => String(row.unit_id)),
     );
+    for (const unitId of await reuseSourceEmbeddings(
+      db,
+      missingUnits.filter((unit) => !reusedUnitIds.has(unit.id)),
+      generation.generationId,
+      descriptor,
+      options.spaceId,
+    ))
+      reusedUnitIds.add(unitId);
     embeddingsReused += reusedUnitIds.size;
-    const needsInference = missingUnits.filter(
-      (unit) => !reusedUnitIds.has(unit.id),
-    );
+    // A batch takes as long as its longest text: those of a size go together.
+    const needsInference = missingUnits
+      .filter((unit) => !reusedUnitIds.has(unit.id))
+      .sort((left, right) => left.input_text.length - right.input_text.length);
     const stopAt =
       options.sliceMs === undefined ? Infinity : Date.now() + options.sliceMs;
     for (let start = 0; start < needsInference.length; start += batchSize) {
@@ -464,6 +566,13 @@ export async function buildEmbeddingIndex(
           finished: false,
         };
       const batch = needsInference.slice(start, start + batchSize);
+      // A source may have been closed to services since this began.
+      if (toService) {
+        const documents = batch.map((unit) => unit.document_id);
+        const mayLeave = await documentsThatMayLeave(db, documents);
+        if (documents.some((id) => !mayLeave.has(id)))
+          throw new Error("EMBEDDING_SOURCE_POLICY_CHANGED");
+      }
       const vectors = await options.provider.embed(
         batch.map((unit) => unit.input_text),
         "passage",

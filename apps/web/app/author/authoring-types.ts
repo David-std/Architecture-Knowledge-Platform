@@ -9,8 +9,7 @@ export interface AuthorDraftState {
 }
 
 export interface AuthorActionState {
-  phase: "EDITING" | "SAVED" | "SUBMITTED" | "ERROR";
+  phase: "EDITING" | "SUBMITTED" | "ERROR";
   reviewId?: string;
-  headCommit?: string;
   message?: string;
 }

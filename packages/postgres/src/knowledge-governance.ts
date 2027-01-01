@@ -180,7 +180,13 @@ export async function markDocumentVerified(
     `
         update knowledge_documents
            set refresh_status='CURRENT',invalidated_by=null,stale_reason=null,
-               last_verified_at=now(),verified_against_revision=current_revision,updated_at=now()
+               last_verified_at=now(),verified_against_revision=current_revision,updated_at=now(),
+               -- Said to hold, and no open dispute says otherwise.
+               lifecycle=case when lifecycle='DISPUTED' and not exists(
+                 select 1 from contradiction_members m
+                   join contradiction_clusters c on c.id=m.cluster_id
+                  where m.document_id=knowledge_documents.id and c.status<>'RESOLVED')
+                 then 'ACTIVE' else lifecycle end
          where id=$1 and space_id=$2 and vault_id=$3
          returning id,external_id,refresh_status,last_verified_at
         `,
@@ -354,6 +360,20 @@ export async function resolveContradictionCluster(
         input.spaceId,
         input.vaultId,
       ],
+    );
+    // Nothing else disputes it: what nobody said otherwise of holds again.
+    await client.query(
+      `update knowledge_documents d
+          set lifecycle='ACTIVE',refresh_status='CURRENT',stale_reason=null,
+              updated_at=now()
+         from contradiction_members m
+        where m.cluster_id=$1 and m.document_id=d.id
+          and d.space_id=$2 and d.vault_id=$3 and d.lifecycle='DISPUTED'
+          and not exists(
+            select 1 from contradiction_members other
+              join contradiction_clusters c on c.id=other.cluster_id
+             where other.document_id=d.id and c.status<>'RESOLVED')`,
+      [input.clusterId, input.spaceId, input.vaultId],
     );
   });
 }

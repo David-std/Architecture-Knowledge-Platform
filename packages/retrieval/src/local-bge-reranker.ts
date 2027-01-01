@@ -1,4 +1,6 @@
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
+import { ModelThread } from "./model-thread.js";
+import { PassageReadings } from "./passage-reader.js";
 
 export const MULTILINGUAL_BGE_RERANKER_MODEL =
   "onnx-community/bge-reranker-v2-m3-ONNX";
@@ -31,7 +33,8 @@ export const LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR: LocalBgeCrossEncoderDes
   });
 
 export interface LocalBgeCrossEncoderRuntime {
-  scoreLogit(query: string, passage: string): Promise<number>;
+  /** One for each passage, in their order. */
+  scoreLogits(query: string, passages: readonly string[]): Promise<number[]>;
   readonly dispose?: () => Promise<void> | void;
 }
 
@@ -70,58 +73,24 @@ function sigmoid(value: number): number {
   return exp / (1 + exp);
 }
 
-export const defaultLocalBgeCrossEncoderRuntimeFactory: LocalBgeCrossEncoderRuntimeFactory =
-  async (options) => {
-    const { AutoModelForSequenceClassification, AutoTokenizer } =
-      await import("@huggingface/transformers");
-    const cacheOptions = {
-      revision: options.revision,
-      local_files_only: options.localFilesOnly,
-      ...(options.cacheDir === undefined
-        ? {}
-        : { cache_dir: options.cacheDir }),
-    };
-    const tokenizer = await AutoTokenizer.from_pretrained(
-      options.model,
-      cacheOptions,
-    );
-    const model = await AutoModelForSequenceClassification.from_pretrained(
-      options.model,
-      {
-        ...cacheOptions,
-        subfolder: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.subfolder,
-        model_file_name:
-          LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.modelFileName,
-        dtype: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.dtype,
-        device: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.device,
-      },
-    );
+/** Long enough for a hundred passages on a slow computer. */
+const TIMEOUT_MS = 60_000;
 
-    return {
-      scoreLogit: async (query, passage) => {
-        const inputs = await tokenizer(query, {
-          text_pair: passage,
-          truncation: true,
-          max_length: LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR.maxTokens,
-        });
-        const output = (await model(inputs)) as unknown as {
-          logits?: { data?: ArrayLike<number> };
-        };
-        const data = output.logits?.data;
-        if (!data || data.length < 1) {
-          throw new Error("LOCAL_BGE_RERANKER_LOGIT_MISSING");
-        }
-        const logit = Number(data[0]);
-        if (!Number.isFinite(logit)) {
-          throw new Error("LOCAL_BGE_RERANKER_LOGIT_INVALID");
-        }
-        return logit;
-      },
-      dispose: async () => {
-        await model.dispose?.();
-      },
-    };
+const inItsThread: LocalBgeCrossEncoderRuntimeFactory = async (options) => {
+  const thread = new ModelThread<
+    { query: string; passages: readonly string[] },
+    number[]
+  >({
+    name: "LOCAL_BGE_RERANKER",
+    file: new URL("./local-bge-reranker-worker.js", import.meta.url),
+    timeoutMs: TIMEOUT_MS,
+    data: { ...LOCAL_MULTILINGUAL_BGE_RERANKER_DESCRIPTOR, ...options },
+  });
+  return {
+    scoreLogits: (query, passages) => thread.ask({ query, passages }),
+    dispose: () => thread.dispose(),
   };
+};
 
 /**
  * Pinned local multilingual cross-encoder scorer.
@@ -135,38 +104,35 @@ export class LocalBgeCrossEncoderReranker {
   private readonly cacheDir: string | undefined;
   private readonly localFilesOnly: boolean;
   private readonly runtimeFactory: LocalBgeCrossEncoderRuntimeFactory;
+  private readonly scored = new PassageReadings(async (query, passages) =>
+    (await (await this.getRuntime()).scoreLogits(query, passages)).map(sigmoid),
+  );
   private runtimePromise: Promise<LocalBgeCrossEncoderRuntime> | undefined;
 
   constructor(options: LocalBgeCrossEncoderRerankerOptions = {}) {
     this.cacheDir = resolveLocalSemanticCacheDir(options.cacheDir);
     this.localFilesOnly = options.localFilesOnly ?? false;
-    this.runtimeFactory =
-      options.runtimeFactory ?? defaultLocalBgeCrossEncoderRuntimeFactory;
+    this.runtimeFactory = options.runtimeFactory ?? inItsThread;
   }
 
   async load(): Promise<void> {
-    await this.getRuntime();
+    await this.score("warm-up", "warm-up");
   }
 
   async score(query: string, passage: string): Promise<number> {
-    const normalizedQuery = nonEmpty(query, "BGE reranker query");
-    const normalizedPassage = nonEmpty(passage, "BGE reranker passage");
-    const runtime = await this.getRuntime();
-    return sigmoid(
-      await runtime.scoreLogit(normalizedQuery, normalizedPassage),
-    );
+    return (await this.scoreMany(query, [passage]))[0]!;
   }
 
+  /** Search and Context ask for the same at the same time: scored once. */
   async scoreMany(
     query: string,
     passages: readonly string[],
   ): Promise<number[]> {
     if (passages.length === 0) return [];
-    const scores: number[] = [];
-    for (const passage of passages) {
-      scores.push(await this.score(query, passage));
-    }
-    return scores;
+    return this.scored.read(
+      nonEmpty(query, "BGE reranker query"),
+      passages.map((passage) => nonEmpty(passage, "BGE reranker passage")),
+    );
   }
 
   async dispose(): Promise<void> {

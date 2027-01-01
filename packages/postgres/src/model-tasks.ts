@@ -17,6 +17,8 @@ export interface ModelTaskRequest {
   requestedBy: string | null;
   /** A picture to look at: that of this source. */
   imageSourceId?: string;
+  /** Only this page of it, when it is a document. */
+  imagePage?: number;
 }
 
 export interface ModelTask {
@@ -41,6 +43,7 @@ const requestHash = (request: ModelTaskRequest): string =>
         request.material,
         request.answerSchema,
         ...(request.imageSourceId ? [request.imageSourceId] : []),
+        ...(request.imagePage ? [request.imagePage] : []),
       ]),
     )
     .digest("hex");
@@ -61,8 +64,8 @@ export async function askAssistant(
   const kept = await db.pool.query<{ id: string; answer: unknown }>(
     `insert into model_tasks(
        space_id,vault_id,role,request_hash,title,instructions,material,
-       answer_schema,requested_by,image_source_id
-     ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)
+       answer_schema,requested_by,image_source_id,image_page
+     ) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)
      on conflict (vault_id,role,request_hash,
        coalesce(requested_by,'00000000-0000-0000-0000-000000000000'::uuid))
      do update set asked_at=now()
@@ -78,6 +81,7 @@ export async function askAssistant(
       JSON.stringify(request.answerSchema),
       request.requestedBy,
       request.imageSourceId ?? null,
+      request.imagePage ?? null,
     ],
   );
   const row = kept.rows[0]!;
@@ -173,18 +177,26 @@ export async function readTakenTaskImage(
   db: Postgres,
   worker: ModelTaskWorker,
   taskId: string,
-): Promise<{ sha256: string; objectKey: string; mediaType: string } | null> {
+): Promise<{
+  sha256: string;
+  objectKey: string;
+  mediaType: string;
+  /** The page of it to look at; the whole of it when there is none. */
+  page: number | null;
+} | null> {
   const found = await db.pool.query<{
     sha256: string;
     object_key: string;
     media_type: string;
+    image_page: number | null;
   }>(
-    `select s.sha256,s.object_key,s.media_type
+    `select s.sha256,s.object_key,s.media_type,t.image_page
        from model_tasks t join sources s on s.id=t.image_source_id
       where t.vault_id=$1 and (t.requested_by is null or t.requested_by=$2)
         and t.id=$4 and t.answer is null and t.taken_by=$3
         and t.taken_until>now() and s.vault_id=t.vault_id
-        and s.media_type like 'image/%'`,
+        and (s.media_type like 'image/%'
+             or (t.image_page is not null and s.media_type='application/pdf'))`,
     [worker.vaultId, worker.userId, worker.principalId, taskId],
   );
   const row = found.rows[0];
@@ -193,6 +205,7 @@ export async function readTakenTaskImage(
         sha256: row.sha256,
         objectKey: row.object_key,
         mediaType: row.media_type,
+        page: row.image_page,
       }
     : null;
 }

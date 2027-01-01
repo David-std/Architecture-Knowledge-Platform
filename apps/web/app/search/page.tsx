@@ -3,7 +3,9 @@ import { documentTypeLabel, fileKind } from "../../lib/knowledge-words";
 import { readPassage } from "../../lib/passage";
 import { PageImage } from "../components/page-image";
 import { Passage } from "../components/passage";
+import { SearchBox } from "../components/search-box";
 import { SearchScene } from "../components/searching";
+import { Understood } from "../components/understood";
 import Form from "next/form";
 import { packetLimit } from "../../lib/packet-limits";
 import { DateField } from "../components/date-field";
@@ -12,6 +14,7 @@ import { BaseSelect } from "../components/base-select";
 import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
 import Link from "next/link";
+import { Fragment } from "react";
 import {
   Authority,
   Empty,
@@ -23,7 +26,9 @@ import {
 } from "../components/ui";
 import { asOfFromDate, asOfLabel, trustLabel } from "../../lib/answer";
 import { akp, akpOptional, akpVaults } from "../../lib/api";
+import { plainTitle } from "../../lib/history";
 import { noAnswerText } from "../../lib/labels";
+import type { UnderstoodQuery } from "../../lib/search-words";
 import {
   scopedSearchRequest,
   selectVault,
@@ -66,6 +71,7 @@ interface FusionContribution {
 
 interface SearchHit {
   documentId: string;
+  around?: { before?: { text: string }; after?: { text: string } };
   title: string;
   type: string;
   trust: string;
@@ -81,7 +87,9 @@ interface SearchHit {
   citations: string[];
   warnings?: string[];
   /** Its text may not say what the original shows, and why. */
-  lookAtOriginal?: "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS";
+  supersededBy?: Array<{ documentId: string; title: string }>;
+  lookAtOriginal?:
+    "PICTURE" | "NO_TEXT" | "READ_WITH_DOUBTS" | "MORE_THAN_TEXT";
   fusionContributions?: FusionContribution[];
 }
 
@@ -99,6 +107,9 @@ export interface SearchResponse {
   hits: SearchHit[];
   exploratoryHits?: SearchHit[];
   asOf?: { requested: string; revision: string; committedAt: string };
+  understood?: UnderstoodQuery;
+  /** What people and assistants wrote of what they did. Nobody approved it. */
+  history?: Array<{ id: string; title: string; excerpt?: string }>;
   noAnswer: {
     status?: string;
     reason: string;
@@ -176,6 +187,7 @@ const LOOK_AT = () => ({
   PICTURE: t("Es una imagen"),
   NO_TEXT: t("No se pudo leer texto"),
   READ_WITH_DOUBTS: t("Parte del texto se leyó con dudas"),
+  MORE_THAN_TEXT: t("La página muestra algo que su texto no dice"),
 });
 
 const isReviewed = (trust: string) =>
@@ -185,11 +197,13 @@ function Result({
   hit,
   query,
   evidence,
+  alsoOn = [],
   unconfirmed = false,
 }: {
   hit: SearchHit;
   query: string;
   evidence?: EvidenceProjection | null | undefined;
+  alsoOn?: readonly number[];
   unconfirmed?: boolean;
 }) {
   const sources = evidence?.evidence ?? [];
@@ -199,9 +213,13 @@ function Result({
   const at =
     locators.find(({ locator }) => page && locator.page === page) ??
     locators[0];
-  const original = at
-    ? `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`
-    : null;
+  const openAt = (number: number) =>
+    `/sources/${at!.source_id}?pagina=${number}#documento-original`;
+  const original = !at
+    ? null
+    : page && at.locator.page !== page
+      ? openAt(page)
+      : `/sources/${at.source_id}?evidencia=${encodeURIComponent(at.id)}#documento-original`;
   const { section } = readPassage(hit.excerpt, {
     title: hit.title,
     ...(hit.headingPath ? { headingPath: hit.headingPath } : {}),
@@ -225,16 +243,58 @@ function Result({
           headingPath={hit.headingPath}
           query={query}
         />
+        {hit.around ? (
+          <details className="result-around">
+            <summary>{t("Ver lo que hay alrededor")}</summary>
+            {(["before", "excerpt", "after"] as const).map((part) => {
+              const text =
+                part === "excerpt" ? hit.excerpt : hit.around?.[part]?.text;
+              return text ? (
+                <div
+                  key={part}
+                  className={part === "excerpt" ? undefined : "muted"}
+                >
+                  <Passage
+                    excerpt={text}
+                    title={hit.title}
+                    headingPath={hit.headingPath}
+                    query={query}
+                  />
+                </div>
+              ) : null;
+            })}
+          </details>
+        ) : null}
+        {at && alsoOn.length ? (
+          <p className="result-also">
+            {t("También en la página")}{" "}
+            {alsoOn.map((number, index) => (
+              <Fragment key={number}>
+                {index ? ", " : null}
+                <Link href={openAt(number)}>{number}</Link>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
         <div className="result-state">
-          <Authority
-            kind={isReviewed(hit.trust) ? "approved" : "draft"}
-            label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
-          />
+          {hit.lifecycle === "ACTIVE" ? (
+            <Authority
+              kind={isReviewed(hit.trust) ? "approved" : "draft"}
+              label={isReviewed(hit.trust) ? undefined : trustLabel(hit.trust)}
+            />
+          ) : null}
           {unconfirmed ? (
             <Status tone="attention">{t("Sin confirmar")}</Status>
           ) : null}
           {hit.lifecycle !== "ACTIVE" ? (
-            <Status tone="critical">{t("Ya no está vigente")}</Status>
+            <>
+              <Status tone="critical">{t("Ya no está vigente")}</Status>
+              {hit.supersededBy?.map(({ documentId, title }) => (
+                <Link key={documentId} href={`/documents/${documentId}`}>
+                  {t`Lo reemplaza: ${title}`}
+                </Link>
+              ))}
+            </>
           ) : hit.refreshStatus === "CURRENT" ? null : (
             <Status tone="attention">{t("Puede estar anticuado")}</Status>
           )}
@@ -355,6 +415,7 @@ export default async function SearchPage({
     intent?: string;
     reasoningMode?: string;
     asOfDate?: string;
+    exact?: string;
   }>;
 }) {
   const params = await searchParams;
@@ -371,7 +432,7 @@ export default async function SearchPage({
   const registry = await akpVaults<VaultOption>();
   const selection = selectVault(
     registry.vaults ?? [],
-    params.vaultId ?? registry.chosen,
+    params.vaultId || registry.chosen,
   );
   const selected = selection.vault;
   const commonRequest =
@@ -382,6 +443,7 @@ export default async function SearchPage({
             mode: "SOURCE_BACKED",
           }),
           ...(asOf ? { asOf } : {}),
+          ...(params.exact ? { exactWords: true } : {}),
         }
       : null;
   // Nothing was approved yet on a day before the first publication.
@@ -420,6 +482,14 @@ export default async function SearchPage({
   const [rawResult, packet] = await Promise.all([searching, reading]);
   const result = rawResult;
   const found = result ? foundDocuments(result) : [];
+  // What is marked in the results is what was searched.
+  const searched = result?.understood?.query ?? query;
+  const searchAgain = (changes: Record<string, string>) =>
+    `/search?${new URLSearchParams(
+      Object.entries({ ...params, exact: "", ...changes }).filter(
+        ([, value]) => value,
+      ),
+    ).toString()}`;
   const anyConfirmed = found.some(({ confirmed }) => confirmed);
   const evidenceEntries = result
     ? await Promise.all(
@@ -482,11 +552,10 @@ export default async function SearchPage({
           <label className="visually-hidden" htmlFor="search-q">
             {t("Qué buscas")}
           </label>
-          <input
+          <SearchBox
             id="search-q"
             name="q"
-            type="search"
-            defaultValue={query}
+            initial={query}
             placeholder={t(
               "Una pregunta, unas palabras o el identificador de un documento",
             )}
@@ -602,6 +671,11 @@ export default async function SearchPage({
         </Notice>
       ) : null}
 
+      <Understood
+        understood={result?.understood}
+        exactly={searchAgain({ exact: "1" })}
+        instead={(q) => searchAgain({ q })}
+      />
       {found.length ? (
         <Section
           id="search-results"
@@ -615,12 +689,13 @@ export default async function SearchPage({
           )}
         >
           <ol className="results">
-            {found.map(({ hit, confirmed }) => (
+            {found.map(({ hit, confirmed, alsoOn }) => (
               <Result
                 key={hit.documentId}
                 hit={hit}
-                query={query}
+                query={searched}
                 evidence={evidenceByDocument.get(hit.documentId)}
+                alsoOn={alsoOn}
                 unconfirmed={!confirmed}
               />
             ))}
@@ -632,6 +707,27 @@ export default async function SearchPage({
             {noAnswerText(result.noAnswer).meaning}{" "}
             {noAnswerText(result.noAnswer).action}
           </Empty>
+        </Section>
+      ) : null}
+
+      {result?.history?.length ? (
+        <Section
+          id="search-history"
+          title={t("En el historial")}
+          help={t(
+            "Lo que ya se hizo o se decidió sobre esto. Nadie lo ha aprobado como regla.",
+          )}
+        >
+          <ul className="reading-links">
+            {result.history.map((one) => (
+              <li key={one.id}>
+                <Link href={`/history?ver=${one.id}`}>
+                  {plainTitle(one.title)}
+                </Link>
+                {one.excerpt ? <p className="muted">{one.excerpt}</p> : null}
+              </li>
+            ))}
+          </ul>
         </Section>
       ) : null}
 

@@ -20,6 +20,8 @@ export {
 } from "./vault-managed-root.js";
 export * from "./agent-connections.js";
 export * from "./asked-questions.js";
+export * from "./project-history.js";
+export * from "./replacements.js";
 export * from "./graph-records.js";
 export * from "./organizations.js";
 export * from "./own-account.js";
@@ -50,6 +52,7 @@ export * from "./knowledge-entity-navigation.js";
 export * from "./knowledge-retrieval-readiness.js";
 export * from "./knowledge-retrieval-as-of.js";
 export * from "./knowledge-retrieval-visual.js";
+export * from "./search-vocabulary.js";
 export * from "./context-packets.js";
 export * from "./extraction-provider-activation.js";
 export * from "./tool-connections.js";
@@ -75,6 +78,9 @@ export * from "./audit-export-records.js";
 export * from "./knowledge-governance.js";
 export * from "./knowledge-records.js";
 export * from "./model-tasks.js";
+export * from "./model-role-state.js";
+export * from "./vault-services.js";
+export * from "./password-links.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";
 export * from "./review-records.js";
@@ -89,7 +95,14 @@ export class Postgres {
 
   constructor(databaseUrl: string, options: PostgresOptions = {}) {
     assertTestDatabaseSafety(databaseUrl);
-    this.pool = new pg.Pool({ connectionString: databaseUrl });
+    this.pool = new pg.Pool({
+      connectionString: databaseUrl,
+      // The planner takes the scope of a person for more rows than it has, and
+      // then compiles queries that run for less time than their compilation.
+      onConnect: async (client) => {
+        await client.query("set jit=off");
+      },
+    });
     this.pool.on("error", (error) => {
       options.onIdleClientError?.(error);
     });
@@ -125,6 +138,11 @@ function recordIngestJobAge(job: Record<string, unknown>): void {
     .record(Math.max(0, (Date.now() - createdAtMs) / 1000), { state });
 }
 
+/**
+ * Takes the next job. One whose lease ran out with an owner was left by a
+ * worker that stopped in the middle of it, and that counts as an attempt:
+ * a file that brings the worker down would otherwise do it for ever.
+ */
 export async function claimNextIngestJob(
   db: Postgres,
   workerId: string,
@@ -149,6 +167,7 @@ export async function claimNextIngestJob(
     update ingest_jobs j
     set lease_owner = $1,
         lease_expires_at = now() + make_interval(secs => $2),
+        attempts = attempts + case when lease_owner is null then 0 else 1 end,
         version = version + 1,
         heartbeat_at = now(),
         updated_at = now()

@@ -9,10 +9,12 @@ import type { FastifyInstance } from "fastify";
 import {
   REVIEW_PERSON_SELF_APPROVAL_DENIED,
   REVIEW_SELF_APPROVAL_DENIED,
+  PUBLICATION_CONFLICT_REASON,
   resolveGovernedActionDecision,
 } from "@akp/contracts";
 import {
   acquireRepositoryPublicationLock,
+  waitForRepositoryPublicationLock,
   advanceVaultCurrentRevision,
   approvePublishingReview,
   claimReviewRollback,
@@ -35,6 +37,7 @@ import {
   readReviewEvidenceDetails,
   readReviewGraphImpact,
   readReviewInSpaces,
+  wasProposedByAgentOf,
   readReviewPublicationState,
   readReviewTemporalFacts,
   readReviewTemporalHead,
@@ -61,6 +64,7 @@ import {
 import {
   ManagedRepositoryUnavailableError,
   repositoryPublicationKey,
+  RollbackConflictError,
 } from "@akp/git-store";
 import { assertSafeKnowledgePath } from "@akp/compiler";
 import {
@@ -74,6 +78,7 @@ import {
   actorOf,
   audit,
   hasPathAccess,
+  hasPrincipalAction,
   hasSpaceAccess,
   hasUnrestrictedPathAccess,
   requirePermission,
@@ -89,6 +94,10 @@ import {
   vaultProfileContext,
 } from "../review-policy.js";
 import { createReviewDraft } from "../review-draft.js";
+import {
+  DocumentIdentityError,
+  assertDocumentIdentities,
+} from "../document-identity.js";
 
 // Keep review routes importable by lightweight API tests that mock only the
 // Postgres constructor. The helper is resolved lazily when a review is
@@ -629,6 +638,20 @@ async function canAccessReview(
   ) {
     return false;
   }
+  // Without the review of others, it reaches what assistants of its person
+  // proposed, and not what the person wrote.
+  if (
+    actor?.principalKind === "AGENT_PROCESS" &&
+    (permission === "knowledge:propose" ||
+      !hasPrincipalAction(actor, "knowledge:review")) &&
+    !(await wasProposedByAgentOf(db, {
+      userId: actor.id,
+      authorId: review.author_id as string | null,
+      authorPrincipalId: review.author_principal_id as string | null,
+    }))
+  ) {
+    return false;
+  }
   const access = await reviewVaultAccess(db, actor, review, permission);
   if (!access) return false;
   const spaceId = String(review.space_id);
@@ -851,7 +874,8 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         authorPrincipalId: actorOf(request)?.principalId ?? null,
         summary: request.body.summary ?? "knowledge: direct proposal",
         changes,
-        defaultReason: "Direct proposal",
+        // Nobody said why: what it is about, in the words of who sent it.
+        defaultReason: request.body.summary?.trim() ?? "",
         impactManifest: {
           summary: request.body.summary ?? "",
           reviewKinds: [...new Set(reviewKinds as string[])],
@@ -1117,6 +1141,12 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           // canonical revision. Drafting on the original base would keep a review
           // that main has since overtaken unpublishable forever.
           const baseRevision = await store.revision();
+          await assertDocumentIdentities(
+            db,
+            store,
+            String(review.vault_id),
+            changes,
+          );
           const branchName = await store.createDraftBranch(
             `${request.params.id}-r${draftRevision}`,
             baseRevision,
@@ -1200,6 +1230,34 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           }
         },
       );
+    },
+  );
+
+  // The proposed files whole, to correct them: a difference is not a file.
+  app.get<{ Params: { id: string } }>(
+    "/v1/reviews/:id/files",
+    { preHandler: requirePermission("knowledge:propose") },
+    async (request, reply) => {
+      const actor = actorOf(request);
+      const review = await readReviewInSpaces(
+        db,
+        request.params.id,
+        spaceIdsForPermission(actor, "knowledge:propose"),
+      );
+      if (
+        !review ||
+        !(await canAccessReview(db, actor, review, "knowledge:propose"))
+      )
+        return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
+      const store = await knowledgeStoreOf(db, String(review.vault_id));
+      return {
+        files: await Promise.all(
+          [...new Set(reviewPaths(review))].map(async (path) => ({
+            path,
+            content: await store.showFile(String(review.head_commit), path),
+          })),
+        ),
+      };
     },
   );
 
@@ -1539,7 +1597,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         );
         const lockOwner = `approve:${request.params.id}:${request.id}`;
         if (
-          !(await acquireRepositoryPublicationLock(
+          !(await waitForRepositoryPublicationLock(
             db,
             publicationKey,
             lockOwner,
@@ -1558,6 +1616,31 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             if (error instanceof ManagedRepositoryUnavailableError) {
               return reply.code(503).send({ code: error.code });
             }
+            throw error;
+          }
+          // Another review may have taken the id since this was proposed.
+          try {
+            const head = String(review.head_commit);
+            const changes = await Promise.all(
+              reviewPaths(review).map(async (path) => {
+                // A draft that is gone fails as a publication, below.
+                const content = await store
+                  .showFile(head, path)
+                  .catch(() => null);
+                return content === null ? [] : [{ path, content }];
+              }),
+            );
+            await assertDocumentIdentities(
+              db,
+              store,
+              String(review.vault_id),
+              changes.flat(),
+            );
+          } catch (error) {
+            if (error instanceof DocumentIdentityError)
+              return reply
+                .code(error.statusCode)
+                .send({ code: error.code, path: error.path });
             throw error;
           }
           let claimedReview: Record<string, unknown>;
@@ -1656,7 +1739,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             await returnConflictedPublicationToAuthor(
               db,
               request.params.id,
-              "Canonical knowledge changed the same files after this draft; revise it against the current revision.",
+              PUBLICATION_CONFLICT_REASON,
             );
             await audit(
               db,
@@ -1782,9 +1865,11 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       const relatedJobId = (review.impact_manifest as Record<string, unknown>)
         ?.jobId;
       if (typeof relatedJobId === "string") {
+        // While changes are made the job goes on waiting for its review: in
+        // any earlier state the worker would take it and propose it again.
         await recordReviewDecisionOnIngestJob(db, {
           jobId: relatedJobId,
-          state: decision === "REJECT" ? "CANCELLED" : "DRAFTED",
+          state: decision === "REJECT" ? "CANCELLED" : "REVIEW_REQUIRED",
           result: {
             reviewDecision: decision,
             reason: request.body.reason ?? null,
@@ -1969,8 +2054,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           }
         }
         if (recoverySucceeded) {
+          // Nothing was undone: main is where the last publication left it.
           const canonicalRevision =
-            recoveryRevision ?? String(review.merged_commit ?? "");
+            recoveryRevision ?? (await store.revision().catch(() => null));
           if (!canonicalRevision) {
             recoverySucceeded = false;
           } else {
@@ -2018,7 +2104,9 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
             recoverySucceeded,
           },
         );
-        return reply.code(500).send({ code: "ROLLBACK_FAILED" });
+        return error instanceof RollbackConflictError
+          ? reply.code(409).send({ code: error.code })
+          : reply.code(500).send({ code: "ROLLBACK_FAILED" });
       } finally {
         await releaseRepositoryPublicationLock(db, publicationKey, lockOwner);
       }
@@ -2030,25 +2118,30 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
     Body: { body: string; path?: string; line?: number };
   }>(
     "/v1/reviews/:id/comments",
-    { preHandler: requirePermission("knowledge:review") },
+    { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
       if (!request.body?.body?.trim())
         return reply.code(400).send({ code: "COMMENT_REQUIRED" });
       const review = await readReviewInSpaces(
         db,
         request.params.id,
-        spaceIdsForPermission(actorOf(request), "knowledge:review"),
+        spaceIdsForPermission(actorOf(request), "knowledge:read"),
       );
       if (!review) {
         return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       }
+      // Whoever may propose takes part in it too, without being let decide.
+      const permission = (await canAccessReview(
+        db,
+        actorOf(request),
+        review,
+        "knowledge:review",
+      ))
+        ? "knowledge:review"
+        : "knowledge:propose";
       if (
-        !(await canAccessReview(
-          db,
-          actorOf(request),
-          review,
-          "knowledge:review",
-        ))
+        permission === "knowledge:propose" &&
+        !(await canAccessReview(db, actorOf(request), review, permission))
       ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
@@ -2059,7 +2152,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
           !hasPathAccess(
             actorOf(request),
             String(review.space_id),
-            "knowledge:review",
+            permission,
             commentPath,
           ))
       ) {
@@ -2071,7 +2164,7 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
         path: request.body.path ?? null,
         line: request.body.line ?? null,
         body: request.body.body.trim(),
-        spaceIds: spaceIdsForPermission(actorOf(request), "knowledge:review"),
+        spaceIds: spaceIdsForPermission(actorOf(request), permission),
       });
       if (!comment) return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       await audit(

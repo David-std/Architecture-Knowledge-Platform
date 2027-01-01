@@ -75,12 +75,47 @@ export function withLookAtOriginal(
   };
 }
 
+/** What the reader of pages says, and what whoever reviews is told of it. */
+const PAGE_WARNINGS = [
+  {
+    warning: "PAGES_UNREADABLE",
+    code: "SOURCE_PAGES_UNREADABLE",
+    message:
+      "Pages {pages} have writing that could not be read. They are kept as images, without invented text.",
+  },
+  {
+    warning: "PAGES_READ_WITH_DOUBTS",
+    code: "SOURCE_PAGES_READ_WITH_DOUBTS",
+    message:
+      "Pages {pages} were read with low confidence; compare them with the original.",
+  },
+  {
+    warning: "PAGES_WITH_MORE_THAN_TEXT",
+    code: "SOURCE_PAGES_WITH_MORE_THAN_TEXT",
+    message:
+      "Pages {pages} show something besides what was read: a drawing, a stain or writing that is too blurred.",
+  },
+] as const;
+
+/** The pages a warning names, as "3-5, 9"; only figures get through. */
+function pagesOf(warnings: readonly string[], code: string): string | null {
+  const found = warnings.find((warning) => warning.startsWith(`${code}:`));
+  const pages = found?.slice(code.length + 1) ?? "";
+  if (!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/u.test(pages)) return null;
+  const ranges = pages.split(",");
+  return ranges.length > 12
+    ? `${ranges.slice(0, 12).join(", ")}…`
+    : ranges.join(", ");
+}
+
 /** What whoever reviews an ingested source should look at first. */
 export function sourceWarnings(input: {
   plan: CompilationPlan;
   madeInert: readonly InertPart[];
   extractionWarnings: readonly string[];
-}): Array<ValidationIssue & { path: string; excerpt?: string }> {
+}): Array<
+  ValidationIssue & { path: string; excerpt?: string; pages?: string }
+> {
   const path = input.plan.proposedChanges[0]?.path ?? "";
   return [
     ...input.madeInert.map((each) => ({
@@ -104,9 +139,23 @@ export function sourceWarnings(input: {
           },
         ]
       : []),
+    ...PAGE_WARNINGS.flatMap(({ warning, code, message }) => {
+      const pages = pagesOf(input.extractionWarnings, warning);
+      return pages
+        ? [
+            {
+              code,
+              severity: "WARNING" as const,
+              message: message.replace("{pages}", pages),
+              path,
+              pages,
+            },
+          ]
+        : [];
+    }),
     ...(input.extractionWarnings.some((warning) =>
       warning.startsWith("OCR_LOW_CONFIDENCE_WORDS_PRESENT"),
-    )
+    ) && !pagesOf(input.extractionWarnings, "PAGES_READ_WITH_DOUBTS")
       ? [
           {
             code: "SOURCE_READ_WITH_DOUBTS",

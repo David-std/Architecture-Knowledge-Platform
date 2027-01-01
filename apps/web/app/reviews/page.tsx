@@ -3,9 +3,14 @@ import { IfMay } from "../components/if-may";
 import { t } from "../../lib/i18n";
 import { PageImage } from "../components/page-image";
 import Link from "next/link";
+import { ConfirmSubmit } from "../components/confirm-submit";
+import { Field } from "../components/field";
+import { APPROVAL_REFUSALS } from "../../lib/team-policies";
+import { approveSeveral } from "./actions";
 import {
   Authority,
   Empty,
+  Notice,
   PageHeader,
   Status,
   type Tone,
@@ -88,10 +93,13 @@ function Detailed({
   review,
   preview,
   decides,
+  several,
 }: {
   review: ReviewRow;
   preview: boolean;
   decides: boolean;
+  /** Whether it can be chosen with others: only what is read here. */
+  several: boolean;
 }) {
   const about = describeReview(review);
   const sourceId = review.impact_manifest.sourceId;
@@ -123,6 +131,17 @@ function Detailed({
         </dl>
         {preview ? <ProposalExcerpt reviewId={review.id} limit={8} /> : null}
         <span className="actions">
+          {several ? (
+            <label className="review-pick">
+              <input
+                type="checkbox"
+                name="review"
+                value={review.id}
+                form="approve-several"
+              />
+              {t("Elegir")}
+            </label>
+          ) : null}
           <Link className="button-primary" href={`/reviews/${review.id}`}>
             {decides ? t("Abrir y decidir") : t("Leer la propuesta")}
           </Link>
@@ -203,9 +222,14 @@ function Decided({ reviews, full }: { reviews: ReviewRow[]; full: boolean }) {
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ grupo?: string; bases?: string }>;
+  searchParams: Promise<{
+    grupo?: string;
+    bases?: string;
+    aprobadas?: string;
+    rechazos?: string;
+  }>;
 }) {
-  const [{ grupo, bases }, registry] = await Promise.all([
+  const [{ grupo, bases, aprobadas, rechazos }, registry] = await Promise.all([
     searchParams,
     akpVaults<{ id: string; name: string }>(),
   ]);
@@ -236,6 +260,12 @@ export default async function ReviewsPage({
             String(right.decision_at).localeCompare(String(left.decision_at)),
           )
           .slice(0, SUMMARY.pendientes);
+  // What came of approving several, with the reason of each that was not.
+  const refusals = (rechazos ?? "").split(",").flatMap((one) => {
+    const [id, code = ""] = one.split(".");
+    const review = reviews.find((each) => each.id === id);
+    return review ? [{ review, code }] : [];
+  });
   const count = (status: string) =>
     reviews.filter((review) => review.status === status).length;
 
@@ -284,6 +314,30 @@ export default async function ReviewsPage({
         all={everyBase}
         href={only ? `/reviews?grupo=${only}` : "/reviews"}
       />
+      {/^\d+$/u.test(aprobadas ?? "") ? (
+        <Notice
+          tone={refusals.length ? "attention" : "ok"}
+          role="status"
+          title={
+            aprobadas === "1"
+              ? t("1 propuesta aprobada")
+              : t`${aprobadas} propuestas aprobadas`
+          }
+        >
+          {refusals.length ? (
+            <ul>
+              {refusals.map(({ review, code }) => (
+                <li key={review.id}>
+                  <Link href={`/reviews/${review.id}`}>
+                    {describeReview(review).title}
+                  </Link>
+                  : {APPROVAL_REFUSALS[code]?.why ?? code}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Notice>
+      ) : null}
       {groups.map((group) => {
         const shown = only
           ? group.items
@@ -335,16 +389,37 @@ export default async function ReviewsPage({
             ) : group.id !== "pendientes" ? (
               <Decided reviews={shown} full={Boolean(only)} />
             ) : only ? (
-              <ul className="review-details">
-                {shown.map((review, index) => (
-                  <Detailed
-                    key={review.id}
-                    review={review}
-                    preview={index < SHEETS}
-                    decides={decides}
-                  />
-                ))}
-              </ul>
+              <>
+                <ul className="review-details">
+                  {shown.map((review, index) => (
+                    <Detailed
+                      key={review.id}
+                      review={review}
+                      preview={index < SHEETS}
+                      decides={decides}
+                      several={decides && shown.length > 1 && index < SHEETS}
+                    />
+                  ))}
+                </ul>
+                {decides && shown.length > 1 ? (
+                  <form
+                    id="approve-several"
+                    action={approveSeveral}
+                    className="review-several"
+                  >
+                    <Field label={t("Motivo para las elegidas")}>
+                      <input name="reason" required minLength={3} />
+                    </Field>
+                    <ConfirmSubmit
+                      label={t("Aprobar las elegidas")}
+                      question={t(
+                        "¿Aprobar y publicar todas las que marcaste? Cada una queda con este motivo.",
+                      )}
+                      confirmLabel={t("Sí, aprobarlas")}
+                    />
+                  </form>
+                ) : null}
+              </>
             ) : (
               <ul className="sheets">
                 {shown.map((review) => (

@@ -158,6 +158,7 @@ export const isTestPath = (path: string): boolean =>
 /** The first sentence of a comment, short and on one line. */
 export function firstSentence(comment: string): string | undefined {
   const text = comment
+    .replaceAll("\r\n", "\n")
     .replace(/^\s*(?:\/\*\*?|"""|''')|(?:\*\/|"""|''')\s*$/gu, "")
     .replace(/^\s*\* ?/gmu, "")
     .replace(/^\s*(?:\/\/|#) ?/gmu, "")

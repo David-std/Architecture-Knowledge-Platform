@@ -33,6 +33,7 @@ import type {
   TruthConsistencyMode,
 } from "./retrieval-options.js";
 import { planRetrievalRequest } from "./retrieval-plan.js";
+import { languagesOf, withVoices } from "./search-words.js";
 import { retrievalStageSnapshot } from "./stage-diagnostics.js";
 import { telemetry } from "./telemetry.js";
 import { captureRetrievalTruth } from "./truth-guard.js";
@@ -162,7 +163,11 @@ export async function queryKnowledge(
     ...(channels.has("lexical") || channels.has("graph") ? ["LEXICAL"] : []),
     ...(channels.has("vector") ? ["VECTOR"] : []),
   ];
-  const assistedQueries = await transformedRetrievalQueries({
+  const languages =
+    options.queryTransformer && assistedChannels.length
+      ? await languagesOf(db, vaultIds).catch(() => undefined)
+      : undefined;
+  const ways = await transformedRetrievalQueries({
     db,
     originalQuery: input.query,
     intent: plan.intent,
@@ -171,8 +176,10 @@ export async function queryKnowledge(
     graphScopes,
     truthSnapshot: truth.snapshot,
     assistedChannels,
+    ...(languages ? { languages } : {}),
     options,
   });
+  const assistedQueries = await withVoices(ways, languages).catch(() => ways);
   options.assistedQuerySink?.(
     [...new Set(assistedQueries.map((item) => item.query))].slice(0, 4),
   );
@@ -256,6 +263,7 @@ export async function queryKnowledge(
       retrievalScope,
       retrievalCandidates,
       retrievalPolicy,
+      query: input.query,
       graphRows: graph.rows,
       internalCandidateLimit,
     });
@@ -294,6 +302,10 @@ export async function queryKnowledge(
     results,
     retrievalPolicy,
     options,
+    // Said by a translator before in other words by who asks.
+    [...ways.map(({ query }) => query), ...(input.alsoAs ?? [])].filter(
+      (way) => way !== input.query,
+    ),
   );
   const readyHits = await readerRankedHits(rerankedHits, options);
   options.answerabilityCandidateSink?.(readyHits);

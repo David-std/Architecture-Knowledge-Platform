@@ -143,6 +143,7 @@ const MEDIA: Readonly<Record<string, string>> = localized(() => ({
   "text/plain": t("Texto"),
   "text/csv": t("Tabla CSV"),
   "text/html": t("Página web"),
+  "application/epub+zip": t("Libro EPUB"),
   "image/png": t("Imagen PNG"),
   "image/jpeg": t("Imagen JPEG"),
   "image/webp": t("Imagen WebP"),
@@ -185,6 +186,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   wav: "audio/wav",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  epub: "application/epub+zip",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 

@@ -44,6 +44,7 @@ import { CodeSearch } from "./code-search";
 import { Details, homeOf, type Around } from "./details";
 import { Repositories, type CodeBase } from "./repositories";
 import { RepositoryMark } from "./repository-mark";
+import { askForMap } from "./actions";
 import { ImpactView } from "./impact-view";
 import { useAnswer } from "./use-answer";
 
@@ -299,7 +300,7 @@ export function CodeScreen({
           onPick={reveal}
         />
       </header>
-      {whole ? <Strip answer={whole} /> : null}
+      {whole ? <Strip answer={whole} project={mapped} /> : null}
       <div className="code-bar">
         {mapped?.repositoryUrl ? (
           <a
@@ -414,7 +415,13 @@ export function CodeScreen({
 const SHADES = 4;
 
 /** What the repository is made of, and which commit this map is of. */
-function Strip({ answer }: { answer: PlaceAnswer }) {
+function Strip({
+  answer,
+  project,
+}: {
+  answer: PlaceAnswer;
+  project: MappedProject | undefined;
+}) {
   const { here, commit, madeAt } = answer;
   const shares = languageShares(here.languages ?? []);
   const technologies = here.technologies ?? [];
@@ -519,6 +526,38 @@ function Strip({ answer }: { answer: PlaceAnswer }) {
           <span className="status is-attention">
             <Icon name="waiting" size={14} />
             {t("Con cambios sin confirmar")}
+          </span>
+        ) : null}
+        {project?.behind ? (
+          <span className="status is-attention">
+            <Icon name="waiting" size={14} />
+            {t("Hay cambios sin traer")}
+          </span>
+        ) : null}
+        {project?.askedAt ? (
+          <span className="status">
+            <Icon name="waiting" size={14} />
+            {t("Actualización pedida")}
+          </span>
+        ) : project ? (
+          <span className="map-update">
+            <button
+              type="button"
+              className="button-quiet"
+              onClick={() => {
+                const form = new FormData();
+                form.set("project", project.id);
+                void askForMap(form);
+              }}
+            >
+              <Icon name="processing" size={14} />
+              {t("Actualizar")}
+            </button>
+            <Help about={t("cómo se actualiza el mapa")}>
+              {t(
+                "El código no sale de la computadora donde está. Lo trae tu próximo agente que consulte el mapa, o tú con «akp project push». Con «akp project auto» se actualiza solo en cada commit.",
+              )}
+            </Help>
           </span>
         ) : null}
       </p>

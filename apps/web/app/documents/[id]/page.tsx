@@ -89,12 +89,26 @@ export default async function DocumentPage({
           </>
         }
         actions={
-          may(me, "knowledge:review", document.space_id) ? (
-            <form action={confirmDocument}>
-              <input type="hidden" name="documentId" value={document.id} />
-              <button type="submit">{t("Confirmar que sigue vigente")}</button>
-            </form>
-          ) : null
+          <>
+            {document.path.startsWith("managed/") &&
+            document.lifecycle !== "SUPERSEDED" &&
+            may(me, "knowledge:propose", document.space_id) ? (
+              <Link
+                className="button"
+                href={`/documents/${document.id}/correct`}
+              >
+                {t("Corregir")}
+              </Link>
+            ) : null}
+            {may(me, "knowledge:review", document.space_id) ? (
+              <form action={confirmDocument}>
+                <input type="hidden" name="documentId" value={document.id} />
+                <button type="submit">
+                  {t("Confirmar que sigue vigente")}
+                </button>
+              </form>
+            ) : null}
+          </>
         }
       />
       <div className="columns">

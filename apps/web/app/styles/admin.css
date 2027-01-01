@@ -253,6 +253,10 @@
   .tree-head > p {
     display: none;
   }
+  .tree-head > .actions {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
 }
 
 .page-more {
@@ -296,6 +300,16 @@ pre.is-wrapped {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
+}
+/* What it says of its work is a sentence and not a mark. */
+.model-work .status {
+  white-space: normal;
+}
+.model-without {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
 }
 .model-forms {
   grid-column: 1 / -1;

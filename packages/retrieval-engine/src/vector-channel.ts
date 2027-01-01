@@ -1,5 +1,4 @@
 import {
-  QueryEmbeddingService,
   toPgVector,
   type ActiveEmbeddingGenerationDescriptor,
 } from "@akp/retrieval";
@@ -14,7 +13,8 @@ import {
 } from "./channel-rows.js";
 import type { ChannelContext, UnitChannelBounds } from "./channel-context.js";
 import { activeDescriptor } from "./index-readiness.js";
-import type { AssistedRetrievalQuery } from "./query-variants.js";
+import { queryEmbeddingsFor } from "./query-embeddings.js";
+import { voicesOf, type AssistedRetrievalQuery } from "./query-variants.js";
 import { observedRetrieval, recordRetrievalCandidates } from "./telemetry.js";
 import { vectorTruthRef, type RetrievalTruthGuard } from "./truth-guard.js";
 
@@ -57,7 +57,7 @@ export async function collectVectorRows(
       }
     }
     const embeddingService =
-      options.queryEmbeddingService ?? new QueryEmbeddingService();
+      options.queryEmbeddingService ?? queryEmbeddingsFor(db);
     for (const generationRow of generations) {
       const generation = activeDescriptor(generationRow);
       vectorGenerationById.set(generation.generationId, generation);
@@ -121,7 +121,10 @@ export async function collectVectorRows(
     vector.rows.splice(
       0,
       vector.rows.length,
-      ...mergeVectorRows(vector.rows).slice(0, internalCandidateLimit),
+      ...mergeVectorRows(vector.rows, voicesOf(assistedQueries)).slice(
+        0,
+        internalCandidateLimit,
+      ),
     );
   }
 

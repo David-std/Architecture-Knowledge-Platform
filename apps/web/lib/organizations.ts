@@ -7,6 +7,8 @@ export interface OrganizationSpace {
   visibility: string;
   roles: string[];
   bases: number;
+  /** The bases that were put away, for who may bring them back. */
+  archived?: Array<{ id: string; name: string }>;
 }
 
 export interface Organization {
@@ -31,6 +33,8 @@ const RESULTS: Readonly<Record<string, string>> = localized(() => ({
   ORGANIZATION_RENAMED: t("Nombre cambiado."),
   SPACE_RENAMED: t("Nombre cambiado."),
   BASE_CHANGED: t("Base cambiada."),
+  BASE_ARCHIVED: t("Base archivada. Puedes recuperarla cuando quieras."),
+  BASE_RESTORED: t("Base recuperada."),
   ACCOUNT_RENAMED: t("Nombre cambiado."),
   PASSWORD_CHANGED: t(
     "Contraseña cambiada. Se cerraron las demás sesiones que tenías abiertas.",
@@ -69,6 +73,12 @@ const REFUSALS: Readonly<Record<string, string>> = localized(() => ({
   INVITATION_NOT_VALID: t(
     "El enlace no sirve: ya se usó, se anuló o caducó. Pide otro a quien te invitó.",
   ),
+  PASSWORD_LINK_NOT_VALID: t(
+    "El enlace no sirve: ya se usó, se cambió por otro o caducó. Pide otro a quien dirige tu organización.",
+  ),
+  PASSWORD_LINK_NOT_ALLOWED: t(
+    "No se puede con esta cuenta: también es de otra organización, dirige esta o entra con el acceso de una empresa.",
+  ),
   INVITATION_SIGN_IN_REQUIRED: t(
     "Ya hay una cuenta con ese correo. Entra con ella para aceptar.",
   ),
@@ -76,6 +86,7 @@ const REFUSALS: Readonly<Record<string, string>> = localized(() => ({
     "La invitación es para otro correo. Entra con la cuenta invitada.",
   ),
   VAULT_KEY_CONFLICT: t("Ya hay una base con esa clave."),
+  VAULT_NAME_TAKEN: t("Ya hay una base con ese nombre en este espacio."),
   COVER_NOT_ACCEPTED: t("Ese archivo no es una imagen PNG, JPEG o WebP."),
   COVER_TOO_LARGE: t("La imagen pesa más de 15 MB. Prueba con otra."),
   VAULT_NOT_FOUND: t("Esa base no existe o no la administras."),

@@ -491,14 +491,21 @@ describe("organizations, spaces and people", () => {
     const url = `/v1/spaces/${spaceId}/members/${rows[0].id}`;
     const carla = await signIn(mail("carla"));
     expect((await call(owner, "PUT", url, { role: "ADMIN" })).status).toBe(200);
-    // The session keeps what it was opened with; the next one has the rest.
-    const again = await signIn(mail("carla"));
-    expect((await call(again, "GET", "/v1/invitations")).status).toBe(200);
+    // Also in the session that was already open, and the console is told.
+    const { actor } = (await call(carla, "GET", "/v1/operator/me")).body;
+    expect(actor.memberships).toContainEqual(
+      expect.objectContaining({
+        spaceId,
+        role: "ADMIN",
+        permissions: expect.arrayContaining(["admin", "knowledge:review"]),
+      }),
+    );
+    expect((await call(carla, "GET", "/v1/invitations")).status).toBe(200);
     expect((await call(owner, "PUT", url, { role: "VIEWER" })).status).toBe(
       200,
     );
     expect(
-      (await call(again, "POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }))
+      (await call(carla, "POST", `/v1/spaces/${spaceId}/bases`, { name: "x" }))
         .status,
     ).toBe(404);
     expect((await call(carla, "GET", "/v1/vaults")).status).toBe(200);
@@ -509,6 +516,120 @@ describe("organizations, spaces and people", () => {
         })
       ).body.code,
     ).toBe("SPACE_MEMBER_SELF_CHANGE_DENIED");
+  });
+
+  it("lets who forgot their password choose another, with a link for once", async () => {
+    const forgetful = await account("forgetful");
+    const passerBy = await account("passer-by");
+    const link = (session: Session, userId: string) =>
+      call(
+        session,
+        "POST",
+        `/v1/organizations/${organizationId}/members/${userId}/password-link`,
+        {},
+      );
+    // Of nobody here, of the owner, nor by who does not run it.
+    expect((await link(owner, passerBy)).status).toBe(409);
+    expect((await link(owner, ownerId)).status).toBe(409);
+    await db.pool.query(
+      `insert into organization_memberships(organization_id,user_id,role)
+       values($1,$2,'MEMBER')`,
+      [organizationId, forgetful],
+    );
+    const before = await signIn(mail("forgetful"));
+    expect((await link(before, ownerId)).status).toBe(403);
+    const first = await link(owner, forgetful);
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    const again = await app.inject({
+      method: "POST",
+      url: `/v1/organizations/${organizationId}/members/${forgetful}/password-link`,
+      headers: {
+        cookie: owner.cookie,
+        "x-csrf-token": owner.csrf,
+        "idempotency-key": `password-link-${run}`,
+      },
+      payload: {},
+    });
+    const second: string = again.json().token;
+    const open = (token: string) =>
+      call(null, "POST", "/v1/auth/password-link/preview", { token });
+    const use = (token: string, next: string) =>
+      call(null, "POST", "/v1/auth/password-link", { token, password: next });
+    // The new one took its place.
+    expect((await open(first.body.token)).status).toBe(404);
+    expect((await open(second)).body.email).toBe(mail("forgetful"));
+    expect((await use(second, "short")).status).toBe(422);
+    // Now of another organization too: it is no longer this owner's to give.
+    const { rows } = await db.pool.query<{ id: string }>(
+      "insert into organizations(slug,name) values($1,'Elsewhere') returning id",
+      [`elsewhere-${run}`],
+    );
+    await db.pool.query(
+      `insert into organization_memberships(organization_id,user_id,role)
+       values($1,$2,'MEMBER')`,
+      [rows[0]!.id, forgetful],
+    );
+    const next = `another horse ${run} battery`;
+    expect((await use(second, next)).status).toBe(404);
+    expect((await link(owner, forgetful)).status).toBe(409);
+    await db.pool.query("delete from organizations where id=$1", [rows[0]!.id]);
+    expect((await use(second, next)).status).toBe(200);
+    expect((await use(second, next)).status).toBe(404);
+    // What was open ends, and only the new password comes in.
+    expect((await call(before, "GET", "/v1/auth/session")).status).toBe(401);
+    const enter = (word: string) =>
+      call(null, "POST", "/v1/auth/sign-in/password", {
+        email: mail("forgetful"),
+        password: word,
+      });
+    expect((await enter(password)).status).toBe(401);
+    expect((await enter(next)).status).toBe(201);
+    const kept = await db.pool.query<{ found: boolean }>(
+      `select exists(select 1 from (
+         select to_jsonb(i)::text entry from idempotency_records i
+         union all select to_jsonb(a)::text from audit_events a
+         union all select to_jsonb(l)::text from password_links l
+       ) entries where position($1 in entry)>0) found`,
+      [second],
+    );
+    expect(kept.rows[0]!.found).toBe(false);
+  });
+
+  it("puts a base away and brings it back, with nothing lost", async () => {
+    const name = `Se archiva ${run}`;
+    const made = await call(owner, "POST", `/v1/spaces/${spaceId}/bases`, {
+      name,
+    });
+    const { id } = made.body.base;
+    const bases = async () =>
+      (await call(owner, "GET", "/v1/vaults")).body.vaults.map(
+        (base: { id: string }) => base.id,
+      );
+    expect(await bases()).toContain(id);
+    // Two with the same name could not be told apart.
+    const again = await call(owner, "POST", `/v1/spaces/${spaceId}/bases`, {
+      name: name.toUpperCase(),
+    });
+    expect(again.body.code).toBe("VAULT_NAME_TAKEN");
+    const put = (archived: boolean) =>
+      call(owner, "PATCH", `/v1/vaults/${id}`, { archived });
+    expect((await put(true)).body.base.archived).toBe(true);
+    expect(await bases()).not.toContain(id);
+    // Whoever administers finds it to bring it back, and nobody else.
+    const away = async (headers: typeof owner) =>
+      (
+        await call(headers, "GET", "/v1/organizations")
+      ).body.organizations.flatMap(
+        (each: { spaces: Array<{ archived: Array<{ id: string }> }> }) =>
+          each.spaces.flatMap((space) => space.archived.map((base) => base.id)),
+      );
+    expect(await away(owner)).toContain(id);
+    expect(
+      (await call(owner, "GET", `/v1/history?vaultId=${id}`)).body.entries,
+    ).toEqual([]);
+    expect((await put(false)).body.base.archived).toBe(false);
+    expect(await bases()).toContain(id);
+    expect(await away(owner)).not.toContain(id);
   });
 
   it("does not let a person's API token manage people", async () => {

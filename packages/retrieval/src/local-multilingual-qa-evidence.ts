@@ -4,6 +4,7 @@ import type {
   QueryConditionedEvidenceVerifierInput,
 } from "./answerability.js";
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
+import { modelSession } from "./model-threads.js";
 
 export const LOCAL_MULTILINGUAL_QA_EVIDENCE_MODEL =
   "onnx-community/xlm-roberta-base-squad2-distilled-ONNX";
@@ -202,6 +203,7 @@ export const defaultLocalMultilingualQaEvidencePipelineFactory: LocalMultilingua
         : { cache_dir: options.cacheDir }),
       device: "cpu",
       dtype: "q8",
+      session_options: modelSession(),
     };
     const answerer = await pipeline(
       "question-answering",

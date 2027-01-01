@@ -93,6 +93,8 @@ export interface OrganizationSummary {
     visibility: string;
     roles: string[];
     bases: number;
+    /** The bases that were put away, for who may bring them back. */
+    archived: Array<{ id: string; name: string }>;
   }>;
 }
 
@@ -119,7 +121,14 @@ export async function listOrganizations(
                        'roles',coalesce(mine.roles,'[]'::jsonb),
                        'bases',case when mine.roles is null then 0 else
                          (select count(*)::int from vaults v
-                           where v.space_id=s.id and v.enabled) end
+                           where v.space_id=s.id and v.enabled) end,
+                       'archived',case when mine.roles @> '["ADMIN"]' then
+                         (select coalesce(jsonb_agg(
+                                   jsonb_build_object('id',v.id,'name',v.name)
+                                   order by v.name,v.id),'[]'::jsonb)
+                            from vaults v
+                           where v.space_id=s.id and not v.enabled)
+                         else '[]'::jsonb end
                      ) order by s.name,s.id)
                 from spaces s
                 left join lateral (
@@ -225,12 +234,15 @@ export async function changeBase(
     vaultId: string;
     name?: string | undefined;
     visibility?: "PRIVATE" | "TEAM" | "CENTRAL" | undefined;
+    /** Put away, nobody finds it nor reads it until it is brought back. */
+    archived?: boolean | undefined;
     changedBy: string;
   },
 ): Promise<{
   id: string;
   name: string;
   visibility: string;
+  archived: boolean;
   revokedAgents: number;
 }> {
   return transaction(db, async (client) => {
@@ -239,10 +251,17 @@ export async function changeBase(
       space_id: string;
       name: string;
       visibility: string;
+      archived: boolean;
     }>(
-      `update vaults set name=coalesce($2,name),visibility=coalesce($3,visibility)
-        where id=$1 returning id,space_id,name,visibility`,
-      [input.vaultId, input.name ?? null, input.visibility ?? null],
+      `update vaults set name=coalesce($2,name),visibility=coalesce($3,visibility),
+              enabled=coalesce(not $4::boolean,enabled)
+        where id=$1 returning id,space_id,name,visibility,not enabled archived`,
+      [
+        input.vaultId,
+        input.name ?? null,
+        input.visibility ?? null,
+        input.archived ?? null,
+      ],
     );
     const base = changed.rows[0];
     if (!base) throw new OrganizationError("VAULT_NOT_FOUND", 404);
@@ -275,6 +294,7 @@ export async function changeBase(
       id: base.id,
       name: base.name,
       visibility: base.visibility,
+      archived: base.archived,
       revokedAgents,
     };
   });
@@ -350,6 +370,20 @@ export async function freeVaultKey(
       ).rowCount,
     ),
   );
+}
+
+/** Whether a space has a base in use with that name, however it is written. */
+export async function baseNameTaken(
+  db: Postgres,
+  spaceId: string,
+  name: string,
+): Promise<boolean> {
+  const found = await db.pool.query(
+    `select 1 from vaults
+      where space_id=$1 and enabled and lower(btrim(name))=lower(btrim($2))`,
+    [spaceId, name],
+  );
+  return Boolean(found.rowCount);
 }
 
 export interface OrganizationMember {
@@ -917,15 +951,4 @@ export async function acceptInvitationSignedIn(
       throw new OrganizationError("INVITATION_FOR_ANOTHER_ACCOUNT", 403);
     return join(client, invitation, input.userId);
   });
-}
-
-/** A signed-in person's session gains the spaces they have just joined. */
-export async function refreshWebSessionScopes(
-  db: Postgres,
-  input: { sessionId: string; scopesJson: string },
-): Promise<void> {
-  await db.pool.query(
-    "update web_sessions set scopes=$2::jsonb where id=$1 and revoked_at is null",
-    [input.sessionId, input.scopesJson],
-  );
 }

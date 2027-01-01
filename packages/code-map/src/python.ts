@@ -740,7 +740,8 @@ class Parser {
       if (
         t === "line" ||
         t === "end" ||
-        [")", "]", "}", ":", "=", ";", "in"].includes(v)
+        (t === "op" && [")", "]", "}", ":", "=", ";"].includes(v)) ||
+        (t === "id" && v === "in")
       )
         break;
       items.push(
@@ -780,7 +781,7 @@ class Parser {
     if (this.eat("yield")) {
       const from = this.eat("from");
       const { t, v } = this.tk;
-      const empty = t === "line" || [")", "]", "="].includes(v);
+      const empty = t === "line" || (t === "op" && [")", "]", "="].includes(v));
       return { k: "yield", from, e: empty ? null : this.items() };
     }
     const a = this.logic("or");
@@ -2294,6 +2295,8 @@ class Resolver {
     return null;
   }
 
+  /** The methods whose result is being worked out to walk a value. */
+  private readonly walked = new Set<Fn>();
   private elementOf(t: Type, waits = false): Type {
     if (t.k === "any")
       return union(t.of.map((one) => this.elementOf(one, waits)));
@@ -2313,8 +2316,11 @@ class Resolver {
     const steps = waits ? ["__aiter__", "__anext__"] : ["__iter__", "__next__"];
     for (const step of steps) {
       const found = this.member(t.c, t.a, step, t);
-      if (found?.t.k !== "fn") continue;
+      if (found?.t.k !== "fn" || this.walked.has(found.t.f)) continue;
+      // What it gives may depend on what its own value is made of.
+      this.walked.add(found.t.f);
       const gives = this.result(found.t.f, t);
+      this.walked.delete(found.t.f);
       if (step.endsWith("next__")) return this.awaited(gives);
       if (gives.k === "of" && gives.c !== t.c)
         return this.elementOf(gives, waits);

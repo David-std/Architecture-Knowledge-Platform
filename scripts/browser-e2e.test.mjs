@@ -1344,11 +1344,11 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "utf8",
           );
           await adminPage
-            .getByRole("button", { name: "Guardar borrador" })
+            .getByRole("button", { name: "Enviar a revisión" })
             .click();
           await adminPage
             .getByRole("alert")
-            .getByText(/No se pudo guardar:/)
+            .getByText(/No se pudo enviar:/)
             .waitFor();
         } finally {
           await rm(MANAGED_REPO, { recursive: true, force: true });
@@ -1426,9 +1426,11 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
             "A governed browser proposal must require human review.",
           ].join("\n"),
         );
-      await adminPage.getByRole("button", { name: "Guardar borrador" }).click();
       await adminPage
-        .getByRole("heading", { name: "Borrador guardado", exact: true })
+        .getByRole("button", { name: "Enviar a revisión" })
+        .click();
+      await adminPage
+        .getByRole("heading", { name: "Enviado a revisión", exact: true })
         .waitFor();
       const codes = await adminPage.locator("code").allTextContents();
       reviewId =
@@ -1442,13 +1444,6 @@ test("critical browser workflows", { timeout: 1_800_000 }, async (t) => {
       assert.match(reviewId, /^[0-9a-f-]{36}$/i);
 
       await seedReviewEvidence(db, reviewId);
-      await adminPage
-        .getByRole("button", { name: "Enviar a revisión" })
-        .click();
-      await adminPage
-        .getByText(/Enviado a revisión\./)
-        .first()
-        .waitFor();
     });
 
     await browserStep(t, "3 review approve with evidence", pages, async () => {

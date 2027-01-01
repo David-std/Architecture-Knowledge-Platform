@@ -82,8 +82,9 @@ export async function recordReviewEscape(
 ): Promise<void> {
   await db.pool.query(
     `
-    insert into error_book(space_id,error_type,status,root_cause,metadata)
-    values($1,'REVIEW_ESCAPE','OPEN',$2,$3::jsonb)
+    insert into error_book(space_id,vault_id,error_type,status,root_cause,metadata)
+    values($1,(select vault_id from reviews where id::text=$3::jsonb->>'reviewId'),
+           'REVIEW_ESCAPE','OPEN',$2,$3::jsonb)
     `,
     [spaceId, rootCause, JSON.stringify(metadata)],
   );
@@ -360,7 +361,9 @@ export async function listReviewComments(
   reviewId: string,
 ): Promise<ReviewRow[]> {
   const comments = await db.pool.query(
-    "select * from review_comments where review_id=$1 order by created_at",
+    `select c.*,u.display_name author_name
+       from review_comments c left join users u on u.id=c.author_id
+      where c.review_id=$1 order by c.created_at`,
     [reviewId],
   );
   return comments.rows;
@@ -845,4 +848,42 @@ export async function insertReviewComment(
     ],
   );
   return result.rows[0] as ReviewRow | undefined;
+}
+
+/** Publishing takes a moment: longer than this, and something else is wrong. */
+const TURN_WAITED_MS = 15_000;
+
+/**
+ * The same, waiting for its turn. Two proposals approved at the same moment
+ * are published one after the other, and nobody has to approve one again.
+ */
+export async function waitForRepositoryPublicationLock(
+  db: Postgres,
+  repositoryKey: string,
+  owner: string,
+): Promise<boolean> {
+  const until = Date.now() + TURN_WAITED_MS;
+  for (;;) {
+    if (await acquireRepositoryPublicationLock(db, repositoryKey, owner))
+      return true;
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/** Whether an assistant of this person, and not the person, proposed it. */
+export async function wasProposedByAgentOf(
+  db: Postgres,
+  input: {
+    userId: string;
+    authorId: string | null;
+    authorPrincipalId: string | null;
+  },
+): Promise<boolean> {
+  if (input.authorId !== input.userId || !input.authorPrincipalId) return false;
+  const { rowCount } = await db.pool.query(
+    "select 1 from principals where id=$1 and kind='AGENT_PROCESS'",
+    [input.authorPrincipalId],
+  );
+  return Boolean(rowCount);
 }
