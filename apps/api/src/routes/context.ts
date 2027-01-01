@@ -1,3 +1,4 @@
+import { vaultServiceReranker } from "../search-services.js";
 import {
   type AsOfContext,
   asOfPathAuthorizer,
@@ -479,7 +480,18 @@ export function registerContextRoutes(
           query: parsed.data.query,
           lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
         },
-        dependencies,
+        {
+          ...dependencies,
+          ...(vaultIds.length === 1 && vaultIds[0]
+            ? {
+                serviceReranker: vaultServiceReranker(
+                  db,
+                  requestedSpace,
+                  vaultIds[0],
+                ),
+              }
+            : {}),
+        },
       );
       // The space's Reader model and the knowledge base's Reader and
       // query-transform settings.

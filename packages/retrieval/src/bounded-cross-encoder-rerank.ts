@@ -9,6 +9,15 @@ import { wordsOf } from "./words.js";
  * It ranks the (question, passage) pair; its score is NOT entailment.
  */
 export interface BoundedCrossEncoderPort {
+  /** What it is called in the trace of a result; the local one when absent. */
+  readonly id?: string;
+  /**
+   * Its scores only say which passage goes before which: they are not the
+   * probabilities that the local model gives, and are not weighed as such.
+   */
+  readonly onlyOrders?: boolean;
+  /** Of some documents, those whose text it may read. Absent: all of them. */
+  mayRead?(documentIds: readonly string[]): Promise<ReadonlySet<string>>;
   scoreMany(query: string, passages: readonly string[]): Promise<number[]>;
 }
 
@@ -85,7 +94,7 @@ function identity(hit: SearchHit): string {
  * Each passage is read once, with the question as it is said in the language
  * of that passage when there is such a wording: with both, the order was no
  * better and it took twice the time. What was asked for by its name keeps its
- * place.
+ * place, and so does what the scorer may not read, which is never sent.
  *
  * The remainder remains in its existing fused order, and no hit is dropped,
  * promoted as evidence, fabricated or given a normalized BGE score as its
@@ -113,10 +122,17 @@ export async function rerankBoundedHitsWithCrossEncoder(
   const evaluatedCandidates = Math.min(hits.length, maxCandidates);
   const all = hits.slice(0, evaluatedCandidates);
   const named = all.map((hit) => askedForByName(hit, query));
-  const candidates = all.filter((_, index) => !named[index]);
+  const reranker = scorer.id ?? BOUNDED_CROSS_ENCODER_RERANKER;
   try {
+    const readable = await scorer.mayRead?.(all.map((hit) => hit.documentId));
+    const stays = all.map(
+      (hit, index) =>
+        named[index]! || (!!readable && !readable.has(hit.documentId)),
+    );
+    const candidates = all.filter((_, index) => !stays[index]);
     // Never send whole vaults or parent context to a reranker.
-    const ways = [...new Set([query, ...alsoAs])];
+    // One that compares the passages with each other reads them in one go.
+    const ways = [...new Set([query, ...(scorer.onlyOrders ? [] : alsoAs)])];
     const passages = candidates.map((hit) =>
       readablePart(hit.title, hit.excerpt, ways, RERANKED_CHARACTERS),
     );
@@ -133,7 +149,11 @@ export async function rerankBoundedHitsWithCrossEncoder(
       );
       if (
         read.length !== at.length ||
-        read.some((value) => !Number.isFinite(value) || value < 0 || value > 1)
+        read.some(
+          (value) =>
+            !Number.isFinite(value) ||
+            (!scorer.onlyOrders && (value < 0 || value > 1)),
+        )
       ) {
         throw new Error("RERANK_SCORE_INVALID");
       }
@@ -145,20 +165,24 @@ export async function rerankBoundedHitsWithCrossEncoder(
       .map((hit, found) => ({
         hit,
         found,
-        weight: READ_WEIGHT * logOdds(scores[found]!) - Math.log(found + 1),
+        weight: scorer.onlyOrders
+          ? scores[found]!
+          : READ_WEIGHT * logOdds(scores[found]!) - Math.log(found + 1),
       }))
       .sort(
         (left, right) => right.weight - left.weight || left.found - right.found,
       );
     const placeOf = new Map(all.map((hit, index) => [hit, index + 1]));
     const ordered = all.map((hit, index) => {
-      const placed = named[index] ? hit : asRead.shift()!.hit;
+      const placed = stays[index] ? hit : asRead.shift()!.hit;
       return { hit: placed, rank: placeOf.get(placed)! };
     });
     const reordered = [
       ...ordered.map(({ hit, rank }, index): SearchHit => {
         const postRank = index + 1;
-        const reason = "rerank:local-bge-relevance-only";
+        const reason = scorer.id
+          ? "rerank:service-relevance-only"
+          : "rerank:local-bge-relevance-only";
         const reasons = hit.reasons.includes(reason)
           ? hit.reasons
           : [...hit.reasons, reason];
@@ -168,7 +192,7 @@ export async function rerankBoundedHitsWithCrossEncoder(
           // with RRF or BM25, nor with evidence entailment.
           reasons,
           rerankTrace: {
-            reranker: BOUNDED_CROSS_ENCODER_RERANKER,
+            reranker,
             preRank: rank,
             postRank,
             preScore: hit.score,
@@ -179,7 +203,7 @@ export async function rerankBoundedHitsWithCrossEncoder(
                 retrievalTrace: {
                   ...hit.retrievalTrace,
                   rerank: {
-                    reranker: BOUNDED_CROSS_ENCODER_RERANKER,
+                    reranker,
                     preRank: rank,
                     postRank,
                     preScore: hit.score,

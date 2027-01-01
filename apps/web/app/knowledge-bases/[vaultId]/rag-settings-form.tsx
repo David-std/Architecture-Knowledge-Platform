@@ -19,6 +19,7 @@ import {
   deploymentValue,
   draftFromSettings,
   recommendedModel,
+  SERVICE,
   settingsFromDraft,
   type RagDraft,
   type RagField,
@@ -30,9 +31,15 @@ import {
   overviewStateText,
   type HybridChannel,
   type RetrievalSettingsView,
+  type SearchServices,
 } from "../../../lib/settings";
 import { saveRetrievalSettings } from "./actions";
-import { NumberField, SelectField, type Option } from "./rag-fields";
+import {
+  NumberField,
+  SelectField,
+  ServiceFields,
+  type Option,
+} from "./rag-fields";
 import { SettingsTestPanel } from "./settings-test-panel";
 
 const TRUST_OPTIONS: readonly Option[] = localized(() => [
@@ -76,6 +83,8 @@ export interface RagSettingsFormProps extends RetrievalSettingsView {
   hostedAllowed: boolean;
   /** Models on the servers of this machine that a base may choose. */
   installed: readonly LocalModel[];
+  /** Services that may do a part of the search, with a key. */
+  services: SearchServices;
   /** Whether some model says the questions in the other language. */
   translates: boolean;
 }
@@ -94,10 +103,15 @@ export function RagSettingsForm({
   overview,
   hostedAllowed,
   installed,
+  services,
   translates,
+  serviceKeys = [],
+  keptHere = 0,
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
+  // Apart from the settings: a key goes only to whoever keeps it.
+  const [keys, setKeys] = useState({ embedding: "", rerank: "" });
   const [part, setPart] = useState<Part>("ajustes-partida");
   const fallbackCandidates =
     capabilities.deploymentRerankCandidates ?? RERANK_CANDIDATES;
@@ -105,19 +119,37 @@ export function RagSettingsForm({
     draft,
     fallbackCandidates,
   );
-  const invalid = Object.keys(errors).length > 0;
-  const changed = (Object.keys(draft) as RagField[]).some(
-    (field) => draft[field] !== saved[field],
-  );
+  const meaning = draft.embeddingProvider === SERVICE;
+  const order = draft.rerank === SERVICE;
+  const oneKey =
+    meaning && order && draft.embeddingService === draft.rerankService;
+  const keyOf = (which: "embedding" | "rerank") => {
+    const service = draft[`${which}Service`];
+    const kept = serviceKeys.some(({ baseUrl }) => baseUrl === service);
+    return { value: keys[which], kept, missing: !kept && !keys[which].trim() };
+  };
+  const invalid =
+    Object.keys(errors).length > 0 ||
+    (meaning && keyOf("embedding").missing) ||
+    (order && !oneKey && keyOf("rerank").missing);
+  const changed =
+    (Object.keys(draft) as RagField[]).some(
+      (field) => draft[field] !== saved[field],
+    ) ||
+    (meaning && keys.embedding !== "") ||
+    (order && !oneKey && keys.rerank !== "");
   const profile = activeProfile(draft, capabilities);
   const { deployment } = capabilities;
   // What this server cannot do is not offered.
   const profiles = PROFILE_IDS.filter(
-    (id) => id !== "precision" || capabilities.rerankAvailable,
+    (id) => id !== "precision" || capabilities.rerankAvailable || order,
   );
   const parts = PARTS.filter(
     ([id]) =>
-      (id !== "ajustes-orden" || capabilities.rerankAvailable) &&
+      (id !== "ajustes-orden" ||
+        capabilities.rerankAvailable ||
+        hostedAllowed ||
+        order) &&
       (id !== "ajustes-comprobacion" || deployment.reader),
   );
 
@@ -129,12 +161,53 @@ export function RagSettingsForm({
     error: errors[field],
     onChange: set(field),
   });
+  /** Another model or service, and with it no size of its vectors yet. */
+  const chooseService =
+    (which: "embedding" | "rerank") => (service: string, model: string) => {
+      if (service !== draft[`${which}Service`])
+        setKeys((current) => ({ ...current, [which]: "" }));
+      setDraft((current) => ({
+        ...current,
+        [`${which}Service`]: service,
+        [`${which}ServiceModel`]: model,
+        ...(which === "embedding"
+          ? {
+              embeddingDimensions:
+                service === saved.embeddingService &&
+                model === saved.embeddingServiceModel
+                  ? saved.embeddingDimensions
+                  : "",
+            }
+          : service === current.rerankService
+            ? {}
+            : { rerankServiceFormat: "" }),
+      }));
+    };
+  /** Chooses in a list; a service comes with the best of its models. */
+  const chooseIn =
+    (which: "embedding" | "rerank", field: RagField) => (value: string) => {
+      set(field)(value);
+      if (value !== SERVICE || draft[`${which}Service`]) return;
+      const first =
+        // The one that already has a key, when it does this too.
+        services[which].find(
+          ({ baseUrl }) =>
+            which === "rerank" && meaning && baseUrl === draft.embeddingService,
+        ) ?? services[which][0];
+      if (first) chooseService(which)(first.baseUrl, first.models[0] ?? "");
+    };
+  const withService = (
+    which: "embedding" | "rerank",
+    label: string,
+  ): Option[] =>
+    (hostedAllowed && services[which].length) || draft[`${which}Service`]
+      ? [[SERVICE, label]]
+      : [];
   /** The first option leaves it as AKP recommends, and says what that is. */
   const recommended = (
     field: RagField,
     options: readonly Option[],
   ): readonly Option[] => {
-    if (field === "embeddingProvider") return options;
     const now = deploymentValue(field, capabilities);
     const said = options.find(([value]) => value && value === now)?.[1];
     return options.map((option) =>
@@ -198,6 +271,9 @@ export function RagSettingsForm({
   ];
   const embeddingPending =
     draft.embeddingProvider !== saved.embeddingProvider ||
+    (meaning &&
+      (draft.embeddingService !== saved.embeddingService ||
+        draft.embeddingServiceModel !== saved.embeddingServiceModel)) ||
     (ownEmbedding &&
       EMBEDDING_FIELDS.some((field) => draft[field] !== saved[field]));
 
@@ -280,11 +356,42 @@ export function RagSettingsForm({
                 t("Esta base solo busca por palabras.")
               )}
             </p>
-            {choice("embeddingProvider", t("Modelo"), [
-              ["", recommendedModel(deployment.embedding?.model)],
-              ...INCLUDED_MODELS,
-              ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
-            ])}
+            {keptHere ? (
+              <p role="status" className="setting-state">
+                {t`${keptHere} pasajes no salen de aquí porque lo pide su fuente: se encuentran por sus palabras.`}
+              </p>
+            ) : null}
+            <SelectField
+              {...bind("embeddingProvider")}
+              label={t("Modelo")}
+              options={[
+                ["", recommendedModel(deployment.embedding?.model)],
+                ...INCLUDED_MODELS,
+                ["OLLAMA_LOCAL", t("Otro modelo local (Ollama)")],
+                ...withService(
+                  "embedding",
+                  t("Modelo externo, con clave de API"),
+                ),
+              ]}
+              onChange={chooseIn("embedding", "embeddingProvider")}
+            />
+            {meaning ? (
+              <ServiceFields
+                part="embedding"
+                services={services.embedding}
+                service={draft.embeddingService}
+                model={draft.embeddingServiceModel}
+                modelError={errors.embeddingServiceModel}
+                help={t(
+                  "El texto de cada documento se envía al servicio que elijas.",
+                )}
+                apiKey={keyOf("embedding")}
+                onChoose={chooseService("embedding")}
+                onKey={(embedding) =>
+                  setKeys((current) => ({ ...current, embedding }))
+                }
+              />
+            ) : null}
             {ownEmbedding ? (
               <>
                 <SelectField
@@ -475,18 +582,40 @@ export function RagSettingsForm({
 
           <fieldset id="ajustes-orden" hidden={part !== "ajustes-orden"}>
             <legend>{t("Orden de los resultados")}</legend>
-            {choice(
-              "rerank",
-              t("Releer y reordenar los primeros resultados"),
-              [
+            <SelectField
+              {...bind("rerank")}
+              label={t("Releer y reordenar los primeros resultados")}
+              options={recommended("rerank", [
                 ["", t("Recomendado")],
-                ["on", t("Sí")],
+                ...(capabilities.rerankAvailable
+                  ? [["on", t("Sí")] as const]
+                  : []),
                 ["off", t("No")],
-              ],
-              t(
-                "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
-              ),
-            )}
+                ...withService(
+                  "rerank",
+                  t("Con un modelo externo y clave de API"),
+                ),
+              ])}
+              help={t(
+                "Un modelo compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.",
+              )}
+              onChange={chooseIn("rerank", "rerank")}
+            />
+            {order ? (
+              <ServiceFields
+                part="rerank"
+                services={services.rerank}
+                service={draft.rerankService}
+                model={draft.rerankServiceModel}
+                modelError={errors.rerankServiceModel}
+                help={t("Los pasajes se envían al servicio que elijas.")}
+                apiKey={oneKey ? null : keyOf("rerank")}
+                onChoose={chooseService("rerank")}
+                onKey={(rerank) =>
+                  setKeys((current) => ({ ...current, rerank }))
+                }
+              />
+            ) : null}
             {number(
               "rerankCandidates",
               t("Candidatos que se reordenan"),

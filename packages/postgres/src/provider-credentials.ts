@@ -112,7 +112,10 @@ export async function forgetUnusedCredentials(
            where w.write_credential_ref='STORED_'||upper(replace(p.id::text,'-','')))
         and not exists (
           select 1 from space_model_roles m
-           where m.credential_env='STORED_'||upper(replace(p.id::text,'-','')))`,
+           where m.credential_env='STORED_'||upper(replace(p.id::text,'-','')))
+        and not exists (
+          select 1 from vault_service_keys k
+           where k.credential_ref='STORED_'||upper(replace(p.id::text,'-','')))`,
     [spaceId],
   );
 }

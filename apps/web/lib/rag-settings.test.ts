@@ -183,6 +183,24 @@ describe("profiles", () => {
     });
   });
 
+  it("keeps the service that puts the results in order when a profile wants it", () => {
+    const service = { baseUrl: "https://c.test/v2", model: "rerank-5" };
+    const draft = draftFromSettings({
+      rerank: { enabled: true, candidates: 30, service },
+    });
+    const after = (id: "precision" | "fast") =>
+      settingsFromDraft(applyProfile(draft, id)).settings.rerank;
+    expect(after("precision")).toEqual({
+      enabled: true,
+      candidates: 30,
+      service,
+    });
+    expect(after("fast")).toEqual({ enabled: false, candidates: 30 });
+    expect(
+      activeProfile(applyProfile(draft, "precision"), capabilities()),
+    ).toBe("precision");
+  });
+
   it("keeps the embedding model, trust policy and agent floor", () => {
     const { settings } = settingsFromDraft(
       applyProfile(draftFromSettings(complete), "fast"),

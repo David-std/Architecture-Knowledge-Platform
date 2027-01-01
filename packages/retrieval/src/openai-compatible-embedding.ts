@@ -48,6 +48,14 @@ export interface OpenAICompatibleEmbeddingOptions {
   normalization?: string;
   /** Stable generation strategy; query/passage is selected per embed call. */
   inputStrategy?: OpenAICompatibleInputStrategy;
+  /** What else the request says of a question or of a passage. */
+  roleFields?: Readonly<
+    Record<OpenAICompatibleEmbeddingRole, Readonly<Record<string, unknown>>>
+  >;
+  /** Bring vectors to length one here: some services do not. */
+  normalizeVectors?: boolean;
+  /** Take the answer of a service that names its models in another way. */
+  anyModelName?: boolean;
   configurationVersion?: string;
   timeoutMs?: number;
   maxBatchSize?: number;
@@ -324,6 +332,9 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
   readonly #dimensions: number;
   readonly #normalization: string;
   readonly #inputStrategy: OpenAICompatibleInputStrategy;
+  readonly #roleFields: OpenAICompatibleEmbeddingOptions["roleFields"];
+  readonly #normalizeVectors: boolean;
+  readonly #anyModelName: boolean;
   readonly #timeoutMs: number;
   readonly #maxBatchSize: number;
   readonly #maxRetries: number;
@@ -346,6 +357,9 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
       options.dimensions,
       "dimensions",
     );
+    this.#roleFields = options.roleFields;
+    this.#normalizeVectors = options.normalizeVectors ?? false;
+    this.#anyModelName = options.anyModelName ?? false;
     this.#inputStrategy = options.inputStrategy ?? "none";
     if (
       this.#inputStrategy !== "none" &&
@@ -553,7 +567,7 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
         });
       }
       try {
-        return await this.#request(input, callerSignal, retry + 1);
+        return await this.#request(input, role, callerSignal, retry + 1);
       } catch (error) {
         const normalized =
           error instanceof OpenAICompatibleEmbeddingError
@@ -631,6 +645,7 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
 
   async #request(
     input: readonly string[],
+    role: OpenAICompatibleEmbeddingRole,
     callerSignal: AbortSignal | undefined,
     attempt: number,
   ): Promise<number[][]> {
@@ -661,7 +676,11 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
               ? { authorization: `Bearer ${this.#apiKey}` }
               : {}),
           },
-          body: JSON.stringify({ model: this.#model, input }),
+          body: JSON.stringify({
+            ...this.#roleFields?.[role],
+            model: this.#model,
+            input,
+          }),
           signal,
         });
       } catch {
@@ -741,7 +760,11 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
         },
       );
     }
-    if (typeof body.model === "string" && body.model !== this.#model) {
+    if (
+      !this.#anyModelName &&
+      typeof body.model === "string" &&
+      body.model !== this.#model
+    ) {
       throw asError(
         "INVALID_RESPONSE",
         "The embedding provider returned an unexpected model",
@@ -804,7 +827,7 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
           },
         );
       }
-      const vector = item.embedding;
+      let vector: unknown[] = item.embedding;
       if (
         !vector.every(
           (value): value is number =>
@@ -834,8 +857,12 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
           },
         );
       }
+      if (this.#normalizeVectors) {
+        const norm = Math.hypot(...(vector as number[]));
+        if (norm > 0) vector = vector.map((value) => (value as number) / norm);
+      }
       if (this.#normalization.toLowerCase() === "l2") {
-        const norm = Math.hypot(...vector);
+        const norm = Math.hypot(...(vector as number[]));
         if (!Number.isFinite(norm) || Math.abs(norm - 1) > 1e-4) {
           throw asError(
             "INVALID_RESPONSE",
@@ -847,7 +874,7 @@ export class OpenAICompatibleEmbeddingAdapter implements EmbeddingPort {
           );
         }
       }
-      vectors[index] = [...vector];
+      vectors[index] = [...(vector as number[])];
     }
     if (vectors.some((vector) => vector === undefined)) {
       throw asError(

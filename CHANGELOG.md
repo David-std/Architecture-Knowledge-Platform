@@ -28,6 +28,7 @@ Added:
 - **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.
 - A PDF is read with the chapters of its own outline: each passage says in which one it is, where it was "Machine extract" for the whole book. Those already added get them with "Volver a leer".
 - The model that searches by meaning is chosen in the settings of each base, between the two that come with AKP, E5 small and BGE-M3, and those of Ollama.
+- **A base can be searched with hosted models, with an API key** ([guide](docs/guides/retrieval-context-engineering.md#hosted-models-for-the-search-of-a-base)): the model of meaning (Voyage, OpenAI, Gemini, Jina, Mistral, OpenRouter) and the one that puts the first results in order (Cohere, Voyage, Jina, OpenRouter), in the settings of the base. The ones that run here are still what is recommended. What a source keeps here is never sent, calls count in the monthly limit, and a search goes on without a service that fails.
 - "Modelos" has a "Search corrector": a model that fills only the words of a search that nobody understood. Without one, AKP does it by itself, which is what is recommended.
 - A badly written search is understood by its likeliest mistakes and the rest of the question, with no fixed number of mistakes: "doamien dirven" finds "domain driven". Words with a space inside are put together, and a question is corrected in its own language although the documents are in the other. What is not sure is offered, now also in Ask.
 - Search forgives slips: "poltica" finds "política". It says above the results what it corrected and offers to search exactly what was written; what is quoted, identifiers, code and figures are never changed. Search, Context and Answer return it in `understood`, and take `exactWords` to turn it off.
@@ -43,7 +44,7 @@ Added:
 - That reader is now mDeBERTa v3 instead of a smaller XLM-R. In whole searches it confirms the passage that answers 84 times of 100 instead of 72, and something without an answer 11 instead of 15. **Upgrade:** it is downloaded once (1.1 GB) and the API takes some 2 GB of memory with it; `AKP_PASSAGE_READER_ENABLED=false` goes without a reader.
 - `akp_status` tells a connected assistant how much model work waits for it, by task, and the instructions of the MCP server say how to take it.
 
-**Upgrade:** migrations 142 to 150. A space that had chosen an Evidence Reader on a server without one starts using it.
+**Upgrade:** migrations 142 to 151. A space that had chosen an Evidence Reader on a server without one starts using it.
 
 Fixed:
 

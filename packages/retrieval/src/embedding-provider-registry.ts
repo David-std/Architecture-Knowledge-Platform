@@ -13,6 +13,9 @@ import {
   type OpenAICompatibleInputStrategy,
 } from "./openai-compatible-embedding.js";
 
+import type { ServiceCall } from "./service-call.js";
+import { SERVICE_INDEX_PREFIX } from "@akp/contracts";
+import { serviceEmbeddingProvider } from "./service-embedding.js";
 import {
   baseEmbeddingInputStrategy,
   EMBEDDING_PASSAGE_CONTEXTS,
@@ -435,10 +438,25 @@ export function createConfiguredEmbeddingProvider(
   );
 }
 
-/** Resolve the exact provider/configuration recorded by an active generation. */
+/** Whether a hosted service with a key of the base made an index. */
+export const madeByService = (generation: {
+  configurationVersion: string;
+}): boolean => generation.configurationVersion.startsWith(SERVICE_INDEX_PREFIX);
+
+/**
+ * Resolve the exact provider/configuration recorded by an active generation.
+ * One of a hosted service needs `callService`, which has the key of the base:
+ * without it the provider is only described and refuses to embed.
+ */
 export function createEmbeddingProviderForGeneration(
   generation: ActiveEmbeddingGenerationDescriptor,
   env: EmbeddingProviderEnvironment = process.env,
+  callService: ServiceCall = () =>
+    Promise.reject(
+      new EmbeddingProviderUnavailableError(
+        "The key of the service of this index was not given",
+      ),
+    ),
 ): EmbeddingProvider {
   let provider: EmbeddingProvider;
   const included = (
@@ -465,6 +483,22 @@ export function createEmbeddingProviderForGeneration(
         dimensions: generation.dimensions,
       },
       env,
+    );
+  } else if (
+    generation.provider === "openai-compatible-http" &&
+    madeByService(generation)
+  ) {
+    provider = serviceEmbeddingProvider(
+      {
+        model: generation.model,
+        baseUrl: generation.configurationVersion.slice(
+          SERVICE_INDEX_PREFIX.length,
+        ),
+        dimensions: generation.dimensions,
+      },
+      callService,
+      // Somebody is waiting for the search.
+      { timeoutMs: 10_000, maxRetries: 0 },
     );
   } else if (generation.provider === "openai-compatible-http") {
     provider = configuredOpenAIProvider(env, {
@@ -541,7 +575,8 @@ export function cachedEmbeddingProviderResolver(
 }
 
 /** Process-wide resolver behind the default QueryEmbeddingService. */
-const sharedEmbeddingProviderResolver = cachedEmbeddingProviderResolver();
+export const sharedEmbeddingProviderResolver =
+  cachedEmbeddingProviderResolver();
 
 /** Embeds queries with the exact provider and preprocessing of a generation. */
 export class QueryEmbeddingService {

@@ -4406,9 +4406,17 @@ paths:
             application/json:
               schema:
                 { $ref: "#/components/schemas/VaultRetrievalSettingsResponse" }
-        "400": { description: Invalid settings }
+        "400":
+          description: >-
+            Invalid settings, a service whose address is not allowed or a space
+            that keeps its texts here
         "403": { description: No admin permission }
         "404": { description: Vault not found or not administrable as a whole }
+        "422":
+          description: >-
+            A model that does not work, with a code: a key that is missing or
+            refused, a model the service does not have or vectors of another size
+        "503": { description: This server cannot keep keys }
   /v1/vaults/{vaultId}/themes:
     parameters:
       - {
@@ -11042,6 +11050,35 @@ components:
               credentialPresent:
                 type: [boolean, "null"]
                 description: Whether the named credential variable is set; never its value
+        searchServices:
+          type: object
+          description: >-
+            Hosted services that a base may give a part of its search to, with
+            their models (the recommended one, first), and the bases that do.
+          required: [embedding, rerank, inUse]
+          properties:
+            embedding:
+              type: array
+              items: { $ref: "#/components/schemas/SearchService" }
+            rerank:
+              type: array
+              items: { $ref: "#/components/schemas/SearchService" }
+            inUse:
+              type: array
+              items:
+                type: object
+                required: [vaultId, vaultName, role, model, baseUrl, failing]
+                properties:
+                  spaceId: { type: string, format: uuid }
+                  vaultId: { type: string, format: uuid }
+                  vaultName: { type: string }
+                  role: { type: string, enum: [EMBEDDING, RERANKER] }
+                  model: { type: string }
+                  baseUrl: { type: string }
+                  failing: { type: boolean }
+                  lastOkAt: { type: [string, "null"], format: date-time }
+                  lastFailedAt: { type: [string, "null"], format: date-time }
+                  lastError: { type: [string, "null"] }
         deployment:
           type: object
           required: [answerWriter]
@@ -11065,6 +11102,23 @@ components:
               properties:
                 id: { type: string }
                 model: { type: string }
+    SearchService:
+      type: object
+      required: [name, baseUrl, models]
+      properties:
+        name: { type: string }
+        baseUrl: { type: string }
+        models: { type: array, items: { type: string } }
+    HostedModelName:
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$"
+    HostedBaseUrl:
+      type: string
+      maxLength: 512
+      pattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]*)?$"
+      description: >-
+        One of the known services, or an address that the deployment allows; a
+        key is sent nowhere else.
     VaultRetrievalSettings:
       type: object
       additionalProperties: false
@@ -11072,13 +11126,28 @@ components:
         Defaults applied to one-vault Search, Context and Answer requests that
         leave the value unset. Absent fields keep the deployment default.
       properties:
+        apiKeys:
+          type: object
+          writeOnly: true
+          additionalProperties: false
+          description: >-
+            Keys that are pasted for the services chosen below, only when they
+            are saved. A key is tried, kept encrypted for this base and never
+            returned; without one, the key kept for that service is used. One
+            key is enough for two parts done by the same service.
+          properties:
+            embedding: { type: string, minLength: 8, maxLength: 4000 }
+            rerank: { type: string, minLength: 8, maxLength: 4000 }
         embedding:
           description: >-
             The embedding model this knowledge base indexes and searches with.
             DEPLOYMENT_DEFAULT uses the server's configured provider;
             INCLUDED is a model that runs inside AKP and is downloaded the
             first time it indexes; OLLAMA_LOCAL is a loopback Ollama model
-            pinned by digest, checked on save (installed with that digest, vectors of the declared size).
+            pinned by digest, checked on save (installed with that digest, vectors of the declared size);
+            OPENAI_COMPATIBLE is a hosted service with a key of the base, only
+            where the space lets its texts leave. Passages whose source keeps
+            them here or allows no paid model are not sent and have no vector.
             A change returns reindexRequired; the new vector index is built
             beside the current one and activated when complete.
           oneOf:
@@ -11108,6 +11177,21 @@ components:
                   enum: ["http://127.0.0.1:11434", "http://127.0.0.1:11439"]
                   default: "http://127.0.0.1:11434"
                 dimensions: { type: integer, minimum: 1, maximum: 2000 }
+            - type: object
+              additionalProperties: false
+              required: [providerKind, model, baseUrl]
+              properties:
+                providerKind: { type: string, enum: [OPENAI_COMPATIBLE] }
+                model: { $ref: "#/components/schemas/HostedModelName" }
+                baseUrl: { $ref: "#/components/schemas/HostedBaseUrl" }
+                dimensions:
+                  type: integer
+                  minimum: 1
+                  maximum: 2000
+                  default: 1024
+                  description: >-
+                    What the service answers with, found out when the model is
+                    chosen; what is asked for here does not change it.
         lexicalRanking: { type: string, enum: [BM25, ALL_TERMS] }
         rerank:
           type: object
@@ -11116,6 +11200,23 @@ components:
           properties:
             enabled: { type: boolean }
             candidates: { type: integer, minimum: 1, maximum: 100 }
+            service:
+              type: object
+              additionalProperties: false
+              required: [baseUrl, model]
+              description: >-
+                A hosted model that puts the results in order instead of the
+                one of the deployment, with a key of the base. Passages that
+                may not leave keep their place.
+              properties:
+                baseUrl: { $ref: "#/components/schemas/HostedBaseUrl" }
+                model: { $ref: "#/components/schemas/HostedModelName" }
+                format:
+                  type: string
+                  enum: [COMMON, VOYAGE, TEI]
+                  description: >-
+                    How its fields are named, for an address that the
+                    deployment allows; known services have their own.
         answer:
           type: object
           additionalProperties: false
@@ -11509,6 +11610,20 @@ components:
                 withheld: { type: integer }
                 pending: { type: integer }
                 detectedAt: { type: [string, "null"], format: date-time }
+        serviceKeys:
+          type: array
+          description: The services this base has a key for; never the keys.
+          items:
+            type: object
+            required: [baseUrl, savedAt]
+            properties:
+              baseUrl: { type: string }
+              savedAt: { type: string, format: date-time }
+        keptHere:
+          type: integer
+          description: >-
+            Passages that are not sent to the service that makes the vectors,
+            because their source does not let them; they are found by words.
         reindexRequired:
           type: boolean
           description: Present on a save that changed the embedding model.

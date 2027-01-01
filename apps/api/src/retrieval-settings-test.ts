@@ -106,6 +106,8 @@ export async function settingsTestReport(
     deployment: SettingsTestDeployment["settings"];
     channels: readonly string[];
     rerankCandidates: number | undefined;
+    /** The model of a service; absent for the local one. */
+    rerankModel: string | undefined;
     transformerUsed: boolean;
     latencyMs: { total: number; admission: number };
   },
@@ -144,7 +146,7 @@ export async function settingsTestReport(
         input.rerankCandidates === undefined
           ? null
           : {
-              model: BOUNDED_CROSS_ENCODER_RERANKER,
+              model: input.rerankModel ?? BOUNDED_CROSS_ENCODER_RERANKER,
               candidates: input.rerankCandidates,
             },
       evidenceReader: readerRuns

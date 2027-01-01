@@ -1,3 +1,4 @@
+import { vaultServiceReranker } from "../search-services.js";
 import { RERANKED_BY_DEFAULT } from "@akp/retrieval";
 import { keepSearches } from "./asked-questions.js";
 import { rankAnswerCandidates, withPlaces } from "../one-ranking.js";
@@ -198,7 +199,18 @@ export function registerSearchRoutes(
           query: parsed.data.query,
           lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
         },
-        dependencies,
+        {
+          ...dependencies,
+          ...(singleVaultId
+            ? {
+                serviceReranker: vaultServiceReranker(
+                  db,
+                  requestedSpace,
+                  singleVaultId,
+                ),
+              }
+            : {}),
+        },
       );
       if (!hasSpaceAccess(actor, requestedSpace, "knowledge:read")) {
         return reply.code(403).send({ code: "SPACE_ACCESS_DENIED" });
@@ -778,6 +790,7 @@ export function registerSearchRoutes(
                   ? (vaultReranker.crossEncoderRerankMaxCandidates ??
                     RERANKED_BY_DEFAULT)
                   : undefined,
+                rerankModel: vaultReranker.crossEncoderReranker?.id,
                 transformerUsed:
                   transformMode === "ALWAYS" || !!correctiveRetrieval,
                 latencyMs: {

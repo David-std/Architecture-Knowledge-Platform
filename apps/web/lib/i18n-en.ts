@@ -59,6 +59,14 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Todavía no ha tenido trabajo.": "It has had no work yet.",
   "Falló {0}: {1}.": "It failed {0}: {1}.",
   "el servicio no pudo responder": "the service could not answer",
+  "el espacio exige procesar en local": "the space only allows processing here",
+  "Escribe el nombre del modelo en ese servicio.":
+    "Write the name of the model in that service.",
+  "{0} pasajes no salen de aquí porque lo pide su fuente: se encuentran por sus palabras.":
+    "{0} passages do not leave this server because their source asks so: they are found by their words.",
+  "Con un modelo externo y clave de API":
+    "With an external model and an API key",
+  "En la búsqueda de las bases": "In the search of the bases",
   "Trabajó bien {0}.": "It worked well {0}.",
   "Páginas: {0}": "Pages: {0}",
   "Quien administra puede elegirlo en Administración → Modelos → Lector de imágenes: esta propuesta se completa sola.":
@@ -4267,8 +4275,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "Un modelo lee cada documento nuevo o modificado y marca esos intentos. Marcar no borra ni cambia nada: en Configuración, Confianza se decide si se citan con aviso o se dejan fuera.":
     "A model reads each new or changed document and flags those attempts. Flagging does not delete or change anything: Configuration, Trust decides whether they are cited with a warning or left out.",
   "un modelo local": "a local model",
-  "Un modelo local compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.":
-    "A local model compares each candidate with the question. It only changes the order: it does not find new passages.",
+  "Un modelo compara cada candidato con la pregunta. Solo cambia el orden: no encuentra pasajes nuevos.":
+    "A model compares each candidate with the question. It only changes the order: it does not find new passages.",
   "Un modelo miró la imagen y escribió su descripción.":
     "A model looked at the picture and wrote its description.",
   "Un modelo pequeño los lee con la pregunta, los ordena, confirma los que responden y duda de los que no.":

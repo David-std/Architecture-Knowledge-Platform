@@ -111,6 +111,29 @@ The settings of a base ("Por significado", `embedding` in its retrieval settings
 
 `AKP_EMBEDDING_PROVIDER` is the one of the bases that choose none: `local-multilingual-e5` or `local-bge-m3`. Each is downloaded the first time it is used (235 MB and 570 MB).
 
+### Hosted models for the search of a base
+
+Where the space lets its texts leave (`EXTERNAL_ALLOWED`), a base can give two parts of its search to a service, with a key of its own: the model of meaning ("Por significado", `embedding` with `OPENAI_COMPATIBLE`) and the one that puts the first results in order ("Orden", `rerank.service`). Nothing is given to a service unless somebody chooses it.
+
+| Service       | Meaning                                                   | Order                                     |
+| ------------- | --------------------------------------------------------- | ----------------------------------------- |
+| Voyage        | `voyage-4-large`, `voyage-4`, `voyage-4-lite`             | `rerank-3`, `rerank-3-lite`               |
+| Cohere        | —                                                         | `rerank-v5.0-pro`, `rerank-v5.0-fast`     |
+| OpenAI        | `text-embedding-3-large`, `text-embedding-3-small`        | —                                         |
+| Google Gemini | `gemini-embedding-2`, `gemini-embedding-001`              | —                                         |
+| Jina          | `jina-embeddings-v5-text-small`                           | `jina-reranker-v3.5`                      |
+| Mistral       | `mistral-embed`                                           | —                                         |
+| OpenRouter    | `mongodb/voyage-4-large`, `openai/text-embedding-3-large` | `cohere/rerank-5-pro`, `mongodb/rerank-3` |
+
+Another model of the same service can be written by its name. None of them has been measured with AKP yet: compare with questions of your own before leaving the ones that run here. The order is the one the service gives, by its scores alone.
+
+- **The key** is tried with a couple of words, kept encrypted (`AKP_CREDENTIALS_KEY`) and sent only to the address it was given for: those services, or one that the deployment lists in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` (set it for the API and for the worker). One key does for both parts of the same service. It is forgotten when neither the settings nor the index in use need it.
+- **What does not leave.** A passage with evidence from a source that only allows processing here, or no paid model, is never sent: it has no vector, is found by its words and keeps its place in the order. The settings say how many there are (`keptHere`). A search in the past (`asOf`) does not send the old text of the documents either, and goes by words.
+- **The index.** Another model makes another index beside the one in use, and a question is always turned into numbers by the model that made the index it is looked up in. Vectors have 1,024 numbers where the service lets one choose, and at most 2,000.
+- **The limit.** Each request counts in the monthly limit of paid calls: up to 64 passages when a base is indexed, one or more for each question and one to put its results in order. At the limit, or when a service fails, the search goes on without that part and says so (`VECTOR_PROVIDER_UNAVAILABLE`, `RERANKER_FALLBACK`), and "Salud" and "Modelos" say why.
+
+An allowed address of your own puts results in order at `<address>/rerank`. `rerank.service.format` says how it names its fields: `COMMON` (Cohere, Jina, OpenRouter, vLLM, llama.cpp), `VOYAGE` or `TEI` (Text Embeddings Inference).
+
 ### Cross-lingual query translation
 
 When a question is in Spanish or English and the documents are in the other, `AKP_QUERY_TRANSFORM_PROVIDER=local-translation` says it in theirs with a small model that runs in the API ([OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT), about 110 MB for each way, downloaded the first time). The languages are told by the dictionaries of both, those of the documents from the words of the index: nothing is translated when the question is already in one of theirs. It takes about half a second on a laptop, and a search that waits more than five goes on without it. `.env.example` and the team node have it on.

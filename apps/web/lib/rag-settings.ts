@@ -17,9 +17,14 @@ const DRAFT_FIELDS = [
   "embeddingDigest",
   "embeddingBaseUrl",
   "embeddingDimensions",
+  "embeddingService",
+  "embeddingServiceModel",
   "lexicalRanking",
   "rerank",
   "rerankCandidates",
+  "rerankService",
+  "rerankServiceModel",
+  "rerankServiceFormat",
   "fusion",
   "adaptiveAlpha",
   "documentLengthPrior",
@@ -47,6 +52,9 @@ export const RERANK_CANDIDATES = 30;
 export type RagField = (typeof DRAFT_FIELDS)[number];
 /** Every field as typed; an empty one keeps the deployment's value. */
 export type RagDraft = Record<RagField, string>;
+
+/** The choice of a hosted service, in both lists that offer it. */
+export const SERVICE = "SERVICE";
 
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 
@@ -83,19 +91,34 @@ export function draftFromSettings(settings: RetrievalSettings): RagDraft {
     settings.embedding?.providerKind === "OLLAMA_LOCAL"
       ? settings.embedding
       : undefined;
+  const service =
+    settings.embedding?.providerKind === "OPENAI_COMPATIBLE"
+      ? settings.embedding
+      : undefined;
+  const reranker = settings.rerank?.service;
   const weights = settings.hybrid?.weights;
   return {
     embeddingProvider: embedding
       ? "OLLAMA_LOCAL"
       : settings.embedding?.providerKind === "INCLUDED"
         ? INCLUDED + settings.embedding.model
-        : "",
+        : service
+          ? SERVICE
+          : "",
     embeddingModel: embedding?.model ?? "",
     embeddingDigest: embedding?.modelDigest ?? "",
     embeddingBaseUrl: embedding?.baseUrl ?? DEFAULT_OLLAMA_URL,
-    embeddingDimensions: numeric(embedding?.dimensions),
+    embeddingDimensions: numeric((embedding ?? service)?.dimensions),
+    embeddingService: service?.baseUrl ?? "",
+    embeddingServiceModel: service?.model ?? "",
     lexicalRanking: settings.lexicalRanking ?? "",
-    rerank: onOff(settings.rerank?.enabled),
+    rerank:
+      reranker && settings.rerank?.enabled
+        ? SERVICE
+        : onOff(settings.rerank?.enabled),
+    rerankService: reranker?.baseUrl ?? "",
+    rerankServiceModel: reranker?.model ?? "",
+    rerankServiceFormat: reranker?.format ?? "",
     rerankCandidates: numeric(settings.rerank?.candidates),
     fusion: settings.hybrid?.fusion ?? "",
     adaptiveAlpha: onOff(settings.hybrid?.adaptiveAlpha),
@@ -207,13 +230,39 @@ export function settingsFromDraft(
       dimensions: dimensions ?? 0,
     };
   }
+  const hostedModel = (field: RagField) => {
+    const model = draft[field].trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u.test(model))
+      errors[field] = t("Escribe el nombre del modelo en ese servicio.");
+    return model;
+  };
+  if (draft.embeddingProvider === SERVICE) {
+    const dimensions = number("embeddingDimensions");
+    settings.embedding = {
+      providerKind: "OPENAI_COMPATIBLE",
+      model: hostedModel("embeddingServiceModel"),
+      baseUrl: draft.embeddingService,
+      ...(dimensions === undefined ? {} : { dimensions }),
+    };
+  }
   const lexicalRanking = choice<"BM25" | "ALL_TERMS">("lexicalRanking");
   if (lexicalRanking) settings.lexicalRanking = lexicalRanking;
   const candidates = number("rerankCandidates");
   if (draft.rerank)
     settings.rerank = {
-      enabled: draft.rerank === "on",
+      enabled: draft.rerank !== "off",
       candidates: candidates ?? rerankCandidatesDefault,
+      ...(draft.rerank === SERVICE
+        ? {
+            service: {
+              baseUrl: draft.rerankService,
+              model: hostedModel("rerankServiceModel"),
+              ...(draft.rerankServiceFormat
+                ? { format: draft.rerankServiceFormat }
+                : {}),
+            },
+          }
+        : {}),
     };
   const weights: Partial<Record<HybridChannel, number>> = {};
   for (const channel of HYBRID_CHANNELS) {
@@ -360,7 +409,16 @@ export const RAG_PROFILES: Record<ProfileId, RagProfile> = localized(() => ({
 export const PROFILE_IDS = Object.keys(RAG_PROFILES) as ProfileId[];
 
 export function applyProfile(draft: RagDraft, id: ProfileId): RagDraft {
-  return { ...draft, ...RAG_PROFILES[id].values };
+  const { values } = RAG_PROFILES[id];
+  return {
+    ...draft,
+    ...values,
+    // Who puts the results in order is the team's choice, not the profile's.
+    rerank:
+      values.rerank === "on" && draft.rerank === SERVICE
+        ? SERVICE
+        : values.rerank,
+  };
 }
 
 /**
@@ -431,9 +489,11 @@ export function activeProfile(
   capabilities: RetrievalCapabilities,
 ): ProfileId | "custom" {
   const effective = (field: ProfileField) =>
-    draft[field].trim()
-      ? canonical(draft[field])
-      : deploymentValue(field, capabilities);
+    field === "rerank" && draft.rerank === SERVICE
+      ? "on"
+      : draft[field].trim()
+        ? canonical(draft[field])
+        : deploymentValue(field, capabilities);
   const matches = (id: ProfileId) =>
     PROFILE_FIELDS.every((field) => {
       if (field === "rerankCandidates" && effective("rerank") === "off")

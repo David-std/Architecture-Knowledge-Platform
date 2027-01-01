@@ -17,6 +17,7 @@ import {
 import {
   QueryEmbeddingService,
   embeddingPassageText,
+  madeByService,
   markdownDocumentTitle,
   parseKnowledgeUnits,
 } from "@akp/retrieval";
@@ -261,7 +262,9 @@ export async function historicalVectorOrder(
   const ranked: Array<{ unit: HistoricalUnit; similarity: number }> = [];
   for (const vaultId of vaultIds) {
     const generation = byVault.get(vaultId);
-    if (!generation) {
+    // What a document said before is not sent to a service: its sources may
+    // have been others then.
+    if (!generation || madeByService(generation)) {
       context.warnings.push(`AS_OF_VECTOR_UNAVAILABLE:${vaultId}`);
       continue;
     }

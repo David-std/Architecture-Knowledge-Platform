@@ -1,9 +1,10 @@
-import { VaultEmbeddingModel } from "@akp/contracts";
-import type { Postgres } from "@akp/postgres";
+import { VaultEmbeddingModel, searchServiceAllowed } from "@akp/contracts";
+import { callVaultService, type Postgres } from "@akp/postgres";
 import {
   createConfiguredEmbeddingProvider,
   createIncludedEmbeddingProvider,
   createOllamaEmbeddingProvider,
+  serviceEmbeddingProvider,
   type EmbeddingProvider,
 } from "@akp/retrieval";
 
@@ -16,8 +17,8 @@ export async function vaultEmbeddingProvider(
   db: Postgres,
   vaultId: string,
 ): Promise<EmbeddingProvider | null> {
-  const stored = await db.pool.query<{ embedding: unknown }>(
-    "select retrieval_config->'settings'->'embedding' embedding from vaults where id=$1",
+  const stored = await db.pool.query<{ space_id: string; embedding: unknown }>(
+    "select space_id,retrieval_config->'settings'->'embedding' embedding from vaults where id=$1",
     [vaultId],
   );
   const choice = VaultEmbeddingModel.safeParse(stored.rows[0]?.embedding);
@@ -25,5 +26,22 @@ export async function vaultEmbeddingProvider(
     return createIncludedEmbeddingProvider(choice.data.model);
   if (choice.success && choice.data.providerKind === "OLLAMA_LOCAL")
     return createOllamaEmbeddingProvider(choice.data);
+  if (choice.success && choice.data.providerKind === "OPENAI_COMPATIBLE") {
+    const use = {
+      spaceId: stored.rows[0]!.space_id,
+      vaultId,
+      task: "EMBEDDING" as const,
+      baseUrl: choice.data.baseUrl,
+      model: choice.data.model,
+      addressAllowed: searchServiceAllowed(
+        "EMBEDDING",
+        choice.data.baseUrl,
+        process.env.AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS,
+      ),
+    };
+    return serviceEmbeddingProvider(choice.data, (work) =>
+      callVaultService(db, use, work),
+    );
+  }
   return createConfiguredEmbeddingProvider();
 }
