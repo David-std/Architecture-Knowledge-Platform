@@ -163,15 +163,16 @@ So an organized folder is worth it for questions that join several documents and
 
 So **a project this small needs none of this**: the assistant reads it whole each time and leaves its own notes. The difference in points is too small to mean anything, and the method costs 14% more. `akp recommend` says so. Whether it pays off when the documents do not fit in one reading, or after many conversations, has not been tried. The points were graded without knowing which was which; the questions, by whoever wrote them.
 
-Another trial shows what the first two methods are not for. Nine questions about the code of a real program of some 110,000 tokens, with a large model:
+Another trial shows what the first two methods are not for. Nine questions about the code of a real program of some 110,000 tokens:
 
-| What was tried             | The program alone | And three documents about it | And a wiki of thirty pages about it |
-| -------------------------- | ----------------- | ---------------------------- | ----------------------------------- |
-| Right answers, of 9        | 9                 | 9                            | 9                                   |
-| Tokens of each answer      | 23,700            | 25,100                       | 22,100                              |
-| Tokens to write them, once | none              | 328,000                      | 360,000 to 500,000                  |
+| What was tried                                        | The program alone | And three documents about it | And a wiki of thirty pages about it |
+| ----------------------------------------------------- | ----------------- | ---------------------------- | ----------------------------------- |
+| A large model: right answers, of 9                    | 9                 | 9                            | 9                                   |
+| A large model: tokens of each answer                  | 23,700            | 25,100                       | 22,100                              |
+| A 9B model on a laptop: points, of 54 in three rounds | 7                 | 16                           | 27                                  |
+| Tokens to write them, once, by the large model        | none              | 328,000                      | 360,000 to 500,000                  |
 
-So **describing code that an assistant can read does not pay**: the wiki saved 7% of each answer, and it would take more than 200 questions to recover what it cost. Write down what the code does not say. They were graded shuffled, by one reader, and some answers told which was which.
+So for a capable model **describing code that it can read does not pay**: the wiki saved 7% of each answer, and it would take more than 200 questions to recover what it cost. Write down what the code does not say. A small model is another matter: it got lost in the code, and what a large one had written took it from 7 points to 27, still half of them. The answers were graded by one reader, shuffled for the large model and the first two of the small one, and many told which was which.
 
 For code the saving is in the map of the platform, which tells who uses each part without opening file after file. In one small trial a capable model gave the same answers with about 10% fewer tokens. A small model spent half, and completed 8 tasks of 12.
 
