@@ -4,6 +4,18 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+## 0.6.0 — The memory of a team, and a search that forgives
+
+In short:
+
+- **A history of the project**: what was done and why, written by each assistant as it works, with the decisions that go to review from it.
+- **Search** reads whole passages before it gives them, puts them in order with a larger model, understands what is badly written and crosses between Spanish and English. Over books, assistants answered 59 of 60 new questions right and invented none ([quality](docs/quality.md)).
+- **Work in a team**: changes of role hold at once, work is handed over between people and assistants, and whoever may propose comments on what others propose.
+- **Models** of meaning and order chosen for each base, here or from a service with a key.
+- **Choose a method**: when a folder is enough, and when AKP is.
+
+**Before you update:** who only reads a base no longer writes in the history of its team; give the Contributor role to who should. The first start downloads one model of 570 MB for the order of the results, which takes some 1.7 GB of memory; `AKP_BGE_RERANK_ENABLED=false` goes without it. `pnpm akp:update` makes a backup and runs the migrations.
+
 Added:
 
 - [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough. `akp recommend` looks at a project, without a server or an account, and says the simplest method that is enough and what would change it. `akp init` prepares the folder: rules, state of the work, decisions, log and commands for the assistant (`/sync`, `/log`, `/propose`, `/check`, `/share`, `/reshape`), and with `--method folder` a wiki with `/add` and `/ask`. It never changes a file that is there.
