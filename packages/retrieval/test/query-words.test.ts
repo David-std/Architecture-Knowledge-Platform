@@ -217,6 +217,29 @@ describe("the words of a question", () => {
     expect(read.query).toBe("la política de cobr0s pagos");
   });
 
+  it("reads what looks like what was typed, and not a much more common word", () => {
+    const { es } = languagesFrom([["▁internet", -11]], {
+      es: (word) => ["internet", "intercepto", "desobediencia"].includes(word),
+      en: () => false,
+    });
+    expect(
+      es.meant("inttercetó".normalize("NFD").replace(/\p{M}/gu, ""))[0]?.word,
+    ).toBe("intercepto");
+    // Two mistakes, in a word that is in no list of common ones.
+    expect(es.meant("desboedienica")[0]?.word).toBe("desobediencia");
+    expect(es.meant("internet")[0]?.word).toBe("internet");
+  });
+
+  it("knows the language of uncommon words with two mistakes in each", () => {
+    const words = languagesFrom([], {
+      es: (word) => ["gasolineras", "desobediencia"].includes(word),
+      en: (word) => ["gasoline"].includes(word),
+    });
+    expect(
+      words.es.likely("gasloinreas") - words.en.likely("gasloinreas"),
+    ).toBeGreaterThan(2);
+  });
+
   it("puts together a word with a space in the middle", async () => {
     const reading = readingOf(books);
     expect((await understandQuery("domain driv en", reading)).query).toBe(
