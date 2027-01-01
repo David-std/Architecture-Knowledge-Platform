@@ -218,3 +218,46 @@ export function oneMistakeAway(word: string): Array<[string, number]> {
   }
   return [...found];
 }
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+
+/** Every way of changing one thing in a word, from a place in it onwards. */
+function changeOne(
+  word: string,
+  from: number,
+  visit: (other: string, at: number) => void,
+): void {
+  for (let at = from; at <= word.length; at += 1) {
+    const start = word.slice(0, at);
+    const rest = word.slice(at + 1);
+    if (at < word.length) visit(start + rest, at);
+    if (rest && word[at] !== rest[0])
+      visit(start + rest[0]! + word[at]! + rest.slice(1), at);
+    for (const letter of ALPHABET) {
+      visit(start + letter + word.slice(at), at);
+      if (at < word.length && word[at] !== letter)
+        visit(start + letter + rest, at);
+    }
+  }
+}
+
+/**
+ * The real words two mistakes away. They are many to ask about, a hundred
+ * thousand, so each pair of changes is made only from left to right, and what
+ * they cost is worked out only for those that are words.
+ */
+export function twoMistakesAway(
+  word: string,
+  isReal: (word: string) => boolean,
+  most: number,
+): Map<string, number> {
+  const found = new Map<string, number>();
+  changeOne(word, 0, (once, at) =>
+    changeOne(once, at, (twice) => {
+      if (!isReal(twice) || found.has(twice)) return;
+      const slips = mistakesBetween(word, twice, most);
+      if (slips <= most) found.set(twice, slips);
+    }),
+  );
+  return found;
+}

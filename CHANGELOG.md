@@ -72,8 +72,11 @@ Added:
 
 **Upgrade:** migrations 142 to 151. A space that had chosen an Evidence Reader on a server without one starts using it.
 
+- Badly written searches in a language the documents are not in. AKP gave too much weight to how common a word is, and read "inttercetó" as "internet" instead of "interceptó"; and it looked for the less common words only one mistake away. With three key words and two mistakes in each, the document is among the first five in 66 % of the searches instead of 57 %; with two of four words wrong, in 87 % instead of 78 %. Well written searches stay the same.
+
 Fixed:
 
+- A local model chosen as the corrector of searches never started when it was not already in memory: AKP hung up at four seconds, and that cancelled its loading. Now the search goes on without it, and the model gets ready for the next ones.
 - A document approved as no longer in force (`status: ARCHIVED`) was still found.
 - A proposal whose base changed its rules meanwhile said only a code when it was approved. It says why and what to do.
 - An entry of the history that was only of its writer became visible to the team when an assistant corrected it.
