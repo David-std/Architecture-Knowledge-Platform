@@ -869,7 +869,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     "ask",
     "Ask the approved knowledge",
     "An answer from what the team approved, with its sources",
-    "Answer from what the team has approved. Search with akp_search, in the language of the documents and in mine when they are not the same (alsoAs), and read whole the passages that decide the answer. Give me a short answer and, for each statement, the document it comes from. Say what is no longer in force and what replaced it, and keep apart what only the history says, which nobody approved. If it is not there, say so instead of filling it in.",
+    "Answer from what the team has approved. Search with akp_search, in the language of the documents and in mine when they are not the same (alsoAs), and read whole the passages that decide the answer. When a part is missing, search for that part by itself before giving it up. Give me a short answer and, for each statement, the document it comes from. Say what is no longer in force and what replaced it, and keep apart what only the history says, which nobody approved. If it is not there, say so instead of filling it in.",
   );
   command(
     "check",
@@ -1057,7 +1057,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     "akp_search",
     {
       description:
-        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
+        "Search approved knowledge using exact, lexical, vector and graph channels. Each hit names its document (title, path), the matching unit (unitId, headingPath) and states the document's trust tier, lifecycle and source screening. Read a hit's surrounding text with akp_read_passage rather than loading the whole document. When the results lack a part of what is asked, search again for that part by itself, or in the words its document may use, before saying that it is not there. decidedKinds keeps only documents backed by a source a reviewer classified as one of those kinds.",
       inputSchema: {
         ...SearchRequest.shape,
         decidedKinds: DecidedKindsFilter.optional(),

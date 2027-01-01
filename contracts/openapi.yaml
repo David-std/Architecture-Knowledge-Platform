@@ -11661,6 +11661,10 @@ components:
               properties:
                 query: { type: string }
                 corrections: { $ref: "#/components/schemas/WordCorrections" }
+                others:
+                  type: array
+                  description: The same with the next likeliest words, the likeliest first.
+                  items: { type: string }
     WordCorrections:
       type: array
       items:

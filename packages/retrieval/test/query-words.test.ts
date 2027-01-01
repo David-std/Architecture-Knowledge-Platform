@@ -118,6 +118,17 @@ describe("the words of a question", () => {
     expect(await read("a cancelled order")).toBe("a cancelled order");
   });
 
+  it("offers the next likeliest words too, each of them another one", async () => {
+    const reading = readingOf(
+      ["The cable marker", "A table maker", "Cables and markers", "A stable"],
+      [],
+    );
+    const { suggestion } = await understandQuery("xxable maker", reading);
+    expect(suggestion?.others?.length).toBeLessThanOrEqual(2);
+    const all = [suggestion?.query, ...(suggestion?.others ?? [])];
+    expect(new Set(all).size).toBe(all.length);
+  });
+
   it("offers nothing for a word that may have been almost any", async () => {
     const reading = readingOf(["The boat is red", "A coat and a goat"], []);
     for (const query of ["xoatt", "bqaz", "voat"])

@@ -889,7 +889,12 @@ export const UnderstoodQuery = z
     corrections: WordCorrections,
     /** Another question to offer: some of its words are not in the documents. */
     suggestion: z
-      .object({ query: z.string(), corrections: WordCorrections })
+      .object({
+        query: z.string(),
+        corrections: WordCorrections,
+        /** The same with the next likeliest words. */
+        others: z.array(z.string()).optional(),
+      })
       .strict()
       .nullable(),
   })

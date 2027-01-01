@@ -223,7 +223,12 @@ export interface QueryReading {
   query: string;
   corrections: WordCorrection[];
   /** Offered and not applied: words that are real but not in the documents. */
-  suggestion: { query: string; corrections: WordCorrection[] } | null;
+  suggestion: {
+    query: string;
+    corrections: WordCorrection[];
+    /** The same with the next likeliest words, the likeliest first. */
+    others?: string[];
+  } | null;
   terms: QueryTerm[];
 }
 
@@ -275,6 +280,25 @@ const worthOffering = (written: string, slips: number): boolean =>
   written.length >= LONG_ENOUGH &&
   slips <= MISTAKES_IN_A_LETTER * written.length;
 
+/** Other ways of reading what is not sure, besides the likeliest. */
+const MOST_OTHERS = 2;
+/** The next likeliest words, each of them another one and not another form. */
+function nextLikeliest(
+  written: string,
+  ranked: ReadonlyArray<{ word: string; slips: number }>,
+): string[] {
+  const kept = ranked.slice(0, 1);
+  for (const one of ranked.slice(1)) {
+    if (kept.length > MOST_OTHERS) break;
+    if (
+      worthOffering(written, one.slips) &&
+      !kept.some(({ word }) => sameRoot(word, one.word))
+    )
+      kept.push(one);
+  }
+  return kept.slice(1).map(({ word }) => word);
+}
+
 /** How much likelier than any other word it has to be, to be taken for it. */
 const CLEARLY = 1.5;
 
@@ -287,7 +311,7 @@ export function bestNear(
   written: string,
   near: readonly Near[],
   uses: ReadonlyMap<string, WordUse>,
-): { word: string; slips: number; sure: boolean } | null {
+): { word: string; slips: number; sure: boolean; others: string[] } | null {
   const ranked = near
     .flatMap(({ word, slips }) => {
       const use = uses.get(word);
@@ -312,6 +336,7 @@ export function bestNear(
   return {
     word: best.word,
     slips: best.slips,
+    others: nextLikeliest(written, ranked),
     sure:
       best.slips <= PLAIN_MISTAKES(written.length) ||
       (best.beside > 0 && best.weight - (next?.weight ?? 0) >= CLEARLY),
@@ -343,13 +368,17 @@ function formMeant(
 function meantIn(
   typed: string,
   meant: readonly MeantWord[],
-): { word: string; slips: number; sure: boolean } | null {
+): { word: string; slips: number; sure: boolean; others: string[] } | null {
   const [best] = meant;
   if (!best) return null;
   const next = meant.find(({ word }) => !sameRoot(word, best.word));
   return {
     word: best.written,
     slips: best.slips,
+    others: nextLikeliest(
+      typed,
+      meant.map(({ written, slips }) => ({ word: written, slips })),
+    ),
     sure:
       best.likely - (next?.likely ?? -Infinity) >= CLEARLY ||
       best.slips <= PLAIN_MISTAKES(typed.length) / 2,
@@ -622,7 +651,7 @@ async function readWords(
     return nearest &&
       uses.get(nearest)!.passages >=
         MUCH_MORE_USED * (uses.get(each.word)?.passages ?? 0)
-      ? [{ ...each, to: [nearest], real: true }]
+      ? [{ ...each, to: [nearest], real: true, others: [] }]
       : [];
   });
   const found = missing.flatMap((each) => {
@@ -633,7 +662,14 @@ async function readWords(
       return meant &&
         meant.word !== each.word &&
         (meant.sure || worthOffering(each.word, meant.slips))
-        ? [{ ...each, to: [meant.word], real: !meant.sure }]
+        ? [
+            {
+              ...each,
+              to: [meant.word],
+              real: !meant.sure,
+              others: meant.others,
+            },
+          ]
         : [];
     }
     const nearest = bestNear(each.word, near.get(each.word)!, uses);
@@ -642,16 +678,20 @@ async function readWords(
       !nearest?.sure &&
       parts?.every((part) => (uses.get(part)?.passages ?? 0) > 0)
     )
-      return [{ ...each, to: parts, real }];
+      return [{ ...each, to: parts, real, others: [] }];
     // Another form of the word that the documents have is no mistake.
     if (nearest && sameRoot(each.word, nearest.word)) return [];
     // What is not sure is offered, and what was written is searched.
     if (!nearest) return [];
     const offered = worthOffering(each.word, nearest.slips);
-    if (real) return offered ? [{ ...each, to: [nearest.word], real }] : [];
+    const { others } = nearest;
+    if (real)
+      return offered ? [{ ...each, to: [nearest.word], real, others }] : [];
     const form = formMeant(each.word, nearest.word, reading.isRealWord);
     const sure = nearest.sure || form.slips <= PLAIN_MISTAKES(each.word.length);
-    return sure || offered ? [{ ...each, to: [form.word], real: !sure }] : [];
+    return sure || offered
+      ? [{ ...each, to: [form.word], real: !sure, others }]
+      : [];
   });
   found.push(...unusual);
   if (!found.length)
@@ -662,7 +702,7 @@ async function readWords(
       terms: queryTerms(query, vocabulary),
     };
   const spelled = await reading.spellingsOf([
-    ...new Set(found.flatMap(({ to }) => to)),
+    ...new Set(found.flatMap(({ to, others }) => [...to, ...others])),
   ]);
   const change = ({ at, written, to }: (typeof found)[number]) => {
     const text = to
@@ -680,6 +720,25 @@ async function readWords(
   const offered = found.map(change);
   const corrected = replaceWords(query, applied);
   const pair = ({ from, to }: { from: string; to: string }) => ({ from, to });
+  // The second of each word that is not sure, and then the third.
+  const unsure = found.filter(({ real }) => real);
+  const others = Array.from({ length: MOST_OTHERS }, (_, next) =>
+    unsure.flatMap((one) => {
+      const word = one.others[next];
+      return word
+        ? [
+            replaceWords(
+              query,
+              found.map((each) =>
+                change(each === one ? { ...one, to: [word] } : each),
+              ),
+            ),
+          ]
+        : [];
+    }),
+  )
+    .flat()
+    .slice(0, MOST_OTHERS);
   return {
     query: corrected,
     corrections: applied.map(pair),
@@ -688,6 +747,7 @@ async function readWords(
         ? {
             query: replaceWords(query, offered),
             corrections: offered.map(pair),
+            ...(others.length ? { others } : {}),
           }
         : null,
     terms: queryTerms(corrected, vocabulary),

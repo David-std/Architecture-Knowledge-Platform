@@ -8,8 +8,9 @@ import { Passage } from "../components/passage";
 import { DateField } from "../components/date-field";
 import Link from "next/link";
 import { Icon } from "../components/icons";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { KeptQuestion } from "../../lib/ask-server";
+import { meantOnes } from "../../lib/search-words";
 import { followQuestion } from "../../lib/follow-question";
 import { AllDocuments } from "../components/all-documents";
 import { FileMark } from "../components/file-mark";
@@ -266,6 +267,7 @@ export function AskPanel({
   }).length;
 
   /** With nothing to read yet, the box stays where one starts asking. */
+  const meant = meantOnes(result?.understood ?? undefined);
   const understood = (
     <>
       {result?.understood?.corrections.length && asked ? (
@@ -285,20 +287,21 @@ export function AskPanel({
           </button>
         </p>
       ) : null}
-      {result?.understood?.suggestion ? (
+      {meant.length ? (
         <p>
           {t("Quizá quisiste decir")}{" "}
-          <button
-            type="button"
-            className="link-button"
-            onClick={(event) =>
-              void submit(event, {
-                question: result.understood!.suggestion!.query,
-              })
-            }
-          >
-            {result.understood.suggestion.query}
-          </button>
+          {meant.map((question, index) => (
+            <Fragment key={question}>
+              {index ? " · " : null}
+              <button
+                type="button"
+                className="link-button"
+                onClick={(event) => void submit(event, { question })}
+              >
+                {question}
+              </button>
+            </Fragment>
+          ))}
         </p>
       ) : null}
     </>
