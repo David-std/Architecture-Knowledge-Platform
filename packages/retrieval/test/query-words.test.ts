@@ -8,12 +8,13 @@ import {
   loadLexicon,
   queryTerms,
   SearchVocabulary,
+  termsAsMeant,
+  type QueryUnderstanding,
   understandQuery,
   usualSpelling,
   wordFilter,
   wordsLeft,
   wordsOf,
-  type QueryUnderstanding,
 } from "../src/index.js";
 
 /** What a person may read, and what the vault has besides. */
@@ -117,6 +118,23 @@ describe("the words of a question", () => {
       (await understandQuery(query, reading)).query;
     expect(await read("un pago fallidp")).toBe("un pago fallido");
     expect(await read("a cancelled order")).toBe("a cancelled order");
+  });
+
+  it("looks for a word that nobody knows as the nearest ones of the documents", () => {
+    const vocabulary = new SearchVocabulary(
+      ["mongols", "status", "moves"].map((word) => ({ word, count: 2 })),
+    );
+    const meant = (query: string, real: string[] = []) =>
+      termsAsMeant(queryTerms(query, vocabulary), vocabulary, (word) =>
+        real.includes(word),
+      ).map(({ forms }) => forms);
+    expect(meant("monngles status")).toEqual([
+      ["monngles", "mongols", "moves"],
+      ["status"],
+    ]);
+    // A real word that the documents lack is no mistake, nor is a code.
+    expect(meant("mongooses", ["mongooses"])).toEqual([["mongooses"]]);
+    expect(meant("st4tus")).toEqual([["st4tus"]]);
   });
 
   it("keeps the next likeliest words, each of them another one", () => {

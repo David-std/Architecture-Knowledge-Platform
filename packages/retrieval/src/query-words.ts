@@ -459,6 +459,39 @@ export function queryTerms(
   return [...terms.values()];
 }
 
+/** How many words one that nobody knows is looked for as. */
+const MOST_MEANT = 4;
+/** From here on, what is near a word may be it; before, almost anything is. */
+const SHORTEST_MEANT = 4;
+
+/**
+ * The terms of a search, with the words that neither the documents nor a
+ * dictionary have looked for as the nearest ones of the documents. Which of
+ * them was meant is not known: the passage where several of the words of the
+ * question are together says it. Each counts for as little as all of them
+ * are common.
+ */
+export function termsAsMeant(
+  terms: readonly QueryTerm[],
+  vocabulary: SearchVocabulary,
+  isRealWord: (word: string) => boolean,
+): QueryTerm[] {
+  return terms.map((one) => {
+    const { term, forms } = one;
+    if (
+      term.length < SHORTEST_MEANT ||
+      !/^\p{L}+$/u.test(term) ||
+      forms.some((form) => vocabulary.has(form)) ||
+      isRealWord(term)
+    )
+      return one;
+    const meant = vocabulary.near(term).slice(0, MOST_MEANT);
+    return meant.length
+      ? { term, forms: [term, ...meant.map(({ word }) => word)] }
+      : one;
+  });
+}
+
 /** How much likelier a language no document is in has to be to read it so. */
 const APART = 2;
 /** So near to that, it may as well be the other way. */
