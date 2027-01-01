@@ -537,10 +537,12 @@ export async function understandQuery(
       ? readWords(whole.query, reading, likelier >= APART ? undefined : apart)
       : null,
   ]);
-  // It could be read in either language: the other reading is offered.
+  // It could be read in either language: the other reading is offered, when
+  // it does not leave more words without understanding.
   if (
     other?.corrections.length &&
     read.corrections.length &&
+    other.corrections.length >= read.corrections.length &&
     !read.suggestion &&
     other.query !== read.query
   )
