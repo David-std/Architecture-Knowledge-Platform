@@ -23,6 +23,7 @@ import {
   documentsNaming,
   listCodeMaps,
   listMappedProjects,
+  noteProjectState,
   pathMatchesVaultPrefix,
   readActiveDocument,
   readBaseSpace,
@@ -237,7 +238,11 @@ export function registerCodeMapRoutes(
     project: asked.project.slug,
     commit: asked.index.map.commit,
     madeAt: asked.project.map!.madeAt,
-    text,
+    // Whoever has the code at hand brings the map up to date.
+    text:
+      asked.project.behind || asked.project.askedAt
+        ? `The repository has changes that this map does not have. Run \`akp project push\` in its folder to bring them.\n${text}`
+        : text,
     ...data,
   });
   const withKnowledge = (
@@ -347,6 +352,45 @@ export function registerCodeMapRoutes(
           removed: difference.removed.length,
         },
       });
+    },
+  );
+
+  /**
+   * What is known of a repository without its map: the commit it is at, said
+   * by whoever has it, and that somebody wants the map brought up to date.
+   */
+  app.post<Route>(
+    "/v1/projects/:project/map/state",
+    {
+      preHandler: [
+        requirePermission("knowledge:read"),
+        requirePrincipalAction("knowledge:read"),
+      ],
+    },
+    async (request, reply) => {
+      const input = z
+        .object({
+          head: z
+            .string()
+            .regex(/^[a-f0-9]{40,64}$/u)
+            .optional(),
+          asked: z.literal(true).optional(),
+        })
+        .strict()
+        .refine((value) => Object.keys(value).length > 0)
+        .safeParse(request.body);
+      if (!input.success)
+        return reply.code(400).send({ code: "INVALID_REQUEST" });
+      const { project } = request.params;
+      const found = (await reachable(actorOf(request)!)).filter(
+        ({ id, slug }) => id === project || slug === project,
+      );
+      if (found.length !== 1)
+        return reply.code(found.length ? 409 : 404).send({
+          code: found.length ? "PROJECT_AMBIGUOUS" : "PROJECT_NOT_FOUND",
+        });
+      await noteProjectState(db, { projectId: found[0]!.id, ...input.data });
+      return { id: found[0]!.id };
     },
   );
 

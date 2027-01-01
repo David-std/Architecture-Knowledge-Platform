@@ -23,10 +23,8 @@ export async function resolveCliVaultSelection(input: {
 }): Promise<{ spaceId: string; vaultIds: string[] }> {
   const directIds = [...new Set((input.vaultIds ?? []).filter(Boolean))];
   if (directIds.length > 0) {
-    if (!input.spaceId?.trim()) {
-      throw new Error("--space-id is required when --vault-id is used.");
-    }
-    return { spaceId: input.spaceId, vaultIds: directIds };
+    if (input.spaceId?.trim())
+      return { spaceId: input.spaceId, vaultIds: directIds };
   }
 
   const rawVaults = await input.listVisibleVaults();
@@ -47,7 +45,8 @@ export async function resolveCliVaultSelection(input: {
     )
     .filter((value) => !input.spaceId || value.spaceId === input.spaceId);
 
-  const selectors = (input.vaultSelectors ?? [])
+  // The space of a base is known from the base.
+  const selectors = [...directIds, ...(input.vaultSelectors ?? [])]
     .map((value) => value.trim())
     .filter(Boolean);
 

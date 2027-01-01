@@ -41,3 +41,32 @@ export function agentsByOwner<T extends OwnedAgentCredential>(
     left.ownerName.localeCompare(right.ownerName, locale()),
   );
 }
+
+/**
+ * The latest entry of each assistant of a person in a base, and apart the
+ * rest: a program that signs in often leaves many, and is one.
+ */
+export function latestOfEach<
+  T extends {
+    ownerUserId: string | null;
+    vaultId: string | null;
+    principalName: string;
+    createdAt: string;
+  },
+>(agents: readonly T[]): { latest: T[]; earlier: T[] } {
+  const seen = new Set<string>();
+  const latest: T[] = [];
+  const earlier: T[] = [];
+  for (const agent of [...agents].sort((left, right) =>
+    right.createdAt.localeCompare(left.createdAt),
+  )) {
+    const one = JSON.stringify([
+      agent.ownerUserId,
+      agent.vaultId,
+      agent.principalName,
+    ]);
+    (seen.has(one) ? earlier : latest).push(agent);
+    seen.add(one);
+  }
+  return { latest, earlier };
+}

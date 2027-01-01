@@ -99,6 +99,9 @@ export function registerInteroperabilityRoutes(
     "/v1/interoperability/export",
     { preHandler: requirePermission("knowledge:read") },
     async (request, reply) => {
+      const wanted = request.body?.format ?? "OKF_0_2";
+      if (!["OKF_0_2", "JSON_LD", "GRAPHML"].includes(wanted))
+        return reply.code(400).send({ code: "EXPORT_FORMAT_NOT_SUPPORTED" });
       const actor = actorOf(request);
       const spaceId = request.body?.spaceId;
       const vaultId = request.body?.vaultId;
@@ -275,7 +278,7 @@ export function registerInteroperabilityRoutes(
         },
         spaceId,
       );
-      const format = request.body?.format ?? "OKF_0_2";
+      const format = wanted;
       if (format === "JSON_LD") return okfToJsonLd(bundle);
       if (format === "GRAPHML") {
         return reply.type("application/graphml+xml").send(okfToGraphMl(bundle));

@@ -1,4 +1,5 @@
 import type { Postgres } from "./index.js";
+import type { PostgresQueryable } from "./transactions.js";
 
 /** The stored retrieval settings of a vault, unparsed. */
 export async function readVaultRetrievalSettings(
@@ -26,10 +27,10 @@ export async function readEnabledVaultSpaceId(
 
 /** Replaces the retrieval settings of a vault. */
 export async function writeVaultRetrievalSettings(
-  db: Postgres,
+  client: PostgresQueryable,
   input: { vaultId: string; settingsJson: string },
 ): Promise<void> {
-  await db.pool.query(
+  await client.query(
     `update vaults
             set retrieval_config=jsonb_set(coalesce(retrieval_config,'{}'::jsonb),
                                            '{settings}',$2::jsonb)

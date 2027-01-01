@@ -25,7 +25,9 @@ import {
   type Postgres,
 } from "@akp/postgres";
 import {
+  OpenAICompatibleQueryCorrector,
   OpenAICompatibleQueryTranslator,
+  type QueryCorrectorPort,
   type QueryTransformerPort,
 } from "@akp/retrieval";
 import { tryModel } from "./model-trial.js";
@@ -203,57 +205,84 @@ function watched<
   }) as T;
 }
 
+/** Where a chat model answers about a question, or undefined. */
+async function chatOf(
+  db: Postgres,
+  spaceId: string,
+  setting: ModelRoleSetting,
+): Promise<
+  | {
+      baseUrl: string;
+      model: string;
+      apiKey?: string;
+      timeoutMs?: number;
+      jsonResponseFormat?: boolean;
+    }
+  | undefined
+> {
+  if (
+    setting.providerKind === "ASSISTANT" ||
+    !residencyAllows(
+      await spaceModelResidency(db, spaceId),
+      modelRoleResidency(setting),
+    )
+  )
+    return undefined;
+  if (setting.providerKind === "OLLAMA_LOCAL")
+    return {
+      baseUrl: setting.baseUrl,
+      model: setting.model,
+      ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
+    };
+  const apiKey = await credentialOf(db, spaceId, setting);
+  return apiKey
+    ? {
+        baseUrl:
+          setting.providerKind === "ANTHROPIC"
+            ? "https://api.anthropic.com/v1"
+            : setting.baseUrl,
+        model: setting.model,
+        apiKey,
+        // Not every service takes this field; all take the instructions.
+        jsonResponseFormat: false,
+      }
+    : undefined;
+}
+
 /**
  * The translator a space chose, or undefined. A question goes on in its own
  * words when the translator fails, so nothing here stops a search.
  */
 export function createSpaceTranslatorResolver(db: Postgres) {
-  const translator = async (
-    spaceId: string,
-    setting: ModelRoleSetting | undefined,
-  ): Promise<QueryTransformerPort | undefined> => {
-    if (
-      !setting ||
-      !residencyAllows(
-        await spaceModelResidency(db, spaceId),
-        modelRoleResidency(setting),
-      )
-    )
-      return undefined;
-    if (setting.providerKind === "OLLAMA_LOCAL")
-      return new OpenAICompatibleQueryTranslator({
-        baseUrl: setting.baseUrl,
-        model: setting.model,
-        corpusLanguages: TRANSLATED_TO,
-        ...(setting.timeoutMs ? { timeoutMs: setting.timeoutMs } : {}),
-      });
-    if (setting.providerKind === "ASSISTANT") return undefined;
-    const apiKey = await credentialOf(db, spaceId, setting);
-    return apiKey
-      ? new OpenAICompatibleQueryTranslator({
-          baseUrl:
-            setting.providerKind === "ANTHROPIC"
-              ? "https://api.anthropic.com/v1"
-              : setting.baseUrl,
-          model: setting.model,
-          corpusLanguages: TRANSLATED_TO,
-          apiKey,
-          // Not every service takes this field; all take the instructions.
-          jsonResponseFormat: false,
-        })
-      : undefined;
-  };
   return async (spaceId: string): Promise<QueryTransformerPort | undefined> => {
     const setting = (await loadModelRoles(db, spaceId)).QUERY_TRANSLATOR;
-    const chosen = await translator(spaceId, setting);
-    return chosen && setting
-      ? watched(chosen, "transform", {
+    const chat = setting && (await chatOf(db, spaceId, setting));
+    return chat
+      ? watched(
+          new OpenAICompatibleQueryTranslator({
+            ...chat,
+            corpusLanguages: TRANSLATED_TO,
+          }),
+          "transform",
+          { db, spaceId, role: "QUERY_TRANSLATOR", model: chat.model },
+        )
+      : undefined;
+  };
+}
+
+/** The model a space chose for the words of a search nobody understood. */
+export function createSpaceCorrectorResolver(db: Postgres) {
+  return async (spaceId: string): Promise<QueryCorrectorPort | undefined> => {
+    const setting = (await loadModelRoles(db, spaceId)).QUERY_CORRECTOR;
+    const chat = setting && (await chatOf(db, spaceId, setting));
+    return chat
+      ? watched(new OpenAICompatibleQueryCorrector(chat), "propose", {
           db,
           spaceId,
-          role: "QUERY_TRANSLATOR",
-          model: setting.model,
+          role: "QUERY_CORRECTOR",
+          model: chat.model,
         })
-      : chosen;
+      : undefined;
   };
 }
 
@@ -345,6 +374,8 @@ export interface LocalModel {
   modelDigest: string;
   /** Whether it can look at a picture; absent when its server does not say. */
   seesPictures?: boolean;
+  /** What it is for: writing, or only making vectors; absent when not said. */
+  uses?: Array<"WRITING" | "VECTORS">;
 }
 
 /**
@@ -366,15 +397,23 @@ export async function installedLocalModels(
         return models.flatMap(({ name, model, digest, capabilities }) => {
           const label = name ?? model;
           if (!label || !/^[a-f0-9]{64}$/u.test(digest ?? "")) return [];
-          // One that only makes vectors cannot do any of these tasks.
-          if (capabilities && !capabilities.includes("completion")) return [];
           return [
             {
               baseUrl,
               model: label,
               modelDigest: digest!,
               ...(capabilities
-                ? { seesPictures: capabilities.includes("vision") }
+                ? {
+                    seesPictures: capabilities.includes("vision"),
+                    uses: [
+                      ...(capabilities.includes("completion")
+                        ? ["WRITING" as const]
+                        : []),
+                      ...(capabilities.includes("embedding")
+                        ? ["VECTORS" as const]
+                        : []),
+                    ],
+                  }
                 : {}),
             },
           ];

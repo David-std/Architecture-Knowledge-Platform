@@ -25,6 +25,10 @@ export interface MappedProject {
   /** Where its tickets go, when someone has said it. */
   tickets: { connectorId: string; target: string } | null;
   map: CodeMapRecord | null;
+  /** The repository has a commit that the map does not have yet. */
+  behind: boolean;
+  /** When somebody asked for the map to be brought up to date. */
+  askedAt: string | null;
 }
 
 /**
@@ -129,9 +133,10 @@ export async function saveCodeMap(
     }
     await client.query(
       `update projects
-          set metadata=metadata||jsonb_build_object('repositoryUrl',$2::text)
+          set metadata=(metadata-'askedAt')||jsonb_build_object(
+                'repositoryUrl',$2::text,'head',$3::text)
         where id=$1`,
-      [projectId, input.repositoryUrl],
+      [projectId, input.repositoryUrl, input.commit],
     );
     return {
       projectId,
@@ -179,6 +184,25 @@ export async function setProjectTickets(
               jsonb_build_object('tickets',$2::jsonb))
       where id=$1`,
     [input.projectId, input.tickets && JSON.stringify(input.tickets)],
+  );
+}
+
+/** Notes the latest commit of a repository, or that its map is wanted. */
+export async function noteProjectState(
+  db: Postgres,
+  input: {
+    projectId: string;
+    head?: string | undefined;
+    asked?: boolean | undefined;
+  },
+): Promise<void> {
+  await db.pool.query(
+    `update projects
+        set metadata=metadata||jsonb_strip_nulls(jsonb_build_object(
+              'head',$2::text,
+              'askedAt',case when $3 then to_jsonb(now()) end))
+      where id=$1`,
+    [input.projectId, input.head ?? null, input.asked ?? false],
   );
 }
 
@@ -255,11 +279,14 @@ export async function listMappedProjects(
     files: number;
     symbols: number;
     current_since: Date;
+    head: string | null;
+    asked_at: string | null;
   }>(
     `select p.id,p.slug,p.space_id,p.vault_id,
             p.metadata->>'repositoryUrl' repository_url,
             p.metadata->'tickets' tickets,m.id map_id,m.commit_sha,
-            m.dirty,m.files,m.symbols,m.current_since
+            m.dirty,m.files,m.symbols,m.current_since,
+            p.metadata->>'head' head,p.metadata->>'askedAt' asked_at
        from projects p
        left join lateral (
          select id,commit_sha,dirty,files,symbols,current_since
@@ -286,6 +313,8 @@ export async function listMappedProjects(
           madeAt: row.current_since,
         }
       : null,
+    behind: !!row.map_id && !!row.head && row.head !== row.commit_sha,
+    askedAt: row.asked_at,
   }));
 }
 

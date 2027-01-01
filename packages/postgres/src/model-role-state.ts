@@ -15,7 +15,7 @@ export interface ModelRoleState {
 }
 
 /** Codes and names of our own; what a service says of an error is not kept. */
-const errorCodeOf = (error: unknown): string => {
+export const modelErrorCode = (error: unknown): string => {
   const { name, message, status } = (error ?? {}) as {
     name?: string;
     message?: string;
@@ -64,12 +64,84 @@ export async function recordModelRoleUse(
         use.role,
         use.model,
         failed,
-        failed ? errorCodeOf(use.error) : null,
+        failed ? modelErrorCode(use.error) : null,
       ],
     );
   } catch {
     // What the model said matters more than keeping when it said it.
   }
+}
+
+/** The calls to paid models of a space this month, and how many it allows. */
+export interface PaidModelCalls {
+  calls: number;
+  /** Null: as many as are needed. */
+  limit: number | null;
+}
+
+const THIS_MONTH = "date_trunc('month',now() at time zone 'utc')::date";
+
+export async function readPaidModelCalls(
+  db: Postgres,
+  spaceId: string,
+): Promise<PaidModelCalls> {
+  const { rows } = await db.pool.query<PaidModelCalls>(
+    `select coalesce(c.calls,0) calls,s.paid_model_calls_limit "limit"
+       from spaces s left join paid_model_calls c
+         on c.space_id=s.id and c.month=${THIS_MONTH}
+      where s.id=$1`,
+    [spaceId],
+  );
+  return rows[0] ?? { calls: 0, limit: null };
+}
+
+export async function setPaidModelCallsLimit(
+  db: Postgres,
+  input: { spaceId: string; limit: number | null },
+): Promise<void> {
+  await db.pool.query(
+    "update spaces set paid_model_calls_limit=$2 where id=$1",
+    [input.spaceId, input.limit],
+  );
+}
+
+/**
+ * Counts a call to a paid model before it is made, or refuses it when the
+ * space has made all it allows itself this month. Two at once cannot both be
+ * the last one.
+ */
+export async function admitPaidCall(
+  db: Postgres,
+  spaceId: string,
+): Promise<void> {
+  const { limit } = await readPaidModelCalls(db, spaceId);
+  const counted =
+    limit === 0
+      ? null
+      : await db.pool.query(
+          `insert into paid_model_calls(space_id,month,calls)
+           values($1,${THIS_MONTH},1)
+           on conflict(space_id,month) do update
+             set calls=paid_model_calls.calls+1
+             where $2::int is null or paid_model_calls.calls<$2
+           returning calls`,
+          [spaceId, limit],
+        );
+  if (!counted?.rowCount) throw new Error("MODEL_LIMIT_REACHED");
+}
+
+/** A model that runs here, or an assistant, costs nothing and is not counted. */
+async function roleIsPaid(
+  db: Postgres,
+  use: { spaceId: string; role: string },
+): Promise<boolean> {
+  const paid = await db.pool.query(
+    `select 1 from space_model_roles
+      where space_id=$1 and role=$2
+        and provider_kind in ('ANTHROPIC','OPENAI_COMPATIBLE')`,
+    [use.spaceId, use.role],
+  );
+  return !!paid.rowCount;
 }
 
 /** A call to the model of a task, kept as one that went well or badly. */
@@ -79,6 +151,7 @@ export async function watchedModelCall<T>(
   call: () => Promise<T>,
 ): Promise<T> {
   try {
+    if (await roleIsPaid(db, use)) await admitPaidCall(db, use.spaceId);
     const answer = await call();
     await recordModelRoleUse(db, use);
     return answer;
@@ -247,4 +320,30 @@ export async function readModelRoleStates(
     });
   for (const { role, without } of counts) of(role).without = without;
   return states;
+}
+
+/** The chosen models whose last use failed, of some spaces. */
+export async function readFailingModels(
+  db: Postgres,
+  spaceIds: readonly string[],
+): Promise<
+  Array<{
+    spaceId: string;
+    role: string;
+    model: string;
+    lastFailedAt: Date;
+    lastError: string | null;
+  }>
+> {
+  const { rows } = await db.pool.query(
+    `select u.space_id "spaceId",u.role,u.model,
+            u.last_failed_at "lastFailedAt",u.last_error "lastError"
+       from model_role_uses u join space_model_roles r
+         on r.space_id=u.space_id and r.role=u.role and r.model=u.model
+      where u.space_id=any($1::uuid[]) and u.last_failed_at>=r.updated_at
+        and (u.last_ok_at is null or u.last_ok_at<u.last_failed_at)
+      order by u.last_failed_at desc limit 50`,
+    [[...spaceIds]],
+  );
+  return rows as never;
 }

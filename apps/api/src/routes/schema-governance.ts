@@ -333,6 +333,12 @@ export function registerSchemaGovernanceRoutes(
         ) {
           return reply.code(409).send({ code: "CONTEXT_REVISION_CHANGED" });
         }
+        // The one in use, or one already reviewed: there is nothing to try.
+        if (
+          error instanceof Error &&
+          error.message === "KNOWLEDGE_PROFILE_REVISION_NOT_VALIDATABLE"
+        )
+          return reply.code(409).send({ code: error.message });
         throw error;
       }
 

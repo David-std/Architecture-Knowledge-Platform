@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -127,6 +134,125 @@ const PROJECT: OptionSpec = {
   description: "Its name; not needed when there is only one",
 };
 
+/**
+ * Says at which commit this folder is, so that the map tells when it is
+ * behind. Only from the branch the map follows, and never in the way.
+ */
+async function sayWhereItIs(
+  context: Context,
+  baseId: string | undefined,
+): Promise<void> {
+  const root = git(process.cwd(), "rev-parse", "--show-toplevel");
+  const head = root && git(root, "rev-parse", "HEAD");
+  if (!root || !head || !followsMap(root)) return;
+  const name = option(context, "project") ?? projectName(root);
+  if (name !== projectName(root)) return;
+  await context.client
+    .call(`/v1/projects/${encodeURIComponent(name)}/map/state`, {
+      method: "POST",
+      body: { head },
+      ...(baseId ? { baseId } : {}),
+    })
+    .catch(() => undefined);
+}
+
+/** The branch whose commits the map follows: the chosen one, or the main. */
+function followsMap(root: string): boolean {
+  const branch = git(root, "branch", "--show-current");
+  const chosen =
+    git(root, "config", "--get", "akp.mapBranch") ||
+    git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")?.replace(
+      /^origin\//u,
+      "",
+    );
+  return (
+    !!branch && (chosen ? branch === chosen : /^ma(?:in|ster)$/u.test(branch))
+  );
+}
+
+const HOOKS = ["post-commit", "post-merge", "post-rewrite"] as const;
+const FROM = "# >>> akp";
+const TO = "# <<< akp";
+
+/** The part of AKP in a hook that may have others. */
+function withoutOurs(hook: string): string {
+  const from = hook.indexOf(FROM);
+  const to = hook.indexOf(TO);
+  return from < 0 || to < from
+    ? hook
+    : hook.slice(0, from) + hook.slice(to + TO.length).replace(/^\n/u, "");
+}
+
+const quoted = (value: string) =>
+  `'${value.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`;
+
+/**
+ * Brings the map up to date by itself after each commit, and the
+ * conversation in use when it is asked for. Git runs it on this computer,
+ * apart, so a commit never waits nor fails for it.
+ */
+async function auto(context: Context): Promise<unknown> {
+  const root = git(process.cwd(), "rev-parse", "--show-toplevel");
+  if (!root)
+    throw usage(
+      "This is not a Git repository.",
+      "Run it inside the repository.",
+    );
+  const folder = path.resolve(
+    root,
+    git(root, "rev-parse", "--git-path", "hooks")!,
+  );
+  const inside = !path.relative(root, folder).startsWith(".git");
+  if (git(root, "config", "--get", "core.hooksPath") && inside)
+    throw usage(
+      `The hooks of this repository are shared with the team, in ${folder}.`,
+      "Add 'akp project push --quiet' to them yourselves, or run it in your continuous integration.",
+    );
+  const off = Boolean(context.options.off);
+  const talks = Boolean(context.options.conversation);
+  const branch =
+    option(context, "branch") ?? git(root, "branch", "--show-current") ?? "";
+  if (!off && !branch)
+    throw usage("This folder is on no branch.", "Say which one with --branch.");
+  if (context.global.dryRun)
+    return { folder, hooks: off ? [] : HOOKS, branch, conversation: talks };
+  const base = off ? null : await context.client.base(context.global.base);
+  const akp = [process.execPath, path.resolve(process.argv[1]!)]
+    .map(quoted)
+    .join(" ");
+  const settings = `--base ${base?.id ?? ""} --quiet`;
+  mkdirSync(folder, { recursive: true });
+  for (const name of HOOKS) {
+    const file = path.join(folder, name);
+    const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+    const others = withoutOurs(before);
+    if (off) {
+      if (!before) continue;
+      if (others.replace(/^#!.*$/mu, "").trim()) writeFileSync(file, others);
+      else rmSync(file);
+      continue;
+    }
+    writeFileSync(
+      file,
+      `${others.trim() ? others.replace(/\n*$/u, "\n") : "#!/bin/sh\n"}${[
+        FROM,
+        "(",
+        `  [ "$(git branch --show-current)" = ${quoted(branch)} ] && ${akp} project push ${settings}`,
+        ...(talks ? [`  ${akp} history import ${settings}`] : []),
+        ") >/dev/null 2>&1 &",
+        TO,
+      ].join("\n")}\n`,
+      { mode: 0o755 },
+    );
+    chmodSync(file, 0o755);
+  }
+  if (off) git(root, "config", "--unset", "akp.mapBranch");
+  else git(root, "config", "akp.mapBranch", branch);
+  return off
+    ? { automatic: false }
+    : { automatic: true, branch, base: base!.name, conversation: talks };
+}
+
 /** These answers are written to be read, by a person or by an assistant. */
 async function ask(
   context: Context,
@@ -142,6 +268,7 @@ async function ask(
     agent || context.global.base
       ? await context.client.base(context.global.base)
       : null;
+  await sayWhereItIs(context, base?.id);
   const said = await context.client.call<{ text: string }>(
     `/v1/projects/${encodeURIComponent(option(context, "project") ?? "-")}/map/${question}?${query}`,
     base ? { baseId: base.id } : {},
@@ -220,6 +347,29 @@ export const CODE_COMMANDS: readonly CommandSpec[] = [
     ],
     examples: ["akp project push", "akp project push ../api --name api"],
     run: push,
+  },
+  {
+    path: ["project", "auto"],
+    summary: "Keep the map up to date by itself, after each commit",
+    audience: "AGENT",
+    writes: true,
+    options: [
+      {
+        flags: "--branch <branch>",
+        description: "The one the map follows; this one by default",
+      },
+      {
+        flags: "--conversation",
+        description: "Also keep the conversation in use; only you see it",
+      },
+      { flags: "--off", description: "Stop doing it" },
+    ],
+    examples: [
+      "akp project auto",
+      "akp project auto --conversation",
+      "akp project auto --off",
+    ],
+    run: auto,
   },
   question(
     "overview",

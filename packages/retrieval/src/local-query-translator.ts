@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import type { KnownLanguage } from "./lexicon.js";
+import type { Dictionaries, KnownLanguage } from "./lexicon.js";
 import { languageShares, loadDictionaries } from "./lexicon.js";
 import { resolveLocalSemanticCacheDir } from "./local-semantic-embedding.js";
 import type {
@@ -7,7 +7,7 @@ import type {
   QueryTransformationResult,
   QueryTransformerPort,
 } from "./query-transform.js";
-import { wordsOf } from "./words.js";
+import { foldWord, wordsOf } from "./words.js";
 
 /** OPUS-MT, one small model for each way: Apache-2.0, some 120 MB each. */
 const MODELS: Readonly<
@@ -25,6 +25,48 @@ const MODELS: Readonly<
 /** A question; a pasted page is searched as it is. */
 const LONGEST = 600;
 const MOST_KEPT = 500;
+
+/** `StartingWith`, `JPA`, `OAuth2`: a name whatever the language. */
+const NAMED = /\p{L}\p{Lu}|\p{L}\d|\d\p{L}/u;
+
+/**
+ * What a question says already in the other language, as technical terms are
+ * said: "un transaction script", "los bounded contexts". A small model loses
+ * them or makes something else of them, and they are the words that find it.
+ * Those that go together are one.
+ */
+export function termsAlreadyIn(
+  text: string,
+  from: KnownLanguage,
+  to: KnownLanguage,
+  dictionaries: Dictionaries,
+): string[] {
+  const terms: string[][] = [];
+  let open = false;
+  for (const part of text.split(/(\s+)/u)) {
+    if (!part.trim()) continue;
+    const surface = part.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, "");
+    const word = foldWord(surface);
+    const foreign =
+      word.length > 1 &&
+      (NAMED.test(surface) ||
+        (dictionaries[to](word) && !dictionaries[from](word)));
+    if (foreign && open) terms.at(-1)!.push(surface);
+    else if (foreign) terms.push([surface]);
+    // A comma or a full stop after it ends the term.
+    open = foreign && part.endsWith(surface);
+  }
+  return [...new Set(terms.map((words) => words.join(" ")))];
+}
+
+/** The translation, with the terms of the question that it lost. */
+export function withTerms(said: string, terms: readonly string[]): string {
+  const has = new Set(wordsOf(said).map(({ word }) => word));
+  const lost = terms.filter((term) =>
+    wordsOf(term).some(({ word }) => !has.has(word)),
+  );
+  return lost.length ? `${said} (${lost.join(", ")})` : said;
+}
 
 interface WorkerReply {
   id: number;
@@ -69,17 +111,21 @@ export class LocalQueryTranslator implements QueryTransformerPort {
     const originalQuery = input.originalQuery.replace(/\s+/gu, " ").trim();
     const nothing = { transformerId: this.id, originalQuery, variants: [] };
     if (originalQuery.length > LONGEST) return nothing;
+    const dictionaries = await loadDictionaries();
     const shares = languageShares(
       wordsOf(originalQuery).map(({ word }) => ({ word, count: 1 })),
-      await loadDictionaries(),
+      dictionaries,
     );
     if (shares.es === shares.en) return nothing;
     const from: KnownLanguage = shares.es > shares.en ? "es" : "en";
     const to: KnownLanguage = from === "es" ? "en" : "es";
     if (input.languages && !input.languages.includes(to)) return nothing;
-    const query = (await this.once(originalQuery, from, to))
+    const said = (await this.once(originalQuery, from, to))
       .replace(/\s+/gu, " ")
       .trim();
+    const query =
+      said &&
+      withTerms(said, termsAlreadyIn(originalQuery, from, to, dictionaries));
     return !query || query.toLowerCase() === originalQuery.toLowerCase()
       ? nothing
       : {

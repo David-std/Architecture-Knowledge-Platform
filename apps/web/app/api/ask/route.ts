@@ -13,6 +13,7 @@ interface AskBody {
   reviewedOnly?: unknown;
   asOfDate?: unknown;
   mode?: unknown;
+  exactWords?: unknown;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
       minimumTrust:
         body.reviewedOnly === false ? "MACHINE_SUPPORTED" : "HUMAN_REVIEWED",
       ...(asOf ? { asOf } : {}),
+      ...(body.exactWords === true ? { exactWords: true } : {}),
       // Chosen by the person; never switched here.
       mode: body.mode === "OVERVIEW" ? "OVERVIEW" : "STANDARD",
     }),

@@ -52,6 +52,10 @@ export interface RetrievedUnitRow {
   locator: unknown;
   parent_unit_type: string | null;
   parent_body: string | null;
+  before_id: string | null;
+  before_body: string | null;
+  after_id: string | null;
+  after_body: string | null;
 }
 
 /** A query transformation persisted before its variants are searched. */
@@ -181,7 +185,10 @@ export async function readRetrievedDocuments(
   return result.rows;
 }
 
-/** The scope's units among `unitIds`, each with its parent unit. */
+/**
+ * The scope's units among `unitIds`, each with its parent unit and those that
+ * go before and after it in the same edition of its document.
+ */
 export async function readRetrievedUnits(
   db: Postgres,
   scope: KnowledgeRetrievalScope,
@@ -191,13 +198,45 @@ export async function readRetrievedUnits(
     `
           select u.id, u.document_id, u.unit_type, u.heading_path,
                  u.structural_order, u.body, u.parent_unit_id, u.locator,
-                 p.unit_type parent_unit_type, p.body parent_body
+                 p.unit_type parent_unit_type, p.body parent_body,
+                 before.id before_id, before.body before_body,
+                 after.id after_id, after.body after_body
             from knowledge_units u
             left join knowledge_units p
               on p.id=u.parent_unit_id
              and p.document_id=u.document_id
              and p.space_id=u.space_id
              and p.vault_id=u.vault_id
+            left join lateral (
+              select b.id,b.body
+                from knowledge_units b
+               where b.document_id=u.document_id
+                 and b.space_id=u.space_id
+                 and b.vault_id=u.vault_id
+                 and b.document_revision=u.document_revision
+                 and b.corpus_revision=u.corpus_revision
+                 and b.lifecycle=u.lifecycle
+                 and b.permissions=u.permissions
+                 and not b.container_only
+                 and b.structural_order<u.structural_order
+               order by b.structural_order desc,b.id desc
+               limit 1
+            ) before on not u.container_only
+            left join lateral (
+              select b.id,b.body
+                from knowledge_units b
+               where b.document_id=u.document_id
+                 and b.space_id=u.space_id
+                 and b.vault_id=u.vault_id
+                 and b.document_revision=u.document_revision
+                 and b.corpus_revision=u.corpus_revision
+                 and b.lifecycle=u.lifecycle
+                 and b.permissions=u.permissions
+                 and not b.container_only
+                 and b.structural_order>u.structural_order
+               order by b.structural_order asc,b.id asc
+               limit 1
+            ) after on not u.container_only
            where u.id=any($1::uuid[])
              and u.space_id=$2
              and u.vault_id=any($3::uuid[])

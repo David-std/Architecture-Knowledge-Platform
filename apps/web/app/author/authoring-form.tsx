@@ -6,8 +6,14 @@ import { Help } from "../components/help";
 import { Field } from "../components/field";
 import { dateTimeLabel } from "../../lib/labels";
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useState } from "react";
-import { saveAuthorDraft, submitAuthorReview } from "./actions";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { sendAuthorDocument } from "./actions";
 import { ConfirmSubmit } from "../components/confirm-submit";
 import {
   Authority,
@@ -18,10 +24,7 @@ import {
 } from "../components/ui";
 import {
   AUTHOR_RECOVERY_STORAGE_KEY,
-  AUTHOR_SAVED_STORAGE_KEY,
   parseAuthorRecovery,
-  parseSavedDraft,
-  type SavedDraft,
   serializeAuthorRecovery,
 } from "./authoring-recovery";
 import {
@@ -47,7 +50,6 @@ const STEPS = localized(
   () =>
     [
       t("Escribir"),
-      t("Guardar el borrador"),
       t("Enviarlo a revisión"),
       t("Una persona autorizada lo aprueba y se publica"),
     ] as const,
@@ -82,10 +84,7 @@ export function AuthoringForm({
       key={document}
       vaults={vaults}
       known={known}
-      onAnother={() => {
-        window.sessionStorage.removeItem(AUTHOR_SAVED_STORAGE_KEY);
-        setDocument((current) => current + 1);
-      }}
+      onAnother={() => setDocument((current) => current + 1)}
     />
   );
 }
@@ -110,32 +109,13 @@ function DocumentForm({
       "Lo que escribes se guarda en este navegador. Todavía no se ha enviado nada.",
     ),
   );
-  const [saveState, saveAction, saving] = useActionState(
-    saveAuthorDraft,
+  const [state, send, saving] = useActionState(
+    sendAuthorDocument,
     INITIAL_ACTION_STATE,
   );
-  const [submitState, submitAction, submitting] = useActionState(
-    submitAuthorReview,
-    INITIAL_ACTION_STATE,
-  );
-
-  const [kept, setKept] = useState<SavedDraft | null>(null);
-  const saved =
-    saveState.phase === "SAVED" && saveState.reviewId
-      ? { reviewId: saveState.reviewId, headCommit: saveState.headCommit }
-      : kept;
-  const locked = Boolean(saved) || submitState.phase === "SUBMITTED";
-  const activeReviewId = submitState.reviewId ?? saved?.reviewId;
+  const locked = state.phase === "SUBMITTED";
 
   useEffect(() => {
-    const before = parseSavedDraft(
-      window.sessionStorage.getItem(AUTHOR_SAVED_STORAGE_KEY),
-    );
-    if (before && vaults.some((vault) => vault.id === before.draft.vaultId)) {
-      setKept(before);
-      setDraft(before.draft);
-      return;
-    }
     const recovered = parseAuthorRecovery(
       window.localStorage.getItem(AUTHOR_RECOVERY_STORAGE_KEY),
     );
@@ -180,35 +160,11 @@ function DocumentForm({
   }, [draft, locked]);
 
   useEffect(() => {
-    if (saveState.phase !== "SAVED" || !saveState.reviewId) return;
-    window.sessionStorage.setItem(
-      AUTHOR_SAVED_STORAGE_KEY,
-      JSON.stringify({
-        reviewId: saveState.reviewId,
-        ...(saveState.headCommit ? { headCommit: saveState.headCommit } : {}),
-        draft,
-      } satisfies SavedDraft),
-    );
+    if (state.phase !== "SUBMITTED") return;
     window.localStorage.removeItem(AUTHOR_RECOVERY_STORAGE_KEY);
-    setRecoveredAt(null);
-    setRecoveryNotice(
-      t(
-        "El borrador ya está guardado en la base; se borró la copia de este navegador.",
-      ),
-    );
-    // The form is locked once saved, so the draft no longer changes.
-  }, [saveState, draft]);
-
-  useEffect(() => {
-    if (submitState.phase === "SUBMITTED")
-      window.sessionStorage.removeItem(AUTHOR_SAVED_STORAGE_KEY);
-  }, [submitState.phase]);
-
-  // The next step replaces the button that was pressed at the end of the form.
-  useEffect(() => {
-    if (saveState.phase === "SAVED")
-      document.getElementById("author-saved")?.scrollIntoView();
-  }, [saveState.phase]);
+    // What was sent replaces the button that was pressed, at the end.
+    document.getElementById("author-submitted")?.scrollIntoView();
+  }, [state.phase]);
 
   const selectedVault = useMemo(
     () => vaults.find((vault) => vault.id === draft.vaultId) ?? first,
@@ -245,8 +201,7 @@ function DocumentForm({
     );
   }
 
-  const submitted = submitState.phase === "SUBMITTED";
-  const step = submitted ? 3 : locked ? 2 : 0;
+  const step = locked ? 2 : 0;
   const parts = markdown ? null : documentParts(draft.content);
   const write = (change: Partial<DocumentParts>) => {
     if (!parts) return;
@@ -276,7 +231,7 @@ function DocumentForm({
         ))}
       </ol>
 
-      {submitted && activeReviewId ? (
+      {locked && state.reviewId ? (
         <Section
           id="author-submitted"
           title={t("Enviado a revisión")}
@@ -284,69 +239,29 @@ function DocumentForm({
           action={<Authority kind="draft" label={t("Espera aprobación")} />}
         >
           <div>
-            <p>{submitState.message}</p>
+            <p>{state.message}</p>
             <Link
               className="button-primary"
-              href={"/reviews/" + activeReviewId}
+              href={"/reviews/" + state.reviewId}
             >
               {t("Abrir la revisión")}
             </Link>{" "}
             <button type="button" onClick={onAnother}>
               {t("Escribir otro")}
             </button>
-            <TechDetails items={[[t("Revisión"), activeReviewId]]} />
-          </div>
-        </Section>
-      ) : saved ? (
-        <Section
-          id="author-saved"
-          title={t("Borrador guardado")}
-          help={t(
-            "Está guardado aparte del conocimiento publicado. Todavía no lo ha recibido nadie.",
-          )}
-          action={<Authority kind="draft" label={t("Borrador sin enviar")} />}
-        >
-          <div>
-            <p>
-              {t(
-                "Falta enviarlo a revisión: no se publica hasta que alguien autorizado lo apruebe.",
-              )}
-            </p>
-            <form action={submitAction} className="actions">
-              <input type="hidden" name="reviewId" value={saved.reviewId} />
-              <button
-                type="submit"
-                className="button-primary"
-                disabled={submitting}
-              >
-                {submitting ? t("Enviando…") : t("Enviar a revisión")}
-              </button>
-              <button type="button" onClick={onAnother} disabled={submitting}>
-                {t("Dejarlo guardado y escribir otro")}
-              </button>
-            </form>
-            {submitState.phase === "ERROR" ? (
-              <Notice tone="critical" title={t("No se envió")} role="alert">
-                <p>
-                  {t("No se pudo enviar: ")}
-                  {submitState.message}
-                </p>
-                <p>
-                  {t("El borrador sigue guardado. Puedes volver a intentarlo.")}
-                </p>
-              </Notice>
-            ) : null}
-            <TechDetails
-              items={[
-                [t("Revisión"), saved.reviewId],
-                [t("Versión del borrador"), saved.headCommit],
-              ]}
-            />
+            <TechDetails items={[[t("Revisión"), state.reviewId]]} />
           </div>
         </Section>
       ) : null}
 
-      <form action={saveAction} className="columns draft-form">
+      <form
+        className="columns draft-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          startTransition(() => send(form));
+        }}
+      >
         <input type="hidden" name="spaceId" value={draft.spaceId} />
         <div className="draft-editor">
           <div
@@ -560,15 +475,11 @@ function DocumentForm({
           </Field>
           {!locked ? (
             <div>
-              {saveState.phase === "ERROR" ? (
-                <Notice
-                  tone="critical"
-                  title={t("El borrador no se guardó")}
-                  role="alert"
-                >
+              {state.phase === "ERROR" ? (
+                <Notice tone="critical" title={t("No se envió")} role="alert">
                   <p>
-                    {t("No se pudo guardar: ")}
-                    {saveState.message}
+                    {t("No se pudo enviar: ")}
+                    {state.message}
                   </p>
                   <p>{t("Lo que has escrito sigue en este navegador.")}</p>
                 </Notice>
@@ -579,7 +490,7 @@ function DocumentForm({
                 disabled={saving}
                 className="button-primary"
               >
-                {saving ? t("Guardando…") : t("Guardar borrador")}
+                {saving ? t("Enviando…") : t("Enviar a revisión")}
               </button>
             </div>
           ) : null}

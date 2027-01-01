@@ -105,7 +105,7 @@ export function EveryTask({
           ) : (
             <p>
               {t(
-                "Este servidor no tiene ninguno. Instala Ollama, descarga un modelo y vuelve a esta página.",
+                "Este servidor no encuentra ninguno. Instala Ollama, descarga un modelo y vuelve a esta página. Si AKP está en contenedores, quien lo instaló tiene que indicar dónde está Ollama con AKP_OLLAMA_FORWARD.",
               )}
             </p>
           ),

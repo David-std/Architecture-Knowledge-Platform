@@ -23,6 +23,7 @@ export async function presentAnswer(
 ): Promise<AnswerResult> {
   if (httpStatus === 403 || httpStatus === 404) return nothing("ACCESS_DENIED");
   if (body.code === "ANSWERS_TURNED_OFF") return nothing("TURNED_OFF");
+  if (body.code === "MODEL_LIMIT_REACHED") return nothing("LIMIT_REACHED");
   if (httpStatus === 503) return nothing("WRITER_UNAVAILABLE");
   if (body.code?.includes("AS_OF_BEFORE_FIRST_REVISION"))
     return nothing("NO_CANDIDATES", ["AS_OF_BEFORE_FIRST_REVISION"]);

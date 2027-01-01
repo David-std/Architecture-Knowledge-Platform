@@ -15,7 +15,7 @@ concurrency:
 jobs:
   same-sha-evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +34,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           AKP_RELEASE_ASSURANCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           AKP_RELEASE_ASSURANCE_POLL_MS: "15000"
-          AKP_RELEASE_ASSURANCE_WAIT_MS: "1800000"
+          # As long as the slowest of them may take, which is 40 minutes.
+          AKP_RELEASE_ASSURANCE_WAIT_MS: "2700000"
           AKP_RELEASE_ASSURANCE_WORKFLOW_REPORT: reports/ci/release-assurance-workflows.json
         run: node scripts/release-assurance-workflows.mjs
       - name: Build capability evidence ledger

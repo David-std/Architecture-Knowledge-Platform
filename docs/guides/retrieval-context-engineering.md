@@ -68,7 +68,7 @@ Each knowledge base has its own retrieval settings, edited on its settings page 
 | `hybrid.documentLengthPrior` | 0.2                 | Lowers documents split into many more units than the other candidates; 0 turns it off.                                                            |
 | `hybrid.entityGraph`         | off (beta)          | Adds the entity graph channel as its own fused list; needs a `RELATION_EXTRACTOR` model in the space.                                             |
 | `embedding`                  | deployment provider | The embedding model of the knowledge base; changing it builds a new vector index beside the current one and switches when it is complete.         |
-| `rerank`                     | off                 | BGE cross-encoder rerank of the first candidates.                                                                                                 |
+| `rerank`                     | off                 | BGE cross-encoder rerank of the first 30 candidates (100 at most).                                                                                |
 | `queryTransform`             | deployment mode     | `OFF`, `ALWAYS` or `ON_WEAK_RETRIEVAL` use of the deployment's query transformer.                                                                 |
 | `answer`                     | deployment values   | Passages and documents the Writer receives, the minimum trust of cited sources, and whether flagged sources are cited with a warning or excluded. |
 | `agents`                     | no floor            | A minimum trust and flagged-source rule the server enforces on agent principals; an agent may ask for stricter content, never looser.             |
@@ -81,7 +81,8 @@ A question is searched as it is meant ([ADR 0011](../adr/0011-words-roots-and-sl
 
 - **Accents and capitals** make no difference.
 - **Forms of a word.** "contratos" finds "contrato" and "contratado", and not "contraste": the words of the base that share its root are looked for, in Spanish and English.
-- **Slips.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the nearest one of the documents: "poltica" searches "política". A real word is never changed; at most another is offered.
+- **Mistakes.** A word that is in no document the caller may read, and in no dictionary of Spanish or English, is taken for the likeliest one: by how common its mistakes are, how much it is used, and the rest of the question. There is no fixed number of mistakes. "doamien dirven" searches "domain driven". A question in a language that no document is in is corrected in its own. What is not clearly the likeliest is only offered, and a real word is never changed.
+- **What nobody understood.** A space may choose a "Search corrector" in Models: a chat model is then asked about the searches where some word is still in no document and in no dictionary, and fills only that word, with one that exists and looks like what was written. It has four seconds, and without it the search goes on. AKP comes without one, which is what is recommended (ADR 0011).
 - **What is left as it is.** A phrase between quotes, an identifier, code, and anything with a figure. With `exactWords: true` everything is.
 
 Search, Context and Answer return `understood`, with the question as it was asked and as it was searched, each word that was corrected, and other questions it could have been. The console says it above the results, with a link to search exactly what was written.
@@ -103,6 +104,35 @@ A document whose text may not say what its original shows has `look_at_original`
 - `document-context-v1` — for documents extracted from raw files, whose passages often lack a heading that names what they are about. Each passage is prefixed with up to four lines (`Document:`, `About:` with the document's first paragraph, `Location:` with the page, slide or sheet, and `Section:`), each omitted when empty. No model writes these lines; `akp_embedding_unit_input_text` computes the same text in PostgreSQL, so editing a document's first paragraph re-embeds all its passages.
 
 A recipe other than the default creates a different generation; rebuild projections and compare with `pnpm benchmark:embedding-context` before activating it. The lexical channel is unchanged by these recipes. Vector queries apply the authorized and truth-valid filters and leave the physical index path to the PostgreSQL planner.
+
+### The model of meaning of a base
+
+The settings of a base ("Por significado", `embedding` in its retrieval settings) say which model makes its vectors. Two come with AKP and need no service: multilingual E5 small, light, and BGE-M3, which finds more ([measures](../quality.md#reordering-with-a-larger-model)) and takes much longer to prepare a base without a graphics card. A model of Ollama can be chosen instead. The new index is built beside the one in use.
+
+`AKP_EMBEDDING_PROVIDER` is the one of the bases that choose none: `local-multilingual-e5` or `local-bge-m3`. Each is downloaded the first time it is used (235 MB and 570 MB).
+
+### Hosted models for the search of a base
+
+Where the space lets its texts leave (`EXTERNAL_ALLOWED`), a base can give two parts of its search to a service, with a key of its own: the model of meaning ("Por significado", `embedding` with `OPENAI_COMPATIBLE`) and the one that puts the first results in order ("Orden", `rerank.service`). Nothing is given to a service unless somebody chooses it.
+
+| Service       | Meaning                                                   | Order                                     |
+| ------------- | --------------------------------------------------------- | ----------------------------------------- |
+| Voyage        | `voyage-4-large`, `voyage-4`, `voyage-4-lite`             | `rerank-3`, `rerank-3-lite`               |
+| Cohere        | —                                                         | `rerank-v5.0-pro`, `rerank-v5.0-fast`     |
+| OpenAI        | `text-embedding-3-large`, `text-embedding-3-small`        | —                                         |
+| Google Gemini | `gemini-embedding-2`, `gemini-embedding-001`              | —                                         |
+| Jina          | `jina-embeddings-v5-text-small`                           | `jina-reranker-v3.5`                      |
+| Mistral       | `mistral-embed`                                           | —                                         |
+| OpenRouter    | `mongodb/voyage-4-large`, `openai/text-embedding-3-large` | `cohere/rerank-5-pro`, `mongodb/rerank-3` |
+
+Another model of the same service can be written by its name. None of them has been measured with AKP yet: compare with questions of your own before leaving the ones that run here. The order is the one the service gives, by its scores alone.
+
+- **The key** is tried with a couple of words, kept encrypted (`AKP_CREDENTIALS_KEY`) and sent only to the address it was given for: those services, or one that the deployment lists in `AKP_EVIDENCE_READER_ALLOWED_ENDPOINTS` (set it for the API and for the worker). One key does for both parts of the same service. It is forgotten when neither the settings nor the index in use need it.
+- **What does not leave.** A passage with evidence from a source that only allows processing here, or no paid model, is never sent: it has no vector, is found by its words and keeps its place in the order. The settings say how many there are (`keptHere`). A search in the past (`asOf`) does not send the old text of the documents either, and goes by words.
+- **The index.** Another model makes another index beside the one in use, and a question is always turned into numbers by the model that made the index it is looked up in. Vectors have 1,024 numbers where the service lets one choose, and at most 2,000.
+- **The limit.** Each request counts in the monthly limit of paid calls: up to 64 passages when a base is indexed, one or more for each question and one to put its results in order. At the limit, or when a service fails, the search goes on without that part and says so (`VECTOR_PROVIDER_UNAVAILABLE`, `RERANKER_FALLBACK`), and "Salud" and "Modelos" say why.
+
+An allowed address of your own puts results in order at `<address>/rerank`. `rerank.service.format` says how it names its fields: `COMMON` (Cohere, Jina, OpenRouter, vLLM, llama.cpp), `VOYAGE` or `TEI` (Text Embeddings Inference).
 
 ### Cross-lingual query translation
 
@@ -127,6 +157,12 @@ AKP_QUERY_TRANSLATION_JSON_RESPONSE_FORMAT=true
 `AKP_QUERY_TRANSFORM_MODE` decides when Search uses the transformer. `always` (the default) transforms every query. `on-weak-retrieval` runs the original query alone first and transforms only when it admits no evidence; the response then carries `correctiveRetrieval` and a `CORRECTIVE_RETRIEVAL_APPLIED` warning. Answer inherits Search's behaviour; Context transforms every query when a transformer is configured. An unknown language, an empty or oversized variant or a copy of the original is dropped; an error or timeout skips translation with `QUERY_TRANSFORM_SKIPPED` and retrieval continues.
 
 `AKP_QUERY_TRANSFORM_ENABLED=true` without a provider selects the deterministic decomposer. The endpoint receives the query text, so a hosted endpoint is appropriate only where sending queries to that provider is acceptable.
+
+### Reordering with a larger model
+
+In whole books AKP finds the right passage almost always, and may place it low. `AKP_BGE_RERANK_ENABLED=true` has a larger multilingual model (BGE reranker v2 m3, 570 MB, downloaded the first time) read the first 30 passages with the question and put them in order, together with the place where each was found. Each passage is read once, with the question in its own language when there is a translation. What was asked for by its name keeps its place, and nothing is confirmed by it.
+
+It costs about three seconds in each search on a laptop processor. `.env.example` and the team node have it on, and each knowledge base can turn it on or off and say how many passages are read (`rerank`). [What it adds](../quality.md#what-each-option-adds) was measured before choosing those numbers. If it fails, the order found stands and the search says so (`RERANKER_FALLBACK:*`).
 
 ### Evidence admission and the Evidence Reader
 

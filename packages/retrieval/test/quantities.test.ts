@@ -5,7 +5,6 @@ import {
   hasAskedQuantity,
   hasFiguresOf,
   sameRoot,
-  slipsBetween,
 } from "../src/index.js";
 
 describe("what a figure has to measure", () => {
@@ -59,11 +58,5 @@ describe("whether two words are the same", () => {
   ])("%s and %s", (one, two, same) => {
     expect(sameRoot(one, two)).toBe(same);
     expect(comparedAs(one) === comparedAs(two)).toBe(same);
-  });
-
-  it("counts a swap of two letters as one slip", () => {
-    expect(slipsBetween("politica", "poltiica", 2)).toBe(1);
-    expect(slipsBetween("politica", "poltica", 2)).toBe(1);
-    expect(slipsBetween("month", "message", 2)).toBeGreaterThan(2);
   });
 });

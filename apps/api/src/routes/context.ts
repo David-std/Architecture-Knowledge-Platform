@@ -1,3 +1,4 @@
+import { vaultServiceReranker } from "../search-services.js";
 import {
   type AsOfContext,
   asOfPathAuthorizer,
@@ -298,7 +299,11 @@ export function registerContextRoutes(
         rawScopes,
         pathAuthorizer,
       } = actorScope;
-      const understood = await correctSearch(db, actorScope, parsed.data);
+      const understood = await correctSearch(db, actorScope, parsed.data, () =>
+        Promise.resolve(
+          dependencies.resolveQueryCorrector?.(actorScope.spaceId),
+        ),
+      );
 
       const contextSessionId = parsed.data.sessionId ?? null;
       const contextObjectRefId = parsed.data.objectRefId ?? null;
@@ -475,7 +480,18 @@ export function registerContextRoutes(
           query: parsed.data.query,
           lexicalRankingRequested: parsed.data.lexicalRanking !== undefined,
         },
-        dependencies,
+        {
+          ...dependencies,
+          ...(vaultIds.length === 1 && vaultIds[0]
+            ? {
+                serviceReranker: vaultServiceReranker(
+                  db,
+                  requestedSpace,
+                  vaultIds[0],
+                ),
+              }
+            : {}),
+        },
       );
       // The space's Reader model and the knowledge base's Reader and
       // query-transform settings.

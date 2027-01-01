@@ -3,7 +3,9 @@ import {
   assertionRecallSelectionReason,
   boundedAssertionRecallQuery,
   boundedUnitLexicalRecallQuery,
+  loadLexicon,
   queryTerms,
+  termsAsMeant,
 } from "@akp/retrieval";
 import {
   readEmptyWords,
@@ -100,6 +102,7 @@ export async function collectLexicalRows(
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   if (channels.has("lexical") || channels.has("graph")) {
     const vocabulary = await vocabularyOf(db, context.vaultIds);
+    const lexicon = () => loadLexicon().catch(() => () => true);
     for (const assisted of assistedQueries) {
       const terms = queryTerms(assisted.query, vocabulary);
       // "por", "que" or "the" say nothing of the subject. Where the documents
@@ -123,9 +126,13 @@ export async function collectLexicalRows(
         );
       const strict = await queryLexical(null);
       if (lexicalBm25) {
+        const asked = telling.length ? telling : terms;
+        const asMeant = input.exactWords
+          ? asked
+          : await termsAsMeant(asked, vocabulary, lexicon);
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
-            terms: telling.length ? telling : terms,
+            terms: asMeant,
             limit: unitChannelFetchLimit,
           }),
         );

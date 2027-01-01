@@ -253,6 +253,10 @@
   .tree-head > p {
     display: none;
   }
+  .tree-head > .actions {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
 }
 
 .page-more {

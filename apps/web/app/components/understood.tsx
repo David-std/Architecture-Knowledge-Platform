@@ -1,5 +1,6 @@
-import type { UnderstoodQuery } from "../../lib/search-words";
+import { meantOnes, type UnderstoodQuery } from "../../lib/search-words";
 import Link from "next/link";
+import { Fragment } from "react";
 import { t } from "../../lib/i18n";
 
 /**
@@ -18,7 +19,8 @@ export function Understood({
   instead: (query: string) => string;
 }) {
   if (!understood) return null;
-  const { asked, query, corrections, suggestion } = understood;
+  const { asked, query, corrections } = understood;
+  const meant = meantOnes(understood);
   return (
     <div className="understood" role="status">
       {corrections.length ? (
@@ -27,10 +29,15 @@ export function Understood({
           <Link href={exactly}>{t`Buscar tal cual: ${asked}`}</Link>
         </p>
       ) : null}
-      {suggestion ? (
+      {meant.length ? (
         <p>
           {t("Quizá quisiste decir")}{" "}
-          <Link href={instead(suggestion.query)}>{suggestion.query}</Link>
+          {meant.map((other, index) => (
+            <Fragment key={other}>
+              {index ? " · " : null}
+              <Link href={instead(other)}>{other}</Link>
+            </Fragment>
+          ))}
         </p>
       ) : null}
     </div>

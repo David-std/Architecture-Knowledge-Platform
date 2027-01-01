@@ -20,4 +20,5 @@ export * from "./passage-reading.js";
 export * from "./reader-residency.js";
 export * from "./admission-observation.js";
 export * from "./as-of.js";
+export * from "./query-embeddings.js";
 export * from "./visual.js";

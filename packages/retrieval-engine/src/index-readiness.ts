@@ -4,9 +4,11 @@ import {
   type QueryPlannerCapabilities,
   ActiveEmbeddingGenerationDescriptor,
   createEmbeddingProviderForGeneration,
+  madeByService,
   planQuery,
   type PassageReader,
   type QueryTransformerPort,
+  loadKnownLanguages,
 } from "@akp/retrieval";
 import {
   hasActiveEmbeddingGeneration,
@@ -94,6 +96,8 @@ export async function warmUpRetrievalModels(
       const generations = await readDistinctActiveEmbeddingConfigurations(db);
       const service = new QueryEmbeddingService();
       for (const row of generations) {
+        // There is nothing to load, and asking would be paid for.
+        if (madeByService(activeDescriptor(row))) continue;
         try {
           await service.embedQuery("warm-up", activeDescriptor(row));
           embeddingConfigurations += 1;
@@ -108,6 +112,8 @@ export async function warmUpRetrievalModels(
         `generations:${error instanceof Error ? error.message : "unknown"}`,
       );
     }
+  // It comes with the model that was loaded above.
+  await loadKnownLanguages();
   let crossEncoder = false;
   if (options.crossEncoder?.load) {
     try {

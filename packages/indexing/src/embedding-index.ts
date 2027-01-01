@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
-import type { Postgres } from "@akp/postgres";
+import {
+  documentsThatMayLeave,
+  forgetUnusedVaultServices,
+  type Postgres,
+} from "@akp/postgres";
 import {
   embeddingPassageContext,
   embeddingPassageInputHash,
   embeddingPassageText,
+  madeByService,
   LOCAL_MULTILINGUAL_E5_SMALL_DESCRIPTOR,
   SOURCE_E5_PROFILE_SHA256,
   type EmbeddingProvider,
@@ -18,6 +23,7 @@ import {
 
 interface EmbeddableUnitRow {
   id: string;
+  document_id: string;
   content_hash: string;
   body: string;
   title: string;
@@ -105,6 +111,8 @@ async function generationCoverage(
            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           and (not $5::boolean or not exists (
+             select 1 from documents_kept_here k where k.document_id=d.id))
       ) expected,
       (
         select count(*)::int
@@ -122,12 +130,20 @@ async function generationCoverage(
            and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
            and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+           and (not $5::boolean or not exists (
+             select 1 from documents_kept_here k where k.document_id=d.id))
       ) matching,
       (
         select count(*)::int from unit_embeddings where generation_id=$1
       ) stored
     `,
-    [generationId, options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      generationId,
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      madeByService(options.provider.descriptor),
+    ],
   );
   return result.rows[0] ?? { expected: 0, matching: -1, stored: -1 };
 }
@@ -156,9 +172,17 @@ async function deleteInvalidGenerationEmbeddings(
             and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
             and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+            and (not $5::boolean or not exists (
+              select 1 from documents_kept_here k where k.document_id=d.id))
        )
     `,
-    [generationId, options.spaceId, options.vaultId, options.corpusRevision],
+    [
+      generationId,
+      options.spaceId,
+      options.vaultId,
+      options.corpusRevision,
+      madeByService(options.provider.descriptor),
+    ],
   );
 }
 
@@ -225,6 +249,10 @@ async function activateCurrentGeneration(
   } finally {
     client.release();
   }
+  // The key of the service that made the previous index has no use now.
+  await forgetUnusedVaultServices(db.pool, options.vaultId).catch(
+    () => undefined,
+  );
   const generation = await manager.get(generationId, {
     spaceId: options.spaceId,
     vaultId: options.vaultId,
@@ -309,10 +337,11 @@ export async function buildEmbeddingIndex(
   const descriptor = descriptorForProvider(options.provider);
   const configurationHash = configurationHashForDescriptor(descriptor);
   const manager = new EmbeddingGenerationManager(db);
+  const toService = madeByService(descriptor);
 
   const rawUnits = await db.pool.query<EmbeddableUnitRow>(
     `
-    select u.id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
+    select u.id,u.document_id,u.content_hash,u.body,u.heading_path,d.title,u.locator,
            case when $4 then akp_embedding_document_lead(u.id) else '' end document_lead
       from knowledge_units u
       join knowledge_documents d on d.id=u.document_id
@@ -321,6 +350,8 @@ export async function buildEmbeddingIndex(
        and u.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.lifecycle in ('ACTIVE','DISPUTED','SUPERSEDED')
        and d.refresh_status not in ('STALE_BLOCKED','INVALID')
+       and (not $5::boolean or not exists (
+         select 1 from documents_kept_here k where k.document_id=d.id))
      order by u.document_id,u.structural_order,u.id
     `,
     [
@@ -329,6 +360,7 @@ export async function buildEmbeddingIndex(
       options.corpusRevision,
       embeddingPassageContext(descriptor.inputStrategy) ===
         "document-context-v1",
+      toService,
     ],
   );
 
@@ -534,6 +566,13 @@ export async function buildEmbeddingIndex(
           finished: false,
         };
       const batch = needsInference.slice(start, start + batchSize);
+      // A source may have been closed to services since this began.
+      if (toService) {
+        const documents = batch.map((unit) => unit.document_id);
+        const mayLeave = await documentsThatMayLeave(db, documents);
+        if (documents.some((id) => !mayLeave.has(id)))
+          throw new Error("EMBEDDING_SOURCE_POLICY_CHANGED");
+      }
       const vectors = await options.provider.embed(
         batch.map((unit) => unit.input_text),
         "passage",

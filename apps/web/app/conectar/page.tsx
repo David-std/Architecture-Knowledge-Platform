@@ -35,7 +35,7 @@ const RESULTS = () => ({
 function returnPlace(uri: string): string {
   const url = new URL(uri);
   if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
-    return t("una aplicación de este ordenador");
+    return t("una aplicación de esta computadora");
   return url.protocol === "https:"
     ? url.host
     : t`la aplicación ${url.protocol.replace(":", "")}`;

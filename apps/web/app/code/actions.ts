@@ -50,6 +50,15 @@ export async function removeRepository(form: FormData): Promise<void> {
   );
 }
 
+/** Asks whoever has the code at hand to bring the map up to date. */
+export async function askForMap(form: FormData): Promise<void> {
+  await change(
+    `/v1/projects/${encodeURIComponent(String(form.get("project") ?? ""))}/map/state`,
+    "POST",
+    { asked: true },
+  );
+}
+
 /** Where the tickets of a repository go; empty is back to the usual. */
 export async function chooseTickets(form: FormData): Promise<void> {
   const [connectorId, ...target] = String(form.get("place") ?? "").split(" ");

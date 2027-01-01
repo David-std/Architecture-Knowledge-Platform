@@ -446,6 +446,43 @@ export async function revokeConnection(
   });
 }
 
+/**
+ * Changes what a connected agent may do. What it was exchanged for before
+ * stops at once, so that nothing goes on with what was taken away; it asks for
+ * another by itself.
+ */
+export async function changeConnectionActions(
+  db: Postgres,
+  input: {
+    connectionId: string;
+    userId: string;
+    allowedActions: readonly string[];
+  },
+): Promise<ConnectionRecord | null> {
+  return transaction(db, async (client) => {
+    const changed = await client.query<ConnectionRow>(
+      `with c as (
+         update agent_connections set allowed_actions=$3::text[]
+          where id=$1 and user_id=$2 and kind='AGENT' and revoked_at is null
+          returning *
+       ) select ${COLUMNS} from c`,
+      [input.connectionId, input.userId, [...input.allowedActions]],
+    );
+    const row = changed.rows[0];
+    if (!row) return null;
+    // Not revoked in its bases, which would keep it out of them: only the
+    // credentials end, and the next one is made with what it may do now.
+    await client.query(
+      `update principal_credentials c set revoked_at=now()
+         from principals p
+        where p.id=c.principal_id and p.connection_id=$1
+          and c.revoked_at is null`,
+      [input.connectionId],
+    );
+    return normalize(row);
+  });
+}
+
 /** The agent actions of a connection that its person can do in a base now. */
 function actionsWithin(
   allowed: readonly string[],

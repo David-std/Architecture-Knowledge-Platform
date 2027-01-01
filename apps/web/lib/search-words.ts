@@ -14,5 +14,11 @@ interface Corrected {
 /** What the API searched when it is not letter by letter what was asked. */
 export interface UnderstoodQuery extends Corrected {
   asked: string;
-  suggestion: Corrected | null;
+  suggestion: (Corrected & { others?: string[] }) | null;
 }
+
+/** What may have been meant, the likeliest first. */
+export const meantOnes = (understood: UnderstoodQuery | undefined): string[] =>
+  understood?.suggestion
+    ? [understood.suggestion.query, ...(understood.suggestion.others ?? [])]
+    : [];

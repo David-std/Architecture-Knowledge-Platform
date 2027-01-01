@@ -7,7 +7,7 @@ import {
 
 describe("local multilingual BGE cross-encoder reranker", () => {
   it("keeps model loading lazy, pinned and reusable", async () => {
-    const calls: Array<[string, string]> = [];
+    const calls: Array<[string, readonly string[]]> = [];
     const dispose = vi.fn();
     const runtimeFactory = vi.fn<LocalBgeCrossEncoderRuntimeFactory>(
       async (options) => {
@@ -17,9 +17,9 @@ describe("local multilingual BGE cross-encoder reranker", () => {
           localFilesOnly: true,
         });
         return {
-          scoreLogit: async (query, passage) => {
-            calls.push([query, passage]);
-            return passage.includes("relevant") ? 2 : 0;
+          scoreLogits: async (query, passages) => {
+            calls.push([query, passages]);
+            return passages.map((one) => (one.includes("relevant") ? 2 : 0));
           },
           dispose,
         };
@@ -39,9 +39,11 @@ describe("local multilingual BGE cross-encoder reranker", () => {
 
     expect(runtimeFactory).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([
-      ["retry policy", "relevant atomic passage"],
-      ["retry policy", "unrelated passage"],
+      ["retry policy", ["relevant atomic passage", "unrelated passage"]],
     ]);
+    // Asked again by the context of the same search: it is not scored twice.
+    await reranker.scoreMany("retry policy", ["unrelated passage"]);
+    expect(calls).toHaveLength(1);
     expect(scores[0]).toBeCloseTo(0.880797, 5);
     expect(scores[1]).toBe(0.5);
 
@@ -66,7 +68,7 @@ describe("local multilingual BGE cross-encoder reranker", () => {
   it("fails closed on empty inputs and invalid model scores", async () => {
     const invalid = new LocalBgeCrossEncoderReranker({
       runtimeFactory: async () => ({
-        scoreLogit: async () => Number.NaN,
+        scoreLogits: async () => [Number.NaN],
       }),
     });
 

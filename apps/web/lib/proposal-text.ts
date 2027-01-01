@@ -153,6 +153,10 @@ export function readDocument(source: string): ProposalDocument {
     paragraph = [];
   };
 
+  const headings = lines.flatMap((line) => {
+    const text = /^#{1,6}\s+(.*?)\s*#*$/u.exec(line.trim())?.[1];
+    return text ? [text] : [];
+  });
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
     const trimmed = line.trim();
@@ -170,9 +174,12 @@ export function readDocument(source: string): ProposalDocument {
       }
       const end = comment.indexOf("-->");
       const inner = (end < 0 ? comment.slice(4) : comment.slice(4, end)).trim();
-      // A position made only of numbers is the extractor's mark. Anything
-      // with words, a sheet or heading name included, stays in view.
-      const position = POSITION.test(inner);
+      // A position is the extractor's mark when it says nothing that is not
+      // in view: numbers, and headings of this same text. Anything else with
+      // words, the name of a sheet included, stays in view.
+      const said = POSITION.exec(inner);
+      const position =
+        said !== null && (said[1] === undefined || isMadeOf(said[1], headings));
       const at = position ? /page=(\d+)/u.exec(inner)?.[1] : undefined;
       if (!position) blocks.push({ kind: "hidden", text: inner });
       else if (at && at !== page) {
@@ -275,7 +282,17 @@ export function extractPages(blocks: readonly TextBlock[]): ExtractPage[] {
 }
 
 const POSITION =
-  /^akp-locator: (?:(?:page|slide|table|row|column|line)=\d+(?:; |$))+$/u;
+  /^akp-locator: (?!$)(?:(?:page|slide|table|row|column|line)=\d+(?:; |$))*(?:heading=(.+))?$/u;
+
+/** Whether a path of headings, "One / Two", has only headings of the text. */
+function isMadeOf(path: string, headings: readonly string[]): boolean {
+  return headings.some(
+    (one) =>
+      path === one ||
+      (path.startsWith(`${one} / `) &&
+        isMadeOf(path.slice(one.length + 3), headings)),
+  );
+}
 
 const CLOSING_NOTE =
   "This draft preserves extracted material and provenance. It does not promote the text to a verified claim or architectural rule.";

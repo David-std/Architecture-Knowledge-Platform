@@ -18,13 +18,13 @@ function hashes(word: string): [number, number] {
   return [one, (two | 1) >>> 0];
 }
 
-const BITS_FOR_EACH = 16;
-const ROUNDS = 6;
+const BITS_FOR_EACH = 32;
+const ROUNDS = 12;
 
 /**
- * A set of words in two bytes each instead of a hundred. It never forgets
- * one, and says yes to one in a few thousand that is not there: that word is
- * then offered a correction instead of being given it.
+ * A set of words in four bytes each instead of a hundred. It never forgets
+ * one, and says yes to about one in a million that is not there: hundreds of
+ * ways to write a word are asked about, and none of them may pass by chance.
  */
 export function wordFilter(words: Iterable<string>, count: number): Lexicon {
   const size = Math.max(64, count * BITS_FOR_EACH);

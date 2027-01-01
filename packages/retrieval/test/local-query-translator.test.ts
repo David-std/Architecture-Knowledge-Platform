@@ -79,3 +79,36 @@ describe("a question said in the language of the documents", () => {
     expect(shares("ADR-0042")).toEqual({ es: 0, en: 0 });
   });
 });
+
+describe("the terms a question says in the other language", () => {
+  it("keeps those that the translation lost, and only those", async () => {
+    const said = async (question: string, translation: string) =>
+      (
+        await new LocalQueryTranslator({
+          translate: async () => translation,
+        }).transform({ originalQuery: question, languages: ["en"] })
+      ).variants[0]?.query;
+    expect(
+      await said(
+        "¿Qué ventajas tiene ordenar el código con transaction script?",
+        "What advantages does it have to arrange the code?",
+      ),
+    ).toBe(
+      "What advantages does it have to arrange the code? (transaction script)",
+    );
+    expect(
+      await said(
+        "¿Qué diferencia hay entre StartingWith, EndingWith y los setters?",
+        "What is the difference between StartingWith and the scores?",
+      ),
+    ).toBe(
+      "What is the difference between StartingWith and the scores? (EndingWith, setters)",
+    );
+    expect(
+      await said(
+        "¿Para qué sirve un proxy en este proyecto?",
+        "What is a proxy for in this project?",
+      ),
+    ).toBe("What is a proxy for in this project?");
+  }, 60_000);
+});

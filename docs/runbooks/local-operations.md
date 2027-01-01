@@ -256,18 +256,25 @@ $env:AKP_ANSWER_WRITER_MODEL = '<Anthropic model id>'
 # Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile.
 ```
 
-Optional cross-encoder reranking of Search candidates raises the share of
-questions whose evidence reaches the Writer
-([results](../quality.md)):
+Reordering of the first passages with a larger model is on in `.env.example`
+([what it adds](../quality.md#reordering-with-a-larger-model)):
 
 ```powershell
 $env:AKP_BGE_RERANK_ENABLED = 'true'
-$env:AKP_BGE_RERANK_MAX_CANDIDATES = '32'
-# With the reranker on, BM25 candidates displace vector candidates from the
-# reranked ones and slightly less evidence reaches the Writer, so turn BM25 off
-# for this profile.
-$env:AKP_LEXICAL_BM25_ENABLED = 'false'
+# From 1 to 100. Each one adds time.
+$env:AKP_BGE_RERANK_MAX_CANDIDATES = '30'
 ```
+
+With the containers of `docker-compose.team-node.yml`, Ollama runs outside of
+them. Say where in `.env`, and choose the model in the console as usual:
+
+```dotenv
+AKP_OLLAMA_FORWARD=host.docker.internal:11434
+```
+
+On Linux, Ollama has to listen on the address of Docker too
+(`OLLAMA_HOST=172.17.0.1`). Name only a machine whose operator may read the
+documents: AKP takes what answers there for a local model.
 
 These variables set the deployment defaults. Teams adjust them in the console
 without restarting the API:

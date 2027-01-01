@@ -21,7 +21,7 @@ AKP retrieval must work across vaults and domains. A failing question is an eval
 
 ## Static gate and existing code
 
-`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, `packages/retrieval/src/assertion-recall.ts`, `packages/retrieval/src/query-alpha.ts`, `packages/retrieval/src/words.ts`, `packages/retrieval/src/query-words.ts`, `packages/retrieval/src/quantities.ts` and `packages/retrieval/src/lexicon.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
+`pnpm retrieval:generality:validate` is part of CI. It rejects new string, template, or regular-expression literals anywhere in the monitored query-heuristic modules: `packages/retrieval/src/support-verifier.ts`, `packages/retrieval/src/query-planner.ts`, `packages/retrieval/src/assertion-recall.ts`, `packages/retrieval/src/query-alpha.ts`, `packages/retrieval/src/words.ts`, `packages/retrieval/src/query-words.ts`, `packages/retrieval/src/quantities.ts`, `packages/retrieval/src/lexicon.ts`, `packages/retrieval/src/misspelling.ts`, `packages/retrieval/src/common-words.ts` and `packages/retrieval/src/words-by-length.ts`, including newly added declarations. The baseline records **existing** hand-written vocabulary so this policy can be adopted without disguising a behavior change as documentation. Removing baseline entries is encouraged. Adding entries requires an explicit architecture review and cross-domain evidence; a passing test on the motivating question is insufficient.
 
 The current baseline also includes a document type (`decision-rule`) and a generic uppercase-acronym pattern. These describe repository structure and explicit entity identity, not a vault concept or an answer synonym. Neither permits a thematic catalog entry to become evidence for a yes/no relationship by itself.
 
@@ -51,6 +51,10 @@ This structural exception is covered by answerable and adversarial table cases a
 ### Telling two languages apart
 
 `lexicon.ts` names its two dictionaries by their codes (`es`, `en`) and reads only words made of letters. A language is told by the share of the words that one dictionary has and the other has not; no word of either is written by hand, and no topic is. [ADR 0011](../docs/adr/0011-words-roots-and-slips-in-search.md) (point 15) has the reasons, and [the measures](../docs/quality.md#asking-in-another-language-than-the-documents) are of 137 public questions in both languages and of a private shelf of books on another subject.
+
+### Badly written words
+
+`misspelling.ts` names keys that touch, letters that sound alike and the vowels: what a hand and an ear do, and no word. `common-words.ts` takes how common each word is from the vocabulary of a model, and `words-by-length.ts` only compares. The three are watched like the rest. They were measured on random searches with random damage, half of them kept apart ([ADR 0011](../docs/adr/0011-words-roots-and-slips-in-search.md), points 16 and 17).
 
 ### Assertion punctuation grammar
 

@@ -18,7 +18,8 @@ export const acceptedUploads = (audio: boolean) => ({
       ),
 });
 
-export type UploadStatus = "pending" | "uploading" | "queued" | "error";
+export type UploadStatus =
+  "pending" | "uploading" | "queued" | "already" | "error";
 
 /** What to tell the person when an upload is refused. */
 export function uploadErrorMessage(status: number, code?: string): string {

@@ -1,3 +1,4 @@
+export { forwardLocalModels } from "./local-models.js";
 export { loadRepositoryEnvironment, repositoryRoot } from "./environment.js";
 import {
   context,
