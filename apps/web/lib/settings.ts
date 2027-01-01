@@ -292,7 +292,15 @@ export interface LocalModel {
   baseUrl?: string;
   /** Absent when its server does not say. */
   seesPictures?: boolean;
+  /** What it is for: writing, or only making vectors; absent when not said. */
+  uses?: Array<"WRITING" | "VECTORS">;
 }
+
+/** Those that may do it, and those whose server does not say. */
+export const modelsFor = (
+  use: "WRITING" | "VECTORS",
+  models: readonly LocalModel[],
+): LocalModel[] => models.filter(({ uses }) => !uses || uses.includes(use));
 
 /** BGE-M3, whoever packs it: "bge-m3:latest", "BAAI/bge-m3", "x/bge-m3:fp16". */
 export const isBgeM3 = (model: string | undefined): boolean =>
@@ -307,7 +315,7 @@ export const localModelValue = ({ model, modelDigest, baseUrl }: LocalModel) =>
 /** Back to its parts; the API checks each of them again. */
 export function localModelFrom(
   value: string,
-): Required<Omit<LocalModel, "seesPictures">> {
+): Required<Omit<LocalModel, "seesPictures" | "uses">> {
   const [baseUrl = "", modelDigest = "", ...model] = value.split(" ");
   return { baseUrl, modelDigest, model: model.join(" ") };
 }

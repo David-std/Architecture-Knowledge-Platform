@@ -9,6 +9,7 @@ import {
   isSuccessCode,
   modelFailure,
   resultMessage,
+  modelsFor,
   type LocalModel,
   type ModelRolesResponse,
 } from "../../../lib/settings";
@@ -70,6 +71,7 @@ export default async function ModelsPage({
           `/v1/spaces/${encodeURIComponent(spaceId)}/local-models`,
         )) ?? { models: [] })
       : { models: [] };
+  const writers = modelsFor("WRITING", installed.models);
   const inBases = view?.searchServices?.inUse ?? [];
   const message = resultMessage(query.result);
 
@@ -108,7 +110,7 @@ export default async function ModelsPage({
         </NoAccess>
       ) : (
         <>
-          <EveryTask view={view} installed={installed.models} />
+          <EveryTask view={view} installed={writers} />
           {view.paidCalls &&
           (inBases.length ||
             view.roles.some(
@@ -200,7 +202,7 @@ export default async function ModelsPage({
                   )}
                   deployment={view.deployment}
                   services={view.services}
-                  installed={installed.models}
+                  installed={writers}
                   hostedAllowed={view.modelResidency === "EXTERNAL_ALLOWED"}
                 />
               ))}

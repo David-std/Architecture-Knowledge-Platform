@@ -3992,6 +3992,13 @@ paths:
                         seesPictures:
                           type: boolean
                           description: Absent when its server does not say
+                        uses:
+                          type: array
+                          description: >-
+                            Whether it writes, which the tasks of a space need,
+                            or makes vectors, for the search by meaning of a
+                            base. Absent when its server does not say
+                          items: { type: string, enum: [WRITING, VECTORS] }
         "404": { description: Space not found or not administered }
   /v1/spaces/{spaceId}/model-roles/{role}:
     parameters:

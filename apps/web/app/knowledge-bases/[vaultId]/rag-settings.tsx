@@ -6,6 +6,7 @@ import {
   MODEL_ROLE_INFO,
   isSuccessCode,
   resultMessage,
+  modelsFor,
   type LocalModel,
   type ModelRoleView,
   type ModelRolesResponse,
@@ -38,7 +39,7 @@ export async function RagSettings({
       `/v1/spaces/${encodeURIComponent(vault.space_id)}/local-models`,
     ),
   ]);
-  const installed = local?.models ?? [];
+  const installed = modelsFor("VECTORS", local?.models ?? []);
   const message = resultMessage(result);
   return (
     <>

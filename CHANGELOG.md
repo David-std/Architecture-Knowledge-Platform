@@ -34,6 +34,7 @@ Added:
 - Assistants get the first twelve results of a search whole instead of five: over books, the passage that answers was there for 69 questions of 72 instead of 64. A search takes about a thousand tokens more.
 - Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.
 - **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.
+- The models of Ollama that only make vectors can be chosen for the search by meaning of a base; they were left out of its list.
 - A base whose computer has BGE-M3 in Ollama is offered it where its model of meaning is chosen.
 - A PDF is read with the chapters of its own outline: each passage says in which one it is, where it was "Machine extract" for the whole book. Those already added get them with "Volver a leer".
 - The model that searches by meaning is chosen in the settings of each base, between the two that come with AKP, E5 small and BGE-M3, and those of Ollama.

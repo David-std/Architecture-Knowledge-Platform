@@ -374,6 +374,8 @@ export interface LocalModel {
   modelDigest: string;
   /** Whether it can look at a picture; absent when its server does not say. */
   seesPictures?: boolean;
+  /** What it is for: writing, or only making vectors; absent when not said. */
+  uses?: Array<"WRITING" | "VECTORS">;
 }
 
 /**
@@ -395,15 +397,23 @@ export async function installedLocalModels(
         return models.flatMap(({ name, model, digest, capabilities }) => {
           const label = name ?? model;
           if (!label || !/^[a-f0-9]{64}$/u.test(digest ?? "")) return [];
-          // One that only makes vectors cannot do any of these tasks.
-          if (capabilities && !capabilities.includes("completion")) return [];
           return [
             {
               baseUrl,
               model: label,
               modelDigest: digest!,
               ...(capabilities
-                ? { seesPictures: capabilities.includes("vision") }
+                ? {
+                    seesPictures: capabilities.includes("vision"),
+                    uses: [
+                      ...(capabilities.includes("completion")
+                        ? ["WRITING" as const]
+                        : []),
+                      ...(capabilities.includes("embedding")
+                        ? ["VECTORS" as const]
+                        : []),
+                    ],
+                  }
                 : {}),
             },
           ];
