@@ -7,8 +7,10 @@ import { z } from "zod";
  */
 import type { FastifyInstance } from "fastify";
 import {
+  EMBEDDING_SERVICES,
   MODEL_SERVICES,
   ModelRoleSetting,
+  RERANK_SERVICES,
   type ModelRole,
 } from "@akp/contracts";
 import { modelRoleAcceptsProvider, modelRoleResidency } from "@akp/contracts";
@@ -17,13 +19,17 @@ import {
   forgetUnusedCredentials,
   readModelRoleStates,
   readPaidModelCalls,
+  readVaultServices,
+  vaultServiceFails,
   setPaidModelCallsLimit,
+  resolveAuthorizedVaultScope,
   saveModelRole,
   saveProviderCredential,
   spaceModelResidency,
   type Postgres,
 } from "@akp/postgres";
 import {
+  type Actor,
   actorOf,
   audit,
   hasSpaceAccess,
@@ -90,6 +96,17 @@ function askedSetting(
     : null;
 }
 
+/** What a person chooses among. */
+const named = ({
+  name,
+  baseUrl,
+  models,
+}: {
+  name: string;
+  baseUrl: string;
+  models: readonly string[];
+}) => ({ name, baseUrl, models });
+
 const isRole = (role: string): role is ModelRole =>
   (MODEL_ROLES as readonly string[]).includes(role);
 
@@ -99,12 +116,20 @@ export function registerModelRoleRoutes(
   deployment: DeploymentModelRoles,
   fetchImpl: typeof fetch = fetch,
 ): void {
-  const describe = async (spaceId: string) => {
+  const describe = async (spaceId: string, actor: Actor) => {
+    // Only the bases that whoever asks can see are named.
+    const { vaultIds } = await resolveAuthorizedVaultScope(db, {
+      userId: actor.id,
+      spaceId,
+      permission: "knowledge:read",
+      federated: true,
+    }).catch(() => ({ vaultIds: [] }));
     const configured = await loadModelRoles(db, spaceId);
-    const [modelResidency, states, paidCalls] = await Promise.all([
+    const [modelResidency, states, paidCalls, inBases] = await Promise.all([
       spaceModelResidency(db, spaceId),
       readModelRoleStates(db, spaceId),
       readPaidModelCalls(db, spaceId),
+      readVaultServices(db, { spaceIds: [spaceId], vaultIds }),
     ]);
     return {
       spaceId,
@@ -140,6 +165,15 @@ export function registerModelRoleRoutes(
       ),
       // Where a key pasted in the console may be used, besides Anthropic.
       services: MODEL_SERVICES,
+      // What the bases may choose for their search, and which ones do.
+      searchServices: {
+        embedding: EMBEDDING_SERVICES.map(named),
+        rerank: RERANK_SERVICES.map(named),
+        inUse: inBases.map((use) => ({
+          ...use,
+          failing: vaultServiceFails(use),
+        })),
+      },
       deployment: {
         answerWriter: deployment.answerWriter,
         evidenceReader: deployment.evidenceReader ?? null,
@@ -192,7 +226,7 @@ export function registerModelRoleRoutes(
         )
       )
         return reply.code(404).send({ code: "SPACE_NOT_FOUND" });
-      return describe(request.params.spaceId);
+      return describe(request.params.spaceId, actorOf(request)!);
     },
   );
 
@@ -268,7 +302,7 @@ export function registerModelRoleRoutes(
         { role, before, after: setting },
         spaceId,
       );
-      return describe(spaceId);
+      return describe(spaceId, actorOf(request)!);
     },
   );
 
@@ -293,7 +327,7 @@ export function registerModelRoleRoutes(
         { role, before },
         spaceId,
       );
-      return describe(spaceId);
+      return describe(spaceId, actorOf(request)!);
     },
   );
 

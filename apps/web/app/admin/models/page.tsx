@@ -2,13 +2,17 @@ import { can } from "../../../lib/can";
 import { NoAccess } from "../../components/if-may";
 import { t } from "../../../lib/i18n";
 import { akp, akpOptional, akpVaults } from "../../../lib/api";
+import { timeAgo } from "../../../lib/labels";
+import Link from "next/link";
 import {
+  SEARCH_TASK_LABELS,
   isSuccessCode,
+  modelFailure,
   resultMessage,
   type LocalModel,
   type ModelRolesResponse,
 } from "../../../lib/settings";
-import { Empty, Notice, PageHeader } from "../../components/ui";
+import { Empty, Notice, PageHeader, Status } from "../../components/ui";
 import { BaseSwitcher } from "../base-switcher";
 import { Field } from "../../components/field";
 import { savePaidLimit } from "./actions";
@@ -66,6 +70,7 @@ export default async function ModelsPage({
           `/v1/spaces/${encodeURIComponent(spaceId)}/local-models`,
         )) ?? { models: [] })
       : { models: [] };
+  const inBases = view?.searchServices?.inUse ?? [];
   const message = resultMessage(query.result);
 
   return (
@@ -105,11 +110,12 @@ export default async function ModelsPage({
         <>
           <EveryTask view={view} installed={installed.models} />
           {view.paidCalls &&
-          view.roles.some(
-            ({ setting }) =>
-              setting?.providerKind === "ANTHROPIC" ||
-              setting?.providerKind === "OPENAI_COMPATIBLE",
-          ) ? (
+          (inBases.length ||
+            view.roles.some(
+              ({ setting }) =>
+                setting?.providerKind === "ANTHROPIC" ||
+                setting?.providerKind === "OPENAI_COMPATIBLE",
+            )) ? (
             <form action={savePaidLimit} className="box paid-limit">
               <input type="hidden" name="spaceId" value={view.spaceId} />
               <p>
@@ -137,6 +143,49 @@ export default async function ModelsPage({
               </Field>
               <button type="submit">{t("Guardar")}</button>
             </form>
+          ) : null}
+          {inBases.length ? (
+            <section className="section" aria-labelledby="en-las-bases">
+              <h2 id="en-las-bases">{t("En la búsqueda de las bases")}</h2>
+              <div className="boxes model-list">
+                {inBases.map((use) => (
+                  <section
+                    className="box model-role"
+                    key={`${use.vaultId}:${use.role}`}
+                  >
+                    <h3>
+                      {use.vaultName}: {SEARCH_TASK_LABELS[use.role]}
+                    </h3>
+                    <div className="model-control">
+                      <p className="model-state">
+                        {t("En uso: ")}
+                        <strong>{use.model}</strong>
+                        <Status
+                          tone={
+                            use.failing
+                              ? "attention"
+                              : use.lastOkAt
+                                ? "ok"
+                                : "quiet"
+                          }
+                        >
+                          {use.failing
+                            ? t`No la hace: ${modelFailure(use.lastError)}.`
+                            : use.lastOkAt
+                              ? t`Trabajó bien ${timeAgo(use.lastOkAt)}.`
+                              : t("Todavía no ha tenido trabajo.")}
+                        </Status>
+                      </p>
+                      <Link
+                        href={`/knowledge-bases/${use.vaultId}?tab=settings`}
+                      >
+                        {t("Cambiar de modelo")}
+                      </Link>
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </section>
           ) : null}
           <section className="section" aria-labelledby="por-tarea">
             <h2 id="por-tarea">{t("Por tarea")}</h2>

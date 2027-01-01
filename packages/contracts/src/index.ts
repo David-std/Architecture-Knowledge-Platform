@@ -6,8 +6,15 @@ export * from "./model-role-policy.js";
 export * from "./credential-screen.js";
 export * from "./project-history.js";
 export * from "./person-token-governance.js";
+export * from "./search-services.js";
 import { z } from "zod";
 import { ModelResidency } from "./model-role-policy.js";
+import {
+  HostedBaseUrl,
+  HostedModelName,
+  SERVICE_EMBEDDING_DIMENSIONS,
+  VaultRerankService,
+} from "./search-services.js";
 
 // Zod 4's `.uuid()` rejects versionless GUIDs already persisted by AKP's
 // original PostgreSQL migrations. `.guid()` retains the historical lexical
@@ -380,7 +387,8 @@ export type ReaderRankingMode = z.infer<typeof ReaderRankingMode>;
  * dataset's embedding model in other RAG products). DEPLOYMENT_DEFAULT uses
  * the server's configured provider; INCLUDED is one of the models that run
  * inside AKP; OLLAMA_LOCAL is a loopback Ollama model
- * pinned by digest. Changing it requires re-indexing the knowledge base: the
+ * pinned by digest; OPENAI_COMPATIBLE is a hosted service, whose key is kept
+ * apart and never returned. Changing it requires re-indexing the knowledge base: the
  * new vector index is built beside the current one and activated when whole.
  */
 export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
@@ -400,6 +408,20 @@ export const VaultEmbeddingModel = z.discriminatedUnion("providerKind", [
         .enum(["http://127.0.0.1:11434", "http://127.0.0.1:11439"])
         .default("http://127.0.0.1:11434"),
       dimensions: z.number().int().min(1).max(2000),
+    })
+    .strict(),
+  z
+    .object({
+      providerKind: z.literal("OPENAI_COMPATIBLE"),
+      model: HostedModelName,
+      baseUrl: HostedBaseUrl,
+      /** What the service answers with; it is found out when it is saved. */
+      dimensions: z
+        .number()
+        .int()
+        .min(1)
+        .max(2000)
+        .default(SERVICE_EMBEDDING_DIMENSIONS),
     })
     .strict(),
 ]);
@@ -425,6 +447,8 @@ export const VaultRetrievalSettings = z
       .object({
         enabled: z.boolean(),
         candidates: z.number().int().min(1).max(100),
+        /** A hosted model instead of the one of the deployment. */
+        service: VaultRerankService.optional(),
       })
       .strict()
       .optional(),
@@ -629,13 +653,8 @@ export const ModelRoleSetting = z.discriminatedUnion("providerKind", [
   z
     .object({
       providerKind: z.literal("OPENAI_COMPATIBLE"),
-      model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/u),
-      baseUrl: z
-        .string()
-        .max(512)
-        .regex(
-          /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
-        ),
+      model: HostedModelName,
+      baseUrl: HostedBaseUrl,
       credentialEnv: z
         .string()
         .regex(/^(AKP_[A-Z0-9_]{1,48}_API_KEY|STORED_[0-9A-F]{32})$/u),

@@ -597,6 +597,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/api/src/search-services.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/api/src/server.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1123,6 +1128,11 @@
     },
     {
       "path": "apps/api/test/search-brief.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/api/test/search-services.integration.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5107,6 +5117,11 @@
       "reason": "append-only database migration"
     },
     {
+      "path": "db/migrations/151_search_services.sql",
+      "category": "MIGRATION",
+      "reason": "append-only database migration"
+    },
+    {
       "path": "dependency-cruiser.cjs",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -6208,6 +6223,11 @@
     },
     {
       "path": "packages/contracts/src/project-history.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/contracts/src/search-services.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -7532,6 +7552,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/postgres/src/vault-services.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/postgres/src/web-sessions.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -7838,6 +7863,11 @@
     },
     {
       "path": "packages/retrieval-engine/src/passage-reading.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval-engine/src/query-embeddings.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -8422,6 +8452,21 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "packages/retrieval/src/service-call.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/service-embedding.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "packages/retrieval/src/service-reranker.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "packages/retrieval/src/source-e5-profile.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -8778,6 +8823,11 @@
     },
     {
       "path": "packages/retrieval/test/selective-admission.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "packages/retrieval/test/service-models.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },

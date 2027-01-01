@@ -56,7 +56,7 @@ export async function RagSettings({
       ) : null}
       <RagSettingsForm
         // A saved change starts a new form; a failed save keeps the edits.
-        key={JSON.stringify(view.settings)}
+        key={JSON.stringify([view.settings, view.serviceKeys])}
         vaultId={vault.id}
         // Back where the change was made.
         opensAt={
@@ -65,6 +65,7 @@ export async function RagSettings({
             : "ajustes-partida"
         }
         installed={installed}
+        services={models?.searchServices ?? { embedding: [], rerank: [] }}
         // Only who administers the space sees its models: no warning to others.
         translates={
           !models ||

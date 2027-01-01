@@ -1,4 +1,8 @@
-import { MODEL_ROLE_INFO, modelFailure } from "../../../lib/settings";
+import {
+  MODEL_ROLE_INFO,
+  SEARCH_TASK_LABELS,
+  modelFailure,
+} from "../../../lib/settings";
 import { can } from "../../../lib/can";
 import { NoAccess } from "../../components/if-may";
 import { NoBase } from "../../components/no-base";
@@ -36,6 +40,8 @@ interface HealthResponse {
   };
   failingModels?: Array<{
     spaceId: string;
+    /** The base whose search uses it; absent for the models of the space. */
+    vaultId?: string;
     role: string;
     model: string;
     lastFailedAt: string;
@@ -321,13 +327,20 @@ export default async function HealthPage() {
       meta: service.code ? [t`Respuesta HTTP ${service.code}`] : [],
     })),
     ...failingModels.map((one): Item => ({
-      key: `${one.spaceId}:${one.role}`,
+      key: `${one.vaultId ?? one.spaceId}:${one.role}`,
       icon: "health",
-      title: t`${MODEL_ROLE_INFO[one.role as keyof typeof MODEL_ROLE_INFO]?.label ?? one.role}: el modelo falla`,
+      title: t`${
+        one.vaultId
+          ? `${baseName(one.vaultId)}, ${SEARCH_TASK_LABELS[one.role] ?? one.role}`
+          : (MODEL_ROLE_INFO[one.role as keyof typeof MODEL_ROLE_INFO]?.label ??
+            one.role)
+      }: el modelo falla`,
       status: <Status tone="attention">{one.model}</Status>,
       summary: t`No la hace: ${modelFailure(one.lastError)}.`,
       meta: [t`Falló ${timeAgo(one.lastFailedAt)}`],
-      href: `/admin/models?space=${one.spaceId}`,
+      href: one.vaultId
+        ? `/knowledge-bases/${one.vaultId}?tab=settings`
+        : `/admin/models?space=${one.spaceId}`,
       action: t("Ver el modelo"),
     })),
     ...outdated.map((index): Item => ({

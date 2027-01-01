@@ -79,6 +79,7 @@ export * from "./knowledge-governance.js";
 export * from "./knowledge-records.js";
 export * from "./model-tasks.js";
 export * from "./model-role-state.js";
+export * from "./vault-services.js";
 export * from "./password-links.js";
 export * from "./operator-records.js";
 export * from "./schema-migrations.js";

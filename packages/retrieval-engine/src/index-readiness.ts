@@ -4,6 +4,7 @@ import {
   type QueryPlannerCapabilities,
   ActiveEmbeddingGenerationDescriptor,
   createEmbeddingProviderForGeneration,
+  madeByService,
   planQuery,
   type PassageReader,
   type QueryTransformerPort,
@@ -95,6 +96,8 @@ export async function warmUpRetrievalModels(
       const generations = await readDistinctActiveEmbeddingConfigurations(db);
       const service = new QueryEmbeddingService();
       for (const row of generations) {
+        // There is nothing to load, and asking would be paid for.
+        if (madeByService(activeDescriptor(row))) continue;
         try {
           await service.embedQuery("warm-up", activeDescriptor(row));
           embeddingConfigurations += 1;

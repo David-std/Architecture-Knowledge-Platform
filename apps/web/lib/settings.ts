@@ -15,12 +15,30 @@ export type EmbeddingModelChoice =
       modelDigest: string;
       baseUrl: string;
       dimensions: number;
+    }
+  | {
+      providerKind: "OPENAI_COMPATIBLE";
+      model: string;
+      baseUrl: string;
+      /** The API finds it out when a model is chosen. */
+      dimensions?: number;
     };
+
+/** A hosted model that puts the first results in order. */
+export interface RerankServiceChoice {
+  baseUrl: string;
+  model: string;
+  format?: string;
+}
 
 export interface RetrievalSettings {
   embedding?: EmbeddingModelChoice;
   lexicalRanking?: "BM25" | "ALL_TERMS";
-  rerank?: { enabled: boolean; candidates: number };
+  rerank?: {
+    enabled: boolean;
+    candidates: number;
+    service?: RerankServiceChoice;
+  };
   answer?: {
     contextPassages?: number;
     minimumTrust?: string;
@@ -112,6 +130,10 @@ export interface RetrievalSettingsView {
   entityGraph: EntityGraphState | null;
   /** Themes and theme reports for overview answers (beta). */
   overview?: OverviewState;
+  /** Services this base has a key for, and since when; never the keys. */
+  serviceKeys?: Array<{ baseUrl: string; savedAt: string }>;
+  /** Passages that are not sent to the service that makes the vectors. */
+  keptHere?: number;
 }
 
 export interface OverviewState {
@@ -209,8 +231,37 @@ export interface ModelService {
   baseUrl: string;
 }
 
+/** One that a base may give a part of its search to; the best model, first. */
+export interface SearchService extends ModelService {
+  models: string[];
+}
+
+export interface SearchServices {
+  embedding: SearchService[];
+  rerank: SearchService[];
+}
+
+/** A part of the search of a base that a service does. */
+export interface SearchServiceUse {
+  vaultId: string;
+  vaultName: string;
+  role: string;
+  model: string;
+  baseUrl: string;
+  failing: boolean;
+  lastOkAt: string | null;
+  lastError: string | null;
+}
+
+/** The parts of a search, named like the tasks of the models. */
+export const SEARCH_TASK_LABELS: Record<string, string> = localized(() => ({
+  EMBEDDING: t("Búsqueda por significado"),
+  RERANKER: t("Orden de los resultados"),
+}));
+
 export interface ModelRolesResponse {
   services: ModelService[];
+  searchServices?: SearchServices & { inUse: SearchServiceUse[] };
   spaceId: string;
   modelResidency: "LOCAL_ONLY" | "ORG_APPROVED" | "EXTERNAL_ALLOWED" | null;
   roles: ModelRoleView[];
@@ -531,6 +582,8 @@ const MODEL_FAILURES: Record<string, string> = localized(() => ({
   MODEL_TIMEOUT: t("tardó demasiado"),
   MODEL_UNREACHABLE: t("no se pudo contactar con el servicio"),
   MODEL_ANSWER_NOT_JSON: t("respondió en un formato que no sirve"),
+  MODEL_ANSWER_NOT_VALID: t("respondió en un formato que no sirve"),
+  MODEL_RESIDENCY_FORBIDS_PROVIDER: t("el espacio exige procesar en local"),
 }));
 
 /** Why a model failed, in words that whoever administers can act on. */

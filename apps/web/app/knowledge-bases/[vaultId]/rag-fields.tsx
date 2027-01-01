@@ -1,5 +1,6 @@
 import { t } from "../../../lib/i18n";
 import { Help } from "../../components/help";
+import type { SearchService } from "../../../lib/settings";
 import {
   NUMBER_RANGES,
   type RagField,
@@ -145,5 +146,106 @@ export function NumberField(
         </div>
       )}
     </Field>
+  );
+}
+
+/** The address of a service without a name of its own here. */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+/** Which service, which of its models and the key, kept encrypted. */
+export function ServiceFields({
+  part,
+  services,
+  service,
+  model,
+  modelError,
+  help,
+  apiKey,
+  onChoose,
+  onKey,
+}: {
+  part: "embedding" | "rerank";
+  services: readonly SearchService[];
+  service: string;
+  model: string;
+  modelError: string | undefined;
+  help: string;
+  /** Null when the other part gives the key of the same service. */
+  apiKey: { value: string; kept: boolean; missing: boolean } | null;
+  onChoose: (service: string, model: string) => void;
+  onKey: (value: string) => void;
+}) {
+  const models = services.find(({ baseUrl }) => baseUrl === service)?.models;
+  const keyField = `${part}Key`;
+  return (
+    <>
+      <SelectField
+        field={`${part}Service`}
+        label={t("Servicio")}
+        help={help}
+        value={service}
+        options={[
+          ...services.map(({ name, baseUrl }): Option => [baseUrl, name]),
+          // An address that the operator allows and is not on the list.
+          ...(models ? [] : [[service, hostOf(service)] as const]),
+        ]}
+        onChange={(value) =>
+          onChoose(
+            value,
+            services.find(({ baseUrl }) => baseUrl === value)?.models[0] ?? "",
+          )
+        }
+      />
+      <Field
+        field={`${part}ServiceModel`}
+        label={t("Modelo")}
+        help={t("El nombre exacto con el que lo llama el servicio.")}
+        error={modelError}
+      >
+        {(describedBy) => (
+          <>
+            <input
+              id={`${part}ServiceModel`}
+              value={model}
+              list={`${part}-models`}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={modelError ? true : undefined}
+              aria-describedby={describedBy}
+              onChange={(event) => onChoose(service, event.target.value)}
+            />
+            <datalist id={`${part}-models`}>
+              {models?.map((each) => (
+                <option key={each} value={each} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </Field>
+      {apiKey ? (
+        <div className="setting">
+          <div className="setting-text">
+            <label htmlFor={keyField}>{t("Clave de API")}</label>
+          </div>
+          <input
+            id={keyField}
+            name={keyField}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            required={apiKey.missing}
+            value={apiKey.value}
+            placeholder={apiKey.kept ? t("Ya hay una guardada") : undefined}
+            onChange={(event) => onKey(event.target.value)}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

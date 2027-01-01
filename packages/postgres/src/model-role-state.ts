@@ -15,7 +15,7 @@ export interface ModelRoleState {
 }
 
 /** Codes and names of our own; what a service says of an error is not kept. */
-const errorCodeOf = (error: unknown): string => {
+export const modelErrorCode = (error: unknown): string => {
   const { name, message, status } = (error ?? {}) as {
     name?: string;
     message?: string;
@@ -64,7 +64,7 @@ export async function recordModelRoleUse(
         use.role,
         use.model,
         failed,
-        failed ? errorCodeOf(use.error) : null,
+        failed ? modelErrorCode(use.error) : null,
       ],
     );
   } catch {
@@ -106,25 +106,17 @@ export async function setPaidModelCallsLimit(
 }
 
 /**
- * Counts a call before it is made, or refuses it when the space has made all
- * it allows itself this month. Two at once cannot both be the last one. A
- * model that runs here, or an assistant, costs nothing and is not counted.
+ * Counts a call to a paid model before it is made, or refuses it when the
+ * space has made all it allows itself this month. Two at once cannot both be
+ * the last one.
  */
-async function admitPaidCall(
+export async function admitPaidCall(
   db: Postgres,
-  use: { spaceId: string; role: string },
+  spaceId: string,
 ): Promise<void> {
-  const paid = await db.pool.query<{ limit: number | null }>(
-    `select s.paid_model_calls_limit "limit"
-       from spaces s join space_model_roles r on r.space_id=s.id
-      where s.id=$1 and r.role=$2
-        and r.provider_kind in ('ANTHROPIC','OPENAI_COMPATIBLE')`,
-    [use.spaceId, use.role],
-  );
-  const rule = paid.rows[0];
-  if (!rule) return;
+  const { limit } = await readPaidModelCalls(db, spaceId);
   const counted =
-    rule.limit === 0
+    limit === 0
       ? null
       : await db.pool.query(
           `insert into paid_model_calls(space_id,month,calls)
@@ -133,9 +125,23 @@ async function admitPaidCall(
              set calls=paid_model_calls.calls+1
              where $2::int is null or paid_model_calls.calls<$2
            returning calls`,
-          [use.spaceId, rule.limit],
+          [spaceId, limit],
         );
   if (!counted?.rowCount) throw new Error("MODEL_LIMIT_REACHED");
+}
+
+/** A model that runs here, or an assistant, costs nothing and is not counted. */
+async function roleIsPaid(
+  db: Postgres,
+  use: { spaceId: string; role: string },
+): Promise<boolean> {
+  const paid = await db.pool.query(
+    `select 1 from space_model_roles
+      where space_id=$1 and role=$2
+        and provider_kind in ('ANTHROPIC','OPENAI_COMPATIBLE')`,
+    [use.spaceId, use.role],
+  );
+  return !!paid.rowCount;
 }
 
 /** A call to the model of a task, kept as one that went well or badly. */
@@ -145,7 +151,7 @@ export async function watchedModelCall<T>(
   call: () => Promise<T>,
 ): Promise<T> {
   try {
-    await admitPaidCall(db, use);
+    if (await roleIsPaid(db, use)) await admitPaidCall(db, use.spaceId);
     const answer = await call();
     await recordModelRoleUse(db, use);
     return answer;

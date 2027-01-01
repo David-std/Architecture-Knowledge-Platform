@@ -14,6 +14,8 @@ import {
   type ElementSource,
   readOperatorHealthRecords,
   readFailingModels,
+  readVaultServices,
+  vaultServiceFails,
   readWorkerPresence,
   readOperatorJob,
   readOperatorJobEvents,
@@ -788,6 +790,7 @@ export function registerOperatorRoutes(
         extractionActivation,
         worker,
         failingModels,
+        searchServices,
       ] = await Promise.all([
         db.health().catch(() => false),
         probeJson(`${rawEndpoint}/minio/health/live`),
@@ -807,6 +810,10 @@ export function registerOperatorRoutes(
         }).catch(() => null),
         readWorkerPresence(db).catch(() => ({ ok: false, lastSeenAt: null })),
         readFailingModels(db, scope.spaces).catch(() => []),
+        readVaultServices(db, {
+          spaceIds: scope.spaces,
+          vaultIds: scope.vaultIds,
+        }).catch(() => []),
       ]);
       const telemetry = getOpenTelemetryStatus();
       const status =
@@ -842,7 +849,21 @@ export function registerOperatorRoutes(
           openFindings: health.assuranceFindings,
         },
         connectors: health.connectorStates,
-        failingModels,
+        failingModels: [
+          ...failingModels,
+          ...searchServices
+            .filter(vaultServiceFails)
+            .map(
+              ({ spaceId, vaultId, role, model, lastFailedAt, lastError }) => ({
+                spaceId,
+                vaultId,
+                role,
+                model,
+                lastFailedAt,
+                lastError,
+              }),
+            ),
+        ],
         // Counts only: provider class, provider name, outcome and media type.
         providerActivation: {
           api: providerActivationSnapshot(),

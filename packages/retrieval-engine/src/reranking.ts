@@ -49,24 +49,16 @@ export async function rerankProjectedHits(
         alsoAs.slice(0, 1),
       )
     : { hits: rerankResult.hits, evaluatedCandidates: 0 };
+  // Which model a base chose is not a label: there may be many.
+  const provider = options.crossEncoderReranker?.id
+    ? "hosted-service"
+    : BOUNDED_CROSS_ENCODER_RERANKER;
   if (options.crossEncoderReranker)
-    recordProviderActivation(
-      "reranker",
-      BOUNDED_CROSS_ENCODER_RERANKER,
-      "SELECTED",
-    );
+    recordProviderActivation("reranker", provider, "SELECTED");
   if (boundedRerankResult.warning) {
     options.warningSink?.push(boundedRerankResult.warning);
-    recordProviderActivation(
-      "reranker",
-      BOUNDED_CROSS_ENCODER_RERANKER,
-      "FAILED",
-    );
-    recordProviderActivation(
-      "reranker",
-      BOUNDED_CROSS_ENCODER_RERANKER,
-      "FALLBACK",
-    );
+    recordProviderActivation("reranker", provider, "FAILED");
+    recordProviderActivation("reranker", provider, "FALLBACK");
   }
   const readyHits = boundedRerankResult.hits;
   return readyHits;
