@@ -130,10 +130,11 @@ export function RagSettingsForm({
     const kept = serviceKeys.some(({ baseUrl }) => baseUrl === service);
     return { value: keys[which], kept, missing: !kept && !keys[which].trim() };
   };
-  const invalid =
-    Object.keys(errors).length > 0 ||
+  const lacksKey =
     (meaning && keyOf("embedding").missing) ||
     (order && !oneKey && keyOf("rerank").missing);
+  const wrong = Object.keys(errors).length > 0;
+  const invalid = wrong || lacksKey;
   const changed =
     (Object.keys(draft) as RagField[]).some(
       (field) => draft[field] !== saved[field],
@@ -757,11 +758,13 @@ export function RagSettingsForm({
           </nav>
           <div className={changed ? "save-bar is-pending" : "save-bar"}>
             <p role="status">
-              {invalid
+              {wrong
                 ? t("Hay valores no válidos: revisa los campos marcados.")
-                : changed
-                  ? t("Hay cambios sin guardar.")
-                  : t("Sin cambios pendientes.")}
+                : lacksKey
+                  ? t("Falta la clave de API del servicio.")
+                  : changed
+                    ? t("Hay cambios sin guardar.")
+                    : t("Sin cambios pendientes.")}
             </p>
             <div className="actions">
               <button

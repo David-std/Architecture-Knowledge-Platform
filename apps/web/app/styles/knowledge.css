@@ -760,6 +760,9 @@ main:has(> .answer-result > h2) > .page-head p {
   color: var(--text);
   font-size: var(--type-body);
 }
+.settings-fields .setting + .notice {
+  margin-top: var(--space-5);
+}
 .setting-text {
   display: flex;
   align-items: center;

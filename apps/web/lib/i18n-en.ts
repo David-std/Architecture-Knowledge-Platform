@@ -2128,6 +2128,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "There is a path that goes through {0} items.",
   "Hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.":
     "There is a proposal ready. It is not stuck: it waits for someone to approve or reject it.",
+  "Falta la clave de API del servicio.":
+    "The API key of the service is missing.",
   "Hay valores no válidos: revisa los campos marcados.":
     "There are invalid values: check the marked fields.",
   "Haz una pregunta más concreta, lee los pasajes encontrados o añade una fuente que trate el tema.":
