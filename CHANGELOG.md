@@ -4,6 +4,10 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+Fixed:
+
+- A local model chosen as the corrector of searches never started when it was not already in memory: AKP hung up at four seconds, and that cancelled its loading. Now the search goes on without it, and the model gets ready for the next ones.
+
 ## 0.6.0 — The memory of a team, and a search that forgives
 
 In short:
