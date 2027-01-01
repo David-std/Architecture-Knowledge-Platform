@@ -126,11 +126,10 @@ export async function collectLexicalRows(
         );
       const strict = await queryLexical(null);
       if (lexicalBm25) {
-        const asMeant = await termsAsMeant(
-          telling.length ? telling : terms,
-          vocabulary,
-          lexicon,
-        );
+        const asked = telling.length ? telling : terms;
+        const asMeant = input.exactWords
+          ? asked
+          : await termsAsMeant(asked, vocabulary, lexicon);
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
             terms: asMeant,
