@@ -1111,7 +1111,10 @@ export function registerAuthentication(
     // what they may do is what it is now, so a role that somebody gave or took
     // away holds at once and nobody has to sign in again.
     const memberships = row.session_id
-      ? databaseMemberships
+      ? databaseMemberships.flatMap((membership) => {
+          const permissions = [...permissionsForMembership(membership)];
+          return permissions.length ? [{ ...membership, permissions }] : [];
+        })
       : scopeMemberships(databaseMemberships, row.token_scopes);
     // Include every vault in the actor's effective spaces, not only explicit
     // grants. TEAM/CENTRAL access can be inherited from a space membership,

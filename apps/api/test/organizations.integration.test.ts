@@ -491,7 +491,15 @@ describe("organizations, spaces and people", () => {
     const url = `/v1/spaces/${spaceId}/members/${rows[0].id}`;
     const carla = await signIn(mail("carla"));
     expect((await call(owner, "PUT", url, { role: "ADMIN" })).status).toBe(200);
-    // Also in the session that was already open.
+    // Also in the session that was already open, and the console is told.
+    const { actor } = (await call(carla, "GET", "/v1/operator/me")).body;
+    expect(actor.memberships).toContainEqual(
+      expect.objectContaining({
+        spaceId,
+        role: "ADMIN",
+        permissions: expect.arrayContaining(["admin", "knowledge:review"]),
+      }),
+    );
     expect((await call(carla, "GET", "/v1/invitations")).status).toBe(200);
     expect((await call(owner, "PUT", url, { role: "VIEWER" })).status).toBe(
       200,
