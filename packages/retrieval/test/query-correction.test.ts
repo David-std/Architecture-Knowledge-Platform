@@ -37,3 +37,40 @@ it.each([
     code,
   );
 });
+
+it("does not hang up on a model that is being read from disk, and nobody else waits for it", async () => {
+  let ready: (response: Response) => void = () => undefined;
+  let hungUp = false;
+  let calls = 0;
+  const answer = () =>
+    new Response(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: "stop",
+            message: { content: '{"query": "cobros"}' },
+          },
+        ],
+      }),
+    );
+  // Each search has its own.
+  const port = () =>
+    new OpenAICompatibleQueryCorrector({
+      baseUrl: "http://127.0.0.1:11434",
+      model: "slow",
+      timeoutMs: 20,
+      fetch: ((_url: string, init: RequestInit) => {
+        calls += 1;
+        init.signal?.addEventListener("abort", () => (hungUp = true));
+        return calls === 1
+          ? new Promise<Response>((resolve) => (ready = resolve))
+          : Promise.resolve(answer());
+      }) as unknown as typeof fetch,
+    });
+  await expect(port().propose("crobos")).rejects.toThrow("TIMEOUT");
+  await expect(port().propose("crobos")).rejects.toThrow("TIMEOUT");
+  expect([calls, hungUp]).toEqual([1, false]);
+  ready(answer());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(await port().propose("crobos")).toBe("cobros");
+});

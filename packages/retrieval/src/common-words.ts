@@ -10,16 +10,34 @@ import {
   MULTILINGUAL_E5_SMALL_REVISION,
   resolveLocalSemanticCacheDir,
 } from "./local-semantic-embedding.js";
-import { mostMistakes, oneMistakeAway, unfinished } from "./misspelling.js";
+import {
+  mostMistakes,
+  oneMistakeAway,
+  twoMistakesAway,
+  unfinished,
+} from "./misspelling.js";
 import { foldWord } from "./words.js";
 import { WordsByLength } from "./words-by-length.js";
 
 /** What a word that a dictionary has and is not a common one is worth. */
 const UNCOMMON = -17;
-/** What a word that nobody knows is worth. */
-const UNKNOWN = -24;
-/** What each mistake takes off, in the same units: natural logarithms. */
-const MISTAKE = 4;
+/**
+ * What a word that nobody knows is worth: below an uncommon one with two
+ * mistakes, which still says what language it is in.
+ */
+const UNKNOWN = -36;
+/**
+ * What each mistake takes off, in the same units: natural logarithms. Less,
+ * and a very common word that looks little like it wins over the one meant.
+ */
+const MISTAKE = 8;
+/** From here on, a word has few others two mistakes away. */
+const LONG = 6;
+/** With a word as near as this, nobody looks farther. */
+const NEAR = 1.5;
+/** How many words are kept read, and how many readings of each. */
+const MOST_READ = 200;
+const MOST_MEANT = 60;
 
 export interface MeantWord {
   word: string;
@@ -37,6 +55,8 @@ export interface MeantWord {
  */
 export class LanguageWords {
   private readonly words: WordsByLength;
+  /** To know the language of a question is to read its words already. */
+  private readonly read = new Map<string, MeantWord[]>();
 
   constructor(
     private readonly common: ReadonlyMap<
@@ -56,6 +76,15 @@ export class LanguageWords {
 
   /** The words it may have been, the likeliest first. */
   meant(typed: string, limit = 8): MeantWord[] {
+    const known = this.read.get(typed) ?? this.readAs(typed);
+    this.read.delete(typed);
+    this.read.set(typed, known);
+    if (this.read.size > MOST_READ)
+      this.read.delete(this.read.keys().next().value!);
+    return known.slice(0, limit);
+  }
+
+  private readAs(typed: string): MeantWord[] {
     const found = new Map<string, number>();
     if (this.has(typed) || this.common.has(typed)) found.set(typed, 0);
     const most = mostMistakes(typed.length);
@@ -65,6 +94,13 @@ export class LanguageWords {
       for (const [word, slips] of oneMistakeAway(typed))
         if (word.length > 3 && !found.has(word) && this.has(word))
           found.set(word, slips);
+      if (
+        typed.length >= LONG &&
+        ![...found.values()].some((slips) => slips <= NEAR)
+      )
+        // The less common words, which are in no list to compare with.
+        for (const [word, slips] of twoMistakesAway(typed, this.has, most))
+          if (slips < (found.get(word) ?? Infinity)) found.set(word, slips);
       // Left halfway: "inscrip".
       for (const word of this.common.keys())
         if (word.length > typed.length && word.startsWith(typed)) {
@@ -80,7 +116,7 @@ export class LanguageWords {
         likely: this.worth(word) - MISTAKE * slips,
       }))
       .sort((one, two) => two.likely - one.likely)
-      .slice(0, limit);
+      .slice(0, MOST_MEANT);
   }
 
   /** How likely it is that somebody writing in this language typed this. */
