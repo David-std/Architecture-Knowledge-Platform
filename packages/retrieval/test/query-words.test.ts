@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bestNear,
   completeQuery,
   fillWordsLeft,
   foldWord,
@@ -118,15 +119,29 @@ describe("the words of a question", () => {
     expect(await read("a cancelled order")).toBe("a cancelled order");
   });
 
-  it("offers the next likeliest words too, each of them another one", async () => {
-    const reading = readingOf(
-      ["The cable marker", "A table maker", "Cables and markers", "A stable"],
-      [],
+  it("keeps the next likeliest words, each of them another one", () => {
+    const near = (word: string, slips: number) => ({ word, slips });
+    const uses = new Map(
+      ["marker", "markers", "market", "masked", "mercer"].map((word) => [
+        word,
+        { passages: 3, beside: 0 },
+      ]),
     );
-    const { suggestion } = await understandQuery("xxable maker", reading);
-    expect(suggestion?.others?.length).toBeLessThanOrEqual(2);
-    const all = [suggestion?.query, ...(suggestion?.others ?? [])];
-    expect(new Set(all).size).toBe(all.length);
+    const best = bestNear(
+      "mzrkxr",
+      [
+        near("marker", 1.2),
+        near("markers", 1.4),
+        near("market", 1.5),
+        near("mercer", 1.7),
+        near("masked", 4),
+      ],
+      uses,
+    );
+    expect(best).toMatchObject({
+      word: "marker",
+      others: ["market", "mercer"],
+    });
   });
 
   it("offers nothing for a word that may have been almost any", async () => {
