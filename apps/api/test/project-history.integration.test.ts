@@ -541,6 +541,17 @@ describe("the history of a project", () => {
       status: "PENDING",
       evaluation: judged("REPLACES"),
     });
+    // Who may propose takes part in the review of another, without deciding.
+    const review = `/v1/reviews/${replaced.body.reviewId}`;
+    const said = await call(mate, "POST", `${review}/comments`, {
+      body: "Does it also hold for refunds?",
+    });
+    expect(said.status, JSON.stringify(said.body)).toBe(201);
+    const decided = await call(mate, "POST", `${review}/decision`, {
+      decision: "APPROVE",
+      reason: "I may not",
+    });
+    expect(decided.status).toBe(403);
     await db.pool.query("update reviews set status='APPROVED' where id=$1", [
       replaced.body.reviewId,
     ]);

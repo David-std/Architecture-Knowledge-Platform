@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentsByOwner } from "./agent-owners";
+import { latestOfEach, agentsByOwner } from "./agent-owners";
 
 const agent = (
   id: string,
@@ -35,5 +35,28 @@ describe("agentsByOwner", () => {
         ownerEmail: null,
       }),
     ]);
+  });
+});
+
+describe("an assistant that signed in several times", () => {
+  it("is one, with its latest entry, for each person and base", () => {
+    const agent = (
+      ownerUserId: string,
+      vaultId: string,
+      principalName: string,
+      createdAt: string,
+    ) => ({ ownerUserId, vaultId, principalName, createdAt });
+    const { latest, earlier } = latestOfEach([
+      agent("ana", "one", "Helper", "2026-01-01"),
+      agent("ana", "one", "Helper", "2026-01-03"),
+      agent("ana", "two", "Helper", "2026-01-02"),
+      agent("beto", "one", "Helper", "2026-01-01"),
+    ]);
+    expect(latest.map(({ createdAt }) => createdAt)).toEqual([
+      "2026-01-03",
+      "2026-01-02",
+      "2026-01-01",
+    ]);
+    expect(earlier).toEqual([agent("ana", "one", "Helper", "2026-01-01")]);
   });
 });

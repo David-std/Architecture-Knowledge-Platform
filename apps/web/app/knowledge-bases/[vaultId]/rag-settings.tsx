@@ -45,12 +45,25 @@ export async function RagSettings({
       {message ? (
         <Notice tone={isSuccessCode(result) ? "ok" : "critical"} role="status">
           <p>{message}</p>
+          {result === "SAVED_REINDEX_REQUIRED" ? (
+            <form action={reindexVault}>
+              <input type="hidden" name="vaultId" value={vault.id} />
+              <input type="hidden" name="spaceId" value={vault.space_id} />
+              <button type="submit">{t("Reindexar esta base")}</button>
+            </form>
+          ) : null}
         </Notice>
       ) : null}
       <RagSettingsForm
         // A saved change starts a new form; a failed save keeps the edits.
         key={JSON.stringify(view.settings)}
         vaultId={vault.id}
+        // Back where the change was made.
+        opensAt={
+          result === "SAVED_REINDEX_REQUIRED"
+            ? "ajustes-significado"
+            : "ajustes-partida"
+        }
         installed={installed}
         // Only who administers the space sees its models: no warning to others.
         translates={

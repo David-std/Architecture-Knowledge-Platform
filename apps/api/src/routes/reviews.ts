@@ -2130,12 +2130,19 @@ export function registerReviewRoutes(app: FastifyInstance, db: Postgres): void {
       if (!review) {
         return reply.code(404).send({ code: "REVIEW_NOT_FOUND" });
       }
-      // Whoever proposed it answers in it, without being let decide.
-      const permission =
-        review.author_id && review.author_id === actorOf(request)?.id
-          ? "knowledge:propose"
-          : "knowledge:review";
-      if (!(await canAccessReview(db, actorOf(request), review, permission))) {
+      // Whoever may propose takes part in it too, without being let decide.
+      const permission = (await canAccessReview(
+        db,
+        actorOf(request),
+        review,
+        "knowledge:review",
+      ))
+        ? "knowledge:review"
+        : "knowledge:propose";
+      if (
+        permission === "knowledge:propose" &&
+        !(await canAccessReview(db, actorOf(request), review, permission))
+      ) {
         return reply.code(403).send({ code: "PATH_SCOPE_DENIED" });
       }
       const commentPath = request.body.path?.trim();

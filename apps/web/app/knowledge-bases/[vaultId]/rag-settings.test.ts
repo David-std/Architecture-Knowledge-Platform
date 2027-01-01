@@ -56,6 +56,7 @@ const form = (
 ) =>
   renderToStaticMarkup(
     h(RagSettingsForm, {
+      opensAt: "ajustes-partida",
       vaultId: "11111111-1111-1111-1111-111111111111",
       settings,
       capabilities,

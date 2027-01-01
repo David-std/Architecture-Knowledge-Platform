@@ -1137,6 +1137,10 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "El equipo aprobó una decisión de esta entrada: sigue a la vista para que se sepa de dónde salió.":
     "The team approved a decision of this entry: it stays in sight so that everybody knows where it came from.",
   "Te lo dejaron a ti.": "It was left to you.",
+  "1 conexión más de estos agentes": "1 more connection of these agents",
+  "{0} conexiones más de estos agentes": "{0} more connections of these agents",
+  "Entraron más de una vez y siguen abiertas.":
+    "They signed in more than once and are still open.",
   "cosas quedaron abiertas": "things were left open",
   Coste: "Cost",
   "Coste:": "Cost:",

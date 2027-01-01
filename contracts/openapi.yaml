@@ -5946,7 +5946,7 @@ paths:
       operationId: addReviewComment
       x-akp-command: review comment
       x-akp-command-summary: "Comment on a proposal without deciding"
-      description: Whoever may review it, and its author.
+      description: Whoever may review or propose in its base.
       x-akp-permission: knowledge:propose
       parameters:
         - { $ref: "#/components/parameters/UuidId" }

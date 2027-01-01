@@ -72,6 +72,7 @@ type Part = (typeof PARTS)[number][0];
 
 export interface RagSettingsFormProps extends RetrievalSettingsView {
   vaultId: string;
+  opensAt: Part;
   /** Whether the space lets a hosted model read its texts. */
   hostedAllowed: boolean;
   /** Models on the servers of this machine that a base may choose. */
@@ -87,6 +88,7 @@ export interface RagSettingsFormProps extends RetrievalSettingsView {
  */
 export function RagSettingsForm({
   vaultId,
+  opensAt,
   settings,
   capabilities,
   indexedEmbedding,
@@ -98,7 +100,7 @@ export function RagSettingsForm({
 }: RagSettingsFormProps) {
   const saved = draftFromSettings(settings);
   const [draft, setDraft] = useState<RagDraft>(saved);
-  const [part, setPart] = useState<Part>("ajustes-partida");
+  const [part, setPart] = useState<Part>(opensAt);
   const fallbackCandidates =
     capabilities.deploymentRerankCandidates ?? RERANK_CANDIDATES;
   const { settings: edited, errors } = settingsFromDraft(

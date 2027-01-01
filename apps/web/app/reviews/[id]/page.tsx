@@ -177,6 +177,13 @@ export default async function ReviewPage({
   const canApprove = reviewMembership?.pathPrefix === null;
   const canRollback = adminMembership?.pathPrefix === null;
   const pending = ["PENDING", "CHANGES_REQUESTED"].includes(review.status);
+  const mayComment = memberships.some(
+    (membership) =>
+      membership.spaceId === review.space_id &&
+      ["knowledge:review", "knowledge:propose"].some((permission) =>
+        membership.permissions.includes(permission),
+      ),
+  );
   const own = Boolean(me.actor?.id) && me.actor?.id === review.author_id;
 
   const failedProbes = probes.filter((probe) => probe.passed === false).length;
@@ -663,7 +670,7 @@ export default async function ReviewPage({
 
         <ReviewDetails
           review={review}
-          comment={pending && (canDecide || own) ? comment : undefined}
+          comment={pending && mayComment ? comment : undefined}
           impact={impact}
           validation={validation}
           manifest={manifest}

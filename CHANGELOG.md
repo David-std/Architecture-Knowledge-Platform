@@ -27,6 +27,7 @@ Added:
 - **A change of role holds at once**, also in a session that was already open; before, whoever got a wider role had to sign in again.
 - Work handed to a person, without saying to which assistant, is taken by any of theirs with a normal claim. Home says when it was left to you.
 - A rule that was replaced goes after the one that replaced it, and no longer says "Approved" beside "No longer in force".
+- Whoever may propose comments on the proposals of others, without deciding them.
 - Two proposals approved at the same moment are published one after the other, and none is left waiting.
 - The search of the history forgives slips too. An entry with a decision the team approved cannot be made private.
 - Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.

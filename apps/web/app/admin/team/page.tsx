@@ -13,7 +13,7 @@ import { Icon } from "../../components/icons";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { akp, akpOptional, chosenBase } from "../../../lib/api";
-import { agentsByOwner } from "../../../lib/agent-owners";
+import { agentsByOwner, latestOfEach } from "../../../lib/agent-owners";
 import {
   codeLabel,
   dateTimeLabel,
@@ -360,6 +360,7 @@ export default async function TeamAdminPage({
   const owners = agentsByOwner(team.principalCredentials);
   const agents = owners.flatMap((group) => group.agents);
   const working = agents.filter((agent) => lifecycle(agent) === "ACTIVE");
+  const { latest, earlier } = latestOfEach(working);
   const credentials = [
     ...team.apiCredentials,
     ...team.principalCredentials.filter(
@@ -368,7 +369,7 @@ export default async function TeamAdminPage({
   ];
   const peers = federation?.peers ?? [];
   const agentCount = (userId: string) =>
-    working.filter(
+    latest.filter(
       (agent) => agent.ownerUserId === userId && agent.vaultId === selected?.id,
     ).length;
 
@@ -731,7 +732,7 @@ export default async function TeamAdminPage({
         title={
           <>
             {t("Agentes ")}
-            <Count of={working.length} />
+            <Count of={latest.length} />
           </>
         }
         help={t(
@@ -741,7 +742,7 @@ export default async function TeamAdminPage({
         {working.length ? (
           <table className="data is-even">
             {agentHead}
-            {working.map(agentRow)}
+            {latest.map(agentRow)}
           </table>
         ) : (
           <Empty
@@ -756,6 +757,20 @@ export default async function TeamAdminPage({
               : t("Nadie ha creado agentes todavía.")}
           </Empty>
         )}
+        {earlier.length ? (
+          <details className="tech ended">
+            <summary>
+              {earlier.length === 1
+                ? t("1 conexión más de estos agentes")
+                : t`${earlier.length} conexiones más de estos agentes`}
+              <span>{t("Entraron más de una vez y siguen abiertas.")}</span>
+            </summary>
+            <table className="data is-even">
+              {agentHead}
+              {earlier.map(agentRow)}
+            </table>
+          </details>
+        ) : null}
         {last ? (
           <details className="tech ended">
             <summary>
