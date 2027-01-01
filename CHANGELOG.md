@@ -32,6 +32,7 @@ Added:
 - The search of the history forgives slips too. An entry with a decision the team approved cannot be made private.
 - Each result comes with what goes right before and after it in its document, for assistants, in answers and in the console. With 72 questions over books, five results had the whole answer for 66 instead of 61.
 - **Whoever only reads a base no longer writes in the history of its team**, only notes of their own. Give the Contributor role to who should.
+- A base whose computer has BGE-M3 in Ollama is offered it where its model of meaning is chosen.
 - A PDF is read with the chapters of its own outline: each passage says in which one it is, where it was "Machine extract" for the whole book. Those already added get them with "Volver a leer".
 - The model that searches by meaning is chosen in the settings of each base, between the two that come with AKP, E5 small and BGE-M3, and those of Ollama.
 - **A base can be searched with hosted models, with an API key** ([guide](docs/guides/retrieval-context-engineering.md#hosted-models-for-the-search-of-a-base)): the model of meaning (Voyage, OpenAI, Gemini, Jina, Mistral, OpenRouter) and the one that puts the first results in order (Cohere, Voyage, Jina, OpenRouter), in the settings of the base. The ones that run here are still what is recommended. What a source keeps here is never sent, calls count in the monthly limit, and a search goes on without a service that fails.

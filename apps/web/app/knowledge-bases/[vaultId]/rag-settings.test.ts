@@ -102,6 +102,27 @@ describe("RagSettingsForm", () => {
     expect(everything).not.toContain("no hay peso del significado");
   });
 
+  it("offers BGE-M3 where it is installed and not in use", () => {
+    const offered = "ya tiene BGE-M3";
+    const local = (model: string) => ({
+      installed: [{ model, modelDigest: "a".repeat(64) }],
+    });
+    expect(form({}, false, null, local("bge-m3:latest"))).toContain(offered);
+    expect(form({}, false, null, local("BAAI/bge-m3"))).toContain(offered);
+    expect(form({}, false, null, local("bge-m3000"))).not.toContain(offered);
+    expect(form({})).not.toContain(offered);
+    expect(
+      form({}, false, null, {
+        ...local("bge-m3:latest"),
+        indexedEmbedding: {
+          provider: "ollama",
+          model: "bge-m3:latest",
+          dimensions: 1024,
+        },
+      }),
+    ).not.toContain(offered);
+  });
+
   it("labels every control and ties it to its help", () => {
     const html = form({
       embedding: {

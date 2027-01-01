@@ -2128,6 +2128,9 @@ export const ENGLISH: Readonly<Record<string, string>> = {
     "There is a path that goes through {0} items.",
   "Hay una propuesta preparada. No está atascado: espera a que alguien la apruebe o la rechace.":
     "There is a proposal ready. It is not stuck: it waits for someone to approve or reject it.",
+  "Usar BGE-M3": "Use BGE-M3",
+  "Este equipo ya tiene BGE-M3 en Ollama: encuentra más que el modelo pequeño. Preparar la base tarda minutos con tarjeta gráfica y horas sin ella.":
+    "This computer already has BGE-M3 in Ollama: it finds more than the small model. Getting the base ready takes minutes with a graphics card and hours without one.",
   "Falta la clave de API del servicio.":
     "The API key of the service is missing.",
   "Hay valores no válidos: revisa los campos marcados.":

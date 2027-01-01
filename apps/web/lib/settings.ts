@@ -294,6 +294,10 @@ export interface LocalModel {
   seesPictures?: boolean;
 }
 
+/** BGE-M3, whoever packs it: "bge-m3:latest", "BAAI/bge-m3", "x/bge-m3:fp16". */
+export const isBgeM3 = (model: string | undefined): boolean =>
+  /(?:^|\/)bge-m3(?::|$)/iu.test(model ?? "");
+
 const DEFAULT_LOCAL_SERVER = "http://127.0.0.1:11434";
 
 /** One option's value: everything the choice needs, in one string. */

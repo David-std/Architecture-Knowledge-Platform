@@ -3,6 +3,7 @@ import { localized, t } from "../../../lib/i18n";
 
 import { Help } from "../../components/help";
 import {
+  isBgeM3,
   localModelFrom,
   localModelValue,
   type LocalModel,
@@ -252,6 +253,11 @@ export function RagSettingsForm({
     />
   );
 
+  const better =
+    !isBgeM3(indexedEmbedding?.model) &&
+    ["", INCLUDED_MODELS[0]?.[0]].includes(draft.embeddingProvider)
+      ? installed.find(({ model }) => isBgeM3(model))
+      : undefined;
   const ownEmbedding = draft.embeddingProvider === "OLLAMA_LOCAL";
   const embeddingChoices: Option[] = [
     [
@@ -378,6 +384,31 @@ export function RagSettingsForm({
               ]}
               onChange={chooseIn("embedding", "embeddingProvider")}
             />
+            {better ? (
+              <Notice>
+                <p>
+                  {t(
+                    "Este equipo ya tiene BGE-M3 en Ollama: encuentra más que el modelo pequeño. Preparar la base tarda minutos con tarjeta gráfica y horas sin ella.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((current) => ({
+                      ...current,
+                      embeddingProvider: "OLLAMA_LOCAL",
+                      embeddingModel: better.model,
+                      embeddingDigest: better.modelDigest,
+                      embeddingBaseUrl:
+                        better.baseUrl ?? current.embeddingBaseUrl,
+                      embeddingDimensions: "1024",
+                    }))
+                  }
+                >
+                  {t("Usar BGE-M3")}
+                </button>
+              </Notice>
+            ) : null}
             {meaning ? (
               <ServiceFields
                 part="embedding"
