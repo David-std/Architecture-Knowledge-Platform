@@ -471,23 +471,23 @@ const SHORTEST_MEANT = 4;
  * question are together says it. Each counts for as little as all of them
  * are common.
  */
-export function termsAsMeant(
+export async function termsAsMeant(
   terms: readonly QueryTerm[],
   vocabulary: SearchVocabulary,
-  isRealWord: (word: string) => boolean,
-): QueryTerm[] {
+  /** Asked for only when some word is not in the documents: it takes seconds. */
+  lexicon: () => Promise<(word: string) => boolean>,
+): Promise<QueryTerm[]> {
+  const unknown = ({ term, forms }: QueryTerm) =>
+    term.length >= SHORTEST_MEANT &&
+    /^\p{L}+$/u.test(term) &&
+    !forms.some((form) => vocabulary.has(form));
+  if (!vocabulary.size || !terms.some(unknown)) return [...terms];
+  const isRealWord = await lexicon();
   return terms.map((one) => {
-    const { term, forms } = one;
-    if (
-      term.length < SHORTEST_MEANT ||
-      !/^\p{L}+$/u.test(term) ||
-      forms.some((form) => vocabulary.has(form)) ||
-      isRealWord(term)
-    )
-      return one;
-    const meant = vocabulary.near(term).slice(0, MOST_MEANT);
+    if (!unknown(one) || isRealWord(one.term)) return one;
+    const meant = vocabulary.near(one.term).slice(0, MOST_MEANT);
     return meant.length
-      ? { term, forms: [term, ...meant.map(({ word }) => word)] }
+      ? { term: one.term, forms: [one.term, ...meant.map(({ word }) => word)] }
       : one;
   });
 }

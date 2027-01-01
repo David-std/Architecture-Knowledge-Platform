@@ -120,21 +120,31 @@ describe("the words of a question", () => {
     expect(await read("a cancelled order")).toBe("a cancelled order");
   });
 
-  it("looks for a word that nobody knows as the nearest ones of the documents", () => {
+  it("looks for a word that nobody knows as the nearest ones of the documents", async () => {
     const vocabulary = new SearchVocabulary(
       ["mongols", "status", "moves"].map((word) => ({ word, count: 2 })),
     );
-    const meant = (query: string, real: string[] = []) =>
-      termsAsMeant(queryTerms(query, vocabulary), vocabulary, (word) =>
-        real.includes(word),
+    let asked = 0;
+    const meant = async (query: string, real: string[] = []) =>
+      (
+        await termsAsMeant(
+          queryTerms(query, vocabulary),
+          vocabulary,
+          async () => {
+            asked += 1;
+            return (word) => real.includes(word);
+          },
+        )
       ).map(({ forms }) => forms);
-    expect(meant("monngles status")).toEqual([
+    expect(await meant("status")).toEqual([["status"]]);
+    expect(asked).toBe(0);
+    expect(await meant("monngles status")).toEqual([
       ["monngles", "mongols", "moves"],
       ["status"],
     ]);
     // A real word that the documents lack is no mistake, nor is a code.
-    expect(meant("mongooses", ["mongooses"])).toEqual([["mongooses"]]);
-    expect(meant("st4tus")).toEqual([["st4tus"]]);
+    expect(await meant("mongooses", ["mongooses"])).toEqual([["mongooses"]]);
+    expect(await meant("st4tus")).toEqual([["st4tus"]]);
   });
 
   it("keeps the next likeliest words, each of them another one", () => {

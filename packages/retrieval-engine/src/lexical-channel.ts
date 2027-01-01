@@ -101,10 +101,8 @@ export async function collectLexicalRows(
   const assertionRecallRows: LexicalSearchRow[] = [];
   const boundedUnitRecallRows: LexicalSearchRow[] = [];
   if (channels.has("lexical") || channels.has("graph")) {
-    const [vocabulary, isRealWord] = await Promise.all([
-      vocabularyOf(db, context.vaultIds),
-      loadLexicon().catch(() => () => true),
-    ]);
+    const vocabulary = await vocabularyOf(db, context.vaultIds);
+    const lexicon = () => loadLexicon().catch(() => () => true);
     for (const assisted of assistedQueries) {
       const terms = queryTerms(assisted.query, vocabulary);
       // "por", "que" or "the" say nothing of the subject. Where the documents
@@ -128,13 +126,14 @@ export async function collectLexicalRows(
         );
       const strict = await queryLexical(null);
       if (lexicalBm25) {
+        const asMeant = await termsAsMeant(
+          telling.length ? telling : terms,
+          vocabulary,
+          lexicon,
+        );
         const ranked = await observedRetrieval("lexical", () =>
           searchBm25KnowledgeUnits(db, retrievalScope, {
-            terms: termsAsMeant(
-              telling.length ? telling : terms,
-              vocabulary,
-              isRealWord,
-            ),
+            terms: asMeant,
             limit: unitChannelFetchLimit,
           }),
         );
