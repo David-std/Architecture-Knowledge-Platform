@@ -4,8 +4,21 @@ Notable user-visible and architectural changes are recorded here. Validation tra
 
 ## Unreleased
 
+## 0.6.0 — The memory of a team, and a search that forgives
+
+In short:
+
+- **A history of the project**: what was done and why, written by each assistant as it works, with the decisions that go to review from it.
+- **Search** reads whole passages before it gives them, puts them in order with a larger model, understands what is badly written and crosses between Spanish and English. Over books, assistants answered 59 of 60 new questions right and invented none ([quality](docs/quality.md)).
+- **Work in a team**: changes of role hold at once, work is handed over between people and assistants, and whoever may propose comments on what others propose.
+- **Models** of meaning and order chosen for each base, here or from a service with a key.
+- **Choose a method**: when a folder is enough, and when AKP is.
+
+**Before you update:** who only reads a base no longer writes in the history of its team; give the Contributor role to who should. The first start downloads one model of 570 MB for the order of the results, which takes some 1.7 GB of memory; `AKP_BGE_RERANK_ENABLED=false` goes without it. `pnpm akp:update` makes a backup and runs the migrations.
+
 Added:
 
+- [Choose a method](docs/choosing-a-method.md) says when a project needs AKP and when a folder is enough. `akp recommend` looks at a project, without a server or an account, and says the simplest method that is enough and what would change it. `akp init` prepares the folder: rules, state of the work, decisions, log and commands for the assistant (`/sync`, `/log`, `/propose`, `/check`, `/share`, `/reshape`), and with `--method folder` a wiki with `/add` and `/ask`. It never changes a file that is there.
 - **A history of the project** ([ADR 0012](docs/adr/0012-project-history.md)): what was done and why, its results, the decisions with what was left aside and what is still to do, written by each assistant as it works. A search brings what was done about the same before, apart and marked as not approved. "Historial" in the console, `akp history` in the command line, `akp_history` and `akp_write_history` for assistants. It goes out in Markdown, whole or by parts.
 - Commands in the clients that show those of an MCP server: `/log` writes in the history, `/sync` brings what was approved and done since the last time (also `akp sync`), `/propose` takes decisions or a whole plan to review, `/map` finds code without opening file after file, `/ask` answers from what is approved, `/check` compares the changes here with it, and `/tasks` does the model work that waits. A decision is compared with what is approved before it is proposed, and takes out of force, or corrects, the rule it changes.
 - Whole conversations with an assistant: `akp history import` finds the one of this repository, keeps it only for you and brings it up to date the next time. `--output` writes it as a page to share instead, without sending it. The console takes its file too. What the tools gave back and the lines with a credential are left out.

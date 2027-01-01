@@ -2,6 +2,7 @@
 
 ## Use AKP
 
+- [Choose a method](choosing-a-method.md): when a folder is enough and when it is not
 - [Recorrido de la consola](guides/web-walkthrough-es.md) (Spanish): the main journeys, step by step
 - [Command line](guides/command-line.md)
 - [Connect assistants and agents](guides/agent-integration.md)

@@ -1367,6 +1367,11 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/src/akp/commands/recommend.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/src/akp/commands/team.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
@@ -1393,6 +1398,16 @@
     },
     {
       "path": "apps/cli/src/akp/output.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/recommend.ts",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/src/akp/scaffold.ts",
       "category": "PRODUCT_CODE",
       "reason": "runtime, build or operational code"
     },
@@ -1472,6 +1487,106 @@
       "reason": "runtime, build or operational code"
     },
     {
+      "path": "apps/cli/templates/direct/.agents/skills/check/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/.agents/skills/log/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/.agents/skills/propose/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/.agents/skills/reshape/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/.agents/skills/share/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/.agents/skills/sync/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/AGENTS.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/archive/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/conversations/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/knowledge/decisions/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/knowledge/log.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/knowledge/METHOD.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/knowledge/sources/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/outputs/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/direct/STATE.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/folder/.agents/skills/add/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/folder/.agents/skills/ask/SKILL.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/folder/knowledge/index.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/folder/knowledge/WIKI.md",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
+      "path": "apps/cli/templates/folder/knowledge/wiki/.gitkeep",
+      "category": "PRODUCT_CODE",
+      "reason": "runtime, build or operational code"
+    },
+    {
       "path": "apps/cli/test/akp-commands.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
@@ -1518,6 +1633,11 @@
     },
     {
       "path": "apps/cli/test/project-auto.test.ts",
+      "category": "PRODUCT_TEST",
+      "reason": "executable product test"
+    },
+    {
+      "path": "apps/cli/test/recommend.test.ts",
       "category": "PRODUCT_TEST",
       "reason": "executable product test"
     },
@@ -5202,6 +5322,11 @@
       "reason": "product documentation"
     },
     {
+      "path": "docs/adr/0013-methods-by-project-size.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
       "path": "docs/architecture/answer-pipeline.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
@@ -5288,6 +5413,11 @@
     },
     {
       "path": "docs/assurance/releases/v0.4.0/README.md",
+      "category": "PRODUCT_DOCUMENTATION",
+      "reason": "product documentation"
+    },
+    {
+      "path": "docs/choosing-a-method.md",
       "category": "PRODUCT_DOCUMENTATION",
       "reason": "product documentation"
     },

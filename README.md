@@ -108,6 +108,7 @@ One node holds the shared state and everyone connects to it. `docker-compose.tea
 
 | I want to…                            | Read                                                                                                                 |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Know whether I need AKP               | [Choose a method](docs/choosing-a-method.md): `akp recommend` says it and `akp init` prepares a folder               |
 | Learn the console                     | [Recorrido de la consola](docs/guides/web-walkthrough-es.md) (Spanish)                                               |
 | Run and maintain it                   | [Local operations](docs/runbooks/local-operations.md), [operations and recovery](docs/guides/operations-recovery.md) |
 | Know what is on, optional and limited | [Product status](docs/status.md)                                                                                     |
