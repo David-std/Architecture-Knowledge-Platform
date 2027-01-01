@@ -27,6 +27,7 @@ import { addGlobalOptions, register } from "../src/akp/spec.js";
 const facts = (changed: Partial<Facts> = {}): Facts => ({
   textDocuments: 40,
   tokens: 60_000,
+  codeTokens: 0,
   otherDocuments: 0,
   instructionWords: 300,
   organized: false,
@@ -67,6 +68,21 @@ describe("the method recommended", () => {
     ).toBe("FOLDER");
   });
 
+  it("asks for the platform for a large program with documents, and for neither alone", () => {
+    const program = facts({ codeTokens: 400_000 });
+    expect(recommend(program, { repeated: true }).method).toBe("PLATFORM");
+    expect(recommend(program, { repeated: true }).why.join(" ")).toContain(
+      "map of who uses each part of the code",
+    );
+    const alone = recommend(program, {});
+    expect(alone.method).toBe("DIRECT");
+    expect(alone.why.join(" ")).toContain("what the code does not say");
+    const fits = facts({ codeTokens: 150_000 });
+    expect(recommend(fits, { repeated: true }).method).toBe("FOLDER");
+    const notes = facts({ codeTokens: 400_000, tokens: 2_000, documents: 3 });
+    expect(recommend(notes, { repeated: true }).method).toBe("DIRECT");
+  });
+
   it("does not organize what is read whole for the same", () => {
     const few = facts({ tokens: 6_000 });
     expect(recommend(few, { repeated: true }).method).toBe("DIRECT");
@@ -102,7 +118,9 @@ describe("the method recommended", () => {
   it("does not prepare what an assistant already reads whole", () => {
     const next = (changed: Partial<Facts>) =>
       recommend(facts({ instructionWords: null, ...changed }), {}).next[0];
-    expect(next({ tokens: 2_000 })).toContain("Nothing to prepare yet");
+    expect(next({ tokens: 2_000 })).toContain(
+      "Nothing to prepare for a single conversation",
+    );
     expect(next({ tokens: 60_000 })).toContain("Prepare it: akp init");
   });
 
@@ -154,9 +172,10 @@ describe("what is read of a folder", { timeout: 60_000 }, () => {
   });
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-  it("counts documents and not code, without Git", () => {
+  it("counts documents apart from code, without Git", () => {
     expect(readFacts(folder)).toEqual({
       textDocuments: 2,
+      codeTokens: 2_250,
       tokens: 1_005,
       otherDocuments: 1,
       instructionWords: 4,

@@ -41,6 +41,8 @@ export interface Facts {
   textDocuments: number;
   /** Their size, at four bytes a token: an estimate. */
   tokens: number;
+  /** Size of the program, if there is one, in tokens: it is no document. */
+  codeTokens: number;
   /** PDF, Office and books, which an assistant has to convert to read. */
   otherDocuments: number;
   /** Words of AGENTS.md, or null when there is none. */
@@ -81,6 +83,12 @@ const DAYS = 90;
 const TEXT = new Set(["md", "mdx", "markdown", "txt", "rst", "adoc", "org"]);
 const OTHER = new Set(
   "pdf doc docx odt ppt pptx odp xls xlsx ods epub".split(" "),
+);
+/** What people write in them by hand; data and generated files are left out. */
+const CODE = new Set(
+  "ts tsx js jsx mjs cjs vue svelte py java kt kts scala go rs rb php cs fs c h cc cpp hpp m mm swift dart lua r jl ex exs erl clj hs ml sql sh ps1 html css scss".split(
+    " ",
+  ),
 );
 const SKIPPED = new Set(["node_modules", "vendor", "dist", "build", "target"]);
 
@@ -213,6 +221,11 @@ export function readFacts(folder: string): Facts {
   return {
     textDocuments: texts.length,
     tokens: Math.round(texts.reduce((sum, { size }) => sum + size, 0) / 4),
+    codeTokens: Math.round(
+      files
+        .filter((file) => CODE.has(extension(file)))
+        .reduce((sum, file) => sum + sizeOf(path.join(folder, file)), 0) / 4,
+    ),
     otherDocuments: files.filter((file) => OTHER.has(extension(file))).length,
     instructionWords: instructions
       ? readFileSync(path.join(folder, instructions.file), "utf8")
@@ -240,12 +253,16 @@ const small = (facts: Facts) =>
 
 const tooMany = (facts: Facts) => facts.documents > MOST_ORGANIZED_DOCUMENTS;
 
+/** A program that does not fit in one reading, whatever is written beside it. */
+const largeProgram = (facts: Facts) => facts.codeTokens > ONE_READING_TOKENS;
+
 function methodFor(facts: Facts, answers: Answers): Method {
   if (answers.restricted || answers.approval || answers.shared)
     return "PLATFORM";
   if (facts.organized) return "FOLDER";
   if (!answers.repeated || small(facts)) return "DIRECT";
-  return tooMany(facts) ? "PLATFORM" : "FOLDER";
+  // Code alone is no reason, and documents alone neither: both together are.
+  return tooMany(facts) || largeProgram(facts) ? "PLATFORM" : "FOLDER";
 }
 
 export interface Recommendation {
@@ -275,7 +292,11 @@ export function recommend(facts: Facts, answers: Answers): Recommendation {
     !answers.restricted &&
     !answers.approval &&
     !answers.shared;
-  if (forSize)
+  if (forSize && largeProgram(facts))
+    why.push(
+      `There are about ${number(facts.codeTokens)} tokens of code, more than fit in one reading, and documents that the tasks go back to. AKP searches the documents, has a map of who uses each part of the code, and gives the assistant only what it needs of both.`,
+    );
+  if (forSize && tooMany(facts))
     why.push(
       `There are ${number(facts.documents)} different documents. Having an assistant organize 600 took 17 hours and 200 million tokens in the only measurement published, and it grows faster than they do. A search does not need them organized.`,
     );
@@ -293,11 +314,16 @@ export function recommend(facts: Facts, answers: Answers): Recommendation {
       `About ${number(facts.tokens)} tokens of documents do not fit in one reading. That alone is no reason to move up: an assistant searches the files.`,
     );
 
+  if (method !== "PLATFORM" && facts.codeTokens > facts.tokens)
+    why.push(
+      "Most of this is code, and this is not for the code: an assistant reads it where it is. It is for what the code does not say, as rules, decisions and research.",
+    );
+
   if (method === "DIRECT") {
     if (facts.instructionWords === null)
       next.push(
         small(facts)
-          ? "Nothing to prepare yet: an assistant reads all of this each time. When it no longer does, or conversations contradict each other, use akp init."
+          ? "Nothing to prepare for a single conversation: an assistant reads all of this. If the work goes on over several, use akp init: a conversation forgets when it ends or fills up, and the state, the decisions and the log are there for the next one."
           : "Prepare it: akp init. It adds the rules for the assistant, a page with the state of the work, decisions and a log.",
       );
     else if (facts.instructionWords <= LONG_INSTRUCTIONS_WORDS)
@@ -321,7 +347,7 @@ export function recommend(facts: Facts, answers: Answers): Recommendation {
     next.push(
       "Try AKP with a copy of these documents, and ask it and the folder the same questions before you move.",
     );
-  if (forSize)
+  if (forSize && tooMany(facts))
     next.push(
       "If the tasks use only some of those documents, organize only those: a folder is enough, with akp init --method folder.",
     );
@@ -383,6 +409,7 @@ export function recommendationText(result: Recommendation): string {
     ...list("Seen in the folder", [
       `Text documents: ${number(facts.textDocuments)}, about ${number(facts.tokens)} tokens`,
       `PDF, Office or book files: ${number(facts.otherDocuments)}`,
+      `Code: about ${number(facts.codeTokens)} tokens`,
       facts.instructionWords === null
         ? "No AGENTS.md"
         : `AGENTS.md with ${number(facts.instructionWords)} words`,

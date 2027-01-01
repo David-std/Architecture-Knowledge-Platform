@@ -1,32 +1,43 @@
 # ADR 0013 — A method for each size of project
 
-- **Status:** Proposed.
+- **Status:** Proposed. The structure of the first method is not chosen: three candidates have to be tried.
 - **Date:** 2026-12-30.
 
 ## Context
 
-AKP is worth its cost for a product with a team. Many projects are smaller, and what fails in them is something else: each conversation with an assistant starts from nothing, versions pile up by hand and nobody finds why something was decided. Recommending the platform to them would be dishonest, and [ADR 0004](0004-core-product-scope-and-simplification.md) asks AKP to prove its value against a plain folder.
+AKP is worth its cost for a product with a team. Many projects are smaller, and [ADR 0004](0004-core-product-scope-and-simplification.md) asks AKP to prove its value against a plain folder.
+
+`akp init` copies one fixed template that was written without evidence for each of its parts. In a small trial it gave no advantage over a plain folder and cost 14% more. A structure is kept if each of its parts is backed by a reliable source or by a measurement, whether it ends up smaller or larger.
+
+## What is known of each part
+
+| Part                                                  | Evidence                                                                                                                                                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Notes for the next conversation                       | [Measured](https://aclanthology.org/2026.emnlp-main.738.pdf), 181 handoffs and three models: 42 to 63% fewer tokens, 1 to 10 points more tasks solved                                                    |
+| Rewriting the state instead of adding to it           | [Measured](https://arxiv.org/abs/2609.05441): 73% of the failures acted on an old value with the new one in sight                                                                                        |
+| Short instructions, only with what cannot be guessed  | [Measured](https://arxiv.org/abs/2602.11988): no gain in general, and a cost. A [large gain](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals) with facts the model does not know |
+| Saying that the code holds when a rule contradicts it | [Measured](https://arxiv.org/abs/2610.30571): tests passed went from 89 to 100%                                                                                                                          |
+| The parts of the system and their limits, in writing  | [One small experiment](https://arxiv.org/abs/2608.21747) in favour                                                                                                                                       |
+| Decisions with what was left aside                    | [One small experiment](https://oreillyradar.substack.com/p/when-architecture-decisions-actually) in favour, 10 of 15 respected instead of 6                                                              |
+| A few well written commands                           | [Measured](https://arxiv.org/abs/2602.12670) for commands in general: up to three for a task help most. Ours have not been measured                                                                      |
+| Taking old versions out of sight                      | [Measured](https://arxiv.org/abs/2612.34047) that they are opened and do harm                                                                                                                            |
+| Plans, and a place for originals                      | Experience of their authors, not measured                                                                                                                                                                |
+| A log, a document with the rules, outputs and drafts  | None was found                                                                                                                                                                                           |
+
+Nearly all of it is about code. For documents and research there is advice, and no measurement was found.
 
 ## Decision
 
-1. **Three methods, each one inside the next.** Direct (rules, state of the work, decisions and log), organized folder (the same and a wiki) and platform. Moving up adds files and moves none.
-2. **Fixed rules recommend, not a model.** `akp recommend` gives the same answer to the same folder and answers. It starts at the simplest and moves up for what is seen or answered. It has to be able to say that AKP is not needed.
-3. **People do not count, what they do does.** Different permissions, approvals with their evidence, or several people changing the same knowledge at once lead to the platform. A number of people does not. Size leads to it only over 600 different documents that the tasks go back to, the most that a published measurement has organized.
-4. **`akp init` creates and never changes.** What is there stays. An assistant proposes how to put in order what there was, and moves it when a person accepts.
-5. **The commands of the assistant are skills in `.agents/skills`**, an open format, and no assistant is named. Those that exist in AKP too have the same name.
-6. **A person accepts each decision in the first two methods.** Approval by an agent needs permissions that a folder cannot enforce.
-7. **A search over the folder is an improvement of the second method**, not a fourth one.
-8. **No screen in the console.** Whoever opens it has AKP already. The command and a public page, which an assistant can follow alone, come before.
-
-## Left aside
-
-- **Asking a model which method fits.** It would vary from one day to another and could not be checked.
-- **One template with everything.** Whoever writes a thesis does not need a wiki with its index.
-- **Validators, roles and services in the folder.** That is the platform, made worse.
+1. **Three methods:** direct, organized folder and platform. Moving up adds files and moves none.
+2. **Each project keeps the organization of its kind:** that of its language in code, that of its field in research. One in disorder is not moved: the state says which file is valid.
+3. **The structure of the first method is chosen by trial** among the present template, a single file, and the one the sources support, against a folder with nothing, on projects made up for it. What is measured and how it is decided is fixed beforehand. If nothing does as well for the same cost, no structure is recommended.
+4. **Fixed rules recommend, not a model,** and they have to be able to say that AKP is not needed.
+5. **People do not count, what they do does.** Different permissions, approvals with their evidence, or several people changing the same knowledge at once lead to the platform.
+6. **The first two are for what is outside the code.** Nine questions about a real program of some 110,000 tokens, with a large model, were answered right with the program alone, with three documents about it and with a wiki of thirty pages, at 23,700, 25,100 and 22,100 tokens each. Writing them took 328,000 and between 360,000 and 500,000. A large program together with documents that are used again and again leads to the platform; either of them alone does not.
+7. **No screen in the console.** Whoever opens it has AKP already.
 
 ## Consequences
 
-- The command line works without a server for the first time, in these two commands.
+- `akp init` and its templates do not change until a structure is approved, and the organized folder is reviewed in the same way afterwards.
+- One run for each candidate tells large differences only.
 - Nothing enforces the rules of a folder: it depends on assistants following instructions.
-- That permissions, approvals and work at once ask for the platform is a judgement. The three methods have to be compared with the same questions before this is announced as a recommendation that was measured.
-- The command is served by each AKP. Publishing it apart, for who has none, is another decision, and needs one about the license.

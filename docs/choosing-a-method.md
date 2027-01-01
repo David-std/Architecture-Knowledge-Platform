@@ -8,6 +8,8 @@ Not every project needs AKP. An agent works well when it has the right context: 
 | **2. Organized folder** | The same and a wiki: short pages that cite the sources, with an index              | A medium one: the same sources are used many times and have to be related to each other  | Git, with pull requests |
 | **3. Platform**         | AKP: search, relations, code maps, permissions, reviewed knowledge and shared work | A product of months, with several people or repositories, and knowledge someone approves | AKP, beside Git         |
 
+The first two hold **what is written outside the code**: documents, rules, decisions, research, a thesis. They are also a memory: a conversation forgets when it ends or fills up, and they are there for the next one. The platform holds that too, with a search that gives the assistant only what it needs, maps of the code, and what a team asks for: permissions, reviews and shared work.
+
 Each one has what the one before has, so moving up adds and does not move anything.
 
 ## Which one is yours
@@ -16,10 +18,11 @@ Take the first answer that fits.
 
 1. **Do people of the same project have to see different things, or must every approval be kept with its evidence?** Platform, even if the project is small. If a separate repository or a pull request solves it, go on.
 2. **Do several people and agents work on the same knowledge at once, for months or across several repositories?** Platform.
-3. **Do the tasks cross many documents, or go back to the same ones again and again?** Organized folder.
-4. **None of these?** Direct. If everything written is a few short pages, not even that yet.
+3. **Is there a program that does not fit in one reading, and also documents that the tasks go back to?** Platform: it saves reading both again and again. The code alone is not a reason, and the documents alone are not either.
+4. **Do the tasks cross many documents, or go back to the same ones again and again?** Organized folder.
+5. **None of these?** Direct. If everything written is a few short pages, not even that yet.
 
-You do not need the platform when one person or a small team keeps one repository, everyone may see everything and a pull request is enough to agree. Having a lot of code is not a reason by itself: an agent already knows how to search in it.
+You do not need the platform when one person or a small team keeps one repository, everyone may see everything and a pull request is enough to agree.
 
 The command line asks the same, after looking at the folder:
 
@@ -28,7 +31,7 @@ akp recommend ../shop
 akp recommend ../shop --repeated --no-shared --format json
 ```
 
-It needs no server and no account, writes nothing and sends nothing. It counts the documents and their size, the PDF and Office files, the words of `AGENTS.md` and, with Git, how many addresses changed the documents in 90 days. In a terminal it asks only what can still change the answer; elsewhere it says which answers would change it. The rules are fixed: the same folder and answers always get the same method. Size and number of people never move it up by themselves. Size counts for who goes back to the documents: over 600 different ones it says that a search costs less than having them organized. Copies such as `report_v2` count once, and it says how many there are.
+It needs no server and no account, writes nothing and sends nothing. It counts the documents, the code and their size, the PDF and Office files, the words of `AGENTS.md` and, with Git, how many addresses changed the documents in 90 days. In a terminal it asks only what can still change the answer; elsewhere it says which answers would change it. The rules are fixed: the same folder and answers always get the same method. Size and number of people never move it up by themselves. Size counts for who goes back to the documents: with more code beside them than fits in one reading, it recommends the platform, and over 600 different ones it says that a search costs less than having them organized. Copies such as `report_v2` count once, and it says how many there are.
 
 If you hesitate between two, take the simpler one. Moving up later keeps what you wrote.
 
@@ -160,5 +163,18 @@ So an organized folder is worth it for questions that join several documents and
 
 So **a project this small needs none of this**: the assistant reads it whole each time and leaves its own notes. The difference in points is too small to mean anything, and the method costs 14% more. `akp recommend` says so. Whether it pays off when the documents do not fit in one reading, or after many conversations, has not been tried. The points were graded without knowing which was which; the questions, by whoever wrote them.
 
+Another trial shows what the first two methods are not for. Nine questions about the code of a real program of some 110,000 tokens, with a large model:
+
+| What was tried             | The program alone | And three documents about it | And a wiki of thirty pages about it |
+| -------------------------- | ----------------- | ---------------------------- | ----------------------------------- |
+| Right answers, of 9        | 9                 | 9                            | 9                                   |
+| Tokens of each answer      | 23,700            | 25,100                       | 22,100                              |
+| Tokens to write them, once | none              | 328,000                      | 360,000 to 500,000                  |
+
+So **describing code that an assistant can read does not pay**: the wiki saved 7% of each answer, and it would take more than 200 questions to recover what it cost. Write down what the code does not say. They were graded shuffled, by one reader, and some answers told which was which.
+
+For code the saving is in the map of the platform, which tells who uses each part without opening file after file. In one small trial a capable model gave the same answers with about 10% fewer tokens. A small model spent half, and completed 8 tasks of 12.
+
+- A wiki with many loose sources, added for months and asked about what joins several of them, which is what its author proposes, has not been tried here.
 - Nobody has compared the three methods with the same large set of documents here. That people, permissions and approvals ask for a platform is a judgement, not a measurement.
 - AKP has to prove its value [against a plain folder](adr/0004-core-product-scope-and-simplification.md). What has been measured of its search is in [quality](quality.md).
