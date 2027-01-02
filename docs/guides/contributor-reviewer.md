@@ -51,9 +51,11 @@ Managed Git author identity is configured through `AKP_GIT_AUTHOR_NAME` and `AKP
 3. Run validation, contradiction/deduplication and required probes.
 4. Create an isolated review draft/worktree.
 5. Reviewer inspects evidence, source locators, trust implications, policy requirements and the exact Git diff.
-6. Approve, request changes or reject.
+6. Approve, request changes or reject. Whoever may propose comments on the proposals of others without deciding them. One sent back with changes asked is corrected and sent again from the console, with what was asked in sight.
 7. Publication commits the reviewed content to managed Git and updates durable publication state.
 8. Derived indexes update from the published revision; they do not become the publication authority themselves.
+
+Several proposals can be approved at once from their list, with one reason; each keeps its own decision and its rules. The decisions of the [history of the project](agent-integration.md#the-history-of-the-project) arrive as proposals too, compared with what is approved.
 
 Workspace promotion follows the same principle: finding/evidence becomes a promotion request, then review, then managed-Git publication.
 
