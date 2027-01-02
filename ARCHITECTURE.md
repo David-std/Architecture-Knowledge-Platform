@@ -64,7 +64,7 @@ Bridge relations retain provenance and derivation so cross-domain context does n
 
 - `apps/api` — authenticated use cases (interactive Web sign-in, API tokens, per-member agent principals), authorization, the authorized retrieval scope, revision checks and policy enforcement.
 - `apps/worker` — durable ingest, compilation, projection, assurance, connector sync (Jira Cloud, Linear, GitHub), governed ticket write-back (Jira, Linear, GitHub; off by default) and event consumers with leases/fencing/retry.
-- `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and Tesseract OCR by default, Docling and the visual page extra optional.
+- `apps/extractor` — provider-neutral Document Intelligence boundary: deterministic adapters and RapidOCR by default, Tesseract by choice, Docling and the visual page extra optional.
 - `apps/web` — human workspace and operator surfaces.
 - `apps/mcp` and `apps/cli` — bounded clients of the same application rules.
 - `packages/retrieval-engine` — retrieval orchestration: request planning, channels, truth filtering, PPR, fusion, hit projection, reranking, admission wiring, as-of and visual channels.

@@ -92,7 +92,7 @@ Authorization is evaluated before retrieval expansion. A valid workspace members
 
 The authorization port has four explicit outcomes: `ALLOW`, `DENY`, `INDETERMINATE` and `BACKEND_UNAVAILABLE`. Protected content is returned only for `ALLOW`; every other outcome fails closed. Backend outage is not converted into ambient space membership or a broader vault scope.
 
-`AGENT_PROCESS` principals are independent child principals. Issuance exposes principal id, parent, session, roles, narrowed scopes, allowed actions, creation time, expiry, revocation state and policy revision. The token secret is returned only at creation; durable storage keeps only its hash. A child cannot reuse a human parent's claim fence, and normal agent credentials do not receive review, publication or administration authority unless explicitly provisioned.
+`AGENT_PROCESS` principals are independent child principals. Issuance exposes principal id, parent, session, roles, narrowed scopes, allowed actions, creation time, expiry, revocation state and policy revision. The token secret is returned only at creation; durable storage keeps only its hash. A child cannot reuse a human parent's claim fence, and normal agent credentials do not receive review, publication or administration authority unless explicitly provisioned. A change of role holds at once, also in a Web session that was already open.
 
 A `ContextRevisionSet` is a reproducibility pin, not an authorization grant. Profile configuration also constrains behavior but does not create runtime authority.
 

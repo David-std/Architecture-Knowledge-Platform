@@ -36,7 +36,7 @@
 <circle cx="326" cy="324" r="2.500" fill="#c9882f"/>
 <text x="338" y="329" font-size="14" fill="#4d4740" font-weight="400" text-anchor="start">Sessions and work claims</text>
 <circle cx="326" cy="351" r="2.500" fill="#c9882f"/>
-<text x="338" y="356" font-size="14" fill="#4d4740" font-weight="400" text-anchor="start">Handoffs between agents</text>
+<text x="338" y="356" font-size="14" fill="#4d4740" font-weight="400" text-anchor="start">Handoffs and project history</text>
 <circle cx="326" cy="378" r="2.500" fill="#c9882f"/>
 <text x="338" y="383" font-size="14" fill="#4d4740" font-weight="400" text-anchor="start">Decisions with alternatives</text>
 <path d="M685 222V258" fill="none" stroke="#948875" stroke-width="1.6" marker-end="url(#a)"/>

@@ -25,19 +25,17 @@ Las mismas jornadas las recorre de forma automática la prueba de navegador (`sc
    pnpm akp-operator user set-password --email admin@localhost
    ```
 
-3. En tres terminales distintas, arranca la API, el worker y la Web:
+3. Arranca AKP; Ctrl+C lo para:
 
    ```powershell
-   pnpm --filter @akp/api dev
-   pnpm --filter @akp/worker dev
-   pnpm --filter @akp/web dev
+   pnpm start
    ```
 
 4. Si quieres ver la clasificación (J1.8), arranca Ollama en local con un modelo de instrucciones (por ejemplo `ollama pull qwen2.5:7b-instruct`). Sin modelo, ese paso se salta.
 5. Abre `http://localhost:3000/login` y entra con `admin@localhost` y la contraseña del paso 2.
 6. Ten a mano un PDF corto con texto seleccionable (dos o tres páginas bastan) y un PDF o una imagen escaneada (sin capa de texto) con un párrafo legible.
 
-**Cómo está organizada la consola.** La barra lateral reúne lo de cada día: Inicio, Revisiones, Decisiones, Mis agentes y, bajo «Conocimiento», Bases de conocimiento, Fuentes, Relaciones, Proponer y Procesamiento. **Añadir fuentes** es el botón **+** de arriba. La administración se abre con el botón de ajustes que está junto a tu cuenta, abajo; «Administrar», arriba, vuelve a lo de cada día. En pantallas estrechas todo está en **Menú**. Los identificadores, versiones y registros no ocupan la página: se abren al lado con los botones «Detalles técnicos», y Escape los cierra.
+**Cómo está organizada la consola.** La barra lateral reúne lo de cada día: Inicio, Revisiones, Decisiones, Historial, Mis agentes y, bajo «Conocimiento», Bases de conocimiento, Fuentes (con Procesamiento dentro), Relaciones, Código y Escribir. **Añadir fuentes** es el botón **+** de arriba. La administración se abre con el botón de ajustes que está junto a tu cuenta, abajo; «Administrar», arriba, vuelve a lo de cada día. En pantallas estrechas todo está en **Menú**. Los identificadores, versiones y registros no ocupan la página: se abren al lado con los botones «Detalles técnicos», y Escape los cierra.
 
 Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el ratón, púlsalo o llega con el tabulador.
 
@@ -67,12 +65,13 @@ Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el rató
 
 ## J2 · Conocimiento compartido y respuestas citadas (8 minutos)
 
-1. Entra en **Proponer** (`/author`), pon un título, elige qué es y escribe una regla corta y guárdala. Se guarda como borrador.
+1. Entra en **Escribir** (`/author`), pon un título, elige qué es y escribe una regla corta y guárdala. Se guarda como borrador.
 2. Envíala a revisión y ábrela en **Revisiones** (`/reviews`).
    - El texto leído de un original aparece sobre un fondo propio, página a página; lo que añade AKP queda fuera de ese fondo.
 3. Escribe un motivo y pulsa **Aprobar y publicar**. El estado pasa a aprobado.
 4. Con **Buscar** (arriba en la barra, o Ctrl K), busca una palabra de tu regla.
    - La regla publicada aparece como resultado. Si un resultado cita una fuente con posición, el enlace de la cita abre la fuente con ese pasaje resaltado.
+   - Búscala otra vez con una errata: encima de los resultados dice qué corrigió y deja buscar exactamente lo escrito.
 5. En **Preguntar** (`/ask`), haz una pregunta que tu regla responda.
    - La respuesta cita la regla; cada cita abre el pasaje exacto. Si la base no sabe la respuesta, debe decirlo en vez de inventarla.
 6. Abre **Bases de conocimiento**, entra en tu base y luego en su configuración.
@@ -86,6 +85,7 @@ Lo que puede resultar ambiguo se explica en un **?** junto a ello: pasa el rató
 3. Si una revisión dice «Propuesta por un agente», ábrela.
    - Debe indicar qué sesión y qué hallazgos la originaron, con un enlace a la sesión.
 4. En **Mis agentes** (`/agents`), comprueba que ves solo tus agentes y sus credenciales.
+5. En **Historial** (`/history`), mira qué se hizo en la base y por qué. Lo escriben los asistentes al trabajar, y también puedes escribirlo tú; sus decisiones van a revisión, no se aprueban solas.
 
 ## J4 · Gobierno, políticas y revocación (7 minutos)
 
